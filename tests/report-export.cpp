@@ -53,6 +53,7 @@ int main(int argc, char **argv)
     {
         ReportExportData data;
         data.capturedAt = QStringLiteral("2026-12-20T04:25:00Z");
+        data.appVersion = QStringLiteral("2.0.0");
         data.system.values.insert(QStringLiteral("hostname"), ok(QStringLiteral("alice-workstation")));
         data.system.values.insert(QStringLiteral("os"), ok(QStringLiteral("Fedora Linux 43")));
         data.system.values.insert(QStringLiteral("kernel"), ok(QStringLiteral("6.18.0")));
@@ -98,6 +99,7 @@ int main(int argc, char **argv)
         ReportExportOptions htmlRedacted {true, true, true, true};
         const QByteArray htmlOut = buildReportHtml(data, htmlRedacted);
         check(htmlOut.contains("<nav class=\"toc\""), "HTML includes Table of Contents");
+        check(htmlOut.contains("QLinuxDeviceManager 2.0.0"), "HTML includes application version");
         check(htmlOut.contains("href=\"#sec-os\"") && htmlOut.contains("href=\"#sec-dmi\"")
                   && htmlOut.contains("href=\"#sec-device-tree\""),
               "TOC links to included System Information, DMI, and Device Tree sections");
@@ -117,6 +119,7 @@ int main(int argc, char **argv)
         // 3b. Unredacted plain text report.
         ReportExportOptions txtFull {true, true, false, false};
         const QByteArray txtOut = buildReportText(data, txtFull);
+        check(txtOut.contains("QLinuxDeviceManager 2.0.0"), "Plain text includes application version");
         check(txtOut.contains("alice-workstation") && txtOut.contains("5CD60468Z6")
                   && txtOut.contains("Alice Personal Key") && txtOut.contains("enx001122334455"),
               "Unredacted text preserves hostname, serial, private MOK, and interface name");

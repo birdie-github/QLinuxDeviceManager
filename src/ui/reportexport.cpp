@@ -570,11 +570,15 @@ QByteArray buildReportText(const ReportExportData &data, const ReportExportOptio
     const QStringList secrets = options.redactPrivate ? collectKnownSecrets(data.system) : QStringList();
     QStringList lines;
 
+    const QString version = !data.appVersion.isEmpty() ? data.appVersion : QCoreApplication::applicationVersion();
+    const QString appLabel = version.isEmpty()
+        ? QStringLiteral("QLinuxDeviceManager")
+        : QStringLiteral("QLinuxDeviceManager %1").arg(version);
     const QString reportTitle = options.includeSystem && options.includeTree
-        ? trExport("QLinuxDeviceManager — System Report")
+        ? trExport("%1 — System Report").arg(appLabel)
         : options.includeSystem
-            ? trExport("QLinuxDeviceManager — System Information")
-            : trExport("QLinuxDeviceManager — Device Tree (%1)").arg(data.tree.view);
+            ? trExport("%1 — System Information").arg(appLabel)
+            : trExport("%1 — Device Tree (%2)").arg(appLabel, data.tree.view);
 
     lines.append(reportTitle);
     const QString stamp = !data.capturedAt.isEmpty() ? data.capturedAt : data.tree.capturedAt;
@@ -836,6 +840,9 @@ footer {
     }
 
     html += QStringLiteral("<main><header><h1>%1</h1><div class=\"meta\">").arg(title.toHtmlEscaped());
+    const QString version = !data.appVersion.isEmpty() ? data.appVersion : QCoreApplication::applicationVersion();
+    if (!version.isEmpty())
+        html += QStringLiteral("<span>%1</span>").arg(QStringLiteral("QLinuxDeviceManager %1").arg(version).toHtmlEscaped());
     const QString stamp = !data.capturedAt.isEmpty() ? data.capturedAt : data.tree.capturedAt;
     if (!stamp.isEmpty())
         html += QStringLiteral("<span>%1</span>").arg(trExport("Captured: %1").arg(stamp).toHtmlEscaped());
@@ -1133,6 +1140,7 @@ void ExportDialog::finishSave()
 
     ReportExportData data;
     data.capturedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+    data.appVersion = QCoreApplication::applicationVersion();
     if (opts.includeSystem) data.system = systemSnapshot_;
     if (opts.includeTree) data.tree = pendingTree_;
 

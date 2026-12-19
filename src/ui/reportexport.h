@@ -22,6 +22,7 @@ struct ReportExportOptions {
 
 struct ReportExportData {
     QString capturedAt;
+    QString appVersion;
     SystemProperties system;
     TreeExportSnapshot tree;
 };
