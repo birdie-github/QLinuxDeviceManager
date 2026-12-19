@@ -226,6 +226,7 @@ DeviceProperties collectDeviceProperties(const Device &device, bool cachedStorag
     if (result.state != ReadState::Available && result.audio.applicable) {
         result.audio.cards.clear();
         result.audio.codecs.clear();
+        result.audio.alsaCards.clear();
         result.audio.codecStatus = {result.state, {}, result.error};
         result.audio.status = {result.state, {}, result.error};
     }

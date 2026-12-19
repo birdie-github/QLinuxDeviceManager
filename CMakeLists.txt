@@ -152,6 +152,10 @@ if(BUILD_TESTING)
         src/devices/gpuproperties.cpp src/devices/gpuproperties.h)
     target_link_libraries(gpu-properties-test PRIVATE qldm-core ${CMAKE_DL_LIBS})
     add_test(NAME gpu-properties COMMAND gpu-properties-test)
+    add_executable(audio-properties-test tests/audio-properties.cpp
+        src/devices/audioproperties.cpp src/devices/audioproperties.h)
+    target_link_libraries(audio-properties-test PRIVATE qldm-core)
+    add_test(NAME audio-properties COMMAND audio-properties-test)
     add_executable(gpu-link-sample-test tests/gpu-link-sample.cpp src/devices/gpulinksample.h)
     target_include_directories(gpu-link-sample-test PRIVATE src/devices)
     target_link_libraries(gpu-link-sample-test PRIVATE Qt6::Core)
@@ -293,7 +297,7 @@ endif()
 # Apply the declared Qt baseline's API checks to project executables and fixture targets.
 foreach(qldm_target IN ITEMS qlinuxdevicemanager monitor-state-test device-events-test
         device-rules-test device-resources-test device-search-test system-properties-test system-report-test
-        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test tree-export-test)
+        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test tree-export-test)
     if(TARGET ${qldm_target})
         target_compile_definitions(${qldm_target} PRIVATE QT_ENABLE_STRICT_MODE_UP_TO=${APP_QT_STRICT_VERSION})
     endif()
