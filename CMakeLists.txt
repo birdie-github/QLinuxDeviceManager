@@ -54,6 +54,7 @@ add_library(qldm-core STATIC
     src/core/systemreport.h src/core/systemreportplatform.cpp
     src/core/systemreportprocessor.cpp src/core/systemreportmemory.cpp
     src/devices/secureboot.h src/devices/secureboot.cpp
+    src/devices/smbios.h src/devices/smbios.cpp
     src/devices/systemproperties.h src/devices/systemproperties.cpp src/devices/cputopology.h
     src/devices/device.h src/devices/device.cpp
     src/devices/deviceevents.h src/devices/deviceevents.cpp
@@ -102,6 +103,7 @@ if(TUI)
             src/tui/systempages/processorpage.cpp
             src/tui/systempages/powerclockspage.cpp
             src/tui/systempages/rampage.cpp
+            src/tui/systempages/dmipage.cpp
             src/tui/treeprojection.h src/tui/treeprojection.cpp
             src/tui/inventoryfilter.h src/tui/inventoryfilter.cpp
             src/tui/terminaltext.h src/tui/terminaltext.cpp
@@ -303,6 +305,7 @@ if(BUILD_TESTING)
     add_executable(system-properties-test tests/system-properties.cpp
         src/devices/systemproperties.cpp src/devices/systemproperties.h src/devices/cputopology.h
         src/devices/secureboot.cpp src/devices/secureboot.h
+        src/devices/smbios.cpp src/devices/smbios.h
         src/devices/cpumetadata.cpp src/devices/cpumetadata.h)
     target_include_directories(system-properties-test PRIVATE src/devices)
     target_link_libraries(system-properties-test PRIVATE Qt6::Core Qt6::Network PkgConfig::UDEV)
@@ -313,12 +316,15 @@ if(BUILD_TESTING)
     add_executable(system-report-test tests/system-report.cpp)
     target_link_libraries(system-report-test PRIVATE qldm-core)
     add_test(NAME system-report COMMAND system-report-test)
+    add_executable(smbios-test tests/smbios.cpp)
+    target_link_libraries(smbios-test PRIVATE qldm-core)
+    add_test(NAME smbios COMMAND smbios-test)
 endif()
 
 # Apply the declared Qt baseline's API checks to project executables and fixture targets.
 foreach(qldm_target IN ITEMS qlinuxdevicemanager monitor-state-test device-events-test
         device-rules-test device-resources-test device-search-test system-properties-test system-report-test
-        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test power-supply-properties-test storage-media-test network-properties-test camera-properties-test tree-export-test)
+        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test power-supply-properties-test storage-media-test network-properties-test camera-properties-test smbios-test tree-export-test)
     if(TARGET ${qldm_target})
         target_compile_definitions(${qldm_target} PRIVATE QT_ENABLE_STRICT_MODE_UP_TO=${APP_QT_STRICT_VERSION})
     endif()

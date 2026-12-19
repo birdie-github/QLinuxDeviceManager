@@ -1,5 +1,12 @@
 #include "reporttable.h"
+#include <QAction>
+#include <QApplication>
+#include <QClipboard>
+#include <QContextMenuEvent>
 #include <QHeaderView>
+#include <QKeyEvent>
+#include <QKeySequence>
+#include <QMenu>
 #include <QPainter>
 #include <QResizeEvent>
 #include <QScrollArea>
@@ -7,6 +14,7 @@
 #include <QStyle>
 #include <QStyleOptionHeader>
 #include <QTimer>
+#include <algorithm>
 
 namespace {
 class ReportHeader final : public QHeaderView {
@@ -68,18 +76,22 @@ ReportTable::ReportTable(int rows, int columns, QWidget *parent) : QTableWidget(
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(horizontalHeader(), &QHeaderView::sectionResized, this, [this](int column, int, int width) {
         if (!fitting_ && preferredWidths_.size() == columnCount() && column >= 0 && column < columnCount()) {
-            qint64 total = 0;
-            for (int preferred : preferredWidths_) total += preferred;
-            const int available = viewport()->width();
-            const qint64 others = total - preferredWidths_[column];
-            // Convert a dragged, expanded width back to its preferred width.
-            // This keeps the requested section size while spare space is shared.
-            const qint64 preferred = total < available && others > 0 && width <= available - others
-                ? (static_cast<qint64>(width) * others + (available - width) / 2) / (available - width)
-                : width;
-            preferredWidths_[column] = static_cast<int>(qBound<qint64>(
-                static_cast<qint64>(horizontalHeader()->minimumSectionSize()), preferred,
-                static_cast<qint64>(QWIDGETSIZE_MAX)));
+            if (horizontalHeader()->stretchLastSection()) {
+                preferredWidths_[column] = qMax(horizontalHeader()->minimumSectionSize(), width);
+            } else {
+                qint64 total = 0;
+                for (int preferred : preferredWidths_) total += preferred;
+                const int available = viewport()->width();
+                const qint64 others = total - preferredWidths_[column];
+                // Convert a dragged, expanded width back to its preferred width.
+                // This keeps the requested section size while spare space is shared.
+                const qint64 preferred = total < available && others > 0 && width <= available - others
+                    ? (static_cast<qint64>(width) * others + (available - width) / 2) / (available - width)
+                    : width;
+                preferredWidths_[column] = static_cast<int>(qBound<qint64>(
+                    static_cast<qint64>(horizontalHeader()->minimumSectionSize()), preferred,
+                    static_cast<qint64>(QWIDGETSIZE_MAX)));
+            }
         }
         fitContents();
     });
@@ -115,12 +127,23 @@ void ReportTable::fitContents()
         if (preferredWidths_.size() == columnCount()) {
             for (int width : preferredWidths_) preferredTotal += width;
             const qint64 available = qMax<qint64>(preferredTotal, static_cast<qint64>(viewport()->width()));
-            qint64 preferredBefore = 0, displayedBefore = 0;
-            for (int column = 0; column < columnCount() && preferredTotal > 0; ++column) {
-                preferredBefore += preferredWidths_[column];
-                const qint64 displayedEnd = available * preferredBefore / preferredTotal;
-                setColumnWidth(column, static_cast<int>(displayedEnd - displayedBefore));
-                displayedBefore = displayedEnd;
+            if (horizontalHeader()->stretchLastSection() && columnCount() >= 2) {
+                qint64 prefix = 0;
+                for (int column = 0; column < columnCount() - 1; ++column) {
+                    setColumnWidth(column, preferredWidths_[column]);
+                    prefix += preferredWidths_[column];
+                }
+                const int lastWidth = static_cast<int>(qMax<qint64>(
+                    preferredWidths_[columnCount() - 1], available - prefix));
+                setColumnWidth(columnCount() - 1, lastWidth);
+            } else {
+                qint64 preferredBefore = 0, displayedBefore = 0;
+                for (int column = 0; column < columnCount() && preferredTotal > 0; ++column) {
+                    preferredBefore += preferredWidths_[column];
+                    const qint64 displayedEnd = available * preferredBefore / preferredTotal;
+                    setColumnWidth(column, static_cast<int>(displayedEnd - displayedBefore));
+                    displayedBefore = displayedEnd;
+                }
             }
         }
         auto *header = static_cast<ReportHeader *>(horizontalHeader());
@@ -173,4 +196,62 @@ void ReportTable::scrollTo(const QModelIndex &index, ScrollHint hint)
         scroll->ensureVisible(position.x(), position.y());
         break;
     }
+}
+
+void ReportTable::copySelection() const
+{
+    QModelIndexList indexes = selectedIndexes();
+    if (indexes.isEmpty() && currentIndex().isValid())
+        indexes.append(currentIndex());
+    if (indexes.isEmpty())
+        return;
+
+    std::sort(indexes.begin(), indexes.end(), [](const QModelIndex &a, const QModelIndex &b) {
+        if (a.row() != b.row()) return a.row() < b.row();
+        return a.column() < b.column();
+    });
+
+    QStringList lines;
+    QStringList currentRow;
+    int lastRow = indexes.constFirst().row();
+    for (const QModelIndex &idx : indexes) {
+        if (!idx.isValid()) continue;
+        if (idx.row() != lastRow) {
+            lines.append(currentRow.join(QLatin1Char('\t')));
+            currentRow.clear();
+            lastRow = idx.row();
+        }
+        currentRow.append(idx.data(Qt::DisplayRole).toString());
+    }
+    if (!currentRow.isEmpty())
+        lines.append(currentRow.join(QLatin1Char('\t')));
+
+    if (!lines.isEmpty())
+        QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+}
+
+void ReportTable::keyPressEvent(QKeyEvent *event)
+{
+    if (event->matches(QKeySequence::Copy)) {
+        copySelection();
+        event->accept();
+        return;
+    }
+    QTableWidget::keyPressEvent(event);
+}
+
+void ReportTable::contextMenuEvent(QContextMenuEvent *event)
+{
+    if (QTableWidgetItem *clicked = itemAt(viewport()->mapFrom(this, event->pos()))) {
+        if (!clicked->isSelected())
+            setCurrentItem(clicked, QItemSelectionModel::ClearAndSelect);
+    }
+    if (selectedIndexes().isEmpty() && !currentIndex().isValid())
+        return;
+
+    QMenu menu(this);
+    QAction *copyAction = menu.addAction(tr("Copy"));
+    copyAction->setShortcut(QKeySequence::Copy);
+    connect(copyAction, &QAction::triggered, this, &ReportTable::copySelection);
+    menu.exec(event->globalPos());
 }

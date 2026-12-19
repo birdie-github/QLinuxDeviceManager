@@ -51,15 +51,15 @@ public:
         });
         chips_.addCallback("clicked", [this] { render(); });
         const auto titles = systemPageTitles();
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < 6; ++i) {
             tabs_[i].setText(display(titles.at(i)));
             tabs_[i].addCallback("clicked", [this, i] { setPage(i); });
         }
         close_.addCallback("clicked", [this] { close(); });
-        const std::array<FWidget*, 9> controls {&text_, &ramSummary_, &tabs_[0], &tabs_[1], &tabs_[2], &tabs_[3], &tabs_[4], &chips_, &close_};
+        const std::array<FWidget*, 10> controls {&text_, &ramSummary_, &tabs_[0], &tabs_[1], &tabs_[2], &tabs_[3], &tabs_[4], &tabs_[5], &chips_, &close_};
         for (auto *control : controls) {
-            control->addCallback("next-page", [this] { setPage((page_ + 1) % 5); });
-            control->addCallback("previous-page", [this] { setPage((page_ + 4) % 5); });
+            control->addCallback("next-page", [this] { setPage((page_ + 1) % 6); });
+            control->addCallback("previous-page", [this] { setPage((page_ + 5) % 6); });
         }
         snapshot_.ensure();
         updateChips();
@@ -110,6 +110,7 @@ private:
             case SystemPage::Processor: content = systemProcessorPage(*snapshot); break;
             case SystemPage::PowerAndClocks: content = systemPowerClocksPage(*snapshot); break;
             case SystemPage::Ram: content = systemRamPage(*snapshot, chip_); break;
+            case SystemPage::Dmi: content = systemDmiPage(*snapshot); break;
             }
         } else content.text = systemCollectingText();
         setContent(text_, content);
@@ -133,7 +134,7 @@ private:
             && chips_.getCount() > 0;
         preferredHeight_ = std::clamp<std::size_t>(static_cast<std::size_t>(content.text.count('\n'))
             + 7 + ramSummaryHeight_ + (showChips ? 1 : 0), 14, 32);
-        for (int i = 0; i < 5; ++i) tabs_[i].setEnable(i != page_);
+        for (int i = 0; i < 6; ++i) tabs_[i].setEnable(i != page_);
         chips_.setEnable(showChips);
         chips_.setFocusable(showChips);
         if (!showChips && chips_.hasFocus()) text_.setFocus();
@@ -152,8 +153,8 @@ private:
         if (isShown()) { FDialog::setSize(size, false); FDialog::setPos(pos, false); }
         else setGeometry(pos, size, false);
         int x = 1;
-        const std::array<std::size_t, 5> widths {18, 13, 12, 18, 6};
-        for (int i = 0; i < 5; ++i) {
+        const std::array<std::size_t, 6> widths {18, 13, 11, 18, 5, 5};
+        for (int i = 0; i < 6; ++i) {
             tabs_[i].setGeometry(FPoint{x, 1}, FSize{widths[i], 1});
             x += int(widths[i]) + 1;
         }
@@ -182,13 +183,13 @@ private:
     std::size_t preferredHeight_ = 14;
     PropertyPageControl<SystemTextView> text_{this};
     PropertyPageControl<SystemTextView> ramSummary_{this};
-    std::array<PropertyPageControl<FButton>, 5> tabs_ {
+    std::array<PropertyPageControl<FButton>, 6> tabs_ {
         PropertyPageControl<FButton>{this}, PropertyPageControl<FButton>{this},
         PropertyPageControl<FButton>{this}, PropertyPageControl<FButton>{this},
-        PropertyPageControl<FButton>{this}};
+        PropertyPageControl<FButton>{this}, PropertyPageControl<FButton>{this}};
     PropertyPageControl<ModalComboBox> chips_{this};
     PropertyPageControl<FButton> close_{"&Close", this};
-    PropertiesStatus status_{FWidget::getStatusBar(), [this](int step) { setPage((page_ + step + 5) % 5); }};
+    PropertiesStatus status_{FWidget::getStatusBar(), [this](int step) { setPage((page_ + step + 6) % 6); }};
 };
 }
 void showSystemInformation(SystemSnapshot &snapshot, finalcut::FWidget *parent)

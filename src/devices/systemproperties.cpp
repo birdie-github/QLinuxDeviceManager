@@ -1465,6 +1465,8 @@ SystemProperties collectSystemProperties()
         put(QStringLiteral("firmware_rom_bytes"), biosRom, QStringLiteral("/sys/firmware/dmi/entries/0-*/raw: SMBIOS Type 0 flash ROM size"));
     collectPlatformCapabilities(result);
     result.expansionSlots = collectExpansionSlots();
+    if (!QThread::currentThread()->isInterruptionRequested())
+        result.dmi = collectSmbiosTable();
     put("tpm_kernel", kernelTpmIdentity(), "/sys/class/tpm/tpm*/{tpm_version_major,pcr-*}: TPM devices and active PCR banks registered by Linux");
     put("tpm_firmware", firmwareTpmIdentity(), "/sys/firmware/dmi/entries/43-*/raw: SMBIOS Type 43 vendor ID, specification version and description");
     struct stat efi {};

@@ -2,6 +2,7 @@
 #include "cputopology.h"
 #include "device.h"
 #include "secureboot.h"
+#include "smbios.h"
 #include <QSet>
 #include <QStringList>
 #include <QThread>
@@ -189,6 +190,7 @@ struct SystemProperties {
     QVector<GpuResizableBar> gpuRebar;
     FirmwareMemoryInformation memoryDevices;
     MokCertificates mok;
+    SmbiosTable dmi;
     QHash<QString, Attribute> values;
     QHash<QString, QString> sources;
 };

@@ -8,3 +8,4 @@ PropertyPage systemProcessorPage(const SystemProperties &snapshot);
 PropertyPage systemPowerClocksPage(const SystemProperties &snapshot);
 PropertyPage systemRamSummaryPage(const SystemProperties &snapshot);
 PropertyPage systemRamPage(const SystemProperties &snapshot, int chip);
+PropertyPage systemDmiPage(const SystemProperties &snapshot);

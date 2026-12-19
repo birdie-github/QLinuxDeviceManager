@@ -14,7 +14,10 @@ protected:
     void showEvent(QShowEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void changeEvent(QEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+    void contextMenuEvent(QContextMenuEvent *event) override;
 private:
+    void copySelection() const;
     bool fitQueued_ = false;
     bool fitting_ = false;
     bool refitAfterResize_ = false;

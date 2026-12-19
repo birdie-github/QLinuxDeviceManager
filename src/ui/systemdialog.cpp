@@ -6,6 +6,7 @@
 #include "systempages/processorpage.h"
 #include "systempages/powerclockspage.h"
 #include "systempages/operatingsystempage.h"
+#include "systempages/dmipage.h"
 #include <QApplication>
 #include <QThread>
 #include <QClipboard>
@@ -38,6 +39,9 @@ SystemDialog::SystemDialog(QWidget *parent) : QDialog(parent)
 
     ramPage_ = new SystemRamPage(tabs);
     tabs->addTab(ramPage_, systemPageTitles().at(4));
+
+    dmiPage_ = new SystemDmiPage(tabs);
+    tabs->addTab(dmiPage_, systemPageTitles().at(5));
     // Use one font-derived caption width for every section, so values align.
     int captionWidth = 0;
     captionWidth = qMax(captionWidth, osPage_->captionWidthHint());
@@ -45,13 +49,15 @@ SystemDialog::SystemDialog(QWidget *parent) : QDialog(parent)
     captionWidth = qMax(captionWidth, powerClocksPage_->captionWidthHint());
     captionWidth = qMax(captionWidth, motherboardPage_->captionWidthHint());
     captionWidth = qMax(captionWidth, ramPage_->captionWidthHint());
+    captionWidth = qMax(captionWidth, dmiPage_->captionWidthHint());
     processorPage_->setCaptionWidth(captionWidth);
     powerClocksPage_->setCaptionWidth(captionWidth);
     ramPage_->setCaptionWidth(captionWidth);
     osPage_->setCaptionWidth(captionWidth);
     motherboardPage_->setCaptionWidth(captionWidth);
+    dmiPage_->setCaptionWidth(captionWidth);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
-    copyTab_ = buttons->addButton(tr("Copy"), QDialogButtonBox::ActionRole);
+    copyTab_ = buttons->addButton(tr("Copy Tab"), QDialogButtonBox::ActionRole);
     copyTab_->setToolTip(tr("Copy information from the current tab"));
     copy_ = buttons->addButton(tr("Copy all"), QDialogButtonBox::ActionRole);
     refresh_ = buttons->addButton(tr("Refresh"), QDialogButtonBox::ActionRole);
@@ -76,6 +82,7 @@ void SystemDialog::acceptResult(SystemProperties result)
     processorPage_->setSnapshot(result);
     powerClocksPage_->setSnapshot(result);
     ramPage_->setSnapshot(result);
+    dmiPage_->setSnapshot(result);
     setBusy(false);
     copyTab_->setEnabled(true);
     copy_->setEnabled(true);
@@ -95,6 +102,7 @@ void SystemDialog::copyInformation(int tab)
         else if (page == processorPage_) lines.append(processorPage_->copyText());
         else if (page == powerClocksPage_) lines.append(powerClocksPage_->copyText());
         else if (page == ramPage_) lines.append(ramPage_->copyText());
+        else if (page == dmiPage_) lines.append(dmiPage_->copyText());
     }
     QApplication::clipboard()->setText(lines.join('\n'));
 }

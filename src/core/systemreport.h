@@ -3,7 +3,7 @@
 #include <QStringList>
 
 // Shared System Information wording and interpretation; no frontend widgets.
-enum class SystemPage { OperatingSystem, Motherboard, Processor, PowerAndClocks, Ram };
+enum class SystemPage { OperatingSystem, Motherboard, Processor, PowerAndClocks, Ram, Dmi };
 using SystemFields = QVector<QPair<QString, QString>>;
 QStringList systemPageTitles();
 SystemFields systemFields(SystemPage page);

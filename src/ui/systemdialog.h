@@ -6,6 +6,7 @@ class SystemMotherboardPage;
 class SystemOperatingSystemPage;
 class SystemProcessorPage;
 class SystemPowerClocksPage;
+class SystemDmiPage;
 class QTabWidget;
 class QPushButton;
 
@@ -25,6 +26,7 @@ private:
     SystemMotherboardPage *motherboardPage_ = nullptr;
     SystemProcessorPage *processorPage_ = nullptr;
     SystemPowerClocksPage *powerClocksPage_ = nullptr;
+    SystemDmiPage *dmiPage_ = nullptr;
     QTabWidget *tabs_ = nullptr;
     QPushButton *refresh_ = nullptr;
     QPushButton *copy_ = nullptr;
