@@ -39,7 +39,6 @@ jobs:
             -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib
           cmake --build _evd-build --parallel
           cmake --install _evd-build
-          echo "PKG_CONFIG_PATH=$prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "$GITHUB_ENV"
 
       # Ubuntu 24.04's packaged Qt is older than our required Qt 6.8.
       - name: Install Qt
@@ -54,6 +53,8 @@ jobs:
       - name: Build and stage AppDir
         run: |
           set -euo pipefail
+          # Set PKG_CONFIG_PATH here: install-qt-action's setup-python overwrites it.
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/evd/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
           cmake -S . -B _build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX=/usr \
