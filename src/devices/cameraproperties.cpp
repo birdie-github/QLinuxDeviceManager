@@ -3,9 +3,10 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
-#include <QStringList>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLocale>
+#include <QStringList>
 #include <QThread>
 #include <QVector>
 #include <libv4l2.h>
@@ -27,8 +28,15 @@ namespace {
 constexpr int reportLimit = 1024 * 1024;
 constexpr int modeLimit = 2048;
 constexpr unsigned enumerationLimit = 128;
+constexpr unsigned controlLimit = 128;
 constexpr int queryLimit = 4096;
 constexpr int budgetMs = 2000;
+
+QString trCamera(const char *text)
+{
+    return QCoreApplication::translate("PropertiesDialog", text);
+}
+
 struct Descriptor {
     int fd;
     explicit Descriptor(int value) : fd(value)
@@ -60,9 +68,8 @@ QJsonObject failed(int error)
     return {{"error", error}};
 }
 
-bool isValidDriverText(const __u8 *value, size_t size)
+bool isValidDriverText(const char *data, size_t size)
 {
-    const char *data = reinterpret_cast<const char *>(value);
     const size_t length = strnlen(data, size);
     if (length == size)
         return false;
@@ -70,11 +77,20 @@ bool isValidDriverText(const __u8 *value, size_t size)
     return QString::fromUtf8(bytes).toUtf8() == bytes;
 }
 
-QString driverText(const __u8 *value, size_t size)
+bool isValidDriverText(const __u8 *value, size_t size)
 {
-    const char *data = reinterpret_cast<const char *>(value);
+    return isValidDriverText(reinterpret_cast<const char *>(value), size);
+}
+
+QString driverText(const char *data, size_t size)
+{
     const size_t length = strnlen(data, size);
     return length == size ? QString() : QString::fromUtf8(data, static_cast<int>(length));
+}
+
+QString driverText(const __u8 *value, size_t size)
+{
+    return driverText(reinterpret_cast<const char *>(value), size);
 }
 
 QJsonArray encodeFraction(const v4l2_fract &value)
@@ -128,6 +144,153 @@ private:
     int calls_ = 0;
     QElapsedTimer timer_;
 };
+
+QJsonArray queryControlMenu(V4l2Query &query, __u32 id, __u32 type, qint64 minVal, qint64 maxVal)
+{
+    QJsonArray items;
+    if (minVal < 0 || maxVal < minVal || maxVal - minVal > 32)
+        return items;
+    for (qint64 idx = minVal; idx <= maxVal; ++idx) {
+        v4l2_querymenu menu{};
+        menu.id = id;
+        menu.index = static_cast<__u32>(idx);
+        if (!query.readIoctl(VIDIOC_QUERYMENU, menu)) {
+            if (query.error == ETIMEDOUT || query.error == EOVERFLOW)
+                break;
+            // Sparse menus return EINVAL for unsupported indices per V4L2 spec.
+            continue;
+        }
+        if (type == V4L2_CTRL_TYPE_MENU) {
+            if (isValidDriverText(menu.name, sizeof(menu.name))) {
+                const QString label = driverText(menu.name, sizeof(menu.name)).trimmed();
+                if (!label.isEmpty())
+                    items.append(label);
+            }
+        } else if (type == V4L2_CTRL_TYPE_INTEGER_MENU) {
+            items.append(QString::number(menu.value));
+        }
+    }
+    return items;
+}
+
+void appendControlJson(QJsonArray &controls, V4l2Query &query, __u32 id, __u32 type, const QString &name,
+                       qint64 minimum, qint64 maximum, quint64 step, qint64 defaultValue, __u32 flags)
+{
+    if ((flags & V4L2_CTRL_FLAG_DISABLED) || type == V4L2_CTRL_TYPE_CTRL_CLASS || name.isEmpty())
+        return;
+    QJsonObject obj{{"id", static_cast<qint64>(id)},
+                    {"type", static_cast<qint64>(type)},
+                    {"name", name},
+                    {"flags", static_cast<qint64>(flags)}};
+    if (type == V4L2_CTRL_TYPE_INTEGER || type == V4L2_CTRL_TYPE_INTEGER64 ||
+        type == V4L2_CTRL_TYPE_MENU || type == V4L2_CTRL_TYPE_INTEGER_MENU) {
+        obj["min"] = minimum;
+        obj["max"] = maximum;
+        obj["step"] = static_cast<qint64>(step);
+        obj["default"] = defaultValue;
+    } else if (type == V4L2_CTRL_TYPE_BOOLEAN) {
+        obj["default"] = defaultValue;
+    }
+    if (type == V4L2_CTRL_TYPE_MENU || type == V4L2_CTRL_TYPE_INTEGER_MENU) {
+        const QJsonArray menu = queryControlMenu(query, id, type, minimum, maximum);
+        if (!menu.isEmpty())
+            obj["menu"] = menu;
+    }
+    controls.append(obj);
+}
+
+// Read-only enumeration of driver-declared controls (VIDIOC_QUERY_EXT_CTRL with
+// legacy VIDIOC_QUERYCTRL fallback). Never reads/writes live control values.
+QJsonArray enumerateControls(V4l2Query &query)
+{
+    QJsonArray controls;
+    constexpr __u32 kNextMask = V4L2_CTRL_FLAG_NEXT_CTRL | V4L2_CTRL_FLAG_NEXT_COMPOUND;
+    __u32 nextFlags = kNextMask;
+    __u32 prevId = 0;
+    bool useLegacy = false;
+
+    for (unsigned count = 0; count < controlLimit; ++count) {
+        if (!useLegacy) {
+            v4l2_query_ext_ctrl ext{};
+            ext.id = prevId | nextFlags;
+            if (!query.readIoctl(VIDIOC_QUERY_EXT_CTRL, ext)) {
+                if (count == 0 && (query.error == EINVAL || query.error == ENOTTY)) {
+                    if (nextFlags == kNextMask) {
+                        nextFlags = V4L2_CTRL_FLAG_NEXT_CTRL;
+                        ext = {};
+                        ext.id = nextFlags;
+                        if (query.readIoctl(VIDIOC_QUERY_EXT_CTRL, ext)) {
+                            const __u32 cleanId = ext.id & ~kNextMask;
+                            if (cleanId == 0)
+                                break;
+                            prevId = cleanId;
+                            if (isValidDriverText(ext.name, sizeof(ext.name))) {
+                                appendControlJson(controls, query, cleanId, ext.type,
+                                                  driverText(ext.name, sizeof(ext.name)).trimmed(),
+                                                  ext.minimum, ext.maximum, ext.step, ext.default_value, ext.flags);
+                            }
+                            if (query.error == ETIMEDOUT || query.error == EOVERFLOW)
+                                break;
+                            continue;
+                        }
+                    }
+                    if (query.error == ENOTTY) {
+                        useLegacy = true;
+                        nextFlags = V4L2_CTRL_FLAG_NEXT_CTRL;
+                        // Retry index 0 via legacy VIDIOC_QUERYCTRL below.
+                        v4l2_queryctrl legacy{};
+                        legacy.id = nextFlags;
+                        if (!query.readIoctl(VIDIOC_QUERYCTRL, legacy))
+                            break;
+                        const __u32 cleanId = legacy.id & ~kNextMask;
+                        if (cleanId == 0)
+                            break;
+                        prevId = cleanId;
+                        if (isValidDriverText(legacy.name, sizeof(legacy.name))) {
+                            appendControlJson(controls, query, cleanId, legacy.type,
+                                              driverText(legacy.name, sizeof(legacy.name)).trimmed(),
+                                              legacy.minimum, legacy.maximum,
+                                              static_cast<quint64>(legacy.step > 0 ? legacy.step : 0),
+                                              legacy.default_value, legacy.flags);
+                        }
+                        if (query.error == ETIMEDOUT || query.error == EOVERFLOW)
+                            break;
+                        continue;
+                    }
+                }
+                break;
+            }
+            const __u32 cleanId = ext.id & ~kNextMask;
+            if (cleanId == 0 || cleanId <= prevId)
+                break;
+            prevId = cleanId;
+            if (isValidDriverText(ext.name, sizeof(ext.name))) {
+                appendControlJson(controls, query, cleanId, ext.type,
+                                  driverText(ext.name, sizeof(ext.name)).trimmed(),
+                                  ext.minimum, ext.maximum, ext.step, ext.default_value, ext.flags);
+            }
+        } else {
+            v4l2_queryctrl legacy{};
+            legacy.id = prevId | nextFlags;
+            if (!query.readIoctl(VIDIOC_QUERYCTRL, legacy))
+                break;
+            const __u32 cleanId = legacy.id & ~kNextMask;
+            if (cleanId == 0 || cleanId <= prevId)
+                break;
+            prevId = cleanId;
+            if (isValidDriverText(legacy.name, sizeof(legacy.name))) {
+                appendControlJson(controls, query, cleanId, legacy.type,
+                                  driverText(legacy.name, sizeof(legacy.name)).trimmed(),
+                                  legacy.minimum, legacy.maximum,
+                                  static_cast<quint64>(legacy.step > 0 ? legacy.step : 0),
+                                  legacy.default_value, legacy.flags);
+            }
+        }
+        if (query.error == ETIMEDOUT || query.error == EOVERFLOW)
+            break;
+    }
+    return controls;
+}
 
 QJsonObject enumerateFrameIntervals(V4l2Query &query, __u32 format, __u32 width, __u32 height)
 {
@@ -353,17 +516,26 @@ QJsonObject queryDevice(int directory, const QString &path, const QString &node)
         return failed(EPROTO);
     const __u32 caps =
         capability.capabilities & V4L2_CAP_DEVICE_CAPS ? capability.device_caps : capability.capabilities;
-    if (!(caps & (V4L2_CAP_VIDEO_CAPTURE | V4L2_CAP_VIDEO_CAPTURE_MPLANE)) ||
-        (caps & (V4L2_CAP_VIDEO_M2M | V4L2_CAP_VIDEO_M2M_MPLANE)))
+    constexpr __u32 kCaptureMask =
+        V4L2_CAP_VIDEO_CAPTURE | V4L2_CAP_VIDEO_CAPTURE_MPLANE | V4L2_CAP_META_CAPTURE | V4L2_CAP_TOUCH;
+    constexpr __u32 kM2mMask = V4L2_CAP_VIDEO_M2M | V4L2_CAP_VIDEO_M2M_MPLANE;
+    if (!(caps & kCaptureMask) || (caps & kM2mMask))
         return {{"applicable", false}};
     QJsonObject result{{"applicable", true},
                        {"card", driverText(capability.card, sizeof(capability.card))},
                        {"driver", driverText(capability.driver, sizeof(capability.driver))},
-                       {"bus", driverText(capability.bus_info, sizeof(capability.bus_info))}};
+                       {"bus", driverText(capability.bus_info, sizeof(capability.bus_info))},
+                       {"version", static_cast<qint64>(capability.version)},
+                       {"device_caps", static_cast<qint64>(caps)},
+                       {"capabilities", static_cast<qint64>(capability.capabilities)}};
+    const QJsonArray controls = enumerateControls(query);
+    if (query.error != ETIMEDOUT && query.error != EOVERFLOW)
+        query.error = 0;
     int collectionError = 0;
     const QJsonArray modes = enumerateModes(query, caps, collectionError);
     if (!sameDevice())
         return failed(ENODEV);
+    result["controls"] = controls;
     result["modes"] = modes;
     result["error"] = collectionError;
     return result;
@@ -485,6 +657,209 @@ HelperReply runCameraHelper(int directory, const QString &devicePath, const QStr
     return {bytes, 0};
 }
 } // namespace
+
+QStringList formatV4l2Capabilities(quint32 caps)
+{
+    struct Flag {
+        quint32 bit;
+        const char *label;
+    };
+    static constexpr Flag kFlags[] = {
+        {V4L2_CAP_VIDEO_CAPTURE, "Video Capture"},
+        {V4L2_CAP_VIDEO_CAPTURE_MPLANE, "Video Capture (Multi-planar)"},
+        {V4L2_CAP_VIDEO_OUTPUT, "Video Output"},
+        {V4L2_CAP_VIDEO_OUTPUT_MPLANE, "Video Output (Multi-planar)"},
+        {V4L2_CAP_VIDEO_OVERLAY, "Video Overlay"},
+        {V4L2_CAP_VIDEO_OUTPUT_OVERLAY, "Video Output Overlay"},
+        {V4L2_CAP_VIDEO_M2M, "Video Memory-to-Memory"},
+        {V4L2_CAP_VIDEO_M2M_MPLANE, "Video Memory-to-Memory (Multi-planar)"},
+        {V4L2_CAP_META_CAPTURE, "Metadata Capture"},
+        {V4L2_CAP_META_OUTPUT, "Metadata Output"},
+        {V4L2_CAP_TOUCH, "Touch"},
+        {V4L2_CAP_VBI_CAPTURE, "Raw VBI Capture"},
+        {V4L2_CAP_VBI_OUTPUT, "Raw VBI Output"},
+        {V4L2_CAP_SLICED_VBI_CAPTURE, "Sliced VBI Capture"},
+        {V4L2_CAP_SLICED_VBI_OUTPUT, "Sliced VBI Output"},
+        {V4L2_CAP_RDS_CAPTURE, "RDS Capture"},
+        {V4L2_CAP_RDS_OUTPUT, "RDS Output"},
+        {V4L2_CAP_SDR_CAPTURE, "SDR Capture"},
+        {V4L2_CAP_SDR_OUTPUT, "SDR Output"},
+        {V4L2_CAP_TUNER, "Tuner"},
+        {V4L2_CAP_AUDIO, "Audio"},
+        {V4L2_CAP_RADIO, "Radio"},
+        {V4L2_CAP_MODULATOR, "Modulator"},
+        {V4L2_CAP_HW_FREQ_SEEK, "HW Frequency Seek"},
+        {V4L2_CAP_EXT_PIX_FORMAT, "Extended Pixel Format"},
+        {V4L2_CAP_READWRITE, "Read/Write I/O"},
+        {V4L2_CAP_STREAMING, "Streaming"},
+        {V4L2_CAP_IO_MC, "Media Controller I/O"},
+#ifdef V4L2_CAP_EDID
+        {V4L2_CAP_EDID, "EDID"},
+#endif
+    };
+    QStringList names;
+    for (const Flag &flag : kFlags) {
+        if (caps & flag.bit)
+            names.append(trCamera(flag.label));
+    }
+    return names;
+}
+
+QString formatV4l2Version(quint32 version)
+{
+    if (!version)
+        return {};
+    return QStringLiteral("%1.%2.%3")
+        .arg((version >> 16) & 0xffU)
+        .arg((version >> 8) & 0xffU)
+        .arg(version & 0xffU);
+}
+
+QString cameraControlCategory(quint32 id)
+{
+    switch (id) {
+    case V4L2_CID_FOCUS_ABSOLUTE:
+    case V4L2_CID_FOCUS_RELATIVE:
+    case V4L2_CID_FOCUS_AUTO:
+    case V4L2_CID_AUTO_FOCUS_START:
+    case V4L2_CID_AUTO_FOCUS_STOP:
+    case V4L2_CID_AUTO_FOCUS_STATUS:
+    case V4L2_CID_AUTO_FOCUS_RANGE:
+    case V4L2_CID_ZOOM_ABSOLUTE:
+    case V4L2_CID_ZOOM_RELATIVE:
+    case V4L2_CID_ZOOM_CONTINUOUS:
+    case V4L2_CID_PAN_RELATIVE:
+    case V4L2_CID_TILT_RELATIVE:
+    case V4L2_CID_PAN_RESET:
+    case V4L2_CID_TILT_RESET:
+    case V4L2_CID_PAN_ABSOLUTE:
+    case V4L2_CID_TILT_ABSOLUTE:
+    case V4L2_CID_PAN_SPEED:
+    case V4L2_CID_TILT_SPEED:
+    case V4L2_CID_IRIS_ABSOLUTE:
+    case V4L2_CID_IRIS_RELATIVE:
+    case V4L2_CID_IMAGE_STABILIZATION:
+        return QStringLiteral("optics");
+
+    case V4L2_CID_EXPOSURE:
+    case V4L2_CID_EXPOSURE_AUTO:
+    case V4L2_CID_EXPOSURE_ABSOLUTE:
+    case V4L2_CID_EXPOSURE_AUTO_PRIORITY:
+    case V4L2_CID_AUTO_EXPOSURE_BIAS:
+    case V4L2_CID_EXPOSURE_METERING:
+    case V4L2_CID_ISO_SENSITIVITY:
+    case V4L2_CID_ISO_SENSITIVITY_AUTO:
+    case V4L2_CID_WIDE_DYNAMIC_RANGE:
+    case V4L2_CID_SCENE_MODE:
+    case V4L2_CID_3A_LOCK:
+    case V4L2_CID_BACKLIGHT_COMPENSATION:
+    case V4L2_CID_GAIN:
+    case V4L2_CID_AUTOGAIN:
+    case V4L2_CID_POWER_LINE_FREQUENCY:
+    case V4L2_CID_ILLUMINATORS_1:
+    case V4L2_CID_ILLUMINATORS_2:
+        return QStringLiteral("exposure");
+
+    case V4L2_CID_BRIGHTNESS:
+    case V4L2_CID_CONTRAST:
+    case V4L2_CID_SATURATION:
+    case V4L2_CID_HUE:
+    case V4L2_CID_HUE_AUTO:
+    case V4L2_CID_AUTO_WHITE_BALANCE:
+    case V4L2_CID_DO_WHITE_BALANCE:
+    case V4L2_CID_WHITE_BALANCE_TEMPERATURE:
+    case V4L2_CID_AUTO_N_PRESET_WHITE_BALANCE:
+    case V4L2_CID_RED_BALANCE:
+    case V4L2_CID_BLUE_BALANCE:
+    case V4L2_CID_GAMMA:
+    case V4L2_CID_SHARPNESS:
+    case V4L2_CID_CHROMA_AGC:
+    case V4L2_CID_CHROMA_GAIN:
+    case V4L2_CID_COLORFX:
+    case V4L2_CID_COLORFX_CBCR:
+    case V4L2_CID_COLORFX_RGB:
+    case V4L2_CID_HFLIP:
+    case V4L2_CID_VFLIP:
+    case V4L2_CID_ROTATE:
+    case V4L2_CID_BG_COLOR:
+        return QStringLiteral("image");
+
+    case V4L2_CID_PRIVACY:
+#ifdef V4L2_CID_CAMERA_ORIENTATION
+    case V4L2_CID_CAMERA_ORIENTATION:
+#endif
+#ifdef V4L2_CID_CAMERA_SENSOR_ROTATION
+    case V4L2_CID_CAMERA_SENSOR_ROTATION:
+#endif
+    case V4L2_CID_AUDIO_VOLUME:
+    case V4L2_CID_AUDIO_BALANCE:
+    case V4L2_CID_AUDIO_BASS:
+    case V4L2_CID_AUDIO_TREBLE:
+    case V4L2_CID_AUDIO_MUTE:
+    case V4L2_CID_AUDIO_LOUDNESS:
+        return QStringLiteral("hardware");
+
+    default:
+        break;
+    }
+
+    const quint32 ctrlClass = static_cast<quint32>(V4L2_CTRL_ID2WHICH(id));
+    if (ctrlClass == V4L2_CTRL_CLASS_FLASH)
+        return QStringLiteral("exposure");
+    if (ctrlClass == V4L2_CTRL_CLASS_COLORIMETRY)
+        return QStringLiteral("image");
+    if (ctrlClass == V4L2_CTRL_CLASS_IMAGE_SOURCE || ctrlClass == V4L2_CTRL_CLASS_IMAGE_PROC)
+        return QStringLiteral("sensor");
+    return QStringLiteral("other");
+}
+
+QString formatCameraControl(const QJsonObject &ctrl)
+{
+    const QString name = ctrl.value(QStringLiteral("name")).toString().trimmed();
+    if (name.isEmpty())
+        return {};
+    const quint32 type = static_cast<quint32>(ctrl.value(QStringLiteral("type")).toInteger());
+    const quint32 flags = static_cast<quint32>(ctrl.value(QStringLiteral("flags")).toInteger());
+    const bool readOnly = (flags & V4L2_CTRL_FLAG_READ_ONLY) != 0;
+
+    QStringList details;
+    if (type == V4L2_CTRL_TYPE_MENU || type == V4L2_CTRL_TYPE_INTEGER_MENU) {
+        const QJsonArray menu = ctrl.value(QStringLiteral("menu")).toArray();
+        QStringList items;
+        for (const QJsonValue &v : menu) {
+            const QString s = v.toString().trimmed();
+            if (!s.isEmpty())
+                items.append(s);
+        }
+        if (!items.isEmpty()) {
+            if (items.size() <= 5) {
+                details.append(items.join(QStringLiteral(", ")));
+            } else {
+                QStringList head = items.mid(0, 4);
+                details.append(trCamera("%1, … (%2 options)")
+                                   .arg(head.join(QStringLiteral(", ")))
+                                   .arg(items.size()));
+            }
+        }
+    } else if (type == V4L2_CTRL_TYPE_INTEGER || type == V4L2_CTRL_TYPE_INTEGER64) {
+        if (ctrl.contains(QStringLiteral("min")) && ctrl.contains(QStringLiteral("max"))) {
+            const qint64 minVal = ctrl.value(QStringLiteral("min")).toInteger();
+            const qint64 maxVal = ctrl.value(QStringLiteral("max")).toInteger();
+            const QLocale locale;
+            if (minVal < maxVal)
+                details.append(QStringLiteral("%1–%2").arg(locale.toString(minVal), locale.toString(maxVal)));
+            else if (minVal == maxVal)
+                details.append(locale.toString(minVal));
+        }
+    } else if (type == V4L2_CTRL_TYPE_BITMASK) {
+        details.append(trCamera("bitmask"));
+    }
+
+    if (readOnly)
+        details.append(trCamera("read-only"));
+
+    return details.isEmpty() ? name : QStringLiteral("%1 (%2)").arg(name, details.join(QStringLiteral(", ")));
+}
 
 int runCameraQueryHelper(int directory, const QString &path, const QString &node)
 {
