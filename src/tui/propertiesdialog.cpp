@@ -47,9 +47,13 @@ public:
     {
         setModal();
         const bool hasResources = device_.resources && device_.resources->hasInformation();
-        const bool hasUsb = device_.subsystem == "usb" && device_.devtype == "usb_device" && device_.usb;
+        const UsbPropertyKind usbKind = usbPropertyKindFor(device_);
+        const bool hasUsb = usbKind != UsbPropertyKind::None && device_.usb;
         if (hasResources) pages_.append(3);
         if (hasUsb) pages_.append(4);
+        usbKind_ = usbKind;
+        if (usbKind == UsbPropertyKind::TypeCPort) usb_.setText("&USB Type-C");
+        else if (usbKind == UsbPropertyKind::Thunderbolt) usb_.setText("&USB4 / Thunderbolt");
         usb_.setVisible(hasUsb);
         usb_.setEnable(hasUsb);
         usb_.setFocusable(hasUsb);
@@ -97,8 +101,10 @@ private:
     void setPage(int page)
     {
         page_ = page;
-        const std::array<const char*, 5> titles {"General", "Driver", "Details", "Resources", "USB"};
-        setText(display(deviceDisplayName(device_) + " - " + titles.at(pages_.at(page))));
+        const int kind = pages_.at(page);
+        const QString title = kind == 4 ? usbTabTitle(usbKind_)
+            : QString::fromLatin1(std::array<const char*, 4>{"General", "Driver", "Details", "Resources"}.at(static_cast<std::size_t>(kind)));
+        setText(display(deviceDisplayName(device_) + " - " + title));
         general_.setEnable(page != 0);
         driver_.setEnable(page != 1);
         details_.setEnable(page != 2);
@@ -177,7 +183,10 @@ private:
         driver_.setGeometry(FPoint{15, int(h) - 3}, FSize{10, 1});
         details_.setGeometry(FPoint{27, int(h) - 3}, FSize{11, 1});
         resources_.setGeometry(FPoint{40, int(h) - 3}, FSize{13, 1});
-        usb_.setGeometry(FPoint{55, int(h) - 3}, FSize{8, 1});
+        const int usbX = pages_.contains(3) ? 55 : 40;
+        const std::size_t usbWidth = usbKind_ == UsbPropertyKind::Thunderbolt ? 23
+            : usbKind_ == UsbPropertyKind::TypeCPort ? 15 : 8;
+        usb_.setGeometry(FPoint{usbX, int(h) - 3}, FSize{usbWidth, 1});
         close_.setGeometry(FPoint{int(w) - 12, int(h) - 3}, FSize{10, 1});
         text_.scrollTo(scroll);
         FDialog::adjustSize();
@@ -195,6 +204,7 @@ private:
     QString commonReadError_;
     int readerTimer_ = 0;
     int page_ = 0;
+    UsbPropertyKind usbKind_ = UsbPropertyKind::None;
     QVector<int> pages_ {0, 1, 2};
     PropertyPageControl<PropertyTextView> text_{this};
     PropertyPageControl<FButton> general_{"&General", this};

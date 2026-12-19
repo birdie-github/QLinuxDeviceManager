@@ -15,7 +15,19 @@ PropertyPage usbPropertyPage(const UsbProperties &snapshot, const QString &path,
         result.text += section.title + '\n';
         append(propertyFieldsPage(section.fields, columns));
     }
-    const QString note = "Power declarations are not measured consumption. Speed is the kernel-reported link rate.";
+    QString note;
+    switch (snapshot.kind) {
+    case UsbPropertyKind::TypeCPort:
+        note = QStringLiteral("Port roles, USB PD capabilities, alternate modes, and cable metadata from the Linux Type-C subsystem.");
+        break;
+    case UsbPropertyKind::Thunderbolt:
+        note = QStringLiteral("Router, link speed, security level, and DMA protection metadata from the Linux Thunderbolt/USB4 subsystem.");
+        break;
+    case UsbPropertyKind::UsbDevice:
+    case UsbPropertyKind::None:
+        note = QStringLiteral("Power declarations are not measured consumption. Speed is the kernel-reported link rate.");
+        break;
+    }
     result.text += '\n';
     for (const auto &line : columns ? wrapTerminalLine(note, columns) : QStringList{note})
         result.text += line + '\n';

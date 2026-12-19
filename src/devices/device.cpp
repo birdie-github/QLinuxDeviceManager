@@ -5,6 +5,16 @@
 #include <QCoreApplication>
 #include <cstring>
 
+namespace {
+bool isTypecPortName(const QString &name)
+{
+    if (!name.startsWith(QLatin1String("port")) || name.size() <= 4) return false;
+    for (qsizetype i = 4; i < name.size(); ++i)
+        if (!name.at(i).isDigit()) return false;
+    return true;
+}
+} // namespace
+
 const QVector<Category> &categories()
 {
     static const QVector<Category> list = {
@@ -63,6 +73,12 @@ void classify(Device &d)
     } else if (s == "usb") {
         d.category = "usb";
         d.hidden = d.hidden || d.devtype != "usb_device";
+    } else if (s == "typec") {
+        d.category = "usb";
+        d.hidden = d.hidden || !isTypecPortName(n);
+    } else if (s == "thunderbolt") {
+        d.category = "usb";
+        d.hidden = d.hidden || d.devtype != "thunderbolt_device";
     } else if (s == "block") {
         d.category = "disk";
         d.hidden = d.hidden || d.devtype != "disk";
@@ -151,6 +167,33 @@ void nameDevice(Device &d)
             d.nameSource = QStringLiteral("sysfs: %1/chip_name and available vendor_name").arg(d.path);
             return;
         }
+    }
+    if (d.subsystem == "typec" && isTypecPortName(d.sysname)) {
+        d.name = QStringLiteral("USB Type-C Port %1").arg(d.sysname.mid(4));
+        d.nameSource = QStringLiteral("sysfs: %1 (typec port)").arg(d.path);
+        return;
+    }
+    if (d.subsystem == "thunderbolt" && d.devtype == "thunderbolt_device") {
+        const auto devAttr = d.attributes.value("device_name");
+        const auto venAttr = d.attributes.value("vendor_name");
+        const QString dev = devAttr.state == ReadState::Available ? devAttr.value.trimmed() : QString();
+        const QString ven = venAttr.state == ReadState::Available ? venAttr.value.trimmed() : QString();
+        const bool hostRouter = d.sysname.endsWith(QLatin1String("-0"));
+        if (!dev.isEmpty()) {
+            const bool hasVen = !ven.isEmpty() && !dev.startsWith(ven, Qt::CaseInsensitive);
+            d.name = hasVen ? ven + QLatin1Char(' ') + dev : dev;
+            if (hostRouter && !d.name.contains(QLatin1String("router"), Qt::CaseInsensitive)
+                && !d.name.contains(QLatin1String("host"), Qt::CaseInsensitive)) {
+                d.name += QStringLiteral(" (Host Router)");
+            }
+            d.nameSource = QStringLiteral("sysfs: %1/device_name and available vendor_name").arg(d.path);
+            return;
+        }
+        d.name = hostRouter
+            ? QStringLiteral("USB4 / Thunderbolt Host Router (%1)").arg(d.sysname)
+            : QStringLiteral("USB4 / Thunderbolt Device (%1)").arg(d.sysname);
+        d.nameSource = QStringLiteral("sysfs: %1 (thunderbolt device)").arg(d.path);
+        return;
     }
     // Replace generic database root-hub text only for verified Linux root hubs.
     if (d.subsystem == "usb") {

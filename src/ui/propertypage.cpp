@@ -47,7 +47,7 @@ PropertyPageWidgets setupPropertyPage(QWidget *page, const QString &heading,
 
     auto *copyButton = new QPushButton(copyCaption, page);
     layout->addWidget(copyButton);
-    return {groups, copyButton};
+    return {groups, copyButton, notice};
 }
 
 // Only report content scrolls; tab actions stay above the dialog-wide footer.

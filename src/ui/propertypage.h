@@ -7,6 +7,7 @@
 #include <QString>
 
 class QDialog;
+class QLabel;
 class QPushButton;
 class QVBoxLayout;
 class QWidget;
@@ -21,6 +22,7 @@ struct PropertyPageOptions {
 struct PropertyPageWidgets {
     QVBoxLayout *groups;
     QPushButton *copyButton;
+    QLabel *notice = nullptr;
 };
 
 // Call once on a widget without a layout. Children are owned by page.

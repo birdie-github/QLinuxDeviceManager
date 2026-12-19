@@ -157,6 +157,8 @@ void PropertiesDialog::setPageVisible(QWidget *page, bool visible, const QString
     if (visible && existing < 0) {
         if (index < 0) tabs_->addTab(page, title);
         else tabs_->insertTab(index, page, title);
+    } else if (visible && existing >= 0) {
+        if (tabs_->tabText(existing) != title) tabs_->setTabText(existing, title);
     } else if (!visible && existing >= 0) {
         tabs_->removeTab(existing);
         page->hide();
@@ -212,12 +214,18 @@ void PropertiesDialog::rebuildDisplay()
 
 void PropertiesDialog::rebuildUsb()
 {
-    const bool applicable = device().subsystem == "usb" && device().devtype == "usb_device";
+    const UsbPropertyKind kind = usbPropertyKindFor(device());
+    const bool applicable = kind != UsbPropertyKind::None;
     const int detailsIndex = tabs_->indexOf(detailsPage_);
-    setPageVisible(usbPage_, applicable, tr("USB"), detailsIndex >= 0 ? detailsIndex : 2);
-    if (applicable) usbPage_->setSnapshot(snapshot_.usb, snapshot_.values.value("sysfs/version"),
-                                        snapshot_.values.value("sysfs/speed"), device().path);
-    else usbPage_->clear();
+    setPageVisible(usbPage_, applicable, usbTabTitle(kind), detailsIndex >= 0 ? detailsIndex : 2);
+    if (applicable) {
+        UsbProperties data = snapshot_.usb;
+        if (data.kind == UsbPropertyKind::None) data.kind = kind;
+        usbPage_->setSnapshot(data, snapshot_.values.value("sysfs/version"),
+                              snapshot_.values.value("sysfs/speed"), device().path);
+    } else {
+        usbPage_->clear();
+    }
 }
 
 void PropertiesDialog::rebuildPcie()

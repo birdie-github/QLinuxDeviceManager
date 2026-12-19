@@ -156,6 +156,10 @@ Inventory collectInventory(const std::function<bool()> &cancelled)
         }
         if (d.subsystem == "usb" && d.devtype == "usb_device")
             d.attributes.insert("manufacturer", readAttribute(d.path + "/manufacturer"));
+        if (d.subsystem == "thunderbolt" && d.devtype == "thunderbolt_device") {
+            d.attributes.insert("vendor_name", readAttribute(d.path + "/vendor_name"));
+            d.attributes.insert("device_name", readAttribute(d.path + "/device_name"));
+        }
         if (d.subsystem == "drm" && d.sysname.contains('-')) {
             d.attributes.insert("status", readAttribute(d.path + "/status"));
             d.attributes.insert("enabled", readAttribute(d.path + "/enabled"));
@@ -177,7 +181,7 @@ Inventory collectInventory(const std::function<bool()> &cancelled)
             }
             d.resources = std::make_shared<const DeviceResources>(std::move(resources));
         }
-        if (d.subsystem == "usb" && d.devtype == "usb_device") {
+        if (usbPropertyKindFor(d) != UsbPropertyKind::None) {
             const int fd = open(path.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
             const int error = fd < 0 ? errno : 0;
             auto usb = collectUsbProperties(fd, d, error);

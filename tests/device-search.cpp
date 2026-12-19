@@ -863,5 +863,163 @@ int main(int argc, char **argv)
               && wirelessRegulatoryText(hw) == "US (FCC)",
               "Wireless hardware standards and regulatory text format cleanly");
     }
+
+    {
+        // USB Type-C and USB4 / Thunderbolt classification, naming, and formatting.
+        const auto av = [](const QString &v) { return Attribute {ReadState::Available, v, 0}; };
+        Device tcPort;
+        tcPort.path = "/sys/devices/platform/USBC000:00/typec/port0";
+        tcPort.sysname = "port0";
+        tcPort.subsystem = "typec";
+        tcPort.devtype = "typec_port";
+        classify(tcPort);
+        nameDevice(tcPort);
+        check(tcPort.category == "usb" && !tcPort.hidden && tcPort.name == "USB Type-C Port 0"
+              && usbPropertyKindFor(tcPort) == UsbPropertyKind::TypeCPort
+              && usbTabTitle(UsbPropertyKind::TypeCPort) == "USB Type-C",
+              "Type-C ports are visible under USB with dedicated tab title");
+
+        Device tcPartner = tcPort;
+        tcPartner.path += "/port0-partner";
+        tcPartner.sysname = "port0-partner";
+        tcPartner.devtype = "typec_partner";
+        classify(tcPartner);
+        check(tcPartner.category == "usb" && tcPartner.hidden
+              && usbPropertyKindFor(tcPartner) == UsbPropertyKind::None,
+              "Type-C partner/cable child nodes stay hidden from the device tree");
+
+        Device tbHost;
+        tbHost.path = "/sys/devices/pci0000:00/0000:00:0d.3/domain0/0-0";
+        tbHost.sysname = "0-0";
+        tbHost.subsystem = "thunderbolt";
+        tbHost.devtype = "thunderbolt_device";
+        tbHost.attributes.insert("vendor_name", av("Intel"));
+        tbHost.attributes.insert("device_name", av("Gen16"));
+        classify(tbHost);
+        nameDevice(tbHost);
+        check(tbHost.category == "usb" && !tbHost.hidden && tbHost.name == "Intel Gen16 (Host Router)"
+              && usbPropertyKindFor(tbHost) == UsbPropertyKind::Thunderbolt
+              && usbTabTitle(UsbPropertyKind::Thunderbolt) == "USB4 / Thunderbolt",
+              "Thunderbolt/USB4 routers are visible under USB with dedicated tab title");
+
+        Device tbDomain;
+        tbDomain.path = "/sys/devices/pci0000:00/0000:00:0d.3/domain0";
+        tbDomain.sysname = "domain0";
+        tbDomain.subsystem = "thunderbolt";
+        tbDomain.devtype = "thunderbolt_domain";
+        classify(tbDomain);
+        check(tbDomain.category == "usb" && tbDomain.hidden
+              && usbPropertyKindFor(tbDomain) == UsbPropertyKind::None,
+              "Thunderbolt domain wrapper nodes stay hidden from the device tree");
+
+        UsbProperties tcData;
+        tcData.kind = UsbPropertyKind::TypeCPort;
+        tcData.typec.state = av(QString());
+        tcData.typec.portName = "port0";
+        tcData.typec.typecRevision = "1.3";
+        tcData.typec.pdRevision = "3.0";
+        tcData.typec.usbCapability = "usb2 [usb3]";
+        tcData.typec.physicalLocation = "Upper left";
+        tcData.typec.powerRole = "source [sink]";
+        tcData.typec.powerOperationMode = "usb_power_delivery";
+        tcData.typec.vconnSource = "no";
+        tcData.typec.dataRole = "host [device]";
+        tcData.typec.portAltModes = {
+            {"port0.0", "8087", {}, false},
+            {"port0.2", "ff01", {}, true}
+        };
+        tcData.typec.partnerPresent = true;
+        tcData.typec.partnerPath = tcPort.path + "/port0-partner";
+        tcData.typec.partnerPdSupported = "yes";
+        tcData.typec.partnerPdRevision = "3.0";
+        tcData.typec.partnerSourcePdos = {
+            {"1:fixed_supply", "fixed_supply", 1, 5000, 0, 0, 3000, 0},
+            {"4:fixed_supply", "fixed_supply", 4, 20000, 0, 0, 5000, 0}
+        };
+        tcData.typec.cablePresent = true;
+        tcData.typec.cablePath = tcPort.path + "/port0-cable";
+        tcData.typec.cableType = "passive";
+        tcData.typec.cablePlugType = "type-c";
+        const auto tcSections = usbPropertySections(tcData, {}, {}, tcPort.path);
+        QStringList tcLines, tcSources;
+        for (const UsbSection &s : tcSections)
+            for (const PropertyEntry &f : s.fields) {
+                tcLines.append(s.title + '/' + f.label + ": " + f.value);
+                tcSources.append(f.source);
+            }
+        const QString tcAll = tcLines.join('\n');
+        const QString tcTooltips = tcSources.join('\n');
+        check(tcAll.contains("Type-C port/Port: USB Type-C Port 0 · Type-C 1.3 · USB PD 3.0")
+              && tcAll.contains("Type-C port/Capabilities: USB 3 · Upper left")
+              && tcAll.contains("Type-C port/Power role: Sink · USB Power Delivery · VCONN off")
+              && tcAll.contains("Type-C port/Data role: Device")
+              && tcAll.contains("Type-C port/Alt modes: Thunderbolt (0x8087) · DisplayPort (0xff01, active)")
+              && tcAll.contains("Connected partner/Power Delivery: USB PD 3.0 · Source up to 20 V / 5 A (100 W)")
+              && tcAll.contains("Cable/Cable: Passive · Type-C")
+              && tcTooltips.contains("Source PDO 1: 5 V / 3 A (15 W) [Fixed]")
+              && tcTooltips.contains("Source PDO 4: 20 V / 5 A (100 W) [Fixed]"),
+              "Type-C port sections summarize roles, alt modes, partner PD profiles, and cable");
+
+        UsbProperties emptyPort;
+        emptyPort.kind = UsbPropertyKind::TypeCPort;
+        emptyPort.typec.state = av(QString());
+        emptyPort.typec.portName = "port1";
+        emptyPort.typec.powerRole = "source [sink]";
+        emptyPort.typec.powerOperationMode = "default";
+        const auto emptySections = usbPropertySections(emptyPort, {}, {}, "/sys/devices/platform/USBC000:00/typec/port1");
+        check(emptySections.size() == 1
+              && emptySections.first().fields.last().label == "Partner"
+              && emptySections.first().fields.last().value == "None connected",
+              "Empty Type-C port stays compact in a single section with None connected");
+
+        UsbProperties tbHostData;
+        tbHostData.kind = UsbPropertyKind::Thunderbolt;
+        tbHostData.thunderbolt.state = av(QString());
+        tbHostData.thunderbolt.sysname = "0-0";
+        tbHostData.thunderbolt.isHostRouter = true;
+        tbHostData.thunderbolt.generation = "4";
+        tbHostData.thunderbolt.usb4Version = "1.0";
+        tbHostData.thunderbolt.usb4Ports = {{"usb4_port1", "none"}, {"usb4_port3", "usb4"}};
+        tbHostData.thunderbolt.uniqueId = "74578780-c1b5-229e-ffff-ffffffffffff";
+        tbHostData.thunderbolt.domainPath = tbDomain.path;
+        tbHostData.thunderbolt.domainSecurity = "user";
+        tbHostData.thunderbolt.domainDmaProtection = "1";
+        tbHostData.thunderbolt.authorized = "1";
+        const auto tbHostSections = usbPropertySections(tbHostData, {}, {}, tbHost.path);
+        QStringList tbHostLines;
+        for (const UsbSection &s : tbHostSections)
+            for (const PropertyEntry &f : s.fields)
+                tbHostLines.append(s.title + '/' + f.label + ": " + f.value);
+        const QString tbHostAll = tbHostLines.join('\n');
+        check(tbHostAll.contains("USB4 / Thunderbolt/Protocol: USB4 v1.0 (Generation 4) · Host router")
+              && tbHostAll.contains("USB4 / Thunderbolt/USB4 ports: 2 ports (Port 1: No link · Port 3: USB4)")
+              && tbHostAll.contains("Security and authorization/Domain: Security: User approval · Kernel DMA protection enabled")
+              && tbHostAll.contains("Security and authorization/Status: Authorized"),
+              "USB4 host router sections format protocol, ports, security, and DMA protection");
+
+        UsbProperties tbDevData;
+        tbDevData.kind = UsbPropertyKind::Thunderbolt;
+        tbDevData.thunderbolt.state = av(QString());
+        tbDevData.thunderbolt.sysname = "0-1";
+        tbDevData.thunderbolt.generation = "3";
+        tbDevData.thunderbolt.rxSpeed = "20.0 Gb/s";
+        tbDevData.thunderbolt.txSpeed = "20.0 Gb/s";
+        tbDevData.thunderbolt.rxLanes = "2";
+        tbDevData.thunderbolt.txLanes = "2";
+        tbDevData.thunderbolt.nvmVersion = "36.0";
+        tbDevData.thunderbolt.authorized = "2";
+        tbDevData.thunderbolt.boot = "1";
+        const auto tbDevSections = usbPropertySections(tbDevData, {}, {}, tbHost.path + "/0-1");
+        QStringList tbDevLines;
+        for (const UsbSection &s : tbDevSections)
+            for (const PropertyEntry &f : s.fields)
+                tbDevLines.append(s.title + '/' + f.label + ": " + f.value);
+        const QString tbDevAll = tbDevLines.join('\n');
+        check(tbDevAll.contains("USB4 / Thunderbolt/Protocol: Thunderbolt 3 (Generation 3)")
+              && tbDevAll.contains("USB4 / Thunderbolt/Link speed: 40 Gbps (20 Gbps × 2 lanes)")
+              && tbDevAll.contains("USB4 / Thunderbolt/Firmware: NVM 36.0")
+              && tbDevAll.contains("Security and authorization/Status: Authorized (secure key) · Connected at boot"),
+              "Attached Thunderbolt device sections compute total link speed, NVM, and secure authorization");
+    }
     return failures ? 1 : 0;
 }

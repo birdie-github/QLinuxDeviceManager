@@ -3,6 +3,8 @@
 #include <QCoreApplication>
 #include <QWidget>
 
+class QLabel;
+class QPushButton;
 class QVBoxLayout;
 struct Attribute;
 struct UsbProperties;
@@ -19,6 +21,8 @@ public:
     void clear();
 
 private:
+    QLabel *notice_ = nullptr;
+    QPushButton *copyButton_ = nullptr;
     QVBoxLayout *groups_ = nullptr;
     QString copyText_;
 };
