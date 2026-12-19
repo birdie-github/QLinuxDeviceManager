@@ -17,15 +17,14 @@ endif()
 include(CheckCXXSourceCompiles)
 include(CMakePushCheckState)
 cmake_push_check_state(RESET)
-set(CMAKE_REQUIRED_LIBRARIES Qt6::Gui)
 set(CMAKE_REQUIRED_INCLUDES ${GPU_LINK_VULKAN_INCLUDE_DIR})
-check_cxx_source_compiles("#include <QVulkanInstance>
+check_cxx_source_compiles("#define VK_NO_PROTOTYPES 1
 #include <vulkan/vulkan.h>
-int main() { QVulkanInstance instance; VkPhysicalDevicePCIBusInfoPropertiesEXT p{}; (void)p; }"
-    GPU_LINK_QT_VULKAN_INSTANCE)
+int main() { uint32_t v = VK_API_VERSION_1_1; VkPhysicalDevicePCIBusInfoPropertiesEXT p{}; (void)v; (void)p; }"
+    GPU_LINK_VULKAN_HEADERS)
 cmake_pop_check_state()
-if(NOT GPU_LINK_QT_VULKAN_INSTANCE)
-    list(APPEND QLDM_MISSING_DEPENDENCIES "Qt Vulkan support or compatible Vulkan headers (GPU link test)")
+if(NOT GPU_LINK_VULKAN_HEADERS)
+    list(APPEND QLDM_MISSING_DEPENDENCIES "Compatible Vulkan 1.1 headers with VK_EXT_pci_bus_info (GPU link test)")
     return()
 endif()
 set(GPU_LINK_SHADER "${CMAKE_CURRENT_SOURCE_DIR}/resources/embedded/gpulink/waves.glsl")
