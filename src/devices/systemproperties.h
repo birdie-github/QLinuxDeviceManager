@@ -1,9 +1,11 @@
 #pragma once
+#include "cputopology.h"
 #include "device.h"
 #include "secureboot.h"
-#include "cputopology.h"
-#include <QThread>
 #include <QSet>
+#include <QStringList>
+#include <QThread>
+#include <QVector>
 
 struct FirmwareMemoryDevice {
     int index = 0; // Firmware record index, not a socket/channel identifier.
@@ -35,10 +37,120 @@ struct ExpansionSlots {
     QVector<ExpansionSlot> records;
 };
 
+struct CpuFrequencyTier {
+    qulonglong khz = 0;
+    QSet<int> cpus;
+};
+
+struct CpuPolicyOverride {
+    qulonglong minKhz = 0;
+    qulonglong maxKhz = 0;
+    QSet<int> cpus;
+};
+
+struct CpuFrequencyGroup {
+    int kind = 0; // 0=unspecified, 1=performance, 2=efficiency
+    QString package;
+    QSet<int> cpus;
+    QStringList governors;
+    QStringList availableGovernors;
+    QStringList epps;
+    qulonglong minKhz = 0;
+    qulonglong baseMinKhz = 0;
+    qulonglong baseMaxKhz = 0;
+    qulonglong maxMinKhz = 0;
+    qulonglong maxMaxKhz = 0;
+    qulonglong policyMinKhz = 0;
+    qulonglong policyMaxKhz = 0;
+    bool policyDiffers = false;
+    QVector<CpuFrequencyTier> maxTiers; // Sorted descending by khz.
+    QVector<CpuPolicyOverride> policyOverrides;
+};
+
+struct CpuCppcTier {
+    qulonglong highestPerf = 0;
+    QSet<int> cpus;
+};
+
+struct CpuCppcInfo {
+    bool present = false;
+    qulonglong lowestFreqMhz = 0;
+    qulonglong nominalFreqMhz = 0;
+    qulonglong lowestPerf = 0;
+    qulonglong lowestNonlinearPerf = 0;
+    qulonglong nominalPerf = 0;
+    qulonglong guaranteedPerf = 0;
+    qulonglong highestPerfMin = 0;
+    qulonglong highestPerfMax = 0;
+    QVector<CpuCppcTier> ranking; // Descending by highestPerf.
+    QString source;
+};
+
+struct CpuIdleState {
+    QString name;
+    QString description;
+    qulonglong latencyUs = 0;
+    qulonglong residencyUs = 0;
+    bool disabled = false;
+};
+
+struct CpuIdleInfo {
+    bool present = false;
+    QString driver;
+    QVector<CpuIdleState> states;
+    QString source;
+};
+
+struct CpuPowerInfo {
+    Attribute scalingStatus;
+    QString scalingDriver;
+    QVector<CpuFrequencyGroup> frequencyGroups;
+    QString scalingSource;
+    CpuCppcInfo cppc;
+    CpuIdleInfo idle;
+};
+
+struct CpuVulnerability {
+    enum class State { Vulnerable, Mitigated, NotAffected, Unknown };
+    QString id;
+    QString status;
+    State state = State::Unknown;
+};
+
+struct CpuVulnerabilities {
+    Attribute status;
+    QVector<CpuVulnerability> entries;
+    QString source;
+};
+
+struct NumaNodeInfo {
+    int id = 0;
+    QString cpuList;
+    qulonglong memTotalBytes = 0;
+};
+
+struct CpuSmbiosSocket {
+    QString designation;
+    int externalClockMhz = 0;
+    int maxSpeedMhz = 0;
+    int currentSpeedMhz = 0;
+    double voltage = 0.0;
+};
+
+struct CpuSmbiosSockets {
+    Attribute status;
+    QVector<CpuSmbiosSocket> records;
+    QString source;
+};
+
 struct SystemProperties {
     ExpansionSlots expansionSlots;
     QVector<CpuCoreGroup> cpuGroups;
     QVector<CpuCacheRecord> cpuCaches;
+    CpuPowerInfo cpuPower;
+    CpuVulnerabilities cpuVulnerabilities;
+    QVector<NumaNodeInfo> numaNodes;
+    CpuSmbiosSockets cpuSockets;
     Attribute gpuRebarStatus;
     QVector<GpuResizableBar> gpuRebar;
     FirmwareMemoryInformation memoryDevices;
@@ -49,6 +161,9 @@ struct SystemProperties {
 
 // Pure parsers shared with fixtures; no commands or shell evaluation.
 Attribute parseCpuInstructionSets(const QString &cpuinfo);
+QHash<QString, Attribute> parseCpuExtraInfo(const QString &cpuinfo);
+CpuVulnerability parseCpuVulnerability(const QString &id, const QString &text);
+bool parseCpuSmbiosSocket(const QByteArray &raw, CpuSmbiosSocket &socket);
 Attribute parseResizableBarSizes(const QString &text);
 Attribute parseResizableBarAllocation(const QString &resources, int bar);
 Attribute parseOsName(const QString &text);

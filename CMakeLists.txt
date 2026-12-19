@@ -100,6 +100,7 @@ if(TUI)
             src/tui/systempages/operatingsystempage.cpp
             src/tui/systempages/motherboardpage.cpp
             src/tui/systempages/processorpage.cpp
+            src/tui/systempages/powerclockspage.cpp
             src/tui/systempages/rampage.cpp
             src/tui/treeprojection.h src/tui/treeprojection.cpp
             src/tui/inventoryfilter.h src/tui/inventoryfilter.cpp

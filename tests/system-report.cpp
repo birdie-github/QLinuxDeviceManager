@@ -50,5 +50,34 @@ int main(int argc, char **argv)
     const QString sharing = detailed.rows.value(0).value(2);
     check(compact.rows.value(0).value(2) == "Private per core" && sharing.contains("0,2") && sharing.contains("1,3"),
           "Compact SMT topology retains explicit domains in detailed output");
+
+    CpuFrequencyGroup freqGroup;
+    freqGroup.kind = 1;
+    freqGroup.cpus = {0, 1, 2, 3};
+    freqGroup.minKhz = 400000;
+    freqGroup.baseMinKhz = 1900000;
+    freqGroup.baseMaxKhz = 1900000;
+    freqGroup.maxMinKhz = 4700000;
+    freqGroup.maxMaxKhz = 4800000;
+    freqGroup.maxTiers = {{4800000, {2}}, {4700000, {0, 1, 3}}};
+    const QString range = systemFrequencyGroupRange(freqGroup);
+    const QString details = systemFrequencyGroupRangeDetails(freqGroup);
+    check(range.contains("0.40") && range.contains("4.80 GHz") && range.contains("per-CPU max: 4.70")
+          && range.contains("Base 1.90 GHz"),
+          "Heterogeneous per-CPU max clocks stay summarized inside one core group");
+    check(details.contains("4.80 GHz — CPU 2 (fastest)") && details.contains("4.70 GHz — CPUs 0-1,3"),
+          "Frequency tooltip ranks fastest CPU tier first with aligned frequency prefix");
+
+    freqGroup.maxMinKhz = 3300000;
+    freqGroup.maxMaxKhz = 3300000;
+    freqGroup.maxTiers = {{3300000, {12, 13, 14, 15}}};
+    freqGroup.cpus = {12, 13, 14, 15};
+    freqGroup.policyDiffers = true;
+    freqGroup.policyMinKhz = 400000;
+    freqGroup.policyMaxKhz = 3300000;
+    freqGroup.policyOverrides = {{400000, 400000, {14}}};
+    check(systemFrequencyGroupRange(freqGroup).contains("Policy limited on CPU 14")
+          && systemFrequencyGroupRangeDetails(freqGroup).contains("0.40–0.40 GHz — CPU 14"),
+          "Per-CPU scaling policy overrides stay inside their core group with tooltip details");
     return failures ? 1 : 0;
 }

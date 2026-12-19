@@ -211,5 +211,35 @@ int main(int argc, char **argv)
           "Non-certificate signatures are counted without inventing certificate dates");
     check(parseMokCertificates(QByteArray(1024 * 1024 + 1, char(0))).status.error == EOVERFLOW,
           "MOK input is bounded");
+
+    const auto extraCpu = parseCpuExtraInfo(
+        "processor\t: 0\nvendor_id\t: AuthenticAMD\nclflush size\t: 64\naddress sizes\t: 48 bits physical, 48 bits virtual\n");
+    check(extraCpu.value("cpu_vendor").value == "AuthenticAMD"
+          && extraCpu.value("cpu_clflush").value == "64"
+          && extraCpu.value("cpu_address_sizes").value == "48 bits physical, 48 bits virtual",
+          "Extra /proc/cpuinfo vendor, cache line and address sizes are parsed");
+
+    check(parseCpuVulnerability("meltdown", "Not affected").state == CpuVulnerability::State::NotAffected
+          && parseCpuVulnerability("spectre_v2", "Mitigation: Enhanced IBRS").state == CpuVulnerability::State::Mitigated
+          && parseCpuVulnerability("retbleed", "Vulnerable").state == CpuVulnerability::State::Vulnerable,
+          "Kernel CPU vulnerability states classify accurately");
+
+    // Synthetic SMBIOS Type 4 (populated FP8 socket, 1.2 V, 100 MHz ext clock, 5125 MHz max).
+    QByteArray type4(0x20, '\0');
+    type4[0] = 4;
+    type4[1] = 0x20;
+    type4[0x04] = 1; // Socket Designation string index 1
+    type4[0x11] = static_cast<char>(0x80 | 12); // 1.2 V
+    type4[0x12] = 100; type4[0x13] = 0; // 100 MHz external clock
+    type4[0x14] = static_cast<char>(5125 & 0xff); type4[0x15] = static_cast<char>((5125 >> 8) & 0xff);
+    type4[0x18] = 0x41; // Populated + Enabled
+    type4.append("FP8\0\0", 5);
+    CpuSmbiosSocket sock;
+    check(parseCpuSmbiosSocket(type4, sock) && sock.designation == "FP8"
+          && sock.externalClockMhz == 100 && sock.maxSpeedMhz == 5125
+          && sock.voltage > 1.19 && sock.voltage < 1.21,
+          "Populated SMBIOS Type 4 processor record decodes accurately");
+    type4[0x18] = 0x00; // Unpopulated socket
+    check(!parseCpuSmbiosSocket(type4, sock), "Unpopulated SMBIOS Type 4 socket is skipped");
     return failures ? 1 : 0;
 }

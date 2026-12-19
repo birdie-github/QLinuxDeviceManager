@@ -172,3 +172,317 @@ SystemProcessorTable systemProcessorTable(const SystemProperties &snapshot, cons
     if (table.rows.isEmpty()) table.status = Text::tr("Unavailable");
     return table;
 }
+
+namespace {
+QString formatGhzFromKhz(qulonglong khz)
+{
+    return QLocale().toString(static_cast<double>(khz) / 1000000.0, 'f', 2);
+}
+
+QString formatGhzFromMhz(qulonglong mhz)
+{
+    return QLocale().toString(static_cast<double>(mhz) / 1000.0, 'f', 2);
+}
+
+QString singleIdentityToken(const SystemProperties &snapshot, const QString &key)
+{
+    const Attribute value = snapshot.values.value(key);
+    if (value.state != ReadState::Available || value.value.isEmpty()) return {};
+    const QStringList groups = value.value.split('\n', Qt::SkipEmptyParts);
+    if (groups.size() != 1) return {};
+    return groups.constFirst().section('\t', 1);
+}
+} // namespace
+
+QString systemProcessorIdentitySummary(const SystemProperties &snapshot)
+{
+    QStringList parts;
+    const Attribute vendor = snapshot.values.value("cpu_vendor");
+    if (vendor.state == ReadState::Available && !vendor.value.isEmpty())
+        parts.append(vendor.value);
+
+    const QString family = singleIdentityToken(snapshot, QStringLiteral("cpu_family"));
+    const QString model = singleIdentityToken(snapshot, QStringLiteral("cpu_model_id"));
+    const QString stepping = singleIdentityToken(snapshot, QStringLiteral("cpu_stepping"));
+    const QString microcode = singleIdentityToken(snapshot, QStringLiteral("cpu_microcode"));
+
+    QStringList fms;
+    if (!family.isEmpty()) fms.append(Text::tr("Family %1").arg(family));
+    if (!model.isEmpty()) fms.append(Text::tr("Model %1").arg(model));
+    if (!stepping.isEmpty()) fms.append(Text::tr("Stepping %1").arg(stepping));
+    if (!fms.isEmpty()) parts.append(fms.join(QStringLiteral(", ")));
+    if (!microcode.isEmpty()) parts.append(Text::tr("Microcode %1").arg(microcode));
+
+    if (!parts.isEmpty()) return parts.join(QStringLiteral(" · "));
+
+    // Heterogeneous per-CPU identity fallback.
+    QStringList lines;
+    for (const auto &field : cpuIdentityFields) {
+        const Attribute attr = snapshot.values.value(QLatin1String(field.key));
+        if (attr.state == ReadState::Available) {
+            lines.append(systemFieldCaption(SystemPage::Processor, QLatin1String(field.key)) + ": "
+                         + systemProcessorValue(snapshot, QLatin1String(field.key), attr));
+        }
+    }
+    return lines.isEmpty() ? Text::tr("Unavailable") : lines.join('\n');
+}
+
+QString systemProcessorTopologySummary(const SystemProperties &snapshot)
+{
+    QStringList parts;
+    const Attribute sockets = snapshot.values.value("sockets");
+    if (sockets.state == ReadState::Available) {
+        const int n = sockets.value.toInt();
+        parts.append(n == 1 ? Text::tr("1 socket") : Text::tr("%1 sockets").arg(n));
+    }
+    const Attribute cores = snapshot.values.value("cores");
+    if (cores.state == ReadState::Available) {
+        const int n = cores.value.toInt();
+        parts.append(n == 1 ? Text::tr("1 physical core") : Text::tr("%1 physical cores").arg(n));
+    }
+    const Attribute logical = snapshot.values.value("logical");
+    const Attribute online = snapshot.values.value("online");
+    if (logical.state == ReadState::Available) {
+        const int n = logical.value.toInt();
+        if (online.state == ReadState::Available && online.value != logical.value)
+            parts.append(Text::tr("%1 logical CPUs (%2 online)").arg(logical.value, online.value));
+        else
+            parts.append(n == 1 ? Text::tr("1 logical CPU") : Text::tr("%1 logical CPUs").arg(n));
+    }
+    const Attribute smt = snapshot.values.value("smt");
+    if (smt.state == ReadState::Available) {
+        if (smt.value == QLatin1String("on")) parts.append(Text::tr("SMT enabled"));
+        else if (smt.value == QLatin1String("off")) parts.append(Text::tr("SMT disabled"));
+        else if (smt.value == QLatin1String("forceoff")) parts.append(Text::tr("SMT disabled by policy"));
+        else if (smt.value == QLatin1String("notsupported")) parts.append(Text::tr("SMT not supported"));
+    }
+    return parts.isEmpty() ? Text::tr("Unavailable") : parts.join(QStringLiteral(" · "));
+}
+
+QString systemProcessorAddressingSummary(const SystemProperties &snapshot)
+{
+    QStringList parts;
+    const Attribute addr = snapshot.values.value("cpu_address_sizes");
+    if (addr.state == ReadState::Available && !addr.value.isEmpty())
+        parts.append(addr.value);
+    const Attribute clflush = snapshot.values.value("cpu_clflush");
+    if (clflush.state == ReadState::Available && !clflush.value.isEmpty())
+        parts.append(Text::tr("%1 B cache line").arg(clflush.value));
+    return parts.join(QStringLiteral(" · "));
+}
+
+QString systemProcessorSocketSummary(const SystemProperties &snapshot)
+{
+    const CpuSmbiosSockets &sockets = snapshot.cpuSockets;
+    if (sockets.status.state == ReadState::PermissionDenied)
+        return administrativeReadValue(sockets.status);
+    if (sockets.status.state != ReadState::Available || sockets.records.isEmpty())
+        return {};
+    const QLocale locale;
+    QStringList lines;
+    for (const CpuSmbiosSocket &sock : sockets.records) {
+        QStringList parts;
+        if (!sock.designation.isEmpty()) parts.append(sock.designation);
+        if (sock.externalClockMhz > 0)
+            parts.append(Text::tr("%1 MHz ext. clock").arg(locale.toString(sock.externalClockMhz)));
+        if (sock.maxSpeedMhz > 0)
+            parts.append(Text::tr("%1 GHz max").arg(formatGhzFromMhz(static_cast<qulonglong>(sock.maxSpeedMhz))));
+        if (sock.voltage > 0.0)
+            parts.append(Text::tr("%1 V").arg(locale.toString(sock.voltage, 'f', 1)));
+        if (!parts.isEmpty()) lines.append(parts.join(QStringLiteral(" · ")));
+    }
+    return lines.join('\n');
+}
+
+QString systemNumaSummary(const SystemProperties &snapshot)
+{
+    if (snapshot.numaNodes.size() <= 1) return {};
+    const QLocale locale;
+    QStringList parts;
+    for (const NumaNodeInfo &node : snapshot.numaNodes) {
+        QString item = Text::tr("Node %1: CPUs %2").arg(node.id).arg(node.cpuList.isEmpty() ? Text::tr("none") : node.cpuList);
+        if (node.memTotalBytes > 0)
+            item += QStringLiteral(" (%1)").arg(locale.formattedDataSize(static_cast<qlonglong>(node.memTotalBytes), 1, QLocale::DataSizeIecFormat));
+        parts.append(item);
+    }
+    return parts.join(QStringLiteral(" · "));
+}
+
+QString systemVulnerabilityName(const QString &id)
+{
+    static const QHash<QString, QString> known {
+        {QStringLiteral("gather_data_sampling"), QStringLiteral("Gather Data Sampling (GDS)")},
+        {QStringLiteral("ghostwrite"), QStringLiteral("GhostWrite")},
+        {QStringLiteral("indirect_target_selection"), QStringLiteral("Indirect Target Selection (ITS)")},
+        {QStringLiteral("itlb_multihit"), QStringLiteral("iTLB Multihit")},
+        {QStringLiteral("l1tf"), QStringLiteral("L1TF")},
+        {QStringLiteral("mds"), QStringLiteral("MDS")},
+        {QStringLiteral("meltdown"), QStringLiteral("Meltdown")},
+        {QStringLiteral("mmio_stale_data"), QStringLiteral("MMIO Stale Data")},
+        {QStringLiteral("old_microcode"), QStringLiteral("Old Microcode")},
+        {QStringLiteral("reg_file_data_sampling"), QStringLiteral("Register File Data Sampling (RFDS)")},
+        {QStringLiteral("retbleed"), QStringLiteral("Retbleed")},
+        {QStringLiteral("spec_rstack_overflow"), QStringLiteral("Speculative Return Stack Overflow (SRSO)")},
+        {QStringLiteral("spec_store_bypass"), QStringLiteral("Speculative Store Bypass (SSB)")},
+        {QStringLiteral("spectre_v1"), QStringLiteral("Spectre v1")},
+        {QStringLiteral("spectre_v2"), QStringLiteral("Spectre v2")},
+        {QStringLiteral("srbds"), QStringLiteral("SRBDS")},
+        {QStringLiteral("tsa"), QStringLiteral("TSA")},
+        {QStringLiteral("tsx_async_abort"), QStringLiteral("TSX Async Abort (TAA)")},
+        {QStringLiteral("vmscape"), QStringLiteral("VMscape")}
+    };
+    const auto it = known.constFind(id);
+    if (it != known.cend()) return it.value();
+    QStringList words = id.split('_', Qt::SkipEmptyParts);
+    for (QString &word : words)
+        if (!word.isEmpty()) word[0] = word[0].toUpper();
+    return words.join(' ');
+}
+
+QString systemFrequencyGroupTitle(const CpuFrequencyGroup &group, int totalGroups, bool showPackage)
+{
+    const QString cpuRange = cpuListText(group.cpus);
+    QString base;
+    if (group.kind == 1) base = Text::tr("Performance cores");
+    else if (group.kind == 2) base = Text::tr("Efficiency cores");
+    else if (totalGroups == 1) base = Text::tr("All online CPUs");
+    else base = Text::tr("Core group");
+    if (showPackage && !group.package.isEmpty())
+        base = Text::tr("%1 (package %2)").arg(base, group.package);
+    return cpuRange.isEmpty() ? base : Text::tr("%1 (CPUs %2)").arg(base, cpuRange);
+}
+
+QString systemFrequencyGroupPolicy(const CpuFrequencyGroup &group)
+{
+    QStringList parts;
+    if (!group.governors.isEmpty())
+        parts.append(Text::tr("Governor: %1").arg(group.governors.join(QStringLiteral(", "))));
+    if (!group.epps.isEmpty())
+        parts.append(Text::tr("EPP: %1").arg(group.epps.join(QStringLiteral(", "))));
+    return parts.join(QStringLiteral(" · "));
+}
+
+QString systemFrequencyGroupRange(const CpuFrequencyGroup &group)
+{
+    QStringList parts;
+    if (group.minKhz && group.maxMaxKhz) {
+        QString range = Text::tr("%1–%2 GHz").arg(formatGhzFromKhz(group.minKhz), formatGhzFromKhz(group.maxMaxKhz));
+        if (group.maxMinKhz && group.maxMinKhz != group.maxMaxKhz) {
+            range += Text::tr(" (per-CPU max: %1–%2 GHz)")
+                .arg(formatGhzFromKhz(group.maxMinKhz), formatGhzFromKhz(group.maxMaxKhz));
+        }
+        parts.append(range);
+    } else if (group.maxMaxKhz) {
+        parts.append(Text::tr("Up to %1 GHz").arg(formatGhzFromKhz(group.maxMaxKhz)));
+    }
+    if (group.baseMaxKhz) {
+        parts.append(group.baseMinKhz && group.baseMinKhz != group.baseMaxKhz
+            ? Text::tr("Base %1–%2 GHz").arg(formatGhzFromKhz(group.baseMinKhz), formatGhzFromKhz(group.baseMaxKhz))
+            : Text::tr("Base %1 GHz").arg(formatGhzFromKhz(group.baseMaxKhz)));
+    }
+    if (group.policyDiffers && group.policyMinKhz && group.policyMaxKhz) {
+        parts.append(group.policyOverrides.size() == 1 && group.policyOverrides.constFirst().cpus == group.cpus
+            ? Text::tr("Policy %1–%2 GHz").arg(formatGhzFromKhz(group.policyMinKhz), formatGhzFromKhz(group.policyMaxKhz))
+            : Text::tr("Policy limited on %1")
+                .arg(group.policyOverrides.size() == 1 && group.policyOverrides.constFirst().cpus.size() == 1
+                     ? Text::tr("CPU %1").arg(*group.policyOverrides.constFirst().cpus.cbegin())
+                     : Text::tr("some CPUs")));
+    }
+    return parts.join(QStringLiteral(" · "));
+}
+
+QString systemFrequencyGroupRangeDetails(const CpuFrequencyGroup &group)
+{
+    QStringList sections;
+    const auto cpuLabel = [](const QSet<int> &cpus) {
+        return cpus.size() == 1 ? Text::tr("CPU %1").arg(*cpus.cbegin())
+                                : Text::tr("CPUs %1").arg(cpuListText(cpus));
+    };
+    if (group.maxTiers.size() > 1) {
+        QStringList lines {Text::tr("Maximum frequency per CPU:")};
+        const qsizetype limit = qMin<qsizetype>(group.maxTiers.size(), 16);
+        for (qsizetype i = 0; i < limit; ++i) {
+            const CpuFrequencyTier &tier = group.maxTiers.at(i);
+            const QString line = i == 0
+                ? Text::tr("%1 GHz — %2 (fastest)").arg(formatGhzFromKhz(tier.khz), cpuLabel(tier.cpus))
+                : Text::tr("%1 GHz — %2").arg(formatGhzFromKhz(tier.khz), cpuLabel(tier.cpus));
+            lines.append(line);
+        }
+        if (group.maxTiers.size() > limit)
+            lines.append(Text::tr("… %1 additional frequency tiers omitted").arg(group.maxTiers.size() - limit));
+        sections.append(lines.join('\n'));
+    }
+    if (!group.policyOverrides.isEmpty()) {
+        QStringList lines {Text::tr("Active scaling policy limits:")};
+        const qsizetype limit = qMin<qsizetype>(group.policyOverrides.size(), 16);
+        for (qsizetype i = 0; i < limit; ++i) {
+            const CpuPolicyOverride &ov = group.policyOverrides.at(i);
+            lines.append(Text::tr("%1–%2 GHz — %3")
+                .arg(formatGhzFromKhz(ov.minKhz), formatGhzFromKhz(ov.maxKhz), cpuLabel(ov.cpus)));
+        }
+        if (group.policyOverrides.size() > limit)
+            lines.append(Text::tr("… %1 additional policy limits omitted").arg(group.policyOverrides.size() - limit));
+        sections.append(lines.join('\n'));
+    }
+    return sections.join(QStringLiteral("\n\n"));
+}
+
+QString systemCppcFrequencies(const CpuCppcInfo &cppc)
+{
+    QStringList parts;
+    if (cppc.lowestFreqMhz) parts.append(Text::tr("Lowest %1 GHz").arg(formatGhzFromMhz(cppc.lowestFreqMhz)));
+    if (cppc.nominalFreqMhz) parts.append(Text::tr("Nominal %1 GHz").arg(formatGhzFromMhz(cppc.nominalFreqMhz)));
+    return parts.join(QStringLiteral(" · "));
+}
+
+QString systemCppcPerfScale(const CpuCppcInfo &cppc)
+{
+    const QLocale locale;
+    QStringList parts;
+    if (cppc.lowestPerf) parts.append(Text::tr("Lowest %1").arg(locale.toString(cppc.lowestPerf)));
+    if (cppc.lowestNonlinearPerf) parts.append(Text::tr("Nonlinear %1").arg(locale.toString(cppc.lowestNonlinearPerf)));
+    if (cppc.nominalPerf) parts.append(Text::tr("Nominal %1").arg(locale.toString(cppc.nominalPerf)));
+    if (cppc.guaranteedPerf) parts.append(Text::tr("Guaranteed %1").arg(locale.toString(cppc.guaranteedPerf)));
+    if (cppc.highestPerfMax) {
+        parts.append(cppc.highestPerfMin && cppc.highestPerfMin != cppc.highestPerfMax
+            ? Text::tr("Highest %1–%2").arg(locale.toString(cppc.highestPerfMin), locale.toString(cppc.highestPerfMax))
+            : Text::tr("Highest %1").arg(locale.toString(cppc.highestPerfMax)));
+    }
+    return parts.join(QStringLiteral(" · "));
+}
+
+QString systemCppcRanking(const CpuCppcInfo &cppc)
+{
+    if (cppc.ranking.isEmpty()) return {};
+    const QLocale locale;
+    if (cppc.ranking.size() == 1) {
+        return Text::tr("Uniform across all online CPUs (highest perf %1)")
+            .arg(locale.toString(cppc.ranking.constFirst().highestPerf));
+    }
+    QStringList tiers;
+    for (const CpuCppcTier &tier : cppc.ranking) {
+        tiers.append(Text::tr("%1 (CPUs %2)").arg(locale.toString(tier.highestPerf), cpuListText(tier.cpus)));
+    }
+    return tiers.join(QStringLiteral(" · "));
+}
+
+SystemProcessorTable systemIdleTable(const CpuIdleInfo &idle)
+{
+    SystemProcessorTable table;
+    if (!idle.present || idle.states.isEmpty()) {
+        table.status = Text::tr("Unavailable");
+        return table;
+    }
+    const QLocale locale;
+    table.headers = {Text::tr("State"), Text::tr("Description"), Text::tr("Exit latency"), Text::tr("Target residency")};
+    for (const CpuIdleState &state : idle.states) {
+        const QString name = state.disabled ? Text::tr("%1 (disabled)").arg(state.name) : state.name;
+        table.rows.append({
+            name,
+            state.description.isEmpty() ? Text::tr("Unavailable") : state.description,
+            Text::tr("%1 µs").arg(locale.toString(state.latencyUs)),
+            Text::tr("%1 µs").arg(locale.toString(state.residencyUs))
+        });
+    }
+    return table;
+}

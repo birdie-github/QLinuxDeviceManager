@@ -39,7 +39,7 @@ public:
         chips_.addCallback("row-changed", [this] {
             if (updatingChips_ || chips_.getCount() == 0) return;
             chip_ = chips_.getItemData<int>();
-            if (page_ == 3) {
+            if (page_ == 4) {
                 if (const auto *data = snapshot_.get()) {
                     // Native row-changed fires while the popup is navigating.
                     // Update only the table; moving/resizing its owner here
@@ -51,15 +51,15 @@ public:
         });
         chips_.addCallback("clicked", [this] { render(); });
         const auto titles = systemPageTitles();
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < 5; ++i) {
             tabs_[i].setText(display(titles.at(i)));
             tabs_[i].addCallback("clicked", [this, i] { setPage(i); });
         }
         close_.addCallback("clicked", [this] { close(); });
-        const std::array<FWidget*, 8> controls {&text_, &ramSummary_, &tabs_[0], &tabs_[1], &tabs_[2], &tabs_[3], &chips_, &close_};
+        const std::array<FWidget*, 9> controls {&text_, &ramSummary_, &tabs_[0], &tabs_[1], &tabs_[2], &tabs_[3], &tabs_[4], &chips_, &close_};
         for (auto *control : controls) {
-            control->addCallback("next-page", [this] { setPage((page_ + 1) % 4); });
-            control->addCallback("previous-page", [this] { setPage((page_ + 3) % 4); });
+            control->addCallback("next-page", [this] { setPage((page_ + 1) % 5); });
+            control->addCallback("previous-page", [this] { setPage((page_ + 4) % 5); });
         }
         snapshot_.ensure();
         updateChips();
@@ -108,12 +108,13 @@ private:
             case SystemPage::OperatingSystem: content = systemOperatingSystemPage(*snapshot); break;
             case SystemPage::Motherboard: content = systemMotherboardPage(*snapshot); break;
             case SystemPage::Processor: content = systemProcessorPage(*snapshot); break;
+            case SystemPage::PowerAndClocks: content = systemPowerClocksPage(*snapshot); break;
             case SystemPage::Ram: content = systemRamPage(*snapshot, chip_); break;
             }
         } else content.text = systemCollectingText();
         setContent(text_, content);
         const auto *data = snapshot_.get();
-        ramLayout_ = page_ == 3 && data;
+        ramLayout_ = page_ == 4 && data;
         ramSummaryHeight_ = 0;
         if (ramLayout_) {
             const auto summary = systemRamSummaryPage(*data);
@@ -132,7 +133,7 @@ private:
             && chips_.getCount() > 0;
         preferredHeight_ = std::clamp<std::size_t>(static_cast<std::size_t>(content.text.count('\n'))
             + 7 + ramSummaryHeight_ + (showChips ? 1 : 0), 14, 32);
-        for (int i = 0; i < 4; ++i) tabs_[i].setEnable(i != page_);
+        for (int i = 0; i < 5; ++i) tabs_[i].setEnable(i != page_);
         chips_.setEnable(showChips);
         chips_.setFocusable(showChips);
         if (!showChips && chips_.hasFocus()) text_.setFocus();
@@ -151,8 +152,8 @@ private:
         if (isShown()) { FDialog::setSize(size, false); FDialog::setPos(pos, false); }
         else setGeometry(pos, size, false);
         int x = 1;
-        const std::array<std::size_t, 4> widths {20, 15, 14, 7};
-        for (int i = 0; i < 4; ++i) {
+        const std::array<std::size_t, 5> widths {18, 13, 12, 18, 6};
+        for (int i = 0; i < 5; ++i) {
             tabs_[i].setGeometry(FPoint{x, 1}, FSize{widths[i], 1});
             x += int(widths[i]) + 1;
         }
@@ -181,12 +182,13 @@ private:
     std::size_t preferredHeight_ = 14;
     PropertyPageControl<SystemTextView> text_{this};
     PropertyPageControl<SystemTextView> ramSummary_{this};
-    std::array<PropertyPageControl<FButton>, 4> tabs_ {
+    std::array<PropertyPageControl<FButton>, 5> tabs_ {
         PropertyPageControl<FButton>{this}, PropertyPageControl<FButton>{this},
-        PropertyPageControl<FButton>{this}, PropertyPageControl<FButton>{this}};
+        PropertyPageControl<FButton>{this}, PropertyPageControl<FButton>{this},
+        PropertyPageControl<FButton>{this}};
     PropertyPageControl<ModalComboBox> chips_{this};
     PropertyPageControl<FButton> close_{"&Close", this};
-    PropertiesStatus status_{FWidget::getStatusBar(), [this](int step) { setPage((page_ + step + 4) % 4); }};
+    PropertiesStatus status_{FWidget::getStatusBar(), [this](int step) { setPage((page_ + step + 5) % 5); }};
 };
 }
 void showSystemInformation(SystemSnapshot &snapshot, finalcut::FWidget *parent)

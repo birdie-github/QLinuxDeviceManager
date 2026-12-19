@@ -5,6 +5,7 @@ class SystemRamPage;
 class SystemMotherboardPage;
 class SystemOperatingSystemPage;
 class SystemProcessorPage;
+class SystemPowerClocksPage;
 class QTabWidget;
 class QPushButton;
 
@@ -23,6 +24,7 @@ private:
     SystemRamPage *ramPage_ = nullptr;
     SystemMotherboardPage *motherboardPage_ = nullptr;
     SystemProcessorPage *processorPage_ = nullptr;
+    SystemPowerClocksPage *powerClocksPage_ = nullptr;
     QTabWidget *tabs_ = nullptr;
     QPushButton *refresh_ = nullptr;
     QPushButton *copy_ = nullptr;

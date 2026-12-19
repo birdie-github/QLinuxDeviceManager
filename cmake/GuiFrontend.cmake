@@ -86,6 +86,7 @@ add_executable(qlinuxdevicemanager
     src/ui/systempages/rampage.h src/ui/systempages/rampage.cpp
     src/ui/systempages/motherboardpage.h src/ui/systempages/motherboardpage.cpp
     src/ui/systempages/processorpage.h src/ui/systempages/processorpage.cpp
+    src/ui/systempages/powerclockspage.h src/ui/systempages/powerclockspage.cpp
     src/ui/systempages/operatingsystempage.h src/ui/systempages/operatingsystempage.cpp
     src/ui/systemdialog.h src/ui/systemdialog.cpp)
 if(ENABLE_DONATION_BUTTON)

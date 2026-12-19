@@ -96,7 +96,8 @@ QString systemMokText(const SystemProperties &snapshot)
 
 QStringList systemPageTitles()
 {
-    return {Text::tr("Operating System"), Text::tr("Motherboard"), Text::tr("Processor"), Text::tr("RAM")};
+    return {Text::tr("Operating System"), Text::tr("Motherboard"), Text::tr("Processor"),
+            Text::tr("Power and Clocks"), Text::tr("RAM")};
 }
 SystemFields systemFields(SystemPage page)
 {
@@ -126,6 +127,7 @@ SystemFields systemFields(SystemPage page)
         {"instruction_sets", Text::tr("Instruction sets / CPU features")},
         {"core_groups", Text::tr("Core groups (online CPUs)")},
         {"cache_topology", Text::tr("Cache hierarchy (online CPUs)")}};
+    case SystemPage::PowerAndClocks: return {};
     case SystemPage::Ram: return {{"physical_memory", Text::tr("Physical RAM")},
         {"memory", Text::tr("Usable RAM")}};
     }

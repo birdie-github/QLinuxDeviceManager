@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstring>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <fcntl.h>
 #include <unistd.h>
@@ -520,6 +521,301 @@ void cpuTopology(SystemProperties &result)
         result.cpuCaches.clear();
     }
 }
+
+qulonglong readKhz(const QString &path)
+{
+    const Attribute text = readText(path, 64);
+    qulonglong value = 0;
+    if (text.state == ReadState::Available && unsignedDecimal(text.value, value) && value <= 1000000000ULL)
+        return value;
+    return 0;
+}
+
+qulonglong readUnsigned(const QString &path, bool &ok)
+{
+    ok = false;
+    const Attribute text = readText(path, 64);
+    qulonglong value = 0;
+    if (text.state == ReadState::Available && unsignedDecimal(text.value, value)) {
+        ok = true;
+        return value;
+    }
+    return 0;
+}
+
+void collectCpuPower(SystemProperties &result)
+{
+    const QString base = QStringLiteral("/sys/devices/system/cpu");
+    CpuPowerInfo &power = result.cpuPower;
+    power.scalingSource = base + "/cpu*/cpufreq/{scaling_driver,scaling_governor,energy_performance_preference,cpuinfo_*_freq,base_frequency,scaling_{min,max}_freq}";
+
+    // Keep frequency groups strictly 1-to-1 with hardware core groups (or /online fallback).
+    struct CpuBucket {
+        int kind = 0;
+        QString package;
+        QVector<int> cpus;
+    };
+    QVector<CpuBucket> buckets;
+    QVector<int> allOnline;
+    if (!result.cpuGroups.isEmpty()) {
+        for (const CpuCoreGroup &group : result.cpuGroups) {
+            if (group.members.isEmpty()) continue;
+            CpuBucket bucket;
+            bucket.kind = group.members.constFirst().kind;
+            bucket.package = group.members.constFirst().package;
+            for (const auto &member : group.members) {
+                bucket.cpus.append(member.cpu);
+                allOnline.append(member.cpu);
+            }
+            std::sort(bucket.cpus.begin(), bucket.cpus.end());
+            buckets.append(std::move(bucket));
+        }
+    } else {
+        QSet<int> onlineSet;
+        const Attribute online = readText(base + "/online");
+        if (online.state == ReadState::Available && parseCpuList(online.value, onlineSet)) {
+            CpuBucket bucket;
+            for (int cpu : onlineSet) {
+                bucket.cpus.append(cpu);
+                allOnline.append(cpu);
+            }
+            std::sort(bucket.cpus.begin(), bucket.cpus.end());
+            buckets.append(std::move(bucket));
+        }
+    }
+    std::sort(allOnline.begin(), allOnline.end());
+
+    // Aggregate frequency scaling (P-states) within each hardware core group.
+    QStringList drivers;
+    for (const CpuBucket &bucket : buckets) {
+        if (QThread::currentThread()->isInterruptionRequested()) return;
+        CpuFrequencyGroup g;
+        g.kind = bucket.kind;
+        g.package = bucket.package;
+        QMap<qulonglong, QSet<int>> maxMap;
+        QMap<QPair<qulonglong, qulonglong>, QSet<int>> overrideMap;
+        for (int cpu : bucket.cpus) {
+            if (QThread::currentThread()->isInterruptionRequested()) return;
+            const QString dir = base + QStringLiteral("/cpu%1/cpufreq/").arg(cpu);
+            const Attribute drv = readText(dir + "scaling_driver", 128);
+            const Attribute gov = readText(dir + "scaling_governor", 128);
+            const qulonglong minKhz = readKhz(dir + "cpuinfo_min_freq");
+            const qulonglong baseKhz = readKhz(dir + "base_frequency");
+            const qulonglong maxKhz = readKhz(dir + "cpuinfo_max_freq");
+            const qulonglong policyMinKhz = readKhz(dir + "scaling_min_freq");
+            const qulonglong policyMaxKhz = readKhz(dir + "scaling_max_freq");
+            if (drv.state != ReadState::Available && gov.state != ReadState::Available && !maxKhz && !minKhz)
+                continue;
+            g.cpus.insert(cpu);
+            if (drv.state == ReadState::Available && !drv.value.isEmpty() && !drivers.contains(drv.value))
+                drivers.append(drv.value);
+            if (gov.state == ReadState::Available && !gov.value.isEmpty() && !g.governors.contains(gov.value))
+                g.governors.append(gov.value);
+            const Attribute availGov = readText(dir + "scaling_available_governors", 512);
+            if (availGov.state == ReadState::Available) {
+                for (const QString &token : availGov.value.split(' ', Qt::SkipEmptyParts))
+                    if (!g.availableGovernors.contains(token)) g.availableGovernors.append(token);
+            }
+            const Attribute epp = readText(dir + "energy_performance_preference", 128);
+            if (epp.state == ReadState::Available && !epp.value.isEmpty() && !g.epps.contains(epp.value))
+                g.epps.append(epp.value);
+            if (minKhz) g.minKhz = g.minKhz ? qMin(g.minKhz, minKhz) : minKhz;
+            if (baseKhz) {
+                g.baseMinKhz = g.baseMinKhz ? qMin(g.baseMinKhz, baseKhz) : baseKhz;
+                g.baseMaxKhz = qMax(g.baseMaxKhz, baseKhz);
+            }
+            if (maxKhz) {
+                g.maxMinKhz = g.maxMinKhz ? qMin(g.maxMinKhz, maxKhz) : maxKhz;
+                g.maxMaxKhz = qMax(g.maxMaxKhz, maxKhz);
+                maxMap[maxKhz].insert(cpu);
+            }
+            if (policyMinKhz) g.policyMinKhz = g.policyMinKhz ? qMin(g.policyMinKhz, policyMinKhz) : policyMinKhz;
+            if (policyMaxKhz) g.policyMaxKhz = qMax(g.policyMaxKhz, policyMaxKhz);
+            if ((policyMinKhz && minKhz && policyMinKhz != minKhz)
+                || (policyMaxKhz && maxKhz && policyMaxKhz != maxKhz)) {
+                g.policyDiffers = true;
+                overrideMap[qMakePair(policyMinKhz, policyMaxKhz)].insert(cpu);
+            }
+        }
+        if (g.cpus.isEmpty()) continue;
+        QList<qulonglong> maxKeys = maxMap.keys();
+        std::sort(maxKeys.begin(), maxKeys.end(), std::greater<qulonglong>());
+        for (qulonglong khz : maxKeys)
+            g.maxTiers.append({khz, maxMap.value(khz)});
+        for (auto it = overrideMap.cbegin(); it != overrideMap.cend(); ++it)
+            g.policyOverrides.append({it.key().first, it.key().second, it.value()});
+        power.frequencyGroups.append(std::move(g));
+    }
+    power.scalingDriver = drivers.join(QStringLiteral(", "));
+    power.scalingStatus = !power.frequencyGroups.isEmpty() ? available(QStringLiteral("reported")) : Attribute {};
+
+    // ACPI CPPC metadata across online CPUs.
+    QMap<qulonglong, QSet<int>> perfTiers;
+    for (int cpu : allOnline) {
+        if (QThread::currentThread()->isInterruptionRequested()) return;
+        const QString dir = base + QStringLiteral("/cpu%1/acpi_cppc/").arg(cpu);
+        bool okHighest = false;
+        const qulonglong highest = readUnsigned(dir + "highest_perf", okHighest);
+        if (!okHighest || !highest) continue;
+        power.cppc.present = true;
+        power.cppc.highestPerfMin = power.cppc.highestPerfMin ? qMin(power.cppc.highestPerfMin, highest) : highest;
+        power.cppc.highestPerfMax = qMax(power.cppc.highestPerfMax, highest);
+        perfTiers[highest].insert(cpu);
+        bool ok = false;
+        const qulonglong lowFreq = readUnsigned(dir + "lowest_freq", ok);
+        if (ok && lowFreq) power.cppc.lowestFreqMhz = power.cppc.lowestFreqMhz ? qMin(power.cppc.lowestFreqMhz, lowFreq) : lowFreq;
+        const qulonglong nomFreq = readUnsigned(dir + "nominal_freq", ok);
+        if (ok && nomFreq) power.cppc.nominalFreqMhz = qMax(power.cppc.nominalFreqMhz, nomFreq);
+        const qulonglong lowPerf = readUnsigned(dir + "lowest_perf", ok);
+        if (ok && lowPerf) power.cppc.lowestPerf = power.cppc.lowestPerf ? qMin(power.cppc.lowestPerf, lowPerf) : lowPerf;
+        const qulonglong nlPerf = readUnsigned(dir + "lowest_nonlinear_perf", ok);
+        if (ok && nlPerf) power.cppc.lowestNonlinearPerf = power.cppc.lowestNonlinearPerf ? qMin(power.cppc.lowestNonlinearPerf, nlPerf) : nlPerf;
+        const qulonglong nomPerf = readUnsigned(dir + "nominal_perf", ok);
+        if (ok && nomPerf) power.cppc.nominalPerf = qMax(power.cppc.nominalPerf, nomPerf);
+        const qulonglong guarPerf = readUnsigned(dir + "guaranteed_perf", ok);
+        if (ok && guarPerf) power.cppc.guaranteedPerf = qMax(power.cppc.guaranteedPerf, guarPerf);
+    }
+    if (power.cppc.present) {
+        power.cppc.source = base + "/cpu*/acpi_cppc/{lowest_freq,nominal_freq,*_perf}";
+        QList<qulonglong> keys = perfTiers.keys();
+        std::sort(keys.begin(), keys.end(), std::greater<qulonglong>());
+        for (qulonglong perf : keys)
+            power.cppc.ranking.append({perf, perfTiers.value(perf)});
+    }
+
+    // Idle states (C-states) from cpuidle driver and first online CPU.
+    const Attribute idleDriver = readText(base + "/cpuidle/current_driver", 128);
+    if (idleDriver.state == ReadState::Available && !idleDriver.value.isEmpty()
+        && idleDriver.value != QLatin1String("none"))
+        power.idle.driver = idleDriver.value;
+    if (!allOnline.isEmpty()) {
+        const QString idleDir = base + QStringLiteral("/cpu%1/cpuidle").arg(allOnline.constFirst());
+        const DirectoryNames states = boundedDirectoryNames(idleDir, 64, {QStringLiteral("state*")});
+        if (!states.error && !states.names.isEmpty()) {
+            QVector<QPair<int, QString>> ordered;
+            for (const QString &name : states.names) {
+                bool ok = false;
+                const int idx = name.mid(5).toInt(&ok);
+                if (ok && idx >= 0) ordered.append({idx, name});
+            }
+            std::sort(ordered.begin(), ordered.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+            for (const auto &entry : ordered) {
+                if (QThread::currentThread()->isInterruptionRequested()) return;
+                const QString prefix = idleDir + '/' + entry.second + '/';
+                const Attribute name = readText(prefix + "name", 128);
+                if (name.state != ReadState::Available || name.value.isEmpty()) continue;
+                CpuIdleState state;
+                state.name = name.value;
+                const Attribute desc = readText(prefix + "desc", 256);
+                if (desc.state == ReadState::Available) state.description = desc.value;
+                bool ok = false;
+                state.latencyUs = readUnsigned(prefix + "latency", ok);
+                state.residencyUs = readUnsigned(prefix + "residency", ok);
+                const Attribute dis = readText(prefix + "disable", 16);
+                state.disabled = dis.state == ReadState::Available && dis.value == QLatin1String("1");
+                power.idle.states.append(std::move(state));
+            }
+            if (!power.idle.states.isEmpty() || !power.idle.driver.isEmpty()) {
+                power.idle.present = true;
+                power.idle.source = base + "/cpuidle/current_driver; " + idleDir + "/state*/{name,desc,latency,residency,disable}";
+            }
+        }
+    }
+}
+
+void collectCpuVulnerabilities(SystemProperties &result)
+{
+    const QString root = QStringLiteral("/sys/devices/system/cpu/vulnerabilities");
+    result.cpuVulnerabilities.source = root + "/*";
+    const DirectoryNames entries = boundedDirectoryNames(root, 128);
+    if (entries.error) {
+        result.cpuVulnerabilities.status = failed(entries.error);
+        return;
+    }
+    if (entries.names.isEmpty()) return;
+    for (const QString &name : entries.names) {
+        if (QThread::currentThread()->isInterruptionRequested()) {
+            result.cpuVulnerabilities.entries.clear();
+            result.cpuVulnerabilities.status = failed(ECANCELED);
+            return;
+        }
+        const Attribute text = readText(root + '/' + name, 1024);
+        if (text.state != ReadState::Available) continue;
+        result.cpuVulnerabilities.entries.append(parseCpuVulnerability(name, text.value));
+    }
+    if (!result.cpuVulnerabilities.entries.isEmpty())
+        result.cpuVulnerabilities.status = available(QString::number(result.cpuVulnerabilities.entries.size()));
+}
+
+void collectNumaTopology(SystemProperties &result)
+{
+    const QString root = QStringLiteral("/sys/devices/system/node");
+    const Attribute online = readText(root + "/online", 256);
+    QSet<int> nodes;
+    if (online.state != ReadState::Available || !parseCpuList(online.value, nodes) || nodes.size() <= 1)
+        return;
+    QList<int> sorted = nodes.values();
+    std::sort(sorted.begin(), sorted.end());
+    for (int id : sorted) {
+        if (QThread::currentThread()->isInterruptionRequested()) {
+            result.numaNodes.clear();
+            return;
+        }
+        const QString dir = root + QStringLiteral("/node%1/").arg(id);
+        NumaNodeInfo node;
+        node.id = id;
+        const Attribute cpus = readText(dir + "cpulist", 256);
+        if (cpus.state == ReadState::Available) node.cpuList = cpus.value;
+        const Attribute meminfo = readText(dir + "meminfo", 65536);
+        if (meminfo.state == ReadState::Available) {
+            for (const QString &line : meminfo.value.split('\n')) {
+                const int idx = line.indexOf(QLatin1String("MemTotal:"));
+                if (idx < 0) continue;
+                const QStringList parts = line.mid(idx + 9).simplified().split(' ');
+                qulonglong kib = 0;
+                if (parts.size() == 2 && parts.at(1) == QLatin1String("kB")
+                    && unsignedDecimal(parts.at(0), kib)
+                    && kib <= std::numeric_limits<qulonglong>::max() / 1024)
+                    node.memTotalBytes = kib * 1024;
+                break;
+            }
+        }
+        result.numaNodes.append(std::move(node));
+    }
+    result.sources["numa"] = root + "/online and node*/{cpulist,meminfo}";
+}
+
+CpuSmbiosSockets collectCpuSmbiosSockets()
+{
+    CpuSmbiosSockets result;
+    const QString root = QStringLiteral("/sys/firmware/dmi/entries");
+    result.source = root + "/4-*/raw: SMBIOS Type 4 processor socket, external clock, max speed and voltage";
+    const DirectoryNames entries = boundedDirectoryNames(root, 64, {QStringLiteral("4-*")});
+    if (entries.error) {
+        result.status = failed(entries.error);
+        return result;
+    }
+    if (entries.names.isEmpty()) return result;
+    for (const QString &entry : entries.names) {
+        if (QThread::currentThread()->isInterruptionRequested()) {
+            result.records.clear();
+            result.status = failed(ECANCELED);
+            return result;
+        }
+        QByteArray raw;
+        const Attribute status = readSystemBytes(root + '/' + entry + "/raw", 4096, raw);
+        if (status.state != ReadState::Available) {
+            result.status = status;
+            return result;
+        }
+        CpuSmbiosSocket socket;
+        if (parseCpuSmbiosSocket(raw, socket))
+            result.records.append(std::move(socket));
+    }
+    if (!result.records.isEmpty())
+        result.status = available(QString::number(result.records.size()));
+    return result;
+}
 }
 
 Attribute parseResizableBarSizes(const QString &text)
@@ -608,6 +904,71 @@ Attribute parseCpuInstructionSets(const QString &cpuinfo)
     for (auto it = groups.cbegin(); it != groups.cend(); ++it)
         lines.append(it.value().join(", ") + '\t' + it.key());
     return available(lines.join('\n'));
+}
+QHash<QString, Attribute> parseCpuExtraInfo(const QString &cpuinfo)
+{
+    QHash<QString, Attribute> result;
+    if (cpuinfo.size() > 4 * 1024 * 1024) return result;
+    QString vendor, addrSizes, clflush;
+    for (const QString &line : cpuinfo.split('\n')) {
+        const int colon = line.indexOf(':');
+        if (colon < 0) continue;
+        const QString key = line.left(colon).trimmed();
+        const QString val = line.mid(colon + 1).trimmed();
+        if (val.isEmpty()) continue;
+        if (vendor.isEmpty() && key == QLatin1String("vendor_id")) vendor = val;
+        else if (addrSizes.isEmpty() && key == QLatin1String("address sizes")) addrSizes = val;
+        else if (clflush.isEmpty() && key == QLatin1String("clflush size")) clflush = val;
+        if (!vendor.isEmpty() && !addrSizes.isEmpty() && !clflush.isEmpty()) break;
+    }
+    if (!vendor.isEmpty()) result.insert(QStringLiteral("cpu_vendor"), available(vendor));
+    if (!addrSizes.isEmpty()) result.insert(QStringLiteral("cpu_address_sizes"), available(addrSizes));
+    if (!clflush.isEmpty()) {
+        qulonglong bytes = 0;
+        if (unsignedDecimal(clflush, bytes) && bytes > 0 && bytes <= 4096)
+            result.insert(QStringLiteral("cpu_clflush"), available(QString::number(bytes)));
+    }
+    return result;
+}
+CpuVulnerability parseCpuVulnerability(const QString &id, const QString &text)
+{
+    CpuVulnerability entry;
+    entry.id = id;
+    entry.status = text.trimmed();
+    if (entry.status.startsWith(QLatin1String("Not affected"), Qt::CaseInsensitive))
+        entry.state = CpuVulnerability::State::NotAffected;
+    else if (entry.status.startsWith(QLatin1String("Mitigation:"), Qt::CaseInsensitive))
+        entry.state = CpuVulnerability::State::Mitigated;
+    else if (entry.status.startsWith(QLatin1String("Vulnerable"), Qt::CaseInsensitive))
+        entry.state = CpuVulnerability::State::Vulnerable;
+    else
+        entry.state = CpuVulnerability::State::Unknown;
+    return entry;
+}
+bool parseCpuSmbiosSocket(const QByteArray &raw, CpuSmbiosSocket &socket)
+{
+    const auto byte = [&](qsizetype index) { return static_cast<unsigned char>(raw.at(index)); };
+    if (raw.size() < 0x1c || byte(0) != 4) return false;
+    const int length = byte(1);
+    if (length < 0x1a || length + 2 > raw.size()) return false;
+    const auto end = raw.indexOf(QByteArray(2, '\0'), length);
+    if (end < 0) return false;
+    // Skip unpopulated sockets (SMBIOS Type 4 offset 0x18 bit 6 = CPU Socket Populated).
+    if ((byte(0x18) & 0x40u) == 0) return false;
+    const auto strings = raw.mid(length, end - length).split('\0');
+    const int idx = byte(0x04);
+    if (idx > 0 && idx <= strings.size())
+        socket.designation = QString::fromLatin1(strings.at(idx - 1).left(128)).simplified();
+    const unsigned voltageByte = byte(0x11);
+    if (voltageByte & 0x80u) {
+        const unsigned tenths = voltageByte & 0x7fu;
+        if (tenths > 0) socket.voltage = static_cast<double>(tenths) / 10.0;
+    }
+    socket.externalClockMhz = static_cast<int>(byte(0x12) | (byte(0x13) << 8));
+    socket.maxSpeedMhz = static_cast<int>(byte(0x14) | (byte(0x15) << 8));
+    socket.currentSpeedMhz = static_cast<int>(byte(0x16) | (byte(0x17) << 8));
+    return !socket.designation.isEmpty() || socket.externalClockMhz > 0
+        || socket.maxSpeedMhz > 0 || socket.voltage > 0.0;
 }
 Attribute parseOsName(const QString &text)
 {
@@ -782,9 +1143,19 @@ SystemProperties collectSystemProperties()
         put(key, cpu.state == ReadState::Available ? identity.value(key) : cpu,
             QStringLiteral("/proc/cpuinfo: per-processor %1").arg(QLatin1String(field.procName)));
     }
+    if (cpu.state == ReadState::Available) {
+        const auto extra = parseCpuExtraInfo(cpu.value);
+        if (extra.contains("cpu_vendor")) put("cpu_vendor", extra.value("cpu_vendor"), "/proc/cpuinfo: vendor_id");
+        if (extra.contains("cpu_address_sizes")) put("cpu_address_sizes", extra.value("cpu_address_sizes"), "/proc/cpuinfo: address sizes");
+        if (extra.contains("cpu_clflush")) put("cpu_clflush", extra.value("cpu_clflush"), "/proc/cpuinfo: clflush size");
+    }
     gpuResizableBar(result);
     result.sources["gpu_rebar"] = "/sys/bus/pci/devices: display-controller class, resourceN_resize supported-size bitmaps, resource allocation metadata; BIOS setting is not exposed";
     cpuTopology(result);
+    collectCpuPower(result);
+    collectCpuVulnerabilities(result);
+    collectNumaTopology(result);
+    result.cpuSockets = collectCpuSmbiosSockets();
     installedMemory(result);
     result.sources["physical_memory"] = "libudev: dmi/id MEMORY_ARRAY_NUM_DEVICES and MEMORY_DEVICE_n_SIZE/PRESENT; firmware-reported installed RAM";
     result.sources["memory_devices"] = "libudev: dmi/id cached MEMORY_ARRAY_NUM_DEVICES and MEMORY_DEVICE_n_* properties";

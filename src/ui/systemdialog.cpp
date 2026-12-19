@@ -3,6 +3,7 @@
 #include "systempages/rampage.h"
 #include "systempages/motherboardpage.h"
 #include "systempages/processorpage.h"
+#include "systempages/powerclockspage.h"
 #include "systempages/operatingsystempage.h"
 #include <QApplication>
 #include <QThread>
@@ -31,15 +32,20 @@ SystemDialog::SystemDialog(QWidget *parent) : QDialog(parent)
     processorPage_ = new SystemProcessorPage(tabs);
     tabs->addTab(processorPage_, systemPageTitles().at(2));
 
+    powerClocksPage_ = new SystemPowerClocksPage(tabs);
+    tabs->addTab(powerClocksPage_, systemPageTitles().at(3));
+
     ramPage_ = new SystemRamPage(tabs);
-    tabs->addTab(ramPage_, systemPageTitles().at(3));
+    tabs->addTab(ramPage_, systemPageTitles().at(4));
     // Use one font-derived caption width for every section, so values align.
     int captionWidth = 0;
     captionWidth = qMax(captionWidth, osPage_->captionWidthHint());
     captionWidth = qMax(captionWidth, processorPage_->captionWidthHint());
+    captionWidth = qMax(captionWidth, powerClocksPage_->captionWidthHint());
     captionWidth = qMax(captionWidth, motherboardPage_->captionWidthHint());
     captionWidth = qMax(captionWidth, ramPage_->captionWidthHint());
     processorPage_->setCaptionWidth(captionWidth);
+    powerClocksPage_->setCaptionWidth(captionWidth);
     ramPage_->setCaptionWidth(captionWidth);
     osPage_->setCaptionWidth(captionWidth);
     motherboardPage_->setCaptionWidth(captionWidth);
@@ -67,6 +73,7 @@ void SystemDialog::acceptResult(SystemProperties result)
     osPage_->setSnapshot(result);
     motherboardPage_->setSnapshot(result);
     processorPage_->setSnapshot(result);
+    powerClocksPage_->setSnapshot(result);
     ramPage_->setSnapshot(result);
     setBusy(false);
     copyTab_->setEnabled(true);
@@ -85,6 +92,7 @@ void SystemDialog::copyInformation(int tab)
         if (page == osPage_) lines.append(osPage_->copyText());
         else if (page == motherboardPage_) lines.append(motherboardPage_->copyText());
         else if (page == processorPage_) lines.append(processorPage_->copyText());
+        else if (page == powerClocksPage_) lines.append(powerClocksPage_->copyText());
         else if (page == ramPage_) lines.append(ramPage_->copyText());
     }
     QApplication::clipboard()->setText(lines.join('\n'));
