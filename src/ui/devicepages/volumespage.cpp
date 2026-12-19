@@ -109,7 +109,7 @@ void VolumesPage::showVolumeDetails()
     const StorageDisplayRow entry = rows_[row];
     QDialog details(this);
     details.setWindowTitle(tr("Volume details"));
-    details.resize(720, 520);
+    applySessionDialogSize(&details, QStringLiteral("volume_details"), 0.42, 0.55, {760, 560}, {960, 760});
     auto *layout = new QVBoxLayout(&details);
     layout->addWidget(plainLabel(entry.name, &details));
     auto *scroll = new QScrollArea(&details);

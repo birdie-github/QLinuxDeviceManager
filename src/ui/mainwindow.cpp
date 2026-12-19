@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "propertypage.h"
 #include "aboutdialog.h"
 #include "treeexport.h"
 #ifdef QLDM_ENABLE_DONATION_BUTTON
@@ -53,7 +54,7 @@ MainWindow::MainWindow()
 {
     setWindowTitle(tr("QLinuxDeviceManager"));
     if (geteuid() == 0) setWindowTitle(windowTitle() + tr(" — Administrative mode"));
-    resize(850, 650);
+    resize(screenScaledSize(this, 0.50, 0.65, {900, 650}, {1200, 860}));
     IconTheme::instance().setTheme(QSettings().value("icons/theme").toString());
     model_ = new DeviceModel(this);
     tree_ = new QTreeView(this);

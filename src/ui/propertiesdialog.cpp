@@ -1,6 +1,7 @@
 #include "propertiesdialog.h"
 #include "storagepresentation.h"
 #include "propertytext.h"
+#include "propertypage.h"
 #include "propertyreport.h"
 #include "devicelabel.h"
 #include "devicepages/all.h"
@@ -25,7 +26,7 @@ PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent) : QDia
     snapshot_.device = device;
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowTitle(tr("%1 — Properties").arg(deviceDisplayName(device)));
-    resize(680, 560);
+    applySessionDialogSize(this, QStringLiteral("properties"), 0.45, 0.60, {760, 600}, {1050, 820});
     auto *layout = new QVBoxLayout(this);
     banner_ = plainLabel(tr("Loading properties…"), this);
     layout->addWidget(banner_);
@@ -137,14 +138,14 @@ void PropertiesDialog::rebuild()
     rebuildResources();
     const auto entries = propertyEntries(snapshot_, removed_);
     rebuildStorage();
-    rebuildNetwork();
-    rebuildBluetooth();
-    rebuildAudio();
-    rebuildDisplay();
-    rebuildCamera();
-    rebuildUsb();
     rebuildPcie();
+    rebuildUsb();
     rebuildBattery();
+    rebuildCamera();
+    rebuildDisplay();
+    rebuildAudio();
+    rebuildBluetooth();
+    rebuildNetwork();
     generalPage_->setSnapshot(entries);
     driverPage_->setSnapshot(entries);
     detailsPage_->setSnapshot(entries, device());
@@ -212,7 +213,8 @@ void PropertiesDialog::rebuildDisplay()
 void PropertiesDialog::rebuildUsb()
 {
     const bool applicable = device().subsystem == "usb" && device().devtype == "usb_device";
-    setPageVisible(usbPage_, applicable, tr("USB"), 2);
+    const int detailsIndex = tabs_->indexOf(detailsPage_);
+    setPageVisible(usbPage_, applicable, tr("USB"), detailsIndex >= 0 ? detailsIndex : 2);
     if (applicable) usbPage_->setSnapshot(snapshot_.usb, snapshot_.values.value("sysfs/version"),
                                         snapshot_.values.value("sysfs/speed"), device().path);
     else usbPage_->clear();
@@ -221,7 +223,8 @@ void PropertiesDialog::rebuildUsb()
 void PropertiesDialog::rebuildPcie()
 {
     const bool applicable = device().subsystem == "pci" && snapshot_.pcie.applicable;
-    setPageVisible(pciePage_, applicable, tr("PCIe"), 2);
+    const int detailsIndex = tabs_->indexOf(detailsPage_);
+    setPageVisible(pciePage_, applicable, tr("PCIe"), detailsIndex >= 0 ? detailsIndex : 2);
     PciePageSnapshot page;
     page.device = device();
     page.pcie = snapshot_.pcie;
@@ -272,12 +275,21 @@ void PropertiesDialog::selectInitialPage()
         detailsPage_->selectProperty(QStringLiteral("efi/hex"));
         return;
     }
-    for (int index = 0; index < tabs_->count(); ++index) {
-        QWidget *page = tabs_->widget(index);
-        if (page == generalPage_ || page == driverPage_ || page == detailsPage_ || page == eventsPage_)
-            continue;
-        tabs_->setCurrentIndex(index);
-        return;
+    // Prefer device-function tabs over bus/transport tabs (e.g. Network over PCIe/USB).
+    for (QWidget *page : {static_cast<QWidget *>(networkPage_),
+                          static_cast<QWidget *>(bluetoothPage_),
+                          static_cast<QWidget *>(audioPage_),
+                          static_cast<QWidget *>(cameraPage_),
+                          static_cast<QWidget *>(displayPage_),
+                          static_cast<QWidget *>(batteryPage_),
+                          static_cast<QWidget *>(storagePage_),
+                          static_cast<QWidget *>(usbPage_),
+                          static_cast<QWidget *>(pciePage_),
+                          static_cast<QWidget *>(resourcesPage_)}) {
+        if (page && tabs_->indexOf(page) >= 0) {
+            tabs_->setCurrentWidget(page);
+            return;
+        }
     }
     tabs_->setCurrentWidget(generalPage_);
 }

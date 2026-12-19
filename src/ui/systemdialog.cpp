@@ -1,4 +1,5 @@
 #include "systemdialog.h"
+#include "propertypage.h"
 #include "systemreport.h"
 #include "systempages/rampage.h"
 #include "systempages/motherboardpage.h"
@@ -17,7 +18,7 @@
 SystemDialog::SystemDialog(QWidget *parent) : QDialog(parent)
 {
     setWindowTitle(systemInformationTitle());
-    resize(680, 650);
+    applySessionDialogSize(this, QStringLiteral("system"), 0.46, 0.62, {780, 640}, {1080, 880});
     auto *layout = new QVBoxLayout(this);
     tabs_ = new QTabWidget(this);
     auto *tabs = tabs_;

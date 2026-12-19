@@ -1,10 +1,16 @@
 #include "propertypage.h"
 #include "propertyreport.h"
 
+#include <QDialog>
+#include <QEvent>
+#include <QGuiApplication>
+#include <QHash>
 #include <QLabel>
 #include <QPushButton>
+#include <QScreen>
 #include <QScrollArea>
 #include <QVBoxLayout>
+#include <utility>
 
 void setReportScrollContent(QScrollArea *scroll, QWidget *content)
 {
@@ -60,4 +66,84 @@ ReportPageLayout reportPageLayout(QWidget *parent)
     auto *actions = new QHBoxLayout;
     layout->addLayout(actions);
     return {contents, actions};
+}
+
+namespace {
+QRect activeScreenGeometry(const QWidget *reference)
+{
+    const QScreen *screen = nullptr;
+    if (reference) {
+        if (const QWidget *top = reference->window())
+            screen = top->screen();
+        if (!screen && reference->parentWidget())
+            if (const QWidget *parentTop = reference->parentWidget()->window())
+                screen = parentTop->screen();
+    }
+    if (!screen) screen = QGuiApplication::primaryScreen();
+    return screen ? screen->availableGeometry() : QRect();
+}
+
+QHash<QString, QSize> &sessionDialogSizes()
+{
+    static QHash<QString, QSize> sizes;
+    return sizes;
+}
+
+class SessionSizeTracker final : public QObject {
+public:
+    SessionSizeTracker(QDialog *dialog, QString key)
+        : QObject(dialog), dialog_(dialog), key_(std::move(key))
+    {
+        dialog_->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (watched == dialog_ && event->type() == QEvent::Resize
+            && dialog_->isVisible() && !dialog_->isMaximized()) {
+            const QSize size = dialog_->size();
+            if (size.isValid()) sessionDialogSizes().insert(key_, size);
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    QDialog *dialog_ = nullptr;
+    QString key_;
+};
+} // namespace
+
+QSize screenScaledSize(const QWidget *reference, double widthFraction, double heightFraction,
+                       const QSize &minSize, const QSize &maxSize)
+{
+    const QRect avail = activeScreenGeometry(reference);
+    if (!avail.isValid()) return minSize;
+    const int capW = qMax(480, static_cast<int>(avail.width() * 0.85));
+    const int capH = qMax(360, static_cast<int>(avail.height() * 0.85));
+    const int w = qBound(minSize.width(), static_cast<int>(avail.width() * widthFraction), maxSize.width());
+    const int h = qBound(minSize.height(), static_cast<int>(avail.height() * heightFraction), maxSize.height());
+    return QSize(qMin(w, capW), qMin(h, capH));
+}
+
+void applySessionDialogSize(QDialog *dialog, const QString &key,
+                            double widthFraction, double heightFraction,
+                            const QSize &minSize, const QSize &maxSize)
+{
+    if (!dialog) return;
+    QSize target = screenScaledSize(dialog->parentWidget() ? dialog->parentWidget() : dialog,
+                                    widthFraction, heightFraction, minSize, maxSize);
+    const auto it = sessionDialogSizes().constFind(key);
+    if (it != sessionDialogSizes().cend() && it->isValid()) {
+        const QRect avail = activeScreenGeometry(dialog->parentWidget() ? dialog->parentWidget() : dialog);
+        if (avail.isValid()) {
+            const int capW = qMax(480, static_cast<int>(avail.width() * 0.90));
+            const int capH = qMax(360, static_cast<int>(avail.height() * 0.90));
+            target = QSize(qMin(it->width(), capW), qMin(it->height(), capH));
+        } else {
+            target = *it;
+        }
+    }
+    dialog->resize(target);
+    new SessionSizeTracker(dialog, key);
 }
