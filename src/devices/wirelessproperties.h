@@ -17,6 +17,10 @@ struct WirelessHardwareInfo {
     QString regDfsRegion;
     QString source;
     QString regSource;
+    bool rfkillPresent = false;
+    bool rfkillSoftBlocked = false;
+    bool rfkillHardBlocked = false;
+    QString rfkillSource;
 };
 
 // Owned worker snapshot. Values retain kernel/API units; UI supplies labels/units.
@@ -31,4 +35,6 @@ struct WirelessProperties {
 QString wirelessPropertyText(const QString &key, const Attribute &value);
 QString wirelessHardwareStandardsText(const WirelessHardwareInfo &hw);
 QString wirelessRegulatoryText(const WirelessHardwareInfo &hw);
+QString wirelessRfkillText(const WirelessHardwareInfo &hw);
+void collectWirelessRfkill(const QString &phyDir, WirelessHardwareInfo &hw);
 WirelessProperties collectWirelessProperties(const QString &name, unsigned int index, const QString &path);

@@ -2,6 +2,8 @@
 #include "genericnetlink.h"
 #include "propertytext.h"
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
 #include <QLocale>
 #include <QFileInfo>
 #include <QStringList>
@@ -335,6 +337,35 @@ private:
 void WirelessProperties::invalidate(const Attribute &error)
 {
     for (auto it = values.begin(); it != values.end(); ++it) it.value() = error;
+    hardware = {};
+}
+
+void collectWirelessRfkill(const QString &phyDir, WirelessHardwareInfo &hw)
+{
+    if (phyDir.isEmpty())
+        return;
+    const auto readSmall = [](const QString &filePath) -> QString {
+        QFile file(filePath);
+        if (!file.open(QIODevice::ReadOnly)) return {};
+        return QString::fromUtf8(file.read(64)).trimmed();
+    };
+    const QStringList entries = QDir(phyDir).entryList(
+        {QStringLiteral("rfkill*")}, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    for (const QString &entry : entries) {
+        const QString rfkillPath = phyDir + QLatin1Char('/') + entry;
+        if (readSmall(rfkillPath + QStringLiteral("/type")) != QLatin1String("wlan"))
+            continue;
+        const QString soft = readSmall(rfkillPath + QStringLiteral("/soft"));
+        const QString hard = readSmall(rfkillPath + QStringLiteral("/hard"));
+        if ((soft != QLatin1String("0") && soft != QLatin1String("1"))
+            || (hard != QLatin1String("0") && hard != QLatin1String("1")))
+            continue;
+        hw.rfkillPresent = true;
+        hw.rfkillSoftBlocked = (soft == QLatin1String("1"));
+        hw.rfkillHardBlocked = (hard == QLatin1String("1"));
+        hw.rfkillSource = rfkillPath;
+        return;
+    }
 }
 
 WirelessProperties collectWirelessProperties(const QString &name, unsigned int index, const QString &path)
@@ -384,6 +415,9 @@ WirelessProperties collectWirelessProperties(const QString &name, unsigned int i
         if (mode == NL80211_IFTYPE_AP && !ownMac.isEmpty()) put(result, "bssid", available(mac(ownMac)), source);
         if (hasWiphy) collectWiphyAndReg(query, id, wiphyIndex, result.hardware);
     } else result.invalidate(failure(query.error() ? query.error() : EPROTO));
+    const QString phyDir = QFileInfo(path + QStringLiteral("/phy80211")).canonicalFilePath();
+    if (phyDir.startsWith(QLatin1String("/sys/devices/")))
+        collectWirelessRfkill(phyDir, result.hardware);
     QByteArray peer;
 #ifdef QLDM_HAVE_DBUS
     BusQuery bus;
@@ -636,4 +670,17 @@ QString wirelessRegulatoryText(const WirelessHardwareInfo &hw)
         return QCoreApplication::translate("Wireless", "00 (World)");
     return hw.regDfsRegion.isEmpty() ? hw.regAlpha2
                                      : QStringLiteral("%1 (%2)").arg(hw.regAlpha2, hw.regDfsRegion);
+}
+
+QString wirelessRfkillText(const WirelessHardwareInfo &hw)
+{
+    if (!hw.rfkillPresent) return {};
+    const auto tr = [](const char *text) { return QCoreApplication::translate("Wireless", text); };
+    if (hw.rfkillSoftBlocked && hw.rfkillHardBlocked)
+        return tr("Soft- and hard-blocked");
+    if (hw.rfkillHardBlocked)
+        return tr("Hard-blocked (hardware switch)");
+    if (hw.rfkillSoftBlocked)
+        return tr("Soft-blocked");
+    return tr("Unblocked");
 }

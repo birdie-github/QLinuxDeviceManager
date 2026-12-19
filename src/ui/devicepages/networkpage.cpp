@@ -152,7 +152,7 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
         // 1. Wireless hardware and connection
         if (wireless.applicable) {
             const WirelessHardwareInfo &hw = wireless.hardware;
-            if (hw.present || !hw.regAlpha2.isEmpty()) {
+            if (hw.present || !hw.regAlpha2.isEmpty() || hw.rfkillPresent) {
                 auto *hwForm = group(tr("%1 — Wireless hardware").arg(interface.name));
                 const QString standards = wirelessHardwareStandardsText(hw);
                 if (!standards.isEmpty())
@@ -178,6 +178,17 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                 const QString reg = wirelessRegulatoryText(hw);
                 if (!reg.isEmpty())
                     field(hwForm, tr("Regulatory"), reg, hw.regSource);
+                const QString rfkill = wirelessRfkillText(hw);
+                if (!rfkill.isEmpty()) {
+                    const QString rfTip = combineSources({
+                        tr("Soft-blocked: %1 · Hard-blocked: %2")
+                            .arg(hw.rfkillSoftBlocked ? tr("Yes") : tr("No"),
+                                 hw.rfkillHardBlocked ? tr("Yes") : tr("No")),
+                        hw.rfkillSource + QStringLiteral("/soft"),
+                        hw.rfkillSource + QStringLiteral("/hard")
+                    });
+                    field(hwForm, tr("RFKill"), rfkill, rfTip);
+                }
             }
 
             auto *form = group(tr("%1 — Wireless connection").arg(interface.name));
@@ -358,10 +369,11 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                                       source + QStringLiteral(" (LINKMODES_GET)")}));
             }
 
-            // Hardware capabilities group (WoL, Flow & EEE, Queues & Rings, Offloads)
+            // Hardware capabilities group (WoL, Flow & EEE, Queues & Rings, Offloads, PTP, Transceiver)
             const QString offloads = summarizeEthernetOffloads(ethernet.activeFeatures);
             const bool hasHwCaps = ethernet.wolPresent || ethernet.pausePresent || ethernet.eeePresent
-                || ethernet.channelsPresent || ethernet.ringsPresent || !offloads.isEmpty();
+                || ethernet.channelsPresent || ethernet.ringsPresent || !offloads.isEmpty()
+                || ethernet.ptpPresent || ethernet.modulePresent;
             if (hasHwCaps) {
                 auto *capForm = group(tr("%1 — Hardware capabilities").arg(interface.name));
                 if (ethernet.wolPresent) {
@@ -442,6 +454,38 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                     field(capForm, tr("Offloads"), offloads,
                           combineSources({tr("All active ethtool features: %1").arg(ethernet.activeFeatures.join(QStringLiteral(", "))) + QLatin1Char('\n'),
                                           source + QStringLiteral(" (FEATURES_GET)")}));
+                }
+
+                if (ethernet.ptpPresent) {
+                    QStringList ptpTip;
+                    if (ethernet.ptpExtTimestamps > 0)
+                        ptpTip.append(tr("External timestamps: %1").arg(ethernet.ptpExtTimestamps));
+                    if (ethernet.ptpPeriodicOutputs > 0)
+                        ptpTip.append(tr("Periodic outputs: %1").arg(ethernet.ptpPeriodicOutputs));
+                    if (ethernet.ptpProgrammablePins > 0)
+                        ptpTip.append(tr("Programmable pins: %1").arg(ethernet.ptpProgrammablePins));
+                    if (ethernet.ptpMaxAdjustmentPpb > 0)
+                        ptpTip.append(tr("Max frequency adjustment: %1 ppb").arg(locale.toString(ethernet.ptpMaxAdjustmentPpb)));
+                    QStringList ptpSources;
+                    if (!ptpTip.isEmpty()) ptpSources.append(ptpTip.join(QStringLiteral(" · ")) + QLatin1Char('\n'));
+                    ptpSources.append(ethernet.ptpSource);
+                    field(capForm, tr("PTP clock"), formatEthernetPtpSummary(ethernet), combineSources(ptpSources));
+                }
+
+                if (ethernet.modulePresent) {
+                    QStringList modTip;
+                    modTip.append(tr("EEPROM standard: %1 (%2 bytes)")
+                                      .arg(formatEthernetModuleStandard(ethernet.moduleType))
+                                      .arg(ethernet.moduleEepromLen));
+                    if (!ethernet.moduleRevision.isEmpty())
+                        modTip.append(tr("Revision: %1").arg(ethernet.moduleRevision));
+                    if (!ethernet.moduleSerial.isEmpty())
+                        modTip.append(tr("Serial number: %1").arg(ethernet.moduleSerial));
+                    if (ethernet.moduleEepromPermissionDenied)
+                        modTip.append(tr("Module EEPROM contents require elevated permissions to read."));
+                    QStringList modSources {modTip.join(QLatin1Char('\n')) + QLatin1Char('\n'), ethernet.moduleSource};
+                    field(capForm, tr("Transceiver module"), formatEthernetModuleSummary(ethernet),
+                          combineSources(modSources));
                 }
             }
         }

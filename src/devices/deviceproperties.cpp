@@ -48,7 +48,7 @@ NetworkProperties networkInterface(int fd, const QString &path, const QString &n
             result.ethernet.source = path + "/phy80211; " + path + "/wireless";
         } else if (!wireless && index.state == ReadState::Available && valid && number
             && !QThread::currentThread()->isInterruptionRequested()) {
-            result.ethernet = collectEthernetProperties(name, number);
+            result.ethernet = collectEthernetProperties(name, number, path);
         }
     }
     const Attribute afterIndex = readText(fd, "ifindex");

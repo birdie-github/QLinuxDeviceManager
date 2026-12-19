@@ -47,6 +47,32 @@ struct EthernetProperties {
 
     QStringList activeFeatures; // Kernel-named active offload features from FEATURES_GET.
 
+    // Optional PTP hardware clock from /sys/class/net/<if>/device/ptp/ptp*.
+    bool ptpPresent = false;
+    QString ptpDevice;
+    QString ptpClockName;
+    bool ptpPpsAvailable = false;
+    int ptpExtTimestamps = 0;
+    int ptpPeriodicOutputs = 0;
+    int ptpProgrammablePins = 0;
+    qulonglong ptpMaxAdjustmentPpb = 0;
+    QString ptpSource;
+
+    // Optional plug-in transceiver module (SFP/QSFP) from ETHTOOL_GMODULEINFO / GMODULEEEPROM.
+    bool modulePresent = false;
+    quint32 moduleType = 0;
+    quint32 moduleEepromLen = 0;
+    bool moduleEepromReadable = false;
+    bool moduleEepromPermissionDenied = false;
+    QString moduleFormFactor;
+    QString moduleConnector;
+    QString moduleVendor;
+    QString modulePartNumber;
+    QString moduleRevision;
+    QString moduleSerial;
+    int moduleWavelengthNm = 0;
+    QString moduleSource;
+
     QString source;
 
     void invalidate(const Attribute &reason)
@@ -57,10 +83,32 @@ struct EthernetProperties {
         wolEnabled.clear();
         wolPresent = eeePresent = pausePresent = channelsPresent = ringsPresent = false;
         activeFeatures.clear();
+        ptpPresent = ptpPpsAvailable = false;
+        ptpDevice.clear();
+        ptpClockName.clear();
+        ptpExtTimestamps = ptpPeriodicOutputs = ptpProgrammablePins = 0;
+        ptpMaxAdjustmentPpb = 0;
+        ptpSource.clear();
+        modulePresent = moduleEepromReadable = moduleEepromPermissionDenied = false;
+        moduleType = moduleEepromLen = 0;
+        moduleWavelengthNm = 0;
+        moduleFormFactor.clear();
+        moduleConnector.clear();
+        moduleVendor.clear();
+        modulePartNumber.clear();
+        moduleRevision.clear();
+        moduleSerial.clear();
+        moduleSource.clear();
     }
 };
 
 // Pure helpers shared with UI and unit tests.
 QString summarizeEthernetLinkModes(const QString &rawModes);
 QString summarizeEthernetOffloads(const QStringList &activeFeatures);
-EthernetProperties collectEthernetProperties(const QString &name, unsigned int index);
+void collectEthernetPtpInfo(const QString &netPath, EthernetProperties &result);
+void parseEthernetModuleEeprom(quint32 moduleType, const QByteArray &eeprom, EthernetProperties &result);
+QString formatEthernetPtpSummary(const EthernetProperties &eth);
+QString formatEthernetModuleStandard(quint32 moduleType);
+QString formatEthernetModuleSummary(const EthernetProperties &eth);
+EthernetProperties collectEthernetProperties(const QString &name, unsigned int index,
+                                             const QString &path = {});

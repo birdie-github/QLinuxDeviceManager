@@ -170,6 +170,12 @@ if(BUILD_TESTING)
         src/devices/propertytext.cpp src/devices/propertytext.h)
     target_link_libraries(storage-media-test PRIVATE qldm-core PkgConfig::UDEV)
     add_test(NAME storage-media COMMAND storage-media-test)
+    add_executable(network-properties-test tests/network-properties.cpp
+        src/devices/ethernetproperties.cpp src/devices/ethernetproperties.h
+        src/devices/wirelessproperties.cpp src/devices/wirelessproperties.h
+        src/devices/genericnetlink.h)
+    target_link_libraries(network-properties-test PRIVATE qldm-core)
+    add_test(NAME network-properties COMMAND network-properties-test)
     add_executable(gpu-link-sample-test tests/gpu-link-sample.cpp src/devices/gpulinksample.h)
     target_include_directories(gpu-link-sample-test PRIVATE src/devices)
     target_link_libraries(gpu-link-sample-test PRIVATE Qt6::Core)
@@ -312,7 +318,7 @@ endif()
 # Apply the declared Qt baseline's API checks to project executables and fixture targets.
 foreach(qldm_target IN ITEMS qlinuxdevicemanager monitor-state-test device-events-test
         device-rules-test device-resources-test device-search-test system-properties-test system-report-test
-        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test power-supply-properties-test storage-media-test camera-properties-test tree-export-test)
+        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test power-supply-properties-test storage-media-test network-properties-test camera-properties-test tree-export-test)
     if(TARGET ${qldm_target})
         target_compile_definitions(${qldm_target} PRIVATE QT_ENABLE_STRICT_MODE_UP_TO=${APP_QT_STRICT_VERSION})
     endif()
