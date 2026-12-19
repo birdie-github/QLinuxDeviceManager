@@ -6,7 +6,6 @@
 #include <QStringList>
 #include <cerrno>
 #include <fcntl.h>
-#include <linux/pci_regs.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <utility>
@@ -14,80 +13,6 @@
 using namespace PropertyRead;
 
 namespace {
-Attribute pcieDeviceType(int directory, QString &source)
-{
-    // Ordinary sysfs link reads remain usable without administrative privileges.
-    // Never escalate or attempt a configuration-space read for a normal user.
-    if (geteuid() != 0) return failure(EACCES);
-    Descriptor config(openat(directory, "config", O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
-    if (config.fd < 0) return failure(errno);
-    const auto readValue = [&](int offset, int size, unsigned int &value) -> Attribute {
-        if (QThread::currentThread()->isInterruptionRequested()) return failure(ECANCELED);
-        unsigned char bytes[2] {};
-        const ssize_t count = pread(config.fd, bytes, size, offset);
-        if (count < 0) return failure(errno);
-        if (count != size) return failure(EMSGSIZE);
-        value = bytes[0] | (size == 2 ? static_cast<unsigned int>(bytes[1]) << 8 : 0);
-        return available(QString());
-    };
-    unsigned int status = 0, header = 0, pointer = 0;
-    Attribute state = readValue(PCI_STATUS, 2, status);
-    if (state.state != ReadState::Available) return state;
-    if (status == 0xffff) return failure(ENODEV);
-    if (!(status & PCI_STATUS_CAP_LIST)) return failure(ENODATA);
-    state = readValue(PCI_HEADER_TYPE, 1, header);
-    if (state.state != ReadState::Available) return state;
-    header &= PCI_HEADER_TYPE_MASK;
-    if (header != PCI_HEADER_TYPE_NORMAL && header != PCI_HEADER_TYPE_BRIDGE
-        && header != PCI_HEADER_TYPE_CARDBUS) return failure(EPROTO);
-    state = readValue(header == PCI_HEADER_TYPE_CARDBUS ? PCI_CB_CAPABILITY_LIST : PCI_CAPABILITY_LIST, 1, pointer);
-    if (state.state != ReadState::Available) return state;
-    // Follow only standard capability headers and the two-byte Express flags.
-    // At most 48 aligned entries in bytes 0x40..0xff; no extended-space scan,
-    // capability payload dump, BAR access, or write to the device.
-    bool visited[256] {};
-    for (int entries = 0; pointer && entries < 48; ++entries) {
-        if (pointer < 0x40 || pointer > 0xfc || (pointer & 3) || visited[pointer])
-            return failure(EPROTO);
-        visited[pointer] = true;
-        unsigned int capability = 0;
-        state = readValue(static_cast<int>(pointer), 2, capability);
-        if (state.state != ReadState::Available) return state;
-        if ((capability & 0xff) == PCI_CAP_ID_EXP) {
-            unsigned int flags = 0;
-            state = readValue(static_cast<int>(pointer) + PCI_EXP_FLAGS, 2, flags);
-            if (state.state != ReadState::Available) return state;
-            if (flags == 0xffff || !(flags & PCI_EXP_FLAGS_VERS)) return failure(EPROTO);
-            source += QStringLiteral("; PCI Express flags at offset 0x%1").arg(pointer + PCI_EXP_FLAGS, 2, 16, QLatin1Char('0'));
-            return available(QString::number((flags & PCI_EXP_FLAGS_TYPE) >> 4));
-        }
-        pointer = capability >> 8;
-    }
-    return failure(pointer ? EPROTO : ENODATA);
-}
-void pcieProperties(DeviceProperties &result, int fd)
-{
-    if (result.device.subsystem != "pci") return;
-    QHash<QString, Attribute> values;
-    bool applicable = false;
-    for (const char *key : {"current_link_speed", "current_link_width", "max_link_speed", "max_link_width"}) {
-        if (QThread::currentThread()->isInterruptionRequested()) return;
-        Attribute value = readText(fd, key);
-        // Absent files alone do not establish PCIe applicability. Preserve actual
-        // read failures so a present but unreadable PCIe device still has a tab.
-        if (value.state == ReadState::Available || value.error != ENOENT)
-            applicable = true;
-        if (value.error == EOPNOTSUPP || value.error == ENOSYS)
-            value.state = ReadState::Unsupported;
-        values.insert(QLatin1String(key), value);
-    }
-    if (!applicable) return;
-    result.pcieApplicable = true;
-    for (auto it = values.cbegin(); it != values.cend(); ++it)
-        put(result, "sysfs/" + it.key(), it.value(), result.device.path + '/' + it.key());
-    result.pcieTypeSource = result.device.path + "/config";
-    result.pcieType = pcieDeviceType(fd, result.pcieTypeSource);
-}
 void batteryProperties(DeviceProperties &result, int fd)
 {
     if (result.device.subsystem != "power_supply") return;
@@ -260,7 +185,7 @@ DeviceProperties collectDeviceProperties(const Device &device, bool cachedStorag
     }
     collectCommonDeviceProperties(result, [&](int fd, const QString &devnode) {
         if (cachedStorageService && !QThread::currentThread()->isInterruptionRequested())
-            pcieProperties(result, fd);
+            result.pcie = collectPcieProperties(fd, d, result.values, result.sources);
         if (!QThread::currentThread()->isInterruptionRequested()) result.resources = collectDeviceResources(fd, d);
         if (!QThread::currentThread()->isInterruptionRequested())
             result.storage = collectStorageProperties(d, cachedStorageService);

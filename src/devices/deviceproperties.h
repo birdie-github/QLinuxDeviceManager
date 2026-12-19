@@ -10,6 +10,7 @@
 #include "cameraproperties.h"
 #include "bluetoothproperties.h"
 #include "audioproperties.h"
+#include "pcieproperties.h"
 #include <QByteArray>
 #include <QThread>
 
@@ -32,9 +33,7 @@ struct DeviceProperties : CommonProperties {
     BatteryProperties battery;
     BluetoothProperties bluetooth;
     AudioProperties audio;
-    bool pcieApplicable = false; // Evidence from this PCI device's link attributes only.
-    Attribute pcieType; // Numeric PCI Express device/port type; no GPU-ID inference.
-    QString pcieTypeSource;
+    PcieProperties pcie;
     QByteArray efiBytes;
     bool efiTruncated = false;
     quint64 request = 0;

@@ -37,6 +37,7 @@ add_executable(qlinuxdevicemanager
     src/devices/enumerator.h src/devices/enumerator.cpp
     src/devices/monitorstate.h src/devices/monitorstate.cpp
     src/devices/deviceproperties.h src/devices/deviceproperties.cpp
+    src/devices/pcieproperties.h src/devices/pcieproperties.cpp
     src/devices/networkproperties.h src/devices/networkproperties.cpp
     src/devices/ethernetproperties.h src/devices/ethernetproperties.cpp
     src/devices/genericnetlink.h src/devices/wirelessproperties.h src/devices/wirelessproperties.cpp

@@ -14,5 +14,6 @@ struct Descriptor {
 Attribute failure(int error);
 Attribute available(const QString &value);
 Attribute readText(int directory, const char *name);
+Attribute linkTarget(int directory, const char *name);
 void put(CommonProperties &result, const QString &id, const Attribute &value, const QString &source);
 }

@@ -135,6 +135,10 @@ if(BUILD_TESTING)
     target_include_directories(pcie-link-text-test PRIVATE src/devices)
     target_link_libraries(pcie-link-text-test PRIVATE Qt6::Core)
     add_test(NAME pcie-link-text COMMAND pcie-link-text-test)
+    add_executable(pcie-properties-test tests/pcie-properties.cpp
+        src/devices/pcieproperties.cpp src/devices/pcieproperties.h)
+    target_link_libraries(pcie-properties-test PRIVATE qldm-core)
+    add_test(NAME pcie-properties COMMAND pcie-properties-test)
     add_executable(gpu-link-sample-test tests/gpu-link-sample.cpp src/devices/gpulinksample.h)
     target_include_directories(gpu-link-sample-test PRIVATE src/devices)
     target_link_libraries(gpu-link-sample-test PRIVATE Qt6::Core)
@@ -198,6 +202,7 @@ if(BUILD_TESTING)
         add_executable(device-search-test tests/device-search.cpp
             src/devices/devicesearch.cpp src/devices/devicesearch.h
             src/devices/deviceproperties.cpp src/devices/deviceproperties.h
+            src/devices/pcieproperties.cpp src/devices/pcieproperties.h
             src/devices/usbproperties.h src/devices/usbproperties.cpp src/devices/usbformat.cpp
             src/devices/efivalue.h src/devices/efivalue.cpp
             src/devices/networkproperties.cpp src/devices/networkproperties.h
@@ -272,7 +277,7 @@ endif()
 # Apply the declared Qt baseline's API checks to project executables and fixture targets.
 foreach(qldm_target IN ITEMS qlinuxdevicemanager monitor-state-test device-events-test
         device-rules-test device-resources-test device-search-test system-properties-test system-report-test
-        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test tree-export-test)
+        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test tree-export-test)
     if(TARGET ${qldm_target})
         target_compile_definitions(${qldm_target} PRIVATE QT_ENABLE_STRICT_MODE_UP_TO=${APP_QT_STRICT_VERSION})
     endif()

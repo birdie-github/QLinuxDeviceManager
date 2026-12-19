@@ -1,6 +1,7 @@
 #pragma once
 
 #include "device.h"
+#include "pcieproperties.h"
 #include <QCoreApplication>
 #include <QPointer>
 #include <QProcess>
@@ -13,11 +14,7 @@ class QVBoxLayout;
 // is retained for the existing GPU helper's instance checks.
 struct PciePageSnapshot {
     Device device;
-    bool pcieApplicable = false;
-    Attribute pcieType;
-    QString pcieTypeSource;
-    QHash<QString, Attribute> values;
-    QHash<QString, QString> sources;
+    PcieProperties pcie;
 };
 
 class PciePage final : public QWidget {

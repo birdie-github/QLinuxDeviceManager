@@ -1,10 +1,10 @@
 #include "pciepage.h"
+#include "gpulinksample.h"
+#include "gpulinktest.h"
+#include "pcielinktext.h"
 #include "propertypage.h"
 #include "propertyreport.h"
 #include "propertytext.h"
-#include "gpulinktest.h"
-#include "pcielinktext.h"
-#include "gpulinksample.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QDateTime>
@@ -23,12 +23,44 @@
 #include <memory>
 #include <unistd.h>
 
+namespace {
+QString combineSources(const QStringList &sources)
+{
+    QStringList nonEmpty;
+    for (const QString &source : sources)
+        if (!source.trimmed().isEmpty() && !nonEmpty.contains(source)) nonEmpty.append(source);
+    return nonEmpty.join('\n');
+}
+
+QString aspmLevelText(int mask)
+{
+    switch (mask) {
+    case 1: return QStringLiteral("L0s");
+    case 2: return QStringLiteral("L1");
+    case 3: return QStringLiteral("L0s, L1");
+    default: return QString();
+    }
+}
+
+QString formatAerBucket(const QString &label, const PcieAerBucket &bucket, const QLocale &locale)
+{
+    QString text = QStringLiteral("%1 %2").arg(locale.toString(bucket.total), label);
+    if (!bucket.nonZero.isEmpty()) {
+        QStringList details;
+        for (const auto &item : bucket.nonZero)
+            details.append(QStringLiteral("%1: %2").arg(item.first, locale.toString(item.second)));
+        text += QStringLiteral(" (%1)").arg(details.join(QStringLiteral(", ")));
+    }
+    return text;
+}
+} // namespace
+
 PciePage::PciePage(QWidget *parent) : QWidget(parent)
 {
     const auto widgets = setupPropertyPage(this,
-        tr("ℹ️ PCIe link snapshot for this device"),
+        tr("ℹ️ PCIe link and device snapshot"),
         tr("Current link readings can reflect power management and topology; a lower speed is not a fault verdict. "
-        "Device maxima do not establish the capacity of the upstream path. Reading these sysfs attributes may temporarily "
+        "Device maxima do not establish the capacity of the upstream path. Reading link attributes may temporarily "
         "runtime-resume the device. Reload properties to refresh."),
         tr("Copy PCIe properties"));
     groups_ = widgets.groups;
@@ -57,7 +89,10 @@ void PciePage::rebuild()
         delete item;
     }
     copyText_.clear();
-    if (!snapshot_.pcieApplicable) return;
+    const PcieProperties &pcie = snapshot_.pcie;
+    if (!pcie.applicable) return;
+
+    const QLocale locale;
     QVector<QGridLayout *> forms;
     QVector<QWidget *> captions;
     QStringList copy;
@@ -112,7 +147,7 @@ void PciePage::rebuild()
         copy.append(caption + ": " + text);
     };
     const auto linkValue = [&](const QString &key, bool speed) {
-        const Attribute value = snapshot_.values.value("sysfs/" + key);
+        const Attribute value = pcie.values.value("sysfs/" + key);
         if (value.state == ReadState::Unsupported) return tr("Query unsupported by the kernel/device");
         if (value.state != ReadState::Available) return propertyReadValue(value);
         const QString raw = value.value;
@@ -122,9 +157,6 @@ void PciePage::rebuild()
             if (raw.compare("Unknown speed", Qt::CaseInsensitive) == 0
                 || raw.compare("unknown", Qt::CaseInsensitive) == 0)
                 return tr("Unavailable (%1)").arg(raw);
-            // Parse the kernel's C-locale rate, including its usual .0 suffix.
-            // Unfamiliar formats remain visible; unknown rates are not assigned
-            // a generation by rounding or extrapolation.
             QString rateText = raw;
             if (rateText.endsWith(" PCIe")) rateText.chop(5);
             if (!rateText.endsWith(" GT/s")) return raw;
@@ -134,7 +166,7 @@ void PciePage::rebuild()
             if (!valid || !std::isfinite(rate) || rate <= 0) return malformed();
             int lanes = 0;
             if (key == "current_link_speed") {
-                const Attribute width = snapshot_.values.value("sysfs/current_link_width");
+                const Attribute width = pcie.values.value("sysfs/current_link_width");
                 bool widthValid = false;
                 const uint number = width.value.toUInt(&widthValid);
                 if (width.state == ReadState::Available && widthValid && number > 0 && number <= 63)
@@ -145,33 +177,29 @@ void PciePage::rebuild()
         bool valid = false;
         const qulonglong lanes = raw.toULongLong(&valid);
         if (!valid || raw.startsWith('-')) return malformed();
-        // max_link_width exposes PCIE_LNK_WIDTH_UNKNOWN (0xff) verbatim.
-        // It is a kernel sentinel, not a 255-lane capability. Actual PCIe
-        // link width fields are six bits wide.
         if (key == "max_link_width" && lanes == 255)
             return tr("Unavailable (kernel reports unknown width: %1)").arg(raw);
         if (lanes > 63) return malformed();
         if (!lanes) return tr("Unavailable (reported width: %1)").arg(raw);
-        return tr("x%1 (%2 lanes)").arg(QString::number(lanes), QLocale().toString(lanes));
+        return tr("x%1 (%2 lanes)").arg(QString::number(lanes), locale.toString(lanes));
     };
     const auto entry = [&](QGridLayout *form, const QString &key, const QString &caption, bool speed, const QString &scope) {
-        QString source = snapshot_.sources.value("sysfs/" + key) + '\n' + scope;
-        const Attribute value = snapshot_.values.value("sysfs/" + key);
+        QString source = pcie.sources.value("sysfs/" + key) + '\n' + scope;
+        const Attribute value = pcie.values.value("sysfs/" + key);
         if (speed && value.state == ReadState::Available)
             source += '\n' + tr("Reported signalling rate per lane: %1").arg(value.value);
         field(form, caption, linkValue(key, speed), source);
     };
-    const Attribute type = snapshot_.pcieType;
-    bool validType = false;
-    const uint number = type.value.toUInt(&validType);
-    validType = validType && type.state == ReadState::Available;
-    QString typeText = administrativeReadValue(type);
-    if (type.state == ReadState::Error && type.error == EPROTO)
+
+    const PcieConfigInfo &cfg = pcie.config;
+    const bool validType = cfg.status.state == ReadState::Available && cfg.deviceType >= 0;
+    QString typeText = administrativeReadValue(cfg.status);
+    if (cfg.status.state == ReadState::Error && cfg.status.error == EPROTO)
         typeText = tr("Malformed PCI capability data");
-    else if (type.state == ReadState::Error && type.error == EMSGSIZE)
+    else if (cfg.status.state == ReadState::Error && cfg.status.error == EMSGSIZE)
         typeText = tr("Incomplete PCI configuration data");
     if (validType) {
-        switch (number) {
+        switch (cfg.deviceType) {
         case 0: typeText = tr("PCIe endpoint"); break;
         case 1: typeText = tr("Legacy PCIe endpoint"); break;
         case 4: typeText = tr("Root port"); break;
@@ -181,19 +209,41 @@ void PciePage::rebuild()
         case 8: typeText = tr("PCI/PCI-X-to-PCIe bridge"); break;
         case 9: typeText = tr("Root Complex Integrated Endpoint"); break;
         case 10: typeText = tr("Root Complex Event Collector"); break;
-        default: typeText = tr("Unrecognized PCIe device type: %1").arg(type.value); break;
+        default: typeText = tr("Unrecognized PCIe device type: %1").arg(cfg.deviceType); break;
         }
+        QStringList qualifiers;
+        if (cfg.capVersion > 0) qualifiers.append(tr("Cap v%1").arg(cfg.capVersion));
+        if (cfg.hasLinkCap && cfg.portNumber > 0) qualifiers.append(tr("Port %1").arg(cfg.portNumber));
+        if (!qualifiers.isEmpty())
+            typeText += QStringLiteral(" (%1)").arg(qualifiers.join(QStringLiteral(" · ")));
     }
+
     auto *connection = group(tr("Connection"));
-    QString typeSource = snapshot_.pcieTypeSource;
-    if (type.state == ReadState::PermissionDenied)
-        typeSource += '\n' + administrativeReadHint(type);
+    QString typeSource = cfg.source;
+    if (cfg.status.state == ReadState::PermissionDenied)
+        typeSource += '\n' + administrativeReadHint(cfg.status);
     field(connection, tr("Connection type"), typeText, typeSource);
-    // Both root-complex types lack conventional PCIe link registers. This
-    // identifies connection topology, not GPU integration or performance.
-    const bool internal = validType && (number == 9 || number == 10);
+
+    if (validType && cfg.slotImplemented) {
+        QStringList slotParts;
+        if (cfg.physicalSlotNumber > 0)
+            slotParts.append(tr("Slot #%1").arg(cfg.physicalSlotNumber));
+        if (cfg.hotPlugCapable) slotParts.append(tr("Hot-Plug"));
+        if (cfg.hotPlugSurprise) slotParts.append(tr("Hot-Plug Surprise"));
+        if (!cfg.hotPlugCapable && !cfg.hotPlugSurprise) slotParts.append(tr("No hot-plug"));
+        if (cfg.slotPowerLimitWatts > 0.0) {
+            const QString watts = std::floor(cfg.slotPowerLimitWatts) == cfg.slotPowerLimitWatts
+                ? locale.toString(std::llround(cfg.slotPowerLimitWatts))
+                : locale.toString(cfg.slotPowerLimitWatts, 'g', 4);
+            slotParts.append(tr("%1 W power limit").arg(watts));
+        }
+        field(connection, tr("Slot"), slotParts.join(QStringLiteral(" · ")), cfg.source);
+    }
+
+    const bool internal = validType && (cfg.deviceType == 9 || cfg.deviceType == 10);
     if (internal) {
-        field(connection, tr("PCIe link"), tr("Not applicable — integrated into the root complex; no external PCIe link."), snapshot_.pcieTypeSource);
+        field(connection, tr("PCIe link"),
+              tr("Not applicable — integrated into the root complex; no external PCIe link."), cfg.source);
     } else {
         const QString currentScope = tr("Current link reported for this device; an on-demand reading, not measured throughput or a fault verdict.");
         auto *current = group(tr("Current link"));
@@ -202,8 +252,8 @@ void PciePage::rebuild()
             QString source = tr("Highest link speed and width observed together during graphics load; not a guaranteed maximum or the device's advertised capability.");
             if (!gpuTestRate_.isEmpty()) source += '\n' + gpuTestRate_;
             if (!gpuTestTime_.isEmpty()) source += '\n' + tr("Observed: %1").arg(gpuTestTime_);
-            const Attribute speed = snapshot_.values.value("sysfs/current_link_speed");
-            const Attribute width = snapshot_.values.value("sysfs/current_link_width");
+            const Attribute speed = pcie.values.value("sysfs/current_link_speed");
+            const Attribute width = pcie.values.value("sysfs/current_link_width");
             GpuLinkSample sample;
             const bool readableLink = speed.state == ReadState::Available
                 && width.state == ReadState::Available
@@ -215,14 +265,209 @@ void PciePage::rebuild()
             if (!gpuTestTime_.isEmpty()) copy.append(tr("Observed: %1").arg(gpuTestTime_));
         }
         entry(current, "current_link_width", tr("Link width"), false, currentScope);
-        const QString capabilityScope = tr("Maximum capability reported for this device, not the slot or entire upstream path. Speed and width maxima are separate declarations.");
+    }
+
+    const bool hasPayload = validType && cfg.hasDevCap
+        && (cfg.maxPayloadConfigured > 0 || cfg.maxPayloadSupported > 0 || cfg.maxReadRequest > 0);
+    const bool hasExtCaps = validType && !cfg.extCapabilities.isEmpty();
+    if (!internal || hasPayload || hasExtCaps) {
         auto *capability = group(tr("Device capability"));
-        entry(capability, "max_link_speed", tr("Maximum link speed"), true, capabilityScope);
-        entry(capability, "max_link_width", tr("Maximum link width"), false, capabilityScope);
+        if (!internal) {
+            const QString capabilityScope = tr("Maximum capability reported for this device, not the slot or entire upstream path. Speed and width maxima are separate declarations.");
+            entry(capability, "max_link_speed", tr("Maximum link speed"), true, capabilityScope);
+            entry(capability, "max_link_width", tr("Maximum link width"), false, capabilityScope);
+        }
+        if (hasPayload) {
+            QStringList payloadParts;
+            if (cfg.maxPayloadConfigured > 0 && cfg.maxPayloadSupported > 0) {
+                payloadParts.append(cfg.maxPayloadConfigured == cfg.maxPayloadSupported
+                    ? tr("MPS %1 B").arg(cfg.maxPayloadConfigured)
+                    : tr("MPS %1 B (max %2 B)").arg(cfg.maxPayloadConfigured).arg(cfg.maxPayloadSupported));
+            } else if (cfg.maxPayloadSupported > 0) {
+                payloadParts.append(tr("Max MPS %1 B").arg(cfg.maxPayloadSupported));
+            }
+            if (cfg.maxReadRequest > 0)
+                payloadParts.append(tr("MRRS %1 B").arg(cfg.maxReadRequest));
+            field(capability, tr("Payload and read request"), payloadParts.join(QStringLiteral(" · ")), cfg.source);
+        }
+        if (hasExtCaps) {
+            field(capability, tr("Extended capabilities"), cfg.extCapabilities.join(QStringLiteral(" · ")),
+                  cfg.source + '\n' + tr("Standard PCIe extended capability headers (0x100–0xffc); vendor-specific blocks omitted."));
+        }
+    }
+
+    // Power management (unprivileged sysfs + optional root config ASPM/latency details).
+    QStringList powerStateParts;
+    QStringList powerStateSources;
+    const Attribute dState = pcie.values.value("sysfs/power_state");
+    if (dState.state == ReadState::Available) {
+        powerStateParts.append(dState.value);
+        powerStateSources.append(pcie.sources.value("sysfs/power_state"));
+    }
+    const Attribute rtStatus = pcie.values.value("sysfs/power/runtime_status");
+    if (rtStatus.state == ReadState::Available) {
+        powerStateParts.append(tr("Runtime %1").arg(rtStatus.value));
+        powerStateSources.append(pcie.sources.value("sysfs/power/runtime_status"));
+    }
+    const Attribute d3cold = pcie.values.value("sysfs/d3cold_allowed");
+    if (d3cold.state == ReadState::Available && (d3cold.value == "0" || d3cold.value == "1")) {
+        powerStateParts.append(d3cold.value == "1" ? tr("D3cold allowed") : tr("D3cold disallowed"));
+        powerStateSources.append(pcie.sources.value("sysfs/d3cold_allowed"));
+    }
+
+    QStringList aspmParts;
+    QStringList aspmSources;
+    if (pcie.linkPower.present) {
+        if (!pcie.linkPower.enabled.isEmpty())
+            aspmParts.append(tr("Enabled: %1").arg(pcie.linkPower.enabled.join(QStringLiteral(", "))));
+        if (!pcie.linkPower.disabled.isEmpty())
+            aspmParts.append(tr("Disabled: %1").arg(pcie.linkPower.disabled.join(QStringLiteral(", "))));
+        aspmSources.append(pcie.linkPower.source);
+    } else if (validType && cfg.hasLinkCap) {
+        const QString supported = aspmLevelText(cfg.aspmSupport);
+        const QString active = aspmLevelText(cfg.aspmActive);
+        if (!supported.isEmpty()) {
+            aspmParts.append(active.isEmpty()
+                ? tr("Disabled (supported: %1)").arg(supported)
+                : tr("Active: %1 (supported: %2)").arg(active, supported));
+        } else {
+            aspmParts.append(tr("Not supported"));
+        }
+        if (cfg.clockPmSupported)
+            aspmParts.append(cfg.clockPmEnabled ? tr("Clock PM enabled") : tr("Clock PM supported"));
+        aspmSources.append(cfg.source);
+    }
+
+    QStringList latencyParts;
+    if (validType && cfg.hasLinkCap && cfg.aspmSupport != 0) {
+        if (cfg.aspmSupport & 1) {
+            const QString l0s = pcieL0sExitLatencyText(cfg.l0sExitLatency);
+            if (!l0s.isEmpty()) latencyParts.append(tr("L0s %1").arg(l0s));
+        }
+        if (cfg.aspmSupport & 2) {
+            const QString l1 = pcieL1ExitLatencyText(cfg.l1ExitLatency);
+            if (!l1.isEmpty()) latencyParts.append(tr("L1 %1").arg(l1));
+        }
+    }
+
+    if (!powerStateParts.isEmpty() || !aspmParts.isEmpty() || !latencyParts.isEmpty()) {
+        auto *power = group(tr("Power management"));
+        if (!powerStateParts.isEmpty())
+            field(power, tr("Power state"), powerStateParts.join(QStringLiteral(" · ")), combineSources(powerStateSources));
+        if (!aspmParts.isEmpty())
+            field(power, tr("ASPM and Clock PM"), aspmParts.join(QStringLiteral(" · ")), combineSources(aspmSources));
+        if (!latencyParts.isEmpty())
+            field(power, tr("Exit latency"), latencyParts.join(QStringLiteral(" · ")), cfg.source);
+    }
+
+    // System, addressing, features, and AER (mostly unprivileged sysfs + root config flags).
+    QStringList topologyParts;
+    QStringList topologySources;
+    const Attribute dmaBits = pcie.values.value("sysfs/dma_mask_bits");
+    const Attribute coherentBits = pcie.values.value("sysfs/consistent_dma_mask_bits");
+    if (dmaBits.state == ReadState::Available) {
+        if (coherentBits.state == ReadState::Available && coherentBits.value != dmaBits.value)
+            topologyParts.append(tr("%1-bit DMA (%2-bit coherent)").arg(dmaBits.value, coherentBits.value));
+        else
+            topologyParts.append(tr("%1-bit DMA").arg(dmaBits.value));
+        topologySources.append(pcie.sources.value("sysfs/dma_mask_bits"));
+        if (coherentBits.state == ReadState::Available)
+            topologySources.append(pcie.sources.value("sysfs/consistent_dma_mask_bits"));
+    }
+    const Attribute iommu = pcie.values.value("sysfs/iommu_group");
+    if (iommu.state == ReadState::Available) {
+        topologyParts.append(tr("IOMMU group %1").arg(iommu.value));
+        topologySources.append(pcie.sources.value("sysfs/iommu_group"));
+    }
+    const Attribute numa = pcie.values.value("sysfs/numa_node");
+    if (numa.state == ReadState::Available) {
+        bool ok = false;
+        const int node = numa.value.toInt(&ok);
+        if (ok && node >= 0) {
+            topologyParts.append(tr("NUMA node %1").arg(node));
+            topologySources.append(pcie.sources.value("sysfs/numa_node"));
+        }
+    }
+    const Attribute localCpus = pcie.values.value("sysfs/local_cpulist");
+    if (localCpus.state == ReadState::Available) {
+        topologyParts.append(tr("Local CPUs %1").arg(localCpus.value));
+        topologySources.append(pcie.sources.value("sysfs/local_cpulist"));
+    }
+
+    QStringList featureParts;
+    QStringList featureSources;
+    if (validType && cfg.busMaster) {
+        featureParts.append(tr("Bus Mastering"));
+        featureSources.append(cfg.source);
+    }
+    const Attribute ari = pcie.values.value("sysfs/ari_enabled");
+    if (ari.state == ReadState::Available && ari.value == "1") {
+        featureParts.append(tr("ARI enabled"));
+        featureSources.append(pcie.sources.value("sysfs/ari_enabled"));
+    }
+    const Attribute totalVfs = pcie.values.value("sysfs/sriov_totalvfs");
+    if (totalVfs.state == ReadState::Available) {
+        bool ok = false;
+        const int maxVf = totalVfs.value.toInt(&ok);
+        if (ok && maxVf > 0) {
+            const Attribute numVfs = pcie.values.value("sysfs/sriov_numvfs");
+            featureParts.append(numVfs.state == ReadState::Available
+                ? tr("SR-IOV (%1 / %2 VFs)").arg(numVfs.value, totalVfs.value)
+                : tr("SR-IOV (up to %1 VFs)").arg(totalVfs.value));
+            featureSources.append(pcie.sources.value("sysfs/sriov_totalvfs"));
+            if (numVfs.state == ReadState::Available)
+                featureSources.append(pcie.sources.value("sysfs/sriov_numvfs"));
+        }
+    }
+    if (validType && cfg.hasDevCap) {
+        if (cfg.extTagEnabled) featureParts.append(tr("Extended Tag"));
+        else if (cfg.extTagSupported) featureParts.append(tr("Extended Tag (supported)"));
+        if (cfg.relaxedOrdering) featureParts.append(tr("Relaxed Ordering"));
+        if (cfg.noSnoop) featureParts.append(tr("No Snoop"));
+        if (cfg.ltrSupported) featureParts.append(tr("LTR"));
+        if (cfg.extTagEnabled || cfg.extTagSupported || cfg.relaxedOrdering || cfg.noSnoop || cfg.ltrSupported)
+            featureSources.append(cfg.source);
+    }
+    const Attribute bootVga = pcie.values.value("sysfs/boot_vga");
+    if (bootVga.state == ReadState::Available && bootVga.value == "1") {
+        featureParts.append(tr("Boot VGA"));
+        featureSources.append(pcie.sources.value("sysfs/boot_vga"));
+    }
+    const Attribute reset = pcie.values.value("sysfs/reset_method");
+    if (reset.state == ReadState::Available) {
+        const QStringList methods = reset.value.split(' ', Qt::SkipEmptyParts);
+        if (!methods.isEmpty()) {
+            featureParts.append(tr("Reset: %1").arg(methods.join(QStringLiteral(", "))));
+            featureSources.append(pcie.sources.value("sysfs/reset_method"));
+        }
+    }
+
+    QStringList aerParts;
+    if (pcie.aer.present) {
+        if (pcie.aer.correctable.present)
+            aerParts.append(formatAerBucket(tr("correctable"), pcie.aer.correctable, locale));
+        if (pcie.aer.nonFatal.present)
+            aerParts.append(formatAerBucket(tr("non-fatal"), pcie.aer.nonFatal, locale));
+        if (pcie.aer.fatal.present)
+            aerParts.append(formatAerBucket(tr("fatal"), pcie.aer.fatal, locale));
+    }
+
+    if (!topologyParts.isEmpty() || !featureParts.isEmpty() || !aerParts.isEmpty()) {
+        auto *systemGroup = group(tr("System and addressing"));
+        if (!topologyParts.isEmpty())
+            field(systemGroup, tr("DMA and topology"), topologyParts.join(QStringLiteral(" · ")), combineSources(topologySources));
+        if (!featureParts.isEmpty())
+            field(systemGroup, tr("Features"), featureParts.join(QStringLiteral(" · ")), combineSources(featureSources));
+        if (!aerParts.isEmpty())
+            field(systemGroup, tr("AER errors"), aerParts.join(QStringLiteral(" · ")), pcie.aer.source);
+    }
+
+    if (!internal) {
         auto *scope = group(tr("Interpretation"));
         field(scope, tr("Upstream path"), tr("Not assessed; upstream links may impose additional limits."));
         field(scope, tr("Current vs. maximum"), tr("A lower current link speed or width is not automatically a fault. Power management and topology can explain differences."));
     }
+
     int captionWidth = 0;
     for (const QWidget *caption : captions) captionWidth = qMax(captionWidth, caption->sizeHint().width());
     for (QGridLayout *form : forms) form->setColumnMinimumWidth(0, captionWidth);
@@ -234,8 +479,8 @@ void PciePage::testGpuLink()
 {
     if (removed_ || gpuTest_ || !gpuLinkTestBuilt() || geteuid() == 0 || !gpuTestButton_) return;
     // Recheck the snapshot when the queued button action runs.
-    const Attribute speed = snapshot_.values.value("sysfs/current_link_speed");
-    const Attribute width = snapshot_.values.value("sysfs/current_link_width");
+    const Attribute speed = snapshot_.pcie.values.value("sysfs/current_link_speed");
+    const Attribute width = snapshot_.pcie.values.value("sysfs/current_link_width");
     GpuLinkSample sample;
     if (speed.state != ReadState::Available || width.state != ReadState::Available
         || !parseGpuLinkSample(speed.value.toLatin1(), width.value.toLatin1(), sample)) return;

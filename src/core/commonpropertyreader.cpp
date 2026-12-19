@@ -233,7 +233,7 @@ void collectCommonDeviceProperties(CommonProperties &result, const CollectDevice
             } else put(result, "module/name", failure(errno), driverPath.value + "/module");
         }
         QStringList attributes;
-        if (d.subsystem == "pci") attributes = {"vendor", "device", "subsystem_vendor", "subsystem_device", "class", "revision", "modalias"};
+        if (d.subsystem == "pci") attributes = {"vendor", "device", "subsystem_vendor", "subsystem_device", "class", "revision", "power_state", "dma_mask_bits", "consistent_dma_mask_bits", "numa_node", "ari_enabled", "modalias"};
         else if (d.subsystem == "usb") attributes = {"idVendor", "idProduct", "bcdDevice", "manufacturer", "product", "serial", "authorized", "busnum", "devnum", "version", "speed", "modalias"};
         else if (d.subsystem == "input") attributes = {"name", "phys", "uniq", "modalias"};
         else if (d.subsystem == "nvme") attributes = {"model", "serial", "firmware_rev", "state"};

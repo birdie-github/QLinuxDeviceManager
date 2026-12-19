@@ -220,18 +220,12 @@ void PropertiesDialog::rebuildUsb()
 
 void PropertiesDialog::rebuildPcie()
 {
-    const bool applicable = device().subsystem == "pci" && snapshot_.pcieApplicable;
+    const bool applicable = device().subsystem == "pci" && snapshot_.pcie.applicable;
     setPageVisible(pciePage_, applicable, tr("PCIe"), 2);
     PciePageSnapshot page;
     page.device = device();
-    page.pcieApplicable = applicable;
-    page.pcieType = snapshot_.pcieType;
-    page.pcieTypeSource = snapshot_.pcieTypeSource;
-    for (const QString &key : {QStringLiteral("sysfs/current_link_speed"), QStringLiteral("sysfs/current_link_width"),
-                              QStringLiteral("sysfs/max_link_speed"), QStringLiteral("sysfs/max_link_width")}) {
-        page.values.insert(key, snapshot_.values.value(key));
-        page.sources.insert(key, snapshot_.sources.value(key));
-    }
+    page.pcie = snapshot_.pcie;
+    page.pcie.applicable = applicable;
     pciePage_->setSnapshot(page);
 }
 
