@@ -241,5 +241,62 @@ int main(int argc, char **argv)
           "Populated SMBIOS Type 4 processor record decodes accurately");
     type4[0x18] = 0x00; // Unpopulated socket
     check(!parseCpuSmbiosSocket(type4, sock), "Unpopulated SMBIOS Type 4 socket is skipped");
+
+    QStringList tokens;
+    check(parseBracketedToken("s2idle [deep]", &tokens) == "deep" && tokens == QStringList({"s2idle", "deep"}),
+          "Bracketed sysfs selection extracts active mode and full token list");
+    check(parseBracketedToken("[none] integrity confidentiality") == "none"
+          && parseBracketedToken("no brackets here").isEmpty(),
+          "Lockdown token parser handles leading selection and missing brackets");
+
+    // SMBIOS Type 0: standard 16 MiB (0xfe -> 255 * 64 KiB) and extended 32 MiB (0xff + 0x0020).
+    QByteArray type0(0x14, '\0');
+    type0[0] = 0;
+    type0[1] = 0x12;
+    type0[0x09] = static_cast<char>(0x7f); // (127 + 1) * 64 KiB = 8 MiB
+    qulonglong romBytes = 0;
+    check(parseBiosSmbiosRomBytes(type0, romBytes) && romBytes == 8ULL * 1024 * 1024,
+          "Standard SMBIOS Type 0 ROM size decodes accurately");
+    QByteArray type0Ext(0x1c, '\0');
+    type0Ext[0] = 0;
+    type0Ext[1] = 0x1a;
+    type0Ext[0x09] = static_cast<char>(0xff);
+    type0Ext[0x18] = 32; // 32 MiB (unit bits 00)
+    type0Ext[0x19] = 0;
+    check(parseBiosSmbiosRomBytes(type0Ext, romBytes) && romBytes == 32ULL * 1024 * 1024,
+          "Extended SMBIOS 3.1+ Type 0 ROM size decodes MiB unit");
+
+    check(decodeChassisType(10) == "Notebook" && decodeChassisType(3) == "Desktop"
+          && decodeChassisType(2).isEmpty() && decodeChassisType(99).isEmpty(),
+          "SMBIOS Type 3 chassis codes decode standard values and ignore unknown");
+
+    QHash<QString, QString> extendedMem {
+        {"MEMORY_ARRAY_NUM_DEVICES", "2"},
+        {"MEMORY_ARRAY_MAX_CAPACITY", "68719476736"},
+        {"MEMORY_ARRAY_ERROR_CORRECTION", "None"},
+        {"MEMORY_ARRAY_LOCATION", "System Board Or Motherboard"},
+        {"MEMORY_DEVICE_0_SIZE", "17179869184"},
+        {"MEMORY_DEVICE_0_TYPE", "LPDDR5"},
+        {"MEMORY_DEVICE_0_FORM_FACTOR", "Row Of Chips"},
+        {"MEMORY_DEVICE_0_TYPE_DETAIL", "Synchronous"},
+        {"MEMORY_DEVICE_0_DATA_WIDTH", "32"},
+        {"MEMORY_DEVICE_0_TOTAL_WIDTH", "32"},
+        {"MEMORY_DEVICE_0_RANK", "2"},
+        {"MEMORY_DEVICE_0_CONFIGURED_VOLTAGE", "500"},
+        {"MEMORY_DEVICE_0_MINIMUM_VOLTAGE", "0"},
+        {"MEMORY_DEVICE_1_PRESENT", "0"}
+    };
+    const auto extDetails = parseMemoryDevices(extendedMem);
+    check(extDetails.array.value("MAX_CAPACITY").value == "68719476736"
+          && extDetails.array.value("ERROR_CORRECTION").value == "None"
+          && extDetails.array.value("LOCATION").value == "System Board Or Motherboard",
+          "SMBIOS Type 16 array capacity, location and explicit None ECC are preserved");
+    check(extDetails.devices.size() == 2
+          && extDetails.devices[0].values.value("TYPE_DETAIL").value == "Synchronous"
+          && extDetails.devices[0].values.value("DATA_WIDTH").value == "32"
+          && extDetails.devices[0].values.value("RANK").value == "2"
+          && extDetails.devices[0].values.value("CONFIGURED_VOLTAGE").value == "500"
+          && extDetails.devices[0].values.value("MINIMUM_VOLTAGE").state == ReadState::Unavailable,
+          "Extended SMBIOS Type 17 fields parse cleanly and zero voltage stays unavailable");
     return failures ? 1 : 0;
 }

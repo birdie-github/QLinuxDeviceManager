@@ -1,15 +1,12 @@
 #pragma once
 #include "systemproperties.h"
 #include <QCoreApplication>
-#include <QHash>
+#include <QStringList>
 #include <QWidget>
 
-class QGridLayout;
-class QLabel;
-class ReportTable;
+class QVBoxLayout;
 
-// Owns motherboard fields and MOK certificate widgets from supplied snapshots.
-// Refresh and clipboard actions remain with the dialog, as for SystemRamPage.
+// Owns motherboard, firmware, platform capability, security, and expansion-slot sections.
 class SystemMotherboardPage final : public QWidget {
     Q_DECLARE_TR_FUNCTIONS(SystemDialog)
 public:
@@ -18,16 +15,16 @@ public:
     QString copyText() const;
     int captionWidthHint() const;
     void setCaptionWidth(int width);
+
 private:
+    void rebuild();
     QString mokText() const;
-    void rebuildMok();
     QStringList expansionSlotHeaders() const;
     QStringList expansionSlotCells(const ExpansionSlot &slot) const;
     QString expansionSlotStatus() const;
-    ReportTable *expansionTable_ = nullptr;
-    QLabel *expansionStatus_ = nullptr;
-    QGridLayout *summary_ = nullptr;
-    QGridLayout *mokForm_ = nullptr;
-    QHash<QString, QLabel *> fields_;
+
+    QVBoxLayout *contents_ = nullptr;
+    int captionWidth_ = 0;
+    QString copyText_;
     SystemProperties snapshot_;
 };

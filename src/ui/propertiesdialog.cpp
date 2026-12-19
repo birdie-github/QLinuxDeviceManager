@@ -248,7 +248,7 @@ void PropertiesDialog::rebuildStorage()
     const QString scope = tr("Read-only metadata snapshot. Each entity is a separate layer; capacities are not added. "
         "Kernel and UDisks2 block records are merged only by their exact device-number mapping. "
         "Source paths remain in tooltips and copied text. Deep search includes native metadata only.");
-    storagePage_->setSnapshot(presentation.overview, scope, presentation.notes);
+    storagePage_->setSnapshot(presentation.overviewGroups, scope, presentation.notes);
     volumesPage_->setSnapshot(presentation.volumes, device().path, scope, presentation.notes);
     healthPage_->setSnapshot(presentation.health, presentation.preferredHealthDrive,
                              presentation.notes);

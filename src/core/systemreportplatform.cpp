@@ -160,6 +160,255 @@ QString systemMotherboardValue(const QString &key, const Attribute &value)
     if (value.state == ReadState::Available) return value.value;
     return key == "tpm_firmware" ? administrativeReadValue(value) : propertyReadValue(value);
 }
+
+namespace {
+bool isDmiPlaceholder(const QString &text)
+{
+    const QString lower = text.trimmed().toLower();
+    if (lower.isEmpty()) return true;
+    static const QStringList placeholders {
+        QStringLiteral("default string"),
+        QStringLiteral("to be filled by o.e.m."),
+        QStringLiteral("not specified"),
+        QStringLiteral("not provided"),
+        QStringLiteral("not applicable"),
+        QStringLiteral("none"),
+        QStringLiteral("unknown"),
+        QStringLiteral("n/a"),
+        QStringLiteral("o.e.m."),
+        QStringLiteral("system version"),
+        QStringLiteral("system product name"),
+        QStringLiteral("system manufacturer"),
+        QStringLiteral("base board version"),
+        QStringLiteral("type1productconfigid")
+    };
+    return placeholders.contains(lower);
+}
+
+QString availableText(const SystemProperties &snapshot, const QString &key)
+{
+    const Attribute attr = snapshot.values.value(key);
+    return attr.state == ReadState::Available ? attr.value.trimmed() : QString();
+}
+} // namespace
+
+QString systemSystemSummary(const SystemProperties &snapshot)
+{
+    QStringList parts;
+    const QString vendor = availableText(snapshot, QStringLiteral("manufacturer"));
+    const QString model = availableText(snapshot, QStringLiteral("model"));
+    const QString version = availableText(snapshot, QStringLiteral("product_version"));
+    if (!vendor.isEmpty()) parts.append(vendor);
+    if (!model.isEmpty() && model.compare(vendor, Qt::CaseInsensitive) != 0) parts.append(model);
+    if (!isDmiPlaceholder(version)
+        && !model.contains(version, Qt::CaseInsensitive)
+        && version.compare(vendor, Qt::CaseInsensitive) != 0) {
+        parts.append(version);
+    }
+    return parts.isEmpty() ? Text::tr("Unavailable") : parts.join(QStringLiteral(" · "));
+}
+
+QString systemSystemDetails(const SystemProperties &snapshot)
+{
+    QStringList lines;
+    const QString family = availableText(snapshot, QStringLiteral("product_family"));
+    if (!isDmiPlaceholder(family))
+        lines.append(Text::tr("Product family: %1").arg(family));
+    const QString sku = availableText(snapshot, QStringLiteral("product_sku"));
+    if (!isDmiPlaceholder(sku))
+        lines.append(Text::tr("SKU: %1").arg(sku));
+    return lines.join('\n');
+}
+
+QString systemChassisSummary(const SystemProperties &snapshot)
+{
+    const QString raw = availableText(snapshot, QStringLiteral("chassis_type"));
+    if (raw.isEmpty()) return {};
+    bool ok = false;
+    const int code = raw.toInt(&ok);
+    if (!ok) return {};
+    return decodeChassisType(code);
+}
+
+QString systemBoardSummary(const SystemProperties &snapshot)
+{
+    QStringList parts;
+    const QString vendor = availableText(snapshot, QStringLiteral("board_vendor"));
+    const QString model = availableText(snapshot, QStringLiteral("board_model"));
+    const QString version = availableText(snapshot, QStringLiteral("board_version"));
+    if (!vendor.isEmpty()) parts.append(vendor);
+    if (!model.isEmpty() && model.compare(vendor, Qt::CaseInsensitive) != 0) parts.append(model);
+    if (!isDmiPlaceholder(version) && !model.contains(version, Qt::CaseInsensitive)) {
+        const bool prefixed = version.startsWith(QLatin1String("rev"), Qt::CaseInsensitive)
+            || version.startsWith(QLatin1String("v"), Qt::CaseInsensitive);
+        parts.append(prefixed ? version : Text::tr("Rev %1").arg(version));
+    }
+    return parts.isEmpty() ? Text::tr("Unavailable") : parts.join(QStringLiteral(" · "));
+}
+
+QString systemFirmwareSummary(const SystemProperties &snapshot)
+{
+    QStringList parts;
+    const QString vendor = availableText(snapshot, QStringLiteral("firmware_vendor"));
+    const QString version = availableText(snapshot, QStringLiteral("firmware"));
+    const QString release = availableText(snapshot, QStringLiteral("firmware_release"));
+    const QString date = availableText(snapshot, QStringLiteral("firmware_date"));
+    if (!vendor.isEmpty()) parts.append(vendor);
+    if (!version.isEmpty()) {
+        if (!release.isEmpty() && !version.contains(release, Qt::CaseInsensitive))
+            parts.append(QStringLiteral("%1 (%2)").arg(version, release));
+        else
+            parts.append(version);
+    } else if (!release.isEmpty()) {
+        parts.append(release);
+    }
+    if (!date.isEmpty()) parts.append(date);
+    return parts.isEmpty() ? Text::tr("Unavailable") : parts.join(QStringLiteral(" · "));
+}
+
+QString systemFirmwarePlatformSummary(const SystemProperties &snapshot)
+{
+    QStringList parts;
+    const Attribute boot = snapshot.values.value(QStringLiteral("boot"));
+    const QString efiBits = availableText(snapshot, QStringLiteral("efi_bits"));
+    if (boot.state == ReadState::Available) {
+        if (boot.value == QLatin1String("uefi")) {
+            parts.append(!efiBits.isEmpty()
+                ? Text::tr("%1-bit UEFI").arg(efiBits)
+                : Text::tr("UEFI"));
+        } else {
+            parts.append(Text::tr("Legacy BIOS (UEFI not exposed)"));
+        }
+    }
+    const QString ec = availableText(snapshot, QStringLiteral("ec_firmware_release"));
+    if (!ec.isEmpty())
+        parts.append(Text::tr("EC firmware %1").arg(ec));
+    const QString rom = availableText(snapshot, QStringLiteral("firmware_rom_bytes"));
+    if (!rom.isEmpty()) {
+        bool ok = false;
+        const qulonglong bytes = rom.toULongLong(&ok);
+        if (ok && bytes > 0 && bytes <= static_cast<qulonglong>(std::numeric_limits<qlonglong>::max())) {
+            parts.append(Text::tr("%1 flash ROM")
+                .arg(QLocale().formattedDataSize(static_cast<qlonglong>(bytes), 0, QLocale::DataSizeIecFormat)));
+        }
+    }
+    return parts.join(QStringLiteral(" · "));
+}
+
+QString systemIommuSummary(const SystemProperties &snapshot)
+{
+    const PlatformCapabilities &p = snapshot.platform;
+    if (!p.iommuProbed) return {};
+    if (p.iommuGroupCount > 0 || !p.iommuUnits.isEmpty()) {
+        QStringList parts {Text::tr("Active")};
+        if (!p.iommuUnits.isEmpty()) {
+            const int n = p.iommuUnits.size();
+            parts.append(n == 1 ? Text::tr("1 unit") : Text::tr("%1 units").arg(n));
+        }
+        if (p.iommuGroupCount > 0) {
+            parts.append(p.iommuGroupCount == 1
+                ? Text::tr("1 group")
+                : Text::tr("%1 groups").arg(p.iommuGroupCount));
+        }
+        return parts.join(QStringLiteral(" · "));
+    }
+    return Text::tr("Inactive (no IOMMU groups exposed)");
+}
+
+QString systemIommuDetails(const SystemProperties &snapshot)
+{
+    const PlatformCapabilities &p = snapshot.platform;
+    if (p.iommuUnits.isEmpty()) return {};
+    return Text::tr("Hardware units: %1").arg(p.iommuUnits.join(QStringLiteral(", ")));
+}
+
+QString systemSleepStatesSummary(const SystemProperties &snapshot)
+{
+    const PlatformCapabilities &p = snapshot.platform;
+    QStringList parts;
+    if (!p.activeMemSleep.isEmpty()) {
+        QString label = p.activeMemSleep;
+        if (p.activeMemSleep == QLatin1String("s2idle")) label = Text::tr("s2idle (Modern Standby)");
+        else if (p.activeMemSleep == QLatin1String("deep")) label = Text::tr("deep (S3)");
+        else if (p.activeMemSleep == QLatin1String("shallow")) label = Text::tr("shallow (S1)");
+        parts.append(Text::tr("Suspend: %1").arg(label));
+    } else if (p.powerStates.contains(QLatin1String("mem"))) {
+        parts.append(Text::tr("Suspend: mem"));
+    } else if (p.powerStates.contains(QLatin1String("freeze"))) {
+        parts.append(Text::tr("Suspend: freeze"));
+    }
+    if (p.powerStates.contains(QLatin1String("disk")) && !p.activeDiskMode.isEmpty())
+        parts.append(Text::tr("Hibernate: disk"));
+    return parts.join(QStringLiteral(" · "));
+}
+
+QString systemSleepStatesDetails(const SystemProperties &snapshot)
+{
+    const PlatformCapabilities &p = snapshot.platform;
+    QStringList lines;
+    if (p.availableMemSleep.size() > 1)
+        lines.append(Text::tr("Available suspend modes: %1").arg(p.availableMemSleep.join(QStringLiteral(", "))));
+    if (!p.activeDiskMode.isEmpty())
+        lines.append(Text::tr("Hibernate mode: %1").arg(p.activeDiskMode));
+    if (!p.powerStates.isEmpty())
+        lines.append(Text::tr("Kernel power states: %1").arg(p.powerStates.join(QStringLiteral(", "))));
+    return lines.join('\n');
+}
+
+QString systemPlatformProfileSummary(const SystemProperties &snapshot)
+{
+    return snapshot.platform.platformProfile;
+}
+
+QString systemPlatformProfileDetails(const SystemProperties &snapshot)
+{
+    if (snapshot.platform.platformProfileChoices.isEmpty()) return {};
+    return Text::tr("Available profiles: %1")
+        .arg(snapshot.platform.platformProfileChoices.join(QStringLiteral(", ")));
+}
+
+QString systemKernelSummary(const SystemProperties &snapshot)
+{
+    const Attribute kernel = snapshot.values.value(QStringLiteral("kernel"));
+    const Attribute arch = snapshot.values.value(QStringLiteral("architecture"));
+    if (kernel.state != ReadState::Available && arch.state != ReadState::Available)
+        return propertyReadValue(kernel);
+    QStringList parts;
+    if (kernel.state == ReadState::Available && !kernel.value.isEmpty()) parts.append(kernel.value);
+    if (arch.state == ReadState::Available && !arch.value.isEmpty()) parts.append(arch.value);
+    return parts.isEmpty() ? Text::tr("Unavailable") : parts.join(QStringLiteral(" · "));
+}
+
+QString systemBootTrustSummary(const SystemProperties &snapshot)
+{
+    QStringList parts;
+    const Attribute boot = snapshot.values.value(QStringLiteral("boot"));
+    const QString efiBits = availableText(snapshot, QStringLiteral("efi_bits"));
+    if (boot.state == ReadState::Available && boot.value == QLatin1String("uefi")) {
+        parts.append(!efiBits.isEmpty() ? Text::tr("UEFI (%1-bit)").arg(efiBits) : Text::tr("UEFI"));
+    } else if (boot.state != ReadState::Unavailable || boot.error) {
+        parts.append(systemOsValue(snapshot, QStringLiteral("boot"), boot));
+    }
+    const Attribute sb = snapshot.values.value(QStringLiteral("secure_boot"));
+    if (sb.state != ReadState::Unavailable || sb.error || boot.value == QLatin1String("uefi")) {
+        parts.append(Text::tr("Secure Boot: %1").arg(systemOsValue(snapshot, QStringLiteral("secure_boot"), sb)));
+    }
+    if (!snapshot.platform.lockdown.isEmpty())
+        parts.append(Text::tr("Lockdown: %1").arg(snapshot.platform.lockdown));
+    return parts.isEmpty() ? Text::tr("Unavailable") : parts.join(QStringLiteral(" · "));
+}
+
+QString systemClocksourceSummary(const SystemProperties &snapshot)
+{
+    return snapshot.platform.clocksource;
+}
+
+QString systemClocksourceDetails(const SystemProperties &snapshot)
+{
+    if (snapshot.platform.availableClocksources.isEmpty()) return {};
+    return Text::tr("Available clocksources: %1")
+        .arg(snapshot.platform.availableClocksources.join(QStringLiteral(", ")));
+}
 QString systemMokOmitted(int count)
 {
     return Text::tr("%1 non-certificate signatures omitted").arg(count);

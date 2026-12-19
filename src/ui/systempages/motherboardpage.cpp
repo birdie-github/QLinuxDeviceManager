@@ -1,91 +1,278 @@
 #include "motherboardpage.h"
-#include "systemreport.h"
 #include "propertypage.h"
-#include "propertytext.h"
 #include "propertyreport.h"
+#include "propertytext.h"
 #include "reporttable.h"
+#include "systemreport.h"
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QLabel>
 #include <QVBoxLayout>
 
+namespace {
+QString combineSources(const QStringList &sources)
+{
+    QStringList nonEmpty;
+    for (const QString &source : sources)
+        if (!source.trimmed().isEmpty() && !nonEmpty.contains(source)) nonEmpty.append(source);
+    return nonEmpty.join('\n');
+}
+} // namespace
+
 SystemMotherboardPage::SystemMotherboardPage(QWidget *parent) : QWidget(parent)
 {
     const auto page = reportPageLayout(this);
-    auto *fields = new QWidget(this);
-    summary_ = new QGridLayout(fields);
-    summary_->setContentsMargins(0, 0, 0, 0);
-    summary_->setColumnStretch(1, 1);
-    page.contents->addWidget(fields);
-    int row = 0;
-    for (const auto &field : systemFields(SystemPage::Motherboard)) {
-        auto *name = new QLabel(field.second, fields);
-        name->setTextFormat(Qt::PlainText);
-        auto *value = propertyValueLabel(tr("Not collected"), fields);
-        summary_->addWidget(name, row, 0, Qt::AlignLeading | Qt::AlignTop);
-        summary_->addWidget(value, row++, 1);
-        fields_.insert(field.first, value);
-    }
-    auto *mok = new QWidget(fields);
-    mokForm_ = new QGridLayout(mok);
-    mokForm_->setContentsMargins(0, 0, 0, 0);
-    mokForm_->setColumnStretch(1, 1);
-    summary_->addWidget(mok, row, 0, 1, 2);
-    auto *expansion = new QGroupBox(tr("Expansion slots"), this);
-    auto *expansionLayout = new QVBoxLayout(expansion);
-    expansionTable_ = new ReportTable(0, expansionSlotHeaders().size(), expansion);
-    expansionTable_->setHorizontalHeaderLabels(expansionSlotHeaders());
-    expansionTable_->hide();
-    expansionStatus_ = propertyValueLabel(tr("Not collected"), expansion);
-    expansionLayout->addWidget(expansionTable_);
-    expansionLayout->addWidget(expansionStatus_);
-    expansion->setToolTip(propertyToolTip(tr(
-        "Firmware fields come from SMBIOS Type 9. Linux slot names come from /sys/bus/pci/slots. "
-        "The PCI address can identify an upstream bridge. Current width describes the link of the exact firmware address, "
-        "which may differ from the link of a downstream card.")));
-    page.contents->addWidget(expansion);
-    page.contents->addStretch();
-    rebuildMok();
+    contents_ = page.contents;
+    rebuild();
 }
+
 int SystemMotherboardPage::captionWidthHint() const
 {
     int width = 0;
-    for (const auto &field : systemFields(SystemPage::Motherboard))
-        width = qMax(width, QLabel(field.second).sizeHint().width());
-    for (const QString &caption : {tr("Owner:"), tr("Issuer:"), tr("Expires:")})
+    for (const QString &caption : {tr("System"), tr("Chassis"), tr("Motherboard"),
+                                   tr("BIOS / UEFI"), tr("Platform"),
+                                   tr("IOMMU"), tr("Sleep states"), tr("Power profile"),
+                                   tr("TPM (Linux)"), tr("TPM (SMBIOS)"),
+                                   tr("Owner:"), tr("Issuer:"), tr("Expires:")})
         width = qMax(width, QLabel(caption).sizeHint().width());
     return width;
 }
+
 void SystemMotherboardPage::setCaptionWidth(int width)
 {
-    summary_->setColumnMinimumWidth(0, width);
-    mokForm_->setColumnMinimumWidth(0, width);
-    rebuildMok();
+    captionWidth_ = width;
+    rebuild();
 }
+
 void SystemMotherboardPage::setSnapshot(const SystemProperties &snapshot)
 {
     snapshot_ = snapshot;
-    for (auto it = fields_.cbegin(); it != fields_.cend(); ++it) {
-        const auto value = snapshot_.values.value(it.key());
-        it.value()->setText(systemMotherboardValue(it.key(), value));
-        QString source = snapshot_.sources.value(it.key());
-        if (it.key() == "tpm_firmware" && value.state == ReadState::PermissionDenied)
-            source += '\n' + administrativeReadHint(value);
-        it.value()->setToolTip(propertyToolTip(source));
-    }
-    rebuildMok();
-    const auto &records = snapshot_.expansionSlots.records;
-    expansionTable_->setRowCount(records.size());
-    for (int row = 0; row < records.size(); ++row) {
-        const auto cells = expansionSlotCells(records.at(row));
-        for (int column = 0; column < cells.size(); ++column)
-            expansionTable_->setItem(row, column, new QTableWidgetItem(cells.at(column)));
-    }
-    expansionTable_->setVisible(!records.isEmpty());
-    if (!records.isEmpty()) expansionTable_->fitContents();
-    expansionStatus_->setText(expansionSlotStatus());
-    expansionStatus_->setToolTip(propertyToolTip(administrativeReadHint(snapshot_.expansionSlots.firmwareStatus)));
+    rebuild();
 }
+
+void SystemMotherboardPage::rebuild()
+{
+    while (QLayoutItem *item = contents_->takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+    copyText_.clear();
+
+    QStringList copy;
+    const auto makeGroup = [&](const QString &title, QVBoxLayout *parent) {
+        auto *box = new QGroupBox(title, parent->parentWidget());
+        auto *layout = new QVBoxLayout(box);
+        parent->addWidget(box);
+        if (!copy.isEmpty()) copy.append(QString());
+        copy.append(title);
+        return layout;
+    };
+    const auto makeForm = [&](QVBoxLayout *parent) {
+        auto *widget = new QWidget(parent->parentWidget());
+        auto *form = new QGridLayout(widget);
+        form->setContentsMargins(0, 0, 0, 0);
+        form->setColumnStretch(1, 1);
+        if (captionWidth_ > 0) form->setColumnMinimumWidth(0, captionWidth_);
+        parent->addWidget(widget);
+        return form;
+    };
+    const auto addField = [&](QGridLayout *form, const QString &caption, const QString &text,
+                              const QString &source = QString()) {
+        auto *name = new QLabel(caption, form->parentWidget());
+        name->setTextFormat(Qt::PlainText);
+        auto *value = propertyValueLabel(text, form->parentWidget());
+        const QString hint = propertyToolTip(source);
+        name->setToolTip(hint);
+        value->setToolTip(hint);
+        const int row = form->rowCount();
+        form->addWidget(name, row, 0, Qt::AlignLeading | Qt::AlignTop);
+        form->addWidget(value, row, 1);
+        copy.append(caption + ": " + text);
+    };
+
+    const bool collected = !snapshot_.values.isEmpty();
+
+    // System and board
+    auto *boardLayout = makeGroup(tr("System and board"), contents_);
+    auto *boardForm = makeForm(boardLayout);
+    if (!collected) {
+        addField(boardForm, tr("System"), tr("Not collected"));
+        addField(boardForm, tr("Motherboard"), tr("Not collected"));
+    } else {
+        QStringList systemSources;
+        const QString systemDetails = systemSystemDetails(snapshot_);
+        if (!systemDetails.isEmpty()) systemSources.append(systemDetails + QLatin1Char('\n'));
+        systemSources.append(snapshot_.sources.value(QStringLiteral("manufacturer")));
+        systemSources.append(snapshot_.sources.value(QStringLiteral("model")));
+        systemSources.append(snapshot_.sources.value(QStringLiteral("product_version")));
+        addField(boardForm, tr("System"), systemSystemSummary(snapshot_), combineSources(systemSources));
+
+        const QString chassis = systemChassisSummary(snapshot_);
+        if (!chassis.isEmpty()) {
+            addField(boardForm, tr("Chassis"), chassis,
+                     snapshot_.sources.value(QStringLiteral("chassis_type")));
+        }
+
+        addField(boardForm, tr("Motherboard"), systemBoardSummary(snapshot_),
+                 combineSources({snapshot_.sources.value(QStringLiteral("board_vendor")),
+                                 snapshot_.sources.value(QStringLiteral("board_model")),
+                                 snapshot_.sources.value(QStringLiteral("board_version"))}));
+    }
+
+    // Firmware
+    auto *fwLayout = makeGroup(tr("Firmware"), contents_);
+    auto *fwForm = makeForm(fwLayout);
+    if (!collected) {
+        addField(fwForm, tr("BIOS / UEFI"), tr("Not collected"));
+    } else {
+        addField(fwForm, tr("BIOS / UEFI"), systemFirmwareSummary(snapshot_),
+                 combineSources({snapshot_.sources.value(QStringLiteral("firmware_vendor")),
+                                 snapshot_.sources.value(QStringLiteral("firmware")),
+                                 snapshot_.sources.value(QStringLiteral("firmware_release")),
+                                 snapshot_.sources.value(QStringLiteral("firmware_date"))}));
+        const QString platform = systemFirmwarePlatformSummary(snapshot_);
+        if (!platform.isEmpty()) {
+            addField(fwForm, tr("Platform"), platform,
+                     combineSources({snapshot_.sources.value(QStringLiteral("boot")),
+                                     snapshot_.sources.value(QStringLiteral("efi_bits")),
+                                     snapshot_.sources.value(QStringLiteral("ec_firmware_release")),
+                                     snapshot_.sources.value(QStringLiteral("firmware_rom_bytes"))}));
+        }
+    }
+
+    // Platform capabilities
+    if (collected) {
+        const QString iommu = systemIommuSummary(snapshot_);
+        const QString sleep = systemSleepStatesSummary(snapshot_);
+        const QString profile = systemPlatformProfileSummary(snapshot_);
+        if (!iommu.isEmpty() || !sleep.isEmpty() || !profile.isEmpty()) {
+            auto *capLayout = makeGroup(tr("Platform capabilities"), contents_);
+            auto *capForm = makeForm(capLayout);
+            if (!iommu.isEmpty()) {
+                QStringList iommuSources;
+                const QString details = systemIommuDetails(snapshot_);
+                if (!details.isEmpty()) iommuSources.append(details + QLatin1Char('\n'));
+                iommuSources.append(snapshot_.platform.iommuSource);
+                addField(capForm, tr("IOMMU"), iommu, combineSources(iommuSources));
+            }
+            if (!sleep.isEmpty()) {
+                QStringList sleepSources;
+                const QString details = systemSleepStatesDetails(snapshot_);
+                if (!details.isEmpty()) sleepSources.append(details + QLatin1Char('\n'));
+                sleepSources.append(snapshot_.platform.sleepSource);
+                addField(capForm, tr("Sleep states"), sleep, combineSources(sleepSources));
+            }
+            if (!profile.isEmpty()) {
+                QStringList profileSources;
+                const QString details = systemPlatformProfileDetails(snapshot_);
+                if (!details.isEmpty()) profileSources.append(details + QLatin1Char('\n'));
+                profileSources.append(snapshot_.platform.platformProfileSource);
+                addField(capForm, tr("Power profile"), profile, combineSources(profileSources));
+            }
+        }
+    }
+
+    // Security and TPM
+    auto *secLayout = makeGroup(tr("Security and TPM"), contents_);
+    auto *secForm = makeForm(secLayout);
+    if (!collected) {
+        addField(secForm, tr("TPM (Linux)"), tr("Not collected"));
+        addField(secForm, tr("TPM (SMBIOS)"), tr("Not collected"));
+    } else {
+        const Attribute tpmKernel = snapshot_.values.value(QStringLiteral("tpm_kernel"));
+        addField(secForm, tr("TPM (Linux)"),
+                 systemMotherboardValue(QStringLiteral("tpm_kernel"), tpmKernel),
+                 snapshot_.sources.value(QStringLiteral("tpm_kernel")));
+
+        const Attribute tpmFirmware = snapshot_.values.value(QStringLiteral("tpm_firmware"));
+        QString tpmFwSource = snapshot_.sources.value(QStringLiteral("tpm_firmware"));
+        if (tpmFirmware.state == ReadState::PermissionDenied)
+            tpmFwSource = combineSources({tpmFwSource, administrativeReadHint(tpmFirmware)});
+        addField(secForm, tr("TPM (SMBIOS)"),
+                 systemMotherboardValue(QStringLiteral("tpm_firmware"), tpmFirmware),
+                 tpmFwSource);
+
+        // MOK certificates
+        const MokCertificates &mok = snapshot_.mok;
+        QString scope = snapshot_.sources.value(QStringLiteral("mok")) + '\n'
+            + tr("Exposed runtime MOK certificates. Issuer and expiration are certificate metadata, "
+                 "not verification of the signer or proof that this key signed the running kernel. Dates are UTC. "
+                 "Firmware db certificates and pending enrollments are not included.");
+        if (mok.status.state == ReadState::PermissionDenied)
+            scope += '\n' + administrativeReadHint(mok.status);
+        const auto mokHint = [&scope](const QString &details) {
+            return propertyToolTip(details.isEmpty() ? scope : scope + QStringLiteral("\n\n") + details);
+        };
+        if (mok.status.state != ReadState::Available || mok.certificates.isEmpty()) {
+            auto *msg = propertyValueLabel(mokText(), secLayout->parentWidget());
+            msg->setToolTip(mokHint({}));
+            secLayout->addWidget(msg);
+            copy.append(systemMokTitle() + ": " + mokText());
+        } else {
+            int index = 0;
+            for (const MokCertificate &certificate : mok.certificates) {
+                const auto report = systemCertificateReport(certificate, ++index, mok.certificates.size());
+                auto *certLayout = makeGroup(report.title, secLayout);
+                auto *certForm = makeForm(certLayout);
+                const QString details[3] {certificate.subject, certificate.issuer, certificate.expires};
+                for (int i = 0; i < 3; ++i) {
+                    auto *name = new QLabel(report.fields.at(i).first, certForm->parentWidget());
+                    name->setTextFormat(Qt::PlainText);
+                    auto *value = propertyValueLabel(report.fields.at(i).second, certForm->parentWidget());
+                    const QString tip = mokHint(details[i]);
+                    name->setToolTip(tip);
+                    value->setToolTip(tip);
+                    const int row = certForm->rowCount();
+                    certForm->addWidget(name, row, 0, Qt::AlignLeading | Qt::AlignTop);
+                    certForm->addWidget(value, row, 1);
+                    copy.append(report.fields.at(i).first + ' ' + report.fields.at(i).second);
+                }
+            }
+            if (mok.otherSignatures) {
+                const QString omitted = systemMokOmitted(mok.otherSignatures);
+                auto *msg = propertyValueLabel(omitted, secLayout->parentWidget());
+                msg->setToolTip(mokHint({}));
+                secLayout->addWidget(msg);
+                copy.append(omitted);
+            }
+        }
+    }
+
+    // Expansion slots
+    auto *expansionLayout = makeGroup(tr("Expansion slots"), contents_);
+    expansionLayout->parentWidget()->setToolTip(propertyToolTip(tr(
+        "Firmware fields come from SMBIOS Type 9. Linux slot names come from /sys/bus/pci/slots. "
+        "The PCI address can identify an upstream bridge. Current width describes the link of the exact firmware address, "
+        "which may differ from the link of a downstream card.")));
+    if (!collected) {
+        expansionLayout->addWidget(propertyValueLabel(tr("Not collected"), expansionLayout->parentWidget()));
+    } else {
+        const auto &records = snapshot_.expansionSlots.records;
+        if (!records.isEmpty()) {
+            const QStringList headers = expansionSlotHeaders();
+            auto *table = new ReportTable(records.size(), headers.size(), expansionLayout->parentWidget());
+            table->setHorizontalHeaderLabels(headers);
+            copy.append(headers.join('\t'));
+            for (int row = 0; row < records.size(); ++row) {
+                const auto cells = expansionSlotCells(records.at(row));
+                for (int column = 0; column < cells.size(); ++column)
+                    table->setItem(row, column, new QTableWidgetItem(cells.at(column)));
+                copy.append(cells.join('\t'));
+            }
+            table->fitContents();
+            expansionLayout->addWidget(table);
+        }
+        const QString status = expansionSlotStatus();
+        auto *statusLabel = propertyValueLabel(status, expansionLayout->parentWidget());
+        statusLabel->setToolTip(propertyToolTip(administrativeReadHint(snapshot_.expansionSlots.firmwareStatus)));
+        expansionLayout->addWidget(statusLabel);
+        copy.append(status);
+    }
+
+    contents_->addStretch();
+    copyText_ = copy.join('\n');
+}
+
 QStringList SystemMotherboardPage::expansionSlotHeaders() const
 {
     return {tr("Designation"), tr("Type"), tr("Length"), tr("Firmware usage"), tr("Width"), tr("PCI address")};
@@ -165,72 +352,10 @@ QString SystemMotherboardPage::expansionSlotStatus() const
 
 QString SystemMotherboardPage::copyText() const
 {
-    QStringList lines;
-    for (const auto &field : systemFields(SystemPage::Motherboard))
-        lines.append(field.second + ": " + systemMotherboardValue(field.first, snapshot_.values.value(field.first)));
-    lines.append(systemMokTitle() + ": " + mokText());
-    lines.append(tr("Expansion slots"));
-    if (!snapshot_.expansionSlots.records.isEmpty()) {
-        lines.append(expansionSlotHeaders().join('\t'));
-        for (const auto &slot : snapshot_.expansionSlots.records)
-            lines.append(expansionSlotCells(slot).join('\t'));
-    }
-    lines.append(expansionSlotStatus());
-    return lines.join('\n');
+    return copyText_;
 }
+
 QString SystemMotherboardPage::mokText() const
 {
     return systemMokText(snapshot_);
-}
-void SystemMotherboardPage::rebuildMok()
-{
-    while (QLayoutItem *item = mokForm_->takeAt(0)) {
-        delete item->widget();
-        delete item;
-    }
-    const MokCertificates &mok = snapshot_.mok;
-    QString scope = snapshot_.sources.value("mok") + '\n'
-        + tr("Exposed runtime MOK certificates. Issuer and expiration are certificate metadata, "
-             "not verification of the signer or proof that this key signed the running kernel. Dates are UTC. "
-             "Firmware db certificates and pending enrollments are not included.");
-    if (mok.status.state == ReadState::PermissionDenied)
-        scope += '\n' + administrativeReadHint(mok.status);
-    int row = 0;
-    const auto hint = [&scope](QLabel *value, const QString &details) {
-        value->setToolTip("<qt>" + (scope + "\n\n" + details).toHtmlEscaped().replace('\n', "<br>") + "</qt>");
-    };
-    const auto message = [&](const QString &text) {
-        auto *value = propertyValueLabel(text, mokForm_->parentWidget());
-        hint(value, {});
-        mokForm_->addWidget(value, row++, 0, 1, 2);
-    };
-    if (mok.status.state != ReadState::Available || mok.certificates.isEmpty()) {
-        message(mokText());
-        return;
-    }
-    int index = 0;
-    for (const MokCertificate &certificate : mok.certificates) {
-        const auto report = systemCertificateReport(certificate, ++index, mok.certificates.size());
-        const QString title = report.title;
-        auto *box = new QGroupBox(title, mokForm_->parentWidget());
-        auto *form = new QGridLayout(box);
-        form->setColumnStretch(1, 1);
-        form->setColumnMinimumWidth(0, mokForm_->columnMinimumWidth(0));
-        mokForm_->addWidget(box, row++, 0, 1, 2);
-        int certificateRow = 0;
-        const auto field = [&](const QString &caption, const QString &text, const QString &details) {
-            auto *name = new QLabel(caption, box);
-            name->setTextFormat(Qt::PlainText);
-            auto *value = propertyValueLabel(text, box);
-            hint(name, details);
-            hint(value, details);
-            form->addWidget(name, certificateRow, 0, Qt::AlignLeading | Qt::AlignTop);
-            form->addWidget(value, certificateRow++, 1);
-        };
-        field(report.fields.at(0).first, report.fields.at(0).second, certificate.subject);
-        field(report.fields.at(1).first, report.fields.at(1).second, certificate.issuer);
-        field(report.fields.at(2).first, report.fields.at(2).second, certificate.expires);
-    }
-    if (mok.otherSignatures)
-        message(systemMokOmitted(mok.otherSignatures));
 }

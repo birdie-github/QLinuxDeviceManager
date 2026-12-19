@@ -92,7 +92,7 @@ QString storageFieldValue(const StorageField &field)
     case Format::AtaHealth: return value.value == "1" ? QCoreApplication::translate("Storage", "Failure predicted by drive")
         : value.value == "0" ? QCoreApplication::translate("Storage", "No failure predicted by drive (not a guarantee of health)") : QCoreApplication::translate("Storage", "Unavailable");
     case Format::NvmeHealth: {
-        if (value.value.isEmpty()) return QCoreApplication::translate("Storage", "No critical warnings reported (not a guarantee of health)");
+        if (value.value.isEmpty()) return QCoreApplication::translate("Storage", "None");
         QStringList warnings;
         for (const QString &warning : value.value.split('\n', Qt::SkipEmptyParts)) {
             const char *text = nullptr;

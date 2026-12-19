@@ -20,6 +20,7 @@ struct StorageDisplayRow {
 };
 struct StoragePresentation {
     QVector<StorageDisplayField> overview;
+    QVector<StorageDisplayGroup> overviewGroups;
     QVector<StorageDisplayRow> volumes;
     QVector<StorageDisplayRow> health;
     QString preferredHealthDrive; // Unique explicit association with the selected device, if any.
@@ -27,4 +28,5 @@ struct StoragePresentation {
 };
 StoragePresentation storagePresentation(const StorageProperties &snapshot, const QString &selectedPath);
 QString storageFieldsText(const QVector<StorageDisplayField> &fields);
+QString storageGroupsText(const QVector<StorageDisplayGroup> &groups);
 QString storageRowsText(const QVector<StorageDisplayRow> &rows);

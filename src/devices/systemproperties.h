@@ -11,9 +11,18 @@ struct FirmwareMemoryDevice {
     int index = 0; // Firmware record index, not a socket/channel identifier.
     QHash<QString, Attribute> values; // Stable udev property suffixes.
 };
+struct MemoryEdacInfo {
+    bool probed = false;
+    int controllerCount = 0;
+    QStringList controllers;
+    QStringList edacModes;
+    QString source;
+};
 struct FirmwareMemoryInformation {
     Attribute status;
+    QHash<QString, Attribute> array; // Stable udev MEMORY_ARRAY_* suffixes.
     QVector<FirmwareMemoryDevice> devices;
+    MemoryEdacInfo edac;
 };
 
 struct GpuResizableBar {
@@ -143,6 +152,30 @@ struct CpuSmbiosSockets {
     QString source;
 };
 
+struct PlatformCapabilities {
+    bool iommuProbed = false;
+    QStringList iommuUnits;
+    int iommuGroupCount = 0;
+    QString iommuSource;
+
+    QStringList powerStates;
+    QString activeMemSleep;
+    QStringList availableMemSleep;
+    QString activeDiskMode;
+    QString sleepSource;
+
+    QString platformProfile;
+    QStringList platformProfileChoices;
+    QString platformProfileSource;
+
+    QString lockdown;
+    QString lockdownSource;
+
+    QString clocksource;
+    QStringList availableClocksources;
+    QString clocksourceSource;
+};
+
 struct SystemProperties {
     ExpansionSlots expansionSlots;
     QVector<CpuCoreGroup> cpuGroups;
@@ -151,6 +184,7 @@ struct SystemProperties {
     CpuVulnerabilities cpuVulnerabilities;
     QVector<NumaNodeInfo> numaNodes;
     CpuSmbiosSockets cpuSockets;
+    PlatformCapabilities platform;
     Attribute gpuRebarStatus;
     QVector<GpuResizableBar> gpuRebar;
     FirmwareMemoryInformation memoryDevices;
@@ -164,6 +198,9 @@ Attribute parseCpuInstructionSets(const QString &cpuinfo);
 QHash<QString, Attribute> parseCpuExtraInfo(const QString &cpuinfo);
 CpuVulnerability parseCpuVulnerability(const QString &id, const QString &text);
 bool parseCpuSmbiosSocket(const QByteArray &raw, CpuSmbiosSocket &socket);
+bool parseBiosSmbiosRomBytes(const QByteArray &raw, qulonglong &romBytes);
+QString parseBracketedToken(const QString &text, QStringList *allTokens = nullptr);
+QString decodeChassisType(int code);
 Attribute parseResizableBarSizes(const QString &text);
 Attribute parseResizableBarAllocation(const QString &resources, int bar);
 Attribute parseOsName(const QString &text);

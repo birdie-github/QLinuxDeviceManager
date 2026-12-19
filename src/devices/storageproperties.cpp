@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QMap>
+#include <QRegularExpression>
 #include <QSet>
 #include <QStringList>
 #include <QThread>
@@ -86,6 +87,80 @@ void field(QVector<StorageField> &fields, const QString &id, const char *label, 
            const QString &source, Format format = Format::Text)
 {
     fields.append({id, label, value, source, format});
+}
+
+void optionalNative(StorageEntity &entity, const QString &id, const QString &path, const char *label,
+                    Format format = Format::Text)
+{
+    const Attribute data = textFile(path);
+    if (data.state == ReadState::Available && !data.value.isEmpty())
+        field(entity.fields, id, label, data, path, format);
+}
+
+void collectNvmeControllerAttrs(StorageEntity &entity, const QString &ctrlDir)
+{
+    optionalNative(entity, QStringLiteral("nvme/transport"), ctrlDir + QStringLiteral("/transport"),
+                   QT_TRANSLATE_NOOP("Storage", "NVMe transport"));
+    optionalNative(entity, QStringLiteral("nvme/address"), ctrlDir + QStringLiteral("/address"),
+                   QT_TRANSLATE_NOOP("Storage", "NVMe address"));
+    optionalNative(entity, QStringLiteral("nvme/state"), ctrlDir + QStringLiteral("/state"),
+                   QT_TRANSLATE_NOOP("Storage", "NVMe controller state"));
+    optionalNative(entity, QStringLiteral("nvme/queue_count"), ctrlDir + QStringLiteral("/queue_count"),
+                   QT_TRANSLATE_NOOP("Storage", "NVMe I/O queues"), Format::Count);
+    optionalNative(entity, QStringLiteral("nvme/sqsize"), ctrlDir + QStringLiteral("/sqsize"),
+                   QT_TRANSLATE_NOOP("Storage", "NVMe submission queue size"), Format::Count);
+    optionalNative(entity, QStringLiteral("nvme/subsysnqn"), ctrlDir + QStringLiteral("/subsysnqn"),
+                   QT_TRANSLATE_NOOP("Storage", "NVMe subsystem NQN"));
+    const QString pciDir = QFileInfo(ctrlDir + QStringLiteral("/device")).canonicalFilePath();
+    if (pciDir.startsWith(QLatin1String("/sys/devices/"))) {
+        optionalNative(entity, QStringLiteral("nvme/pcie_cur_speed"),
+                       pciDir + QStringLiteral("/current_link_speed"),
+                       QT_TRANSLATE_NOOP("Storage", "PCIe current link speed"));
+        optionalNative(entity, QStringLiteral("nvme/pcie_cur_width"),
+                       pciDir + QStringLiteral("/current_link_width"),
+                       QT_TRANSLATE_NOOP("Storage", "PCIe current link width"));
+        optionalNative(entity, QStringLiteral("nvme/pcie_max_speed"),
+                       pciDir + QStringLiteral("/max_link_speed"),
+                       QT_TRANSLATE_NOOP("Storage", "PCIe maximum link speed"));
+        optionalNative(entity, QStringLiteral("nvme/pcie_max_width"),
+                       pciDir + QStringLiteral("/max_link_width"),
+                       QT_TRANSLATE_NOOP("Storage", "PCIe maximum link width"));
+    }
+}
+
+void collectSataLinkAttrs(StorageEntity &entity, const QString &scsiDir)
+{
+    static const QRegularExpression ataDirRe(QStringLiteral("^ata[0-9]+$"));
+    static const QRegularExpression linkDirRe(QStringLiteral("^link[0-9]+(\\.[0-9]+)?$"));
+    QDir dir(scsiDir);
+    for (int depth = 0; depth < 6; ++depth) {
+        if (!dir.cdUp()) return;
+        if (!ataDirRe.match(dir.dirName()).hasMatch()) continue;
+        const QString ataPath = dir.canonicalPath();
+        if (!ataPath.startsWith(QLatin1String("/sys/devices/"))) return;
+        const DirectoryNames links = boundedDirectoryNames(ataPath, 16, {QStringLiteral("link*")});
+        if (links.error) return;
+        for (const QString &name : links.names) {
+            if (!linkDirRe.match(name).hasMatch()) continue;
+            const QString linkPath = ataPath + '/' + name;
+            const Attribute spd = textFile(linkPath + QStringLiteral("/sata_spd"));
+            if (spd.state == ReadState::Available && !spd.value.isEmpty()
+                && !spd.value.startsWith(QLatin1Char('<'))) {
+                field(entity.fields, QStringLiteral("sata/link_speed"),
+                      QT_TRANSLATE_NOOP("Storage", "SATA link speed"), spd,
+                      linkPath + QStringLiteral("/sata_spd"));
+                const Attribute limit = textFile(linkPath + QStringLiteral("/sata_spd_limit"));
+                if (limit.state == ReadState::Available && !limit.value.isEmpty()
+                    && !limit.value.startsWith(QLatin1Char('<'))) {
+                    field(entity.fields, QStringLiteral("sata/link_speed_limit"),
+                          QT_TRANSLATE_NOOP("Storage", "SATA link speed limit"), limit,
+                          linkPath + QStringLiteral("/sata_spd_limit"));
+                }
+                return;
+            }
+        }
+        return;
+    }
 }
 
 void native(StorageEntity &entity, const QString &key, const char *label, Format format = Format::Text)
@@ -465,6 +540,21 @@ void addServiceFields(StorageEntity &entity, const StorageInterfaces &interfaces
              Format::Boolean);
         copy("Drive", "MediaAvailable", QT_TRANSLATE_NOOP("Storage", "Drive media available"),
              Format::Boolean);
+        const QVariantMap driveProps = interfaces.value(prefix + QStringLiteral("Drive"));
+        const QVariant rpm = driveProps.value(QStringLiteral("RotationRate"));
+        if (rpm.isValid() && rpm.toLongLong() >= 0) {
+            field(entity.fields, prefix + QStringLiteral("Drive/RotationRate"),
+                  QT_TRANSLATE_NOOP("Storage", "Drive rotation rate"),
+                  ok(QString::number(rpm.toLongLong())),
+                  entity.id + QStringLiteral(" : ") + prefix + QStringLiteral("Drive.RotationRate"),
+                  Format::Count);
+        }
+        const QString wwn = driveProps.value(QStringLiteral("WWN")).toString().trimmed();
+        if (!wwn.isEmpty() && wwn.size() <= textLimit) {
+            field(entity.fields, prefix + QStringLiteral("Drive/WWN"),
+                  QT_TRANSLATE_NOOP("Storage", "World Wide Name (WWN)"), ok(wwn),
+                  entity.id + QStringLiteral(" : ") + prefix + QStringLiteral("Drive.WWN"));
+        }
     }
     if (interfaces.contains(prefix + "Block")) {
         copy("Block", "IdUsage", QT_TRANSLATE_NOOP("Storage", "Content usage"));
@@ -916,6 +1006,51 @@ StorageEntity collectNativeEntity(udev *context, const QString &path, const Attr
         field(entity.fields, QStringLiteral("queue/") + pair.first, pair.second, textFile(source), source,
               Format::Bytes);
     }
+    if (!partition) {
+        const QString queueDir = queueOwner + QStringLiteral("/queue/");
+        optionalNative(entity, QStringLiteral("queue/rotational"), queueDir + QStringLiteral("rotational"),
+                       QT_TRANSLATE_NOOP("Storage", "Rotational media"), Format::Boolean);
+        optionalNative(entity, QStringLiteral("queue/discard_max_bytes"),
+                       queueDir + QStringLiteral("discard_max_bytes"),
+                       QT_TRANSLATE_NOOP("Storage", "Discard / TRIM max bytes"), Format::Bytes);
+        optionalNative(entity, QStringLiteral("queue/discard_granularity"),
+                       queueDir + QStringLiteral("discard_granularity"),
+                       QT_TRANSLATE_NOOP("Storage", "Discard / TRIM granularity"), Format::Bytes);
+        optionalNative(entity, QStringLiteral("queue/write_cache"), queueDir + QStringLiteral("write_cache"),
+                       QT_TRANSLATE_NOOP("Storage", "Write cache"));
+        optionalNative(entity, QStringLiteral("queue/scheduler"), queueDir + QStringLiteral("scheduler"),
+                       QT_TRANSLATE_NOOP("Storage", "I/O scheduler"));
+        optionalNative(entity, QStringLiteral("queue/nr_requests"), queueDir + QStringLiteral("nr_requests"),
+                       QT_TRANSLATE_NOOP("Storage", "Block queue depth"), Format::Count);
+        optionalNative(entity, QStringLiteral("queue/max_sectors_kb"),
+                       queueDir + QStringLiteral("max_sectors_kb"),
+                       QT_TRANSLATE_NOOP("Storage", "Maximum I/O request (KiB)"), Format::Count);
+        optionalNative(entity, QStringLiteral("queue/zoned"), queueDir + QStringLiteral("zoned"),
+                       QT_TRANSLATE_NOOP("Storage", "Zoned model"));
+        const Attribute atomic = textFile(queueDir + QStringLiteral("atomic_write_max_bytes"));
+        if (atomic.state == ReadState::Available && atomic.value.toULongLong() > 0) {
+            field(entity.fields, QStringLiteral("queue/atomic_write_max_bytes"),
+                  QT_TRANSLATE_NOOP("Storage", "Atomic write max"), atomic,
+                  queueDir + QStringLiteral("atomic_write_max_bytes"), Format::Bytes);
+        }
+        optionalNative(entity, QStringLiteral("nsid"), path + QStringLiteral("/nsid"),
+                       QT_TRANSLATE_NOOP("Storage", "NVMe namespace ID"));
+        optionalNative(entity, QStringLiteral("eui"), path + QStringLiteral("/eui"),
+                       QT_TRANSLATE_NOOP("Storage", "NVMe EUI-64"));
+        optionalNative(entity, QStringLiteral("nguid"), path + QStringLiteral("/nguid"),
+                       QT_TRANSLATE_NOOP("Storage", "NVMe NGUID"));
+        optionalNative(entity, QStringLiteral("wwid"), path + QStringLiteral("/wwid"),
+                       QT_TRANSLATE_NOOP("Storage", "World Wide ID (WWID)"));
+        if (raw) {
+            const char *rpm = udev_device_get_property_value(raw.get(), "ID_ATA_ROTATION_RATE_RPM");
+            if (rpm && rpm[0] != '\0' && strnlen(rpm, 32) < 32) {
+                field(entity.fields, QStringLiteral("ID_ATA_ROTATION_RATE_RPM"),
+                      QT_TRANSLATE_NOOP("Storage", "ATA rotation rate"),
+                      ok(QString::fromUtf8(rpm)),
+                      QStringLiteral("udev: ID_ATA_ROTATION_RATE_RPM on ") + entity.id, Format::Count);
+            }
+        }
+    }
     native(entity, "removable", QT_TRANSLATE_NOOP("Storage", "Kernel removable media"), Format::Boolean);
     native(entity, "ro", QT_TRANSLATE_NOOP("Storage", "Block read-only"), Format::Boolean);
     if (QFileInfo::exists(path + "/partition")) {
@@ -947,13 +1082,25 @@ StorageEntity collectNativeEntity(udev *context, const QString &path, const Attr
     const QString hardware = QFileInfo(path + "/device").canonicalFilePath();
     if (hardware.startsWith("/sys/devices/")) {
         const QString subsystem = QFileInfo(hardware + "/subsystem").canonicalFilePath();
-        if (QFileInfo(subsystem).fileName() == "nvme")
+        const QString subName = QFileInfo(subsystem).fileName();
+        if (subName == "nvme") {
             field(entity.fields, "native-transport", QT_TRANSLATE_NOOP("Storage", "Native transport"),
                   ok("NVMe"), hardware + "/subsystem");
-        else if (raw && udev_device_get_property_value(raw.get(), "ID_ATA_SATA") &&
-                 QByteArray(udev_device_get_property_value(raw.get(), "ID_ATA_SATA")) == "1")
+            collectNvmeControllerAttrs(entity, hardware);
+        } else if (raw && udev_device_get_property_value(raw.get(), "ID_ATA_SATA") &&
+                   QByteArray(udev_device_get_property_value(raw.get(), "ID_ATA_SATA")) == "1") {
             field(entity.fields, "native-transport", QT_TRANSLATE_NOOP("Storage", "Native transport"),
                   ok("SATA"), "udev: ID_ATA_SATA on " + path);
+        }
+        if (subName == "scsi") {
+            optionalNative(entity, QStringLiteral("scsi/queue_depth"),
+                           hardware + QStringLiteral("/queue_depth"),
+                           QT_TRANSLATE_NOOP("Storage", "SCSI queue depth"), Format::Count);
+            optionalNative(entity, QStringLiteral("scsi/wwid"),
+                           hardware + QStringLiteral("/wwid"),
+                           QT_TRANSLATE_NOOP("Storage", "SCSI WWID"));
+            collectSataLinkAttrs(entity, hardware);
+        }
         for (const auto &pair :
              {qMakePair("model", QT_TRANSLATE_NOOP("Storage", "Hardware model")),
               qMakePair("vendor", QT_TRANSLATE_NOOP("Storage", "Hardware vendor")),
@@ -1015,6 +1162,7 @@ StorageProperties collectStorageProperties(const Device &device, bool cachedServ
         native(controller, "model", QT_TRANSLATE_NOOP("Storage", "Controller model"));
         native(controller, "serial", QT_TRANSLATE_NOOP("Storage", "Controller serial number"));
         native(controller, "firmware_rev", QT_TRANSLATE_NOOP("Storage", "Controller firmware revision"));
+        collectNvmeControllerAttrs(controller, device.path);
         result.entities.prepend(controller);
         for (const QString &path : selected)
             if (path.startsWith(device.path + '/'))

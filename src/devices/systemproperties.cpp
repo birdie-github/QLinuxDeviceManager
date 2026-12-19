@@ -63,15 +63,36 @@ Attribute kernelTpmIdentity()
     const auto devices = boundedDirectoryNames(root, 64, {QStringLiteral("tpm[0-9]*")});
     if (devices.error) return failed(devices.error);
     static const QRegularExpression deviceName(QStringLiteral("^tpm[0-9]+$"));
+    const auto pcrBankLabel = [](const QString &dir) -> QString {
+        const QString suffix = dir.mid(4).toLower();
+        if (suffix == QLatin1String("sha1")) return QStringLiteral("SHA-1");
+        if (suffix == QLatin1String("sha256")) return QStringLiteral("SHA-256");
+        if (suffix == QLatin1String("sha384")) return QStringLiteral("SHA-384");
+        if (suffix == QLatin1String("sha512")) return QStringLiteral("SHA-512");
+        if (suffix == QLatin1String("sm3_256")) return QStringLiteral("SM3-256");
+        return suffix.isEmpty() ? QString() : suffix.toUpper();
+    };
     QStringList lines;
     for (const auto &device : devices.names) {
         if (!deviceName.match(device).hasMatch()) continue;
-        const auto major = readText(root + '/' + device + "/tpm_version_major", 64);
+        const QString devDir = root + '/' + device;
+        const auto major = readText(devDir + "/tpm_version_major", 64);
         if (major.error == ECANCELED) return major;
         const QString identity = major.state == ReadState::Available && (major.value == "1" || major.value == "2")
             ? QStringLiteral("TPM %1.x").arg(major.value)
             : QString();
-        lines.append(identity.isEmpty() ? device : QStringLiteral("%1: %2").arg(device, identity));
+        QStringList banks;
+        const auto pcrDirs = boundedDirectoryNames(devDir, 32, {QStringLiteral("pcr-*")});
+        if (!pcrDirs.error) {
+            for (const QString &dir : pcrDirs.names) {
+                const QString label = pcrBankLabel(dir);
+                if (!label.isEmpty() && !banks.contains(label)) banks.append(label);
+            }
+        }
+        QString line = identity.isEmpty() ? device : QStringLiteral("%1: %2").arg(device, identity);
+        if (!banks.isEmpty())
+            line += QStringLiteral(" · PCR banks: %1").arg(banks.join(QStringLiteral(", ")));
+        lines.append(line);
     }
     return lines.isEmpty() ? Attribute{} : available(lines.join('\n'));
 }
@@ -227,9 +248,16 @@ constexpr int maxMemoryDevices = 4096;
 constexpr int maxDetailedMemoryDevices = 256;
 constexpr int maxMemoryString = 256;
 constexpr int maxMemoryBytes = 1024 * 1024;
+const char *const memoryArraySuffixes[] = {
+    "MAX_CAPACITY", "ERROR_CORRECTION", "LOCATION", "USE"
+};
 const char *const memorySuffixes[] = {
     "SIZE", "PRESENT", "NON_VOLATILE_SIZE", "VOLATILE_SIZE", "LOCATOR", "BANK_LOCATOR",
-    "TYPE", "FORM_FACTOR", "SPEED_MTS", "CONFIGURED_SPEED_MTS", "MANUFACTURER", "PART_NUMBER"
+    "TYPE", "FORM_FACTOR", "TYPE_DETAIL", "MEMORY_TECHNOLOGY",
+    "SPEED_MTS", "CONFIGURED_SPEED_MTS",
+    "DATA_WIDTH", "TOTAL_WIDTH", "RANK",
+    "CONFIGURED_VOLTAGE", "MINIMUM_VOLTAGE", "MAXIMUM_VOLTAGE",
+    "MANUFACTURER", "PART_NUMBER"
 };
 void installedMemory(SystemProperties &result)
 {
@@ -269,6 +297,10 @@ void installedMemory(SystemProperties &result)
             if (!copy(prefix + QLatin1String(suffix), 64)) { failure(failed(EOVERFLOW)); return; }
     }
     result.values["physical_memory"] = parseInstalledMemory(properties);
+    for (const char *suffix : memoryArraySuffixes) {
+        const QString key = QStringLiteral("MEMORY_ARRAY_") + QLatin1String(suffix);
+        if (!properties.contains(key) && !copy(key)) { result.memoryDevices.status = failed(EOVERFLOW); return; }
+    }
     if (count > maxDetailedMemoryDevices) { result.memoryDevices.status = failed(EOVERFLOW); return; }
     for (qulonglong index = 0; index < count; ++index) {
         if (QThread::currentThread()->isInterruptionRequested()) { result.memoryDevices.status = failed(ECANCELED); return; }
@@ -279,6 +311,39 @@ void installedMemory(SystemProperties &result)
         }
     }
     result.memoryDevices = parseMemoryDevices(properties);
+}
+
+void collectMemoryEdac(SystemProperties &result)
+{
+    MemoryEdacInfo &edac = result.memoryDevices.edac;
+    const QString root = QStringLiteral("/sys/devices/system/edac/mc");
+    edac.source = root + QStringLiteral("/mc*/{mc_name,dimm*/edac_mode,csrow*/edac_mode}");
+    const DirectoryNames controllers = boundedDirectoryNames(root, 64, {QStringLiteral("mc[0-9]*")});
+    if (QThread::currentThread()->isInterruptionRequested()) return;
+    edac.probed = true;
+    if (controllers.error || controllers.names.isEmpty()) return;
+    static const QRegularExpression mcRegex(QStringLiteral("^mc[0-9]+$"));
+    for (const QString &mc : controllers.names) {
+        if (QThread::currentThread()->isInterruptionRequested()) return;
+        if (!mcRegex.match(mc).hasMatch()) continue;
+        ++edac.controllerCount;
+        const QString mcDir = root + '/' + mc;
+        const Attribute name = readText(mcDir + QStringLiteral("/mc_name"), 128);
+        if (name.state == ReadState::Available && !name.value.isEmpty() && !edac.controllers.contains(name.value))
+            edac.controllers.append(name.value);
+        for (const QString &pattern : {QStringLiteral("dimm*"), QStringLiteral("csrow*")}) {
+            const DirectoryNames entries = boundedDirectoryNames(mcDir, 64, {pattern});
+            if (entries.error) continue;
+            for (const QString &entry : entries.names) {
+                const Attribute mode = readText(mcDir + '/' + entry + QStringLiteral("/edac_mode"), 64);
+                if (mode.state == ReadState::Available && !mode.value.isEmpty()
+                    && mode.value.compare(QLatin1String("none"), Qt::CaseInsensitive) != 0
+                    && !edac.edacModes.contains(mode.value)) {
+                    edac.edacModes.append(mode.value);
+                }
+            }
+        }
+    }
 }
 void gpuResizableBar(SystemProperties &result)
 {
@@ -816,6 +881,93 @@ CpuSmbiosSockets collectCpuSmbiosSockets()
         result.status = available(QString::number(result.records.size()));
     return result;
 }
+
+Attribute collectBiosSmbiosRom()
+{
+    const QString root = QStringLiteral("/sys/firmware/dmi/entries");
+    const DirectoryNames entries = boundedDirectoryNames(root, 16, {QStringLiteral("0-*")});
+    if (entries.error || entries.names.isEmpty()) return {};
+    for (const QString &entry : entries.names) {
+        if (QThread::currentThread()->isInterruptionRequested()) return {};
+        QByteArray raw;
+        const Attribute status = readSystemBytes(root + '/' + entry + "/raw", 4096, raw);
+        if (status.state != ReadState::Available) return {};
+        qulonglong romBytes = 0;
+        if (parseBiosSmbiosRomBytes(raw, romBytes) && romBytes > 0)
+            return available(QString::number(romBytes));
+    }
+    return {};
+}
+
+void collectPlatformCapabilities(SystemProperties &result)
+{
+    PlatformCapabilities &p = result.platform;
+    if (QThread::currentThread()->isInterruptionRequested()) return;
+
+    // Hardware IOMMU units and active IOMMU groups.
+    const DirectoryNames iommuUnits = boundedDirectoryNames(QStringLiteral("/sys/class/iommu"), 128);
+    if (!iommuUnits.error) {
+        p.iommuUnits = iommuUnits.names;
+        p.iommuUnits.sort(Qt::CaseInsensitive);
+    }
+    const DirectoryNames iommuGroups = boundedDirectoryNames(QStringLiteral("/sys/kernel/iommu_groups"), 4096);
+    if (!iommuGroups.error) {
+        for (const QString &name : iommuGroups.names) {
+            bool ok = false;
+            name.toInt(&ok);
+            if (ok) ++p.iommuGroupCount;
+        }
+    }
+    if (QThread::currentThread()->isInterruptionRequested()) return;
+    p.iommuProbed = true;
+    p.iommuSource = QStringLiteral("/sys/class/iommu and /sys/kernel/iommu_groups");
+
+    // ACPI / kernel sleep states.
+    const Attribute states = readText(QStringLiteral("/sys/power/state"), 256);
+    if (states.state == ReadState::Available)
+        p.powerStates = states.value.split(' ', Qt::SkipEmptyParts);
+    const Attribute memSleep = readText(QStringLiteral("/sys/power/mem_sleep"), 256);
+    if (memSleep.state == ReadState::Available)
+        p.activeMemSleep = parseBracketedToken(memSleep.value, &p.availableMemSleep);
+    if (p.powerStates.contains(QLatin1String("disk"))) {
+        const Attribute disk = readText(QStringLiteral("/sys/power/disk"), 256);
+        if (disk.state == ReadState::Available) {
+            const QString mode = parseBracketedToken(disk.value);
+            if (!mode.isEmpty() && mode != QLatin1String("disabled"))
+                p.activeDiskMode = mode;
+        }
+    }
+    if (!p.powerStates.isEmpty() || !p.activeMemSleep.isEmpty())
+        p.sleepSource = QStringLiteral("/sys/power/{state,mem_sleep,disk}");
+
+    // Generic ACPI platform profile (when exposed by firmware/kernel).
+    const Attribute profile = readText(QStringLiteral("/sys/firmware/acpi/platform_profile"), 128);
+    if (profile.state == ReadState::Available && !profile.value.isEmpty()) {
+        p.platformProfile = profile.value;
+        const Attribute choices = readText(QStringLiteral("/sys/firmware/acpi/platform_profile_choices"), 256);
+        if (choices.state == ReadState::Available)
+            p.platformProfileChoices = choices.value.split(' ', Qt::SkipEmptyParts);
+        p.platformProfileSource = QStringLiteral("/sys/firmware/acpi/platform_profile{,_choices}");
+    }
+
+    // Kernel LSM lockdown mode.
+    const Attribute lockdown = readText(QStringLiteral("/sys/kernel/security/lockdown"), 256);
+    if (lockdown.state == ReadState::Available) {
+        p.lockdown = parseBracketedToken(lockdown.value);
+        if (!p.lockdown.isEmpty())
+            p.lockdownSource = QStringLiteral("/sys/kernel/security/lockdown");
+    }
+
+    // Active and available kernel clocksource.
+    const Attribute clk = readText(QStringLiteral("/sys/devices/system/clocksource/clocksource0/current_clocksource"), 128);
+    if (clk.state == ReadState::Available && !clk.value.isEmpty()) {
+        p.clocksource = clk.value;
+        const Attribute avail = readText(QStringLiteral("/sys/devices/system/clocksource/clocksource0/available_clocksource"), 512);
+        if (avail.state == ReadState::Available)
+            p.availableClocksources = avail.value.split(' ', Qt::SkipEmptyParts);
+        p.clocksourceSource = QStringLiteral("/sys/devices/system/clocksource/clocksource0/{current,available}_clocksource");
+    }
+}
 }
 
 Attribute parseResizableBarSizes(const QString &text)
@@ -970,6 +1122,83 @@ bool parseCpuSmbiosSocket(const QByteArray &raw, CpuSmbiosSocket &socket)
     return !socket.designation.isEmpty() || socket.externalClockMhz > 0
         || socket.maxSpeedMhz > 0 || socket.voltage > 0.0;
 }
+bool parseBiosSmbiosRomBytes(const QByteArray &raw, qulonglong &romBytes)
+{
+    const auto byte = [&](qsizetype index) { return static_cast<unsigned char>(raw.at(index)); };
+    if (raw.size() < 0x14 || byte(0) != 0) return false;
+    const int length = byte(1);
+    if (length < 0x12 || length + 2 > raw.size()) return false;
+    const unsigned romField = byte(0x09);
+    if (romField != 0xffu) {
+        romBytes = static_cast<qulonglong>(romField + 1u) * 65536ULL;
+        return true;
+    }
+    if (length >= 0x1a) {
+        const unsigned ext = byte(0x18) | (byte(0x19) << 8);
+        const unsigned unit = (ext >> 14) & 0x3u;
+        const qulonglong value = ext & 0x3fffu;
+        if (!value) return false;
+        if (unit == 0) { romBytes = value * 1024ULL * 1024ULL; return true; }
+        if (unit == 1) { romBytes = value * 1024ULL * 1024ULL * 1024ULL; return true; }
+    }
+    return false;
+}
+QString parseBracketedToken(const QString &text, QStringList *allTokens)
+{
+    QString active;
+    if (allTokens) allTokens->clear();
+    for (const QString &raw : text.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts)) {
+        if (raw.size() >= 3 && raw.startsWith(QLatin1Char('[')) && raw.endsWith(QLatin1Char(']'))) {
+            const QString token = raw.mid(1, raw.size() - 2);
+            if (active.isEmpty()) active = token;
+            if (allTokens && !allTokens->contains(token)) allTokens->append(token);
+        } else {
+            if (allTokens && !allTokens->contains(raw)) allTokens->append(raw);
+        }
+    }
+    return active;
+}
+QString decodeChassisType(int code)
+{
+    // DMTF SMBIOS Type 3 Chassis Types (Table 17).
+    switch (code) {
+    case 3: return QStringLiteral("Desktop");
+    case 4: return QStringLiteral("Low Profile Desktop");
+    case 5: return QStringLiteral("Pizza Box");
+    case 6: return QStringLiteral("Mini Tower");
+    case 7: return QStringLiteral("Tower");
+    case 8: return QStringLiteral("Portable");
+    case 9: return QStringLiteral("Laptop");
+    case 10: return QStringLiteral("Notebook");
+    case 11: return QStringLiteral("Handheld");
+    case 12: return QStringLiteral("Docking Station");
+    case 13: return QStringLiteral("All-in-One");
+    case 14: return QStringLiteral("Sub Notebook");
+    case 15: return QStringLiteral("Space-saving");
+    case 16: return QStringLiteral("Lunch Box");
+    case 17: return QStringLiteral("Main Server Chassis");
+    case 18: return QStringLiteral("Expansion Chassis");
+    case 19: return QStringLiteral("SubChassis");
+    case 20: return QStringLiteral("Bus Expansion Chassis");
+    case 21: return QStringLiteral("Peripheral Chassis");
+    case 22: return QStringLiteral("RAID Chassis");
+    case 23: return QStringLiteral("Rack Mount Chassis");
+    case 24: return QStringLiteral("Sealed-case PC");
+    case 25: return QStringLiteral("Multi-system Chassis");
+    case 26: return QStringLiteral("Compact PCI");
+    case 27: return QStringLiteral("Advanced TCA");
+    case 28: return QStringLiteral("Blade");
+    case 29: return QStringLiteral("Blade Enclosure");
+    case 30: return QStringLiteral("Tablet");
+    case 31: return QStringLiteral("Convertible");
+    case 32: return QStringLiteral("Detachable");
+    case 33: return QStringLiteral("IoT Gateway");
+    case 34: return QStringLiteral("Embedded PC");
+    case 35: return QStringLiteral("Mini PC");
+    case 36: return QStringLiteral("Stick PC");
+    default: return {};
+    }
+}
 Attribute parseOsName(const QString &text)
 {
     Attribute result = available("Linux"); // Specified default, only after a successful file read.
@@ -1057,10 +1286,44 @@ FirmwareMemoryInformation parseMemoryDevices(const QHash<QString, QString> &prop
     int bytes = 0;
     const auto numeric = [](const QString &key) {
         return key == "SIZE" || key == "VOLATILE_SIZE" || key == "NON_VOLATILE_SIZE"
-            || key == "SPEED_MTS" || key == "CONFIGURED_SPEED_MTS";
+            || key == "SPEED_MTS" || key == "CONFIGURED_SPEED_MTS"
+            || key == "DATA_WIDTH" || key == "TOTAL_WIDTH" || key == "RANK"
+            || key == "CONFIGURED_VOLTAGE" || key == "MINIMUM_VOLTAGE" || key == "MAXIMUM_VOLTAGE";
+    };
+    const auto zeroMeansUnknown = [](const QString &key) {
+        return key == "SPEED_MTS" || key == "CONFIGURED_SPEED_MTS"
+            || key == "DATA_WIDTH" || key == "TOTAL_WIDTH" || key == "RANK"
+            || key == "CONFIGURED_VOLTAGE" || key == "MINIMUM_VOLTAGE" || key == "MAXIMUM_VOLTAGE";
     };
     const QStringList placeholders = {"unknown", "not specified", "not provided", "none",
         "to be filled by o.e.m.", "default string"};
+    for (const char *suffix : memoryArraySuffixes) {
+        const QString key = QLatin1String(suffix);
+        const QString raw = properties.value(QStringLiteral("MEMORY_ARRAY_") + key);
+        const qsizetype byteSize = raw.toUtf8().size();
+        if (byteSize > maxMemoryString || bytes > maxMemoryBytes - byteSize) {
+            result.devices.clear(); result.array.clear(); result.status = failed(EOVERFLOW); return result;
+        }
+        bytes += static_cast<int>(byteSize);
+        const QString text = raw.trimmed();
+        Attribute value;
+        if (key == "MAX_CAPACITY") {
+            if (!text.isEmpty() && !placeholders.contains(text.toLower())) {
+                qulonglong amount = 0;
+                if (!unsignedDecimal(text, amount)) value = failed(EINVAL);
+                else if (amount) value = available(text);
+            }
+        } else if (key == "ERROR_CORRECTION") {
+            // "None" is a meaningful SMBIOS Type 16 declaration, distinct from "Unknown".
+            if (!text.isEmpty() && text.compare(QLatin1String("unknown"), Qt::CaseInsensitive) != 0
+                && text.compare(QLatin1String("other"), Qt::CaseInsensitive) != 0) {
+                value = available(text);
+            }
+        } else if (!text.isEmpty() && !placeholders.contains(text.toLower())) {
+            value = available(text);
+        }
+        result.array.insert(key, value);
+    }
     for (qulonglong index = 0; index < count; ++index) {
         if (QThread::currentThread()->isInterruptionRequested()) {
             result.devices.clear(); result.status = failed(ECANCELED); return result;
@@ -1085,7 +1348,7 @@ FirmwareMemoryInformation parseMemoryDevices(const QHash<QString, QString> &prop
                     if (text != "0" && text != "1") value = failed(EINVAL);
                 } else if (numeric(key)) {
                     if (!unsignedDecimal(text, amount)) value = failed(EINVAL);
-                    else if (!amount && (key == "SPEED_MTS" || key == "CONFIGURED_SPEED_MTS")) value = {};
+                    else if (!amount && zeroMeansUnknown(key)) value = {};
                 }
             }
             record.values.insert(key, value);
@@ -1157,8 +1420,9 @@ SystemProperties collectSystemProperties()
     collectNumaTopology(result);
     result.cpuSockets = collectCpuSmbiosSockets();
     installedMemory(result);
+    collectMemoryEdac(result);
     result.sources["physical_memory"] = "libudev: dmi/id MEMORY_ARRAY_NUM_DEVICES and MEMORY_DEVICE_n_SIZE/PRESENT; firmware-reported installed RAM";
-    result.sources["memory_devices"] = "libudev: dmi/id cached MEMORY_ARRAY_NUM_DEVICES and MEMORY_DEVICE_n_* properties";
+    result.sources["memory_devices"] = "libudev: dmi/id cached MEMORY_ARRAY_* and MEMORY_DEVICE_n_* properties";
     const Attribute memory = readText("/proc/meminfo", 65536);
     Attribute total = memory.state == ReadState::Available ? Attribute() : memory;
     for (const QString &line : memory.value.split('\n')) {
@@ -1179,12 +1443,29 @@ SystemProperties collectSystemProperties()
         : valid && std::isfinite(seconds) && seconds >= 0 && seconds < 1e12
             ? available(QString::number(static_cast<qulonglong>(seconds))) : failed(EINVAL), "/proc/uptime");
     for (const auto &field : {qMakePair("manufacturer", "sys_vendor"), qMakePair("model", "product_name"),
+                             qMakePair("product_version", "product_version"), qMakePair("product_family", "product_family"),
+                             qMakePair("product_sku", "product_sku"), qMakePair("chassis_type", "chassis_type"),
                              qMakePair("board_vendor", "board_vendor"), qMakePair("board_model", "board_name"),
-                             qMakePair("firmware", "bios_version"), qMakePair("firmware_date", "bios_date")})
-        put(QLatin1String(field.first), readText("/sys/class/dmi/id/" + QString::fromLatin1(field.second)),
-            "/sys/class/dmi/id/" + QString::fromLatin1(field.second));
+                             qMakePair("board_version", "board_version"),
+                             qMakePair("firmware_vendor", "bios_vendor"), qMakePair("firmware", "bios_version"),
+                             qMakePair("firmware_date", "bios_date"), qMakePair("firmware_release", "bios_release"),
+                             qMakePair("ec_firmware_release", "ec_firmware_release")}) {
+        Attribute val = readText("/sys/class/dmi/id/" + QString::fromLatin1(field.second));
+        if (QLatin1String(field.first) == QLatin1String("ec_firmware_release")
+            && val.state == ReadState::Available && val.value == QLatin1String("255.255")) {
+            val = Attribute {};
+        }
+        put(QLatin1String(field.first), val, "/sys/class/dmi/id/" + QString::fromLatin1(field.second));
+    }
+    const Attribute efiBits = readText(QStringLiteral("/sys/firmware/efi/fw_platform_size"), 32);
+    if (efiBits.state == ReadState::Available && (efiBits.value == QLatin1String("64") || efiBits.value == QLatin1String("32")))
+        put(QStringLiteral("efi_bits"), efiBits, QStringLiteral("/sys/firmware/efi/fw_platform_size"));
+    const Attribute biosRom = collectBiosSmbiosRom();
+    if (biosRom.state == ReadState::Available)
+        put(QStringLiteral("firmware_rom_bytes"), biosRom, QStringLiteral("/sys/firmware/dmi/entries/0-*/raw: SMBIOS Type 0 flash ROM size"));
+    collectPlatformCapabilities(result);
     result.expansionSlots = collectExpansionSlots();
-    put("tpm_kernel", kernelTpmIdentity(), "/sys/class/tpm/tpm*/tpm_version_major: TPM devices registered by Linux");
+    put("tpm_kernel", kernelTpmIdentity(), "/sys/class/tpm/tpm*/{tpm_version_major,pcr-*}: TPM devices and active PCR banks registered by Linux");
     put("tpm_firmware", firmwareTpmIdentity(), "/sys/firmware/dmi/entries/43-*/raw: SMBIOS Type 43 vendor ID, specification version and description");
     struct stat efi {};
     const int status = stat("/sys/firmware/efi", &efi);

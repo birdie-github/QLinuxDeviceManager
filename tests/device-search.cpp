@@ -706,6 +706,69 @@ int main(int argc, char **argv)
         check(ataCopy.contains("reallocated-sector-count (ID 5)") && ataCopy.contains("0 sectors")
               && ataCopy.contains("Flags: 0x0003") && ataCopy.contains("Source: " + drive.id),
               "Health copying includes ATA table values, zero counters, flags and provenance");
+
+        // Grouped NVMe storage overview: identical Drive capacity is omitted, Firmware/Serial stay separate.
+        StorageProperties nvmeProp;
+        nvmeProp.applicable = true;
+        StorageEntity nvmeBlock {"/sys/devices/fixture/nvme0n1", {
+            sf("DEVNAME", "/dev/nvme0n1"), sf("dev", "259:0"),
+            sf("capacity", "2000398934016", StorageField::Format::Bytes),
+            sf("queue/logical_block_size", "512", StorageField::Format::Bytes),
+            sf("queue/physical_block_size", "512", StorageField::Format::Bytes),
+            sf("queue/rotational", "0", StorageField::Format::Boolean),
+            sf("queue/discard_max_bytes", "2199023255040", StorageField::Format::Bytes),
+            sf("queue/write_cache", "write back"),
+            sf("queue/scheduler", "[none] mq-deadline kyber"),
+            sf("removable", "0", StorageField::Format::Boolean),
+            sf("ro", "0", StorageField::Format::Boolean),
+            sf("nsid", "1"), sf("eui", "002538b123456789"),
+            sf("native-transport", "NVMe"),
+            sf("nvme/pcie_cur_speed", "16.0 GT/s PCIe"), sf("nvme/pcie_cur_width", "4"),
+            sf("nvme/queue_count", "17", StorageField::Format::Count),
+            sf("nvme/sqsize", "1023", StorageField::Format::Count),
+            sf("hardware/model", "Samsung SSD 990 PRO 2TB"),
+            sf("hardware/firmware_rev", "4B2QJXD7"),
+            sf("hardware/serial", "S73VNJ0W123456")}};
+        StorageEntity nvmeDrive {"/org/freedesktop/UDisks2/drives/nvme0", {
+            sf("org.freedesktop.UDisks2.Drive/Model", "Samsung SSD 990 PRO 2TB"),
+            sf("org.freedesktop.UDisks2.Drive/Size", "2000398934016", StorageField::Format::Bytes)}};
+        nvmeProp.entities = {nvmeBlock, nvmeDrive};
+        nvmeProp.links = {{nvmeBlock.id, nvmeDrive.id, "Storage relationship", "org.freedesktop.UDisks2.Block.Drive"}};
+        const auto nvmeRep = storagePresentation(nvmeProp, nvmeBlock.id);
+        const QString nvmeText = storageGroupsText(nvmeRep.overviewGroups);
+        check(nvmeRep.overviewGroups.size() == 3
+              && nvmeText.contains("Firmware revision: 4B2QJXD7")
+              && nvmeText.contains("Serial number: S73VNJ0W123456")
+              && nvmeText.contains("Identifiers: NSID 1 · 002538b123456789")
+              && nvmeText.contains("Transport: NVMe · PCIe Gen 4 x4")
+              && nvmeText.contains("Media: Solid-state (non-rotational) · Fixed")
+              && nvmeText.contains("NVMe queues: 17 I/O queues · Queue depth 1024")
+              && nvmeText.contains("Block capacity:") && !nvmeText.contains("Drive capacity:")
+              && nvmeText.contains("TRIM / Discard supported · Write-back cache · Scheduler: none"),
+              "Grouped NVMe overview formats link, queues, capabilities and omits identical Drive capacity");
+
+        // Grouped SATA HDD overview: 512e sector size, SATA III link, NCQ depth and RPM.
+        StorageProperties sataProp;
+        sataProp.applicable = true;
+        StorageEntity sataBlock {"/sys/devices/fixture/sda", {
+            sf("DEVNAME", "/dev/sda"), sf("dev", "8:0"),
+            sf("capacity", "4000787030016", StorageField::Format::Bytes),
+            sf("queue/logical_block_size", "512", StorageField::Format::Bytes),
+            sf("queue/physical_block_size", "4096", StorageField::Format::Bytes),
+            sf("queue/rotational", "1", StorageField::Format::Boolean),
+            sf("removable", "0", StorageField::Format::Boolean),
+            sf("native-transport", "SATA"),
+            sf("sata/link_speed", "6.0 Gbps"),
+            sf("scsi/queue_depth", "32", StorageField::Format::Count),
+            sf("ID_ATA_ROTATION_RATE_RPM", "7200", StorageField::Format::Count)}};
+        sataProp.entities = {sataBlock};
+        const auto sataRep = storagePresentation(sataProp, sataBlock.id);
+        const QString sataText = storageGroupsText(sataRep.overviewGroups);
+        check(sataText.contains("Transport: SATA · 6.0 Gbps (SATA III) · NCQ depth 32")
+              && sataText.contains("Media: Rotational HDD · 7200 RPM · Fixed")
+              && sataText.contains("Sector size: 512 B logical / 4096 B physical (512e)"),
+              "Grouped SATA overview formats negotiated link speed, NCQ depth, RPM and 512e geometry");
+
         QLocale::setDefault(previousLocale);
     }
     Device storageDevice = device;

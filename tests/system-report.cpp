@@ -79,5 +79,110 @@ int main(int argc, char **argv)
     check(systemFrequencyGroupRange(freqGroup).contains("Policy limited on CPU 14")
           && systemFrequencyGroupRangeDetails(freqGroup).contains("0.40–0.40 GHz — CPU 14"),
           "Per-CPU scaling policy overrides stay inside their core group with tooltip details");
+
+    snapshot.values["manufacturer"] = available("LENOVO");
+    snapshot.values["model"] = available("21KC0001US");
+    snapshot.values["product_version"] = available("ThinkPad X1 Carbon Gen 12");
+    snapshot.values["chassis_type"] = available("10");
+    snapshot.values["board_vendor"] = available("LENOVO");
+    snapshot.values["board_model"] = available("21KC0001US");
+    snapshot.values["board_version"] = available("Default string");
+    snapshot.values["firmware_vendor"] = available("LENOVO");
+    snapshot.values["firmware"] = available("N3YET74W");
+    snapshot.values["firmware_release"] = available("1.39");
+    snapshot.values["firmware_date"] = available("11/18/2025");
+    snapshot.values["boot"] = available("uefi");
+    snapshot.values["efi_bits"] = available("64");
+    snapshot.values["ec_firmware_release"] = available("1.15");
+    snapshot.values["firmware_rom_bytes"] = available(QString::number(32ULL * 1024 * 1024));
+    snapshot.values["secure_boot"] = available("enabled");
+    snapshot.values["kernel"] = available("Linux 6.14.2");
+    snapshot.values["architecture"] = available("x86_64");
+    snapshot.platform.iommuProbed = true;
+    snapshot.platform.iommuUnits = {"dmar0", "dmar1"};
+    snapshot.platform.iommuGroupCount = 24;
+    snapshot.platform.powerStates = {"freeze", "mem", "disk"};
+    snapshot.platform.activeMemSleep = "s2idle";
+    snapshot.platform.availableMemSleep = {"s2idle", "deep"};
+    snapshot.platform.activeDiskMode = "platform";
+    snapshot.platform.lockdown = "integrity";
+
+    check(systemSystemSummary(snapshot) == "LENOVO · 21KC0001US · ThinkPad X1 Carbon Gen 12",
+          "System summary combines vendor, model and non-placeholder version");
+    check(systemChassisSummary(snapshot) == "Notebook", "Chassis summary decodes SMBIOS type");
+    check(systemBoardSummary(snapshot) == "LENOVO · 21KC0001US",
+          "Board summary omits OEM placeholder revision strings");
+    check(systemFirmwareSummary(snapshot) == "LENOVO · N3YET74W (1.39) · 11/18/2025",
+          "Firmware summary combines vendor, version, release and date");
+    check(systemFirmwarePlatformSummary(snapshot) == "64-bit UEFI · EC firmware 1.15 · 32 MiB flash ROM",
+          "Firmware platform combines UEFI bitness, EC firmware and ROM size");
+    check(systemIommuSummary(snapshot) == "Active · 2 units · 24 groups",
+          "IOMMU summary reports active units and group count");
+    check(systemSleepStatesSummary(snapshot) == "Suspend: s2idle (Modern Standby) · Hibernate: disk",
+          "Sleep states summary reports active suspend mode and hibernation");
+    check(systemKernelSummary(snapshot) == "Linux 6.14.2 · x86_64",
+          "Kernel summary combines version and architecture");
+    check(systemBootTrustSummary(snapshot) == "UEFI (64-bit) · Secure Boot: Enabled · Lockdown: integrity",
+          "Boot and trust summary combines UEFI bitness, Secure Boot and lockdown");
+
+    // RAM summary and single-table device layout (LPDDR5 laptop style without PRESENT or PART_NUMBER).
+    QHash<QString, QString> ramProps {
+        {"MEMORY_ARRAY_NUM_DEVICES", "2"},
+        {"MEMORY_ARRAY_MAX_CAPACITY", "34359738368"},
+        {"MEMORY_ARRAY_ERROR_CORRECTION", "None"},
+        {"MEMORY_ARRAY_LOCATION", "System Board Or Motherboard"},
+        {"MEMORY_DEVICE_0_SIZE", "17179869184"},
+        {"MEMORY_DEVICE_0_LOCATOR", "Bottom - on board"},
+        {"MEMORY_DEVICE_0_BANK_LOCATOR", "BANK 0"},
+        {"MEMORY_DEVICE_0_TYPE", "LPDDR5"},
+        {"MEMORY_DEVICE_0_FORM_FACTOR", "Row Of Chips"},
+        {"MEMORY_DEVICE_0_TYPE_DETAIL", "Synchronous"},
+        {"MEMORY_DEVICE_0_SPEED_MTS", "8533"},
+        {"MEMORY_DEVICE_0_CONFIGURED_SPEED_MTS", "8533"},
+        {"MEMORY_DEVICE_0_DATA_WIDTH", "32"},
+        {"MEMORY_DEVICE_0_TOTAL_WIDTH", "32"},
+        {"MEMORY_DEVICE_0_RANK", "2"},
+        {"MEMORY_DEVICE_0_CONFIGURED_VOLTAGE", "500"},
+        {"MEMORY_DEVICE_0_MANUFACTURER", "Samsung"},
+        {"MEMORY_DEVICE_1_SIZE", "17179869184"},
+        {"MEMORY_DEVICE_1_LOCATOR", "Bottom - on board"},
+        {"MEMORY_DEVICE_1_BANK_LOCATOR", "BANK 1"},
+        {"MEMORY_DEVICE_1_TYPE", "LPDDR5"},
+        {"MEMORY_DEVICE_1_FORM_FACTOR", "Row Of Chips"},
+        {"MEMORY_DEVICE_1_TYPE_DETAIL", "Synchronous"},
+        {"MEMORY_DEVICE_1_SPEED_MTS", "8533"},
+        {"MEMORY_DEVICE_1_CONFIGURED_SPEED_MTS", "8533"},
+        {"MEMORY_DEVICE_1_DATA_WIDTH", "32"},
+        {"MEMORY_DEVICE_1_TOTAL_WIDTH", "40"},
+        {"MEMORY_DEVICE_1_RANK", "2"},
+        {"MEMORY_DEVICE_1_CONFIGURED_VOLTAGE", "500"},
+        {"MEMORY_DEVICE_1_MANUFACTURER", "Samsung"}
+    };
+    snapshot.values["physical_memory"] = available("34359738368");
+    snapshot.memoryDevices = parseMemoryDevices(ramProps);
+    snapshot.memoryDevices.edac.probed = true;
+    snapshot.memoryDevices.edac.controllerCount = 1;
+    snapshot.memoryDevices.edac.edacModes = {"SECDED"};
+
+    check(systemRamInstalledSummary(snapshot) == "32 GiB · 2 of 2 records populated",
+          "Installed RAM counts populated records even without explicit PRESENT flag");
+    check(systemRamTypeSummary(snapshot) == "LPDDR5 · Row Of Chips · Synchronous",
+          "Uniform RAM type and form factor are lifted into Memory summary");
+    check(systemRamConfiguredSummary(snapshot) == "8533 MT/s · 0.50 V",
+          "Configured RAM speed and voltage summarize cleanly");
+    check(systemRamArraySummary(snapshot) == "Up to 32 GiB max · System Board Or Motherboard",
+          "Array summary formats max capacity and location");
+    check(systemRamEccSummary(snapshot) == "None (firmware) · Kernel EDAC active: SECDED, 1 controller",
+          "ECC summary combines firmware declaration and active kernel EDAC");
+    const auto ramTable = systemMemoryDeviceTable(snapshot);
+    check(ramTable.headers == QStringList({"Location", "Capacity", "Rated", "Width / Rank", "Module"})
+          && ramTable.rows.size() == 2
+          && ramTable.rows[0][0] == "Bottom - on board (BANK 0)"
+          && ramTable.rows[0][1] == "16 GiB"
+          && ramTable.rows[0][2] == "8533 MT/s"
+          && ramTable.rows[0][3] == "32-bit · 2R"
+          && ramTable.rows[0][4] == "Samsung"
+          && ramTable.rows[1][3] == "32/40-bit (ECC) · 2R",
+          "Memory devices table formats compact per-device columns and ECC bus width");
     return failures ? 1 : 0;
 }

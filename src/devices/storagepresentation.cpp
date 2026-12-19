@@ -4,10 +4,12 @@
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QMap>
+#include <QRegularExpression>
 #include <QSet>
 #include <QStringList>
 #include <QLocale>
 #include <algorithm>
+#include <limits>
 
 namespace {
 QString tr(const char *text) { return QCoreApplication::translate("Storage", text); }
@@ -180,6 +182,9 @@ void healthGroups(StorageDisplayRow &row, const StorageEntity &entity)
             bool valid = false;
             const quint64 seconds = field.value.value.toULongLong(&valid);
             if (valid) shown.tooltip = tr("%1 seconds").arg(QLocale().toString(seconds));
+        } else if (field.format == StorageField::Format::NvmeHealth
+                   && field.value.state == ReadState::Available && field.value.value.isEmpty()) {
+            shown.tooltip = tr("No critical warnings reported (not a guarantee of health)");
         }
         if (const char *caption = captions.value(key, nullptr)) shown.label = tr(caption);
         if (key == "SmartGetAttributes") shown.label = field.id.contains(".Drive.Ata/")
@@ -225,25 +230,373 @@ QString relation(const StorageLink &link)
     if (link.source.endsWith(".VolumeGroup")) return tr("Volume group");
     return tr(link.label);
 }
-void overview(QVector<StorageDisplayField> &fields, const StorageEntity &entity)
+QString pcieGenFromSpeed(const QString &speed)
 {
-    fields.append({tr("Device"), name(entity), entity.id});
-    fact(fields, entity, "Model", {"model", "hardware/model", "ID_MODEL", "org.freedesktop.UDisks2.Drive/Model"});
-    fact(fields, entity, "Manufacturer", {"hardware/vendor", "ID_VENDOR", "org.freedesktop.UDisks2.Drive/Vendor"});
-    fact(fields, entity, "Serial number", {"serial", "hardware/serial", "ID_SERIAL_SHORT", "org.freedesktop.UDisks2.Drive/Serial"});
-    fact(fields, entity, "Firmware revision", {"firmware_rev", "hardware/firmware_rev", "hardware/rev", "ID_REVISION", "org.freedesktop.UDisks2.Drive/Revision"});
-    fact(fields, entity, "Transport", {"ID_BUS", "org.freedesktop.UDisks2.Drive/ConnectionBus"});
-    fact(fields, entity, "Native transport", {"native-transport"});
-    // A Drive.Size is a physical-drive fact, not a namespace/partition capacity alias.
-    fact(fields, entity, "Block capacity", {"capacity"});
-    fact(fields, entity, "Drive capacity", {"org.freedesktop.UDisks2.Drive/Size"});
-    fact(fields, entity, "Logical sector size", {"queue/logical_block_size"});
-    fact(fields, entity, "Physical sector size", {"queue/physical_block_size"});
-    fact(fields, entity, "Kernel removable media", {"removable"});
-    fact(fields, entity, "Block read-only", {"ro"});
-    for (const StorageField &field : entity.fields)
-        if (field.id.endsWith("/Removable") || field.id.endsWith("/MediaRemovable") || field.id.endsWith("/MediaAvailable"))
-            fields.append(display(field));
+    const QString s = speed.trimmed();
+    if (s.startsWith(QLatin1String("2.5 GT/s"))) return QStringLiteral("Gen 1");
+    if (s.startsWith(QLatin1String("5.0 GT/s")) || s.startsWith(QLatin1String("5 GT/s"))) return QStringLiteral("Gen 2");
+    if (s.startsWith(QLatin1String("8.0 GT/s")) || s.startsWith(QLatin1String("8 GT/s"))) return QStringLiteral("Gen 3");
+    if (s.startsWith(QLatin1String("16.0 GT/s")) || s.startsWith(QLatin1String("16 GT/s"))) return QStringLiteral("Gen 4");
+    if (s.startsWith(QLatin1String("32.0 GT/s")) || s.startsWith(QLatin1String("32 GT/s"))) return QStringLiteral("Gen 5");
+    if (s.startsWith(QLatin1String("64.0 GT/s")) || s.startsWith(QLatin1String("64 GT/s"))) return QStringLiteral("Gen 6");
+    return {};
+}
+
+QString formatPcieLinkSummary(const QString &speed, const QString &width)
+{
+    if (speed.isEmpty() || speed.compare(QLatin1String("Unknown"), Qt::CaseInsensitive) == 0)
+        return {};
+    const QString gen = pcieGenFromSpeed(speed);
+    QString text = gen.isEmpty() ? speed : QStringLiteral("PCIe ") + gen;
+    bool ok = false;
+    const uint lanes = width.toUInt(&ok);
+    if (ok && lanes > 0) text += QStringLiteral(" x%1").arg(lanes);
+    return text;
+}
+
+QString formatSataLinkSpeed(const QString &speed)
+{
+    const QString s = speed.trimmed();
+    if (s.startsWith(QLatin1String("6.0 Gbps"))) return tr("6.0 Gbps (SATA III)");
+    if (s.startsWith(QLatin1String("3.0 Gbps"))) return tr("3.0 Gbps (SATA II)");
+    if (s.startsWith(QLatin1String("1.5 Gbps"))) return tr("1.5 Gbps (SATA I)");
+    return s;
+}
+
+QString normalizeTransportToken(const QString &raw)
+{
+    const QString lower = raw.trimmed().toLower();
+    if (lower == QLatin1String("nvme")) return QStringLiteral("NVMe");
+    if (lower == QLatin1String("sata")) return QStringLiteral("SATA");
+    if (lower == QLatin1String("ata")) return QStringLiteral("ATA");
+    if (lower == QLatin1String("usb")) return QStringLiteral("USB");
+    if (lower == QLatin1String("scsi")) return QStringLiteral("SCSI");
+    if (lower == QLatin1String("mmc")) return QStringLiteral("MMC");
+    if (lower == QLatin1String("sdio")) return QStringLiteral("SDIO");
+    if (lower == QLatin1String("ieee1394")) return QStringLiteral("FireWire");
+    if (lower == QLatin1String("virtio")) return QStringLiteral("Virtio");
+    if (lower == QLatin1String("pcie") || lower == QLatin1String("pci")) return QStringLiteral("PCIe");
+    if (lower == QLatin1String("tcp")) return QStringLiteral("TCP");
+    if (lower == QLatin1String("rdma")) return QStringLiteral("RDMA");
+    if (lower == QLatin1String("fc")) return QStringLiteral("Fibre Channel");
+    return raw.trimmed();
+}
+
+QString parseActiveScheduler(const QString &raw, QStringList &all)
+{
+    all.clear();
+    QString active;
+    for (const QString &tok : raw.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts)) {
+        if (tok.size() >= 3 && tok.startsWith(QLatin1Char('[')) && tok.endsWith(QLatin1Char(']'))) {
+            const QString clean = tok.mid(1, tok.size() - 2);
+            if (active.isEmpty()) active = clean;
+            if (!all.contains(clean)) all.append(clean);
+        } else if (!all.contains(tok)) {
+            all.append(tok);
+        }
+    }
+    return active;
+}
+
+const StorageField *findField(const StorageEntity &entity, const QString &id)
+{
+    for (const StorageField &f : entity.fields)
+        if (f.id == id) return &f;
+    return nullptr;
+}
+
+QString rawAvailable(const StorageEntity &entity, const QString &id, QStringList *sources = nullptr)
+{
+    for (const StorageField &f : entity.fields) {
+        if (f.id != id) continue;
+        if (f.value.state == ReadState::Available && !f.value.value.isEmpty()) {
+            if (sources && !sources->contains(f.source)) sources->append(f.source);
+            return f.value.value;
+        }
+    }
+    return {};
+}
+
+QString collectFactText(const StorageEntity &entity, const QStringList &keys, QStringList &sources, bool &found)
+{
+    QStringList values;
+    const StorageField *fallback = nullptr;
+    for (const QString &key : keys) {
+        for (const StorageField &f : entity.fields) {
+            if (f.id != key) continue;
+            found = true;
+            if (!fallback) fallback = &f;
+            if (!sources.contains(f.source)) sources.append(f.source);
+            if (f.value.state == ReadState::Available && !f.value.value.isEmpty()) {
+                const QString text = storageFieldValue(f);
+                if (!values.contains(text)) values.append(text);
+            }
+        }
+    }
+    if (!fallback) return {};
+    if (values.isEmpty()) return storageFieldValue(*fallback);
+    if (values.size() > 1) return tr("Conflicting metadata:") + '\n' + values.join('\n');
+    return values.constFirst();
+}
+
+void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const StorageEntity &entity,
+                         const QString &groupPrefix = QString())
+{
+    const auto prefixed = [&](const QString &title) {
+        return groupPrefix.isEmpty() ? title : QStringLiteral("%1 — %2").arg(groupPrefix, title);
+    };
+
+    // 1. Identification
+    QVector<StorageDisplayField> idFields;
+    idFields.append({tr("Device"), name(entity), entity.id});
+
+    QStringList modelSources, vendorSources;
+    bool hasModel = false, hasVendor = false;
+    const QString modelText = collectFactText(entity,
+        {"model", "hardware/model", "ID_MODEL", "org.freedesktop.UDisks2.Drive/Model"}, modelSources, hasModel);
+    const QString vendorText = collectFactText(entity,
+        {"hardware/vendor", "ID_VENDOR", "org.freedesktop.UDisks2.Drive/Vendor"}, vendorSources, hasVendor);
+    const QString unavailable = tr("Unavailable");
+    if (hasModel || hasVendor) {
+        QString combined;
+        const bool modelOk = hasModel && !modelText.isEmpty() && modelText != unavailable;
+        const bool vendorOk = hasVendor && !vendorText.isEmpty() && vendorText != unavailable
+            && !vendorText.startsWith(tr("Conflicting metadata:"));
+        if (modelOk && vendorOk && !modelText.contains(vendorText, Qt::CaseInsensitive))
+            combined = vendorText + QStringLiteral(" · ") + modelText;
+        else if (modelOk)
+            combined = modelText;
+        else if (vendorOk)
+            combined = vendorText;
+        else
+            combined = hasModel ? modelText : vendorText;
+        QStringList allSources = modelSources;
+        for (const QString &s : vendorSources) if (!allSources.contains(s)) allSources.append(s);
+        idFields.append({tr("Model"), combined, allSources.join('\n')});
+    }
+
+    fact(idFields, entity, "Firmware revision",
+         {"firmware_rev", "hardware/firmware_rev", "hardware/rev", "ID_REVISION", "org.freedesktop.UDisks2.Drive/Revision"});
+    fact(idFields, entity, "Serial number",
+         {"serial", "hardware/serial", "ID_SERIAL_SHORT", "org.freedesktop.UDisks2.Drive/Serial"});
+
+    // Identifiers (NSID, WWN / EUI-64 / NGUID / WWID, Subsystem NQN)
+    QStringList idParts, idTip, idSources;
+    const QString nsid = rawAvailable(entity, QStringLiteral("nsid"), &idSources);
+    if (!nsid.isEmpty()) idParts.append(tr("NSID %1").arg(nsid));
+    const QString wwid = rawAvailable(entity, QStringLiteral("wwid"), &idSources);
+    const QString eui = rawAvailable(entity, QStringLiteral("eui"), &idSources);
+    const QString nguid = rawAvailable(entity, QStringLiteral("nguid"), &idSources);
+    const QString wwn = rawAvailable(entity, QStringLiteral("org.freedesktop.UDisks2.Drive/WWN"), &idSources);
+    const QString scsiWwid = rawAvailable(entity, QStringLiteral("scsi/wwid"), &idSources);
+    const QString subsysNqn = rawAvailable(entity, QStringLiteral("nvme/subsysnqn"), &idSources);
+    const QString primaryId = !wwid.isEmpty() ? wwid
+        : !eui.isEmpty() ? eui
+        : !nguid.isEmpty() ? nguid
+        : !wwn.isEmpty() ? wwn : scsiWwid;
+    if (!primaryId.isEmpty()) idParts.append(primaryId);
+    if (!subsysNqn.isEmpty()) idTip.append(tr("Subsystem NQN: %1").arg(subsysNqn));
+    if (!eui.isEmpty() && eui != primaryId) idTip.append(tr("EUI-64: %1").arg(eui));
+    if (!nguid.isEmpty() && nguid != primaryId) idTip.append(tr("NGUID: %1").arg(nguid));
+    if (!wwn.isEmpty() && wwn != primaryId) idTip.append(tr("WWN: %1").arg(wwn));
+    if (!idParts.isEmpty() || !subsysNqn.isEmpty()) {
+        const QString displayId = !idParts.isEmpty() ? idParts.join(QStringLiteral(" · ")) : subsysNqn;
+        idFields.append({tr("Identifiers"), displayId, idSources.join('\n'), idTip.join('\n')});
+    }
+    if (!idFields.isEmpty()) groups.append({prefixed(tr("Identification")), idFields});
+
+    // 2. Interface and media
+    QVector<StorageDisplayField> ifaceFields;
+    QStringList transSources, transTip;
+    const QString nativeTrans = rawAvailable(entity, QStringLiteral("native-transport"), &transSources);
+    const QString busTrans = rawAvailable(entity, QStringLiteral("ID_BUS"), &transSources);
+    const QString udisksTrans = rawAvailable(entity, QStringLiteral("org.freedesktop.UDisks2.Drive/ConnectionBus"), &transSources);
+    const QString nvmeTrans = rawAvailable(entity, QStringLiteral("nvme/transport"), &transSources);
+    QString baseTransport;
+    if (!nativeTrans.isEmpty()) baseTransport = normalizeTransportToken(nativeTrans);
+    else if (!nvmeTrans.isEmpty()) baseTransport = QStringLiteral("NVMe");
+    else if (!busTrans.isEmpty()) baseTransport = normalizeTransportToken(busTrans);
+    else if (!udisksTrans.isEmpty()) baseTransport = normalizeTransportToken(udisksTrans);
+
+    QStringList transParts;
+    if (!baseTransport.isEmpty()) transParts.append(baseTransport);
+    const QString pcieCurSpd = rawAvailable(entity, QStringLiteral("nvme/pcie_cur_speed"), &transSources);
+    const QString pcieCurWid = rawAvailable(entity, QStringLiteral("nvme/pcie_cur_width"), &transSources);
+    const QString pcieMaxSpd = rawAvailable(entity, QStringLiteral("nvme/pcie_max_speed"), &transSources);
+    const QString pcieMaxWid = rawAvailable(entity, QStringLiteral("nvme/pcie_max_width"), &transSources);
+    const QString pcieCur = formatPcieLinkSummary(pcieCurSpd, pcieCurWid);
+    const QString pcieMax = formatPcieLinkSummary(pcieMaxSpd, pcieMaxWid);
+    if (!pcieCur.isEmpty()) {
+        transParts.append(pcieCur);
+        if (!pcieMax.isEmpty())
+            transTip.append(tr("Maximum link: %1 (%2)").arg(pcieMax, pcieMaxSpd));
+        else
+            transTip.append(tr("Current link speed: %1").arg(pcieCurSpd));
+    } else if (!nvmeTrans.isEmpty()) {
+        const QString norm = normalizeTransportToken(nvmeTrans);
+        if (norm.compare(baseTransport, Qt::CaseInsensitive) != 0) transParts.append(norm);
+    }
+
+    const QString sataSpd = rawAvailable(entity, QStringLiteral("sata/link_speed"), &transSources);
+    const QString sataLimit = rawAvailable(entity, QStringLiteral("sata/link_speed_limit"), &transSources);
+    if (!sataSpd.isEmpty()) {
+        if (transParts.isEmpty()) transParts.append(QStringLiteral("SATA"));
+        transParts.append(formatSataLinkSpeed(sataSpd));
+        if (!sataLimit.isEmpty()) transTip.append(tr("SATA link speed limit: %1").arg(sataLimit));
+    }
+    const QString scsiDepth = rawAvailable(entity, QStringLiteral("scsi/queue_depth"), &transSources);
+    if (!scsiDepth.isEmpty() && scsiDepth.toULongLong() > 0) {
+        transParts.append(baseTransport == QLatin1String("SATA")
+            ? tr("NCQ depth %1").arg(scsiDepth)
+            : tr("Queue depth %1").arg(scsiDepth));
+    }
+    if (!transParts.isEmpty())
+        ifaceFields.append({tr("Transport"), transParts.join(QStringLiteral(" · ")), transSources.join('\n'), transTip.join('\n')});
+
+    // Media (solid-state / HDD + RPM + fixed/removable + media available + read-only)
+    QStringList mediaParts, mediaSources;
+    const QString rotational = rawAvailable(entity, QStringLiteral("queue/rotational"), &mediaSources);
+    const QString udisksRpm = rawAvailable(entity, QStringLiteral("org.freedesktop.UDisks2.Drive/RotationRate"), &mediaSources);
+    const QString ataRpm = rawAvailable(entity, QStringLiteral("ID_ATA_ROTATION_RATE_RPM"), &mediaSources);
+    const qulonglong rpmVal = !udisksRpm.isEmpty() ? udisksRpm.toULongLong() : ataRpm.toULongLong();
+    if (rpmVal > 0) {
+        mediaParts.append(tr("Rotational HDD · %1 RPM").arg(QLocale().toString(rpmVal)));
+    } else if (rotational == QLatin1String("1")) {
+        mediaParts.append(tr("Rotational HDD"));
+    } else if (rotational == QLatin1String("0") || udisksRpm == QLatin1String("0")) {
+        mediaParts.append(tr("Solid-state (non-rotational)"));
+    }
+
+    const QString kernRem = rawAvailable(entity, QStringLiteral("removable"), &mediaSources);
+    const QString udisksRem = rawAvailable(entity, QStringLiteral("org.freedesktop.UDisks2.Drive/Removable"), &mediaSources);
+    const QString mediaRem = rawAvailable(entity, QStringLiteral("org.freedesktop.UDisks2.Drive/MediaRemovable"), &mediaSources);
+    const QString mediaAvail = rawAvailable(entity, QStringLiteral("org.freedesktop.UDisks2.Drive/MediaAvailable"), &mediaSources);
+    const bool isRemovable = kernRem == QLatin1String("1") || udisksRem == QLatin1String("1") || mediaRem == QLatin1String("1");
+    const bool isFixed = !isRemovable && (kernRem == QLatin1String("0") || udisksRem == QLatin1String("0") || mediaRem == QLatin1String("0"));
+    if (isRemovable) {
+        mediaParts.append(tr("Removable"));
+        if (mediaAvail == QLatin1String("1")) mediaParts.append(tr("Media present"));
+        else if (mediaAvail == QLatin1String("0")) mediaParts.append(tr("No media"));
+    } else if (isFixed) {
+        mediaParts.append(tr("Fixed"));
+    }
+    const QString ro = rawAvailable(entity, QStringLiteral("ro"), &mediaSources);
+    if (ro == QLatin1String("1")) mediaParts.append(tr("Read-only"));
+    if (!mediaParts.isEmpty())
+        ifaceFields.append({tr("Media"), mediaParts.join(QStringLiteral(" · ")), mediaSources.join('\n')});
+
+    // NVMe queues
+    QStringList nvmeQParts, nvmeQTip, nvmeQSources;
+    const QString qCount = rawAvailable(entity, QStringLiteral("nvme/queue_count"), &nvmeQSources);
+    const QString sqSize = rawAvailable(entity, QStringLiteral("nvme/sqsize"), &nvmeQSources);
+    const QString nvmeState = rawAvailable(entity, QStringLiteral("nvme/state"), &nvmeQSources);
+    const QString nvmeAddr = rawAvailable(entity, QStringLiteral("nvme/address"), &nvmeQSources);
+    if (!qCount.isEmpty()) {
+        const qulonglong n = qCount.toULongLong();
+        nvmeQParts.append(n == 1 ? tr("1 I/O queue") : tr("%1 I/O queues").arg(QLocale().toString(n)));
+    }
+    if (!sqSize.isEmpty()) {
+        // Linux NVMe sysfs sqsize is 0-based (entries = sqsize + 1).
+        const qulonglong depth = sqSize.toULongLong() + 1;
+        nvmeQParts.append(tr("Queue depth %1").arg(QLocale().toString(depth)));
+        nvmeQTip.append(tr("Reported sqsize: %1 (0-based)").arg(sqSize));
+    }
+    if (!nvmeState.isEmpty()) nvmeQTip.append(tr("Controller state: %1").arg(nvmeState));
+    if (!nvmeAddr.isEmpty()) nvmeQTip.append(tr("Controller address: %1").arg(nvmeAddr));
+    if (!nvmeQParts.isEmpty())
+        ifaceFields.append({tr("NVMe queues"), nvmeQParts.join(QStringLiteral(" · ")), nvmeQSources.join('\n'), nvmeQTip.join('\n')});
+
+    if (!ifaceFields.isEmpty()) groups.append({prefixed(tr("Interface and media")), ifaceFields});
+
+    // 3. Capacity and block layer
+    QVector<StorageDisplayField> capFields;
+    const StorageField *blockCap = findField(entity, QStringLiteral("capacity"));
+    const StorageField *driveCap = findField(entity, QStringLiteral("org.freedesktop.UDisks2.Drive/Size"));
+    if (blockCap) capFields.append({tr("Block capacity"), storageFieldValue(*blockCap), blockCap->source});
+    const bool sameCapacity = blockCap && driveCap
+        && blockCap->value.state == ReadState::Available && driveCap->value.state == ReadState::Available
+        && blockCap->value.value == driveCap->value.value;
+    if (driveCap && !sameCapacity)
+        capFields.append({tr("Drive capacity"), storageFieldValue(*driveCap), driveCap->source});
+
+    // Sector size (logical / physical)
+    QStringList sectorSources;
+    const QString logStr = rawAvailable(entity, QStringLiteral("queue/logical_block_size"), &sectorSources);
+    const QString physStr = rawAvailable(entity, QStringLiteral("queue/physical_block_size"), &sectorSources);
+    if (!logStr.isEmpty() || !physStr.isEmpty()) {
+        const QLocale locale;
+        const qulonglong logBytes = logStr.toULongLong();
+        const qulonglong physBytes = physStr.toULongLong();
+        QString sectorText;
+        if (logBytes && physBytes) {
+            if (logBytes == 512 && physBytes == 4096)
+                sectorText = tr("%1 B logical / %2 B physical (512e)").arg(locale.toString(logBytes), locale.toString(physBytes));
+            else if (logBytes == 4096 && physBytes == 4096)
+                sectorText = tr("%1 B native (4Kn)").arg(locale.toString(physBytes));
+            else
+                sectorText = tr("%1 B logical / %2 B physical").arg(locale.toString(logBytes), locale.toString(physBytes));
+        } else if (logBytes) {
+            sectorText = tr("%1 B logical").arg(locale.toString(logBytes));
+        } else if (physBytes) {
+            sectorText = tr("%1 B physical").arg(locale.toString(physBytes));
+        }
+        if (!sectorText.isEmpty())
+            capFields.append({tr("Sector size"), sectorText, sectorSources.join('\n')});
+    }
+
+    // Block capabilities (TRIM / discard, write cache, I/O scheduler, zoned, atomic writes)
+    QStringList capParts, capTip, capSources;
+    const QString discardMax = rawAvailable(entity, QStringLiteral("queue/discard_max_bytes"), &capSources);
+    const QString discardGran = rawAvailable(entity, QStringLiteral("queue/discard_granularity"), &capSources);
+    if (!discardMax.isEmpty()) {
+        const qulonglong maxB = discardMax.toULongLong();
+        if (maxB > 0) {
+            capParts.append(tr("TRIM / Discard supported"));
+            QString dLine = tr("Discard max: %1")
+                .arg(QLocale().formattedDataSize(static_cast<qint64>(qMin<qulonglong>(maxB, std::numeric_limits<qint64>::max()))));
+            if (!discardGran.isEmpty() && discardGran.toULongLong() > 0)
+                dLine += tr(" · Granularity: %1 B").arg(QLocale().toString(discardGran.toULongLong()));
+            capTip.append(dLine);
+        } else {
+            capParts.append(tr("TRIM / Discard not supported"));
+        }
+    }
+    const QString writeCache = rawAvailable(entity, QStringLiteral("queue/write_cache"), &capSources);
+    if (!writeCache.isEmpty()) {
+        if (writeCache.compare(QLatin1String("write back"), Qt::CaseInsensitive) == 0)
+            capParts.append(tr("Write-back cache"));
+        else if (writeCache.compare(QLatin1String("write through"), Qt::CaseInsensitive) == 0)
+            capParts.append(tr("Write-through cache"));
+        else
+            capParts.append(tr("Write cache: %1").arg(writeCache));
+    }
+    const QString schedRaw = rawAvailable(entity, QStringLiteral("queue/scheduler"), &capSources);
+    if (!schedRaw.isEmpty()) {
+        QStringList allSched;
+        const QString activeSched = parseActiveScheduler(schedRaw, allSched);
+        if (!activeSched.isEmpty()) {
+            capParts.append(tr("Scheduler: %1").arg(activeSched));
+            if (allSched.size() > 1)
+                capTip.append(tr("Available I/O schedulers: %1").arg(allSched.join(QStringLiteral(", "))));
+        }
+    }
+    const QString zoned = rawAvailable(entity, QStringLiteral("queue/zoned"), &capSources);
+    if (!zoned.isEmpty() && zoned.compare(QLatin1String("none"), Qt::CaseInsensitive) != 0)
+        capParts.append(tr("Zoned: %1").arg(zoned));
+    const QString atomicMax = rawAvailable(entity, QStringLiteral("queue/atomic_write_max_bytes"), &capSources);
+    if (!atomicMax.isEmpty() && atomicMax.toULongLong() > 0) {
+        capParts.append(tr("Atomic writes up to %1")
+            .arg(QLocale().formattedDataSize(static_cast<qint64>(qMin<qulonglong>(atomicMax.toULongLong(), std::numeric_limits<qint64>::max())))));
+    }
+    const QString nrReq = rawAvailable(entity, QStringLiteral("queue/nr_requests"), &capSources);
+    if (!nrReq.isEmpty()) capTip.append(tr("Block queue depth (nr_requests): %1").arg(QLocale().toString(nrReq.toULongLong())));
+    const QString maxKb = rawAvailable(entity, QStringLiteral("queue/max_sectors_kb"), &capSources);
+    if (!maxKb.isEmpty()) capTip.append(tr("Max I/O request size: %1 KiB").arg(QLocale().toString(maxKb.toULongLong())));
+
+    if (!capParts.isEmpty())
+        capFields.append({tr("Capabilities"), capParts.join(QStringLiteral(" · ")), capSources.join('\n'), capTip.join('\n')});
+
+    if (!capFields.isEmpty()) groups.append({prefixed(tr("Capacity and block layer")), capFields});
 }
 }
 
@@ -274,13 +627,14 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
     // Drive capacity retains its own caption: it is never a block capacity alias.
     if (selectedDrives.size() == 1) {
         const QString drive = *selectedDrives.cbegin();
-        if (entities.contains(drive)) {
+        if (entities.contains(drive))
             selected.fields += entities.value(drive).fields;
-            result.overview.append({tr("Associated drive"), name(entities.value(drive)), drive});
-        }
     }
-    if (entities.contains(selectedPath)) overview(result.overview, selected);
-    else result.overview.append({tr("Storage snapshot"), tr("Unavailable"), selectedPath});
+    if (entities.contains(selectedPath)) {
+        buildOverviewGroups(result.overviewGroups, selected);
+    } else {
+        result.overviewGroups.append({tr("Storage"), {{tr("Storage snapshot"), tr("Unavailable"), selectedPath}}});
+    }
     for (auto it = entities.cbegin(); it != entities.cend(); ++it) {
         const StorageEntity &entity = it.value();
         StorageDisplayRow row;
@@ -311,10 +665,8 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
             result.health.append(row);
             if (selectedDrives.size() == 1 && selectedDrives.contains(entity.id))
                 result.preferredHealthDrive = entity.id;
-            if (selectedDrives.size() > 1 && selectedDrives.contains(entity.id)) {
-                result.overview.append({tr("Associated drive"), row.name, entity.id});
-                overview(result.overview, entity);
-            }
+            if (selectedDrives.size() > 1 && selectedDrives.contains(entity.id))
+                buildOverviewGroups(result.overviewGroups, entity, row.name);
             continue;
         }
         // The selected NVMe controller is an overview, not another volume.
@@ -368,6 +720,8 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
     };
     std::sort(result.volumes.begin(), result.volumes.end(), byName);
     std::sort(result.health.begin(), result.health.end(), byName);
+    for (const StorageDisplayGroup &group : result.overviewGroups)
+        result.overview += group.fields;
     QStringList notes;
     for (const StorageField &note : snapshot.notes) {
         QString text = tr(note.label) + ": " + storageFieldValue(note) + '\n' + note.source;
@@ -384,6 +738,13 @@ QString storageFieldsText(const QVector<StorageDisplayField> &fields)
     for (const StorageDisplayField &field : fields)
         text.append(field.label + ": " + field.value + '\n' + QCoreApplication::translate("Storage", "Source: %1").arg(field.source));
     return text.join("\n\n");
+}
+QString storageGroupsText(const QVector<StorageDisplayGroup> &groups)
+{
+    QStringList sections;
+    for (const StorageDisplayGroup &group : groups)
+        sections.append(group.title + '\n' + storageFieldsText(group.fields));
+    return sections.join("\n\n");
 }
 QString storageRowsText(const QVector<StorageDisplayRow> &rows)
 {
