@@ -5,6 +5,7 @@
 #include "propertytext.h"
 #include "storagepresentation.h"
 #include "usbproperties.h"
+#include "networkproperties.h"
 #include "bluetoothproperties.h"
 #include <QtEndian>
 #include <QCoreApplication>
@@ -837,6 +838,30 @@ int main(int argc, char **argv)
               && all.contains("Interface 3-2.1:1.0/Details: #0 · Alt setting 0 · 10 endpoints · USB-C Billboard")
               && all.contains("Interface 3-2.1:1.0/Bound driver: hub"),
               "USB sections combine lanes, port capabilities, wakeup, hex endpoint count and compact interfaces");
+    }
+
+    {
+        const auto av = [](const QString &v) { return Attribute {ReadState::Available, v, 0}; };
+        check(formatNetworkAddressWithPrefix({"IPv4", "192.168.1.42", av("255.255.255.0")}) == "192.168.1.42/24"
+              && formatNetworkAddressWithPrefix({"IPv6", "fe80::1%2", av("ffff:ffff:ffff:ffff::")}) == "fe80::1%2/64"
+              && formatNetworkAddressWithPrefix({"IPv4", "10.0.0.1", av("255.0.255.0")}) == "10.0.0.1/255.0.255.0",
+              "Contiguous IPv4/IPv6 netmasks convert to CIDR prefix while non-contiguous masks fall back");
+        check(summarizeEthernetLinkModes("10baseT/Half\n10baseT/Full\n100baseT/Full\n1000baseT/Full\n2500baseT/Full\nAutoneg\nTP\nPause")
+              == "10M, 100M, 1G, 2.5G (Full / Half)",
+              "Ethernet link modes summarize speeds and duplex cleanly");
+        check(summarizeEthernetOffloads({"rx-checksum", "tx-tcp-segmentation", "tx-generic-segmentation",
+                                         "rx-gro", "rx-hashing", "rx-vlan-hw-parse"})
+              == "Checksum, TSO, GSO, GRO, RSS, VLAN",
+              "Active ethtool features summarize key hardware offloads");
+        WirelessHardwareInfo hw;
+        hw.highestStandard = "Wi-Fi 7 (802.11be)";
+        hw.bands = {"2.4 GHz", "5 GHz", "6 GHz"};
+        hw.maxWidthMhz = 320;
+        hw.regAlpha2 = "US";
+        hw.regDfsRegion = "FCC";
+        check(wirelessHardwareStandardsText(hw) == "Wi-Fi 7 (802.11be) · 2.4 GHz / 5 GHz / 6 GHz · Up to 320 MHz"
+              && wirelessRegulatoryText(hw) == "US (FCC)",
+              "Wireless hardware standards and regulatory text format cleanly");
     }
     return failures ? 1 : 0;
 }

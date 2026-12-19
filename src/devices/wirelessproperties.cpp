@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <QMap>
 #include <QVariant>
+#include <cstring>
 #include <linux/nl80211.h>
 #include <net/if.h>
 #ifdef QLDM_HAVE_DBUS
@@ -73,7 +74,7 @@ bool matching(const NetlinkAttributes &items, unsigned int index)
     return readNumber(unique(items, NL80211_ATTR_IFINDEX), value) && value == index;
 }
 void rate(WirelessProperties &result, const NetlinkAttributes &station, int type, const char *rateKey,
-          const char *streamsKey, const QString &source)
+          const char *streamsKey, const char *phyKey, const QString &source)
 {
     NetlinkAttributes values;
     const auto *bytes = unique(station, type);
@@ -86,18 +87,195 @@ void rate(WirelessProperties &result, const NetlinkAttributes &station, int type
     if (!unique(values, NL80211_RATE_INFO_BITRATE32)) bitrate = number<__u16>(values, NL80211_RATE_INFO_BITRATE);
     put(result, rateKey, bitrate, source + "; 100 kbit/s units, last reported PHY rate, not throughput");
     Attribute streams;
+    QString phy;
+    __u8 mcs = 0;
 #ifdef NL80211_EHT_MIN_CAPABILITY_LEN
     streams = number<__u8>(values, NL80211_RATE_INFO_EHT_NSS);
+    if (readNumber(unique(values, NL80211_RATE_INFO_EHT_MCS), mcs))
+        phy = QCoreApplication::translate("Wireless", "Wi-Fi 7 · MCS %1").arg(mcs);
 #endif
+    if (phy.isEmpty() && readNumber(unique(values, NL80211_RATE_INFO_HE_MCS), mcs))
+        phy = QCoreApplication::translate("Wireless", "Wi-Fi 6 · MCS %1").arg(mcs);
+    if (phy.isEmpty() && readNumber(unique(values, NL80211_RATE_INFO_VHT_MCS), mcs))
+        phy = QCoreApplication::translate("Wireless", "Wi-Fi 5 · MCS %1").arg(mcs);
+    if (phy.isEmpty() && readNumber(unique(values, NL80211_RATE_INFO_MCS), mcs))
+        phy = QCoreApplication::translate("Wireless", "Wi-Fi 4 · MCS %1").arg(mcs);
+    if (!phy.isEmpty()) put(result, phyKey, available(phy), source + "; negotiated PHY modulation");
     if (streams.state != ReadState::Available) streams = number<__u8>(values, NL80211_RATE_INFO_HE_NSS);
     if (streams.state != ReadState::Available) streams = number<__u8>(values, NL80211_RATE_INFO_VHT_NSS);
     // HT MCS 0..31 encodes 1..4 streams; MCS 32 is a special duplicate mode.
     if (streams.state != ReadState::Available) {
-        __u8 mcs = 0;
         if (readNumber(unique(values, NL80211_RATE_INFO_MCS), mcs) && mcs < 32)
             streams = available(QString::number(mcs / 8 + 1));
     }
     put(result, streamsKey, streams, source + "; spatial streams used by this reported rate, not antenna count");
+}
+
+int popcount32(quint32 v)
+{
+    int count = 0;
+    while (v) { v &= (v - 1); ++count; }
+    return count;
+}
+
+QString cipherSuiteName(quint32 suite)
+{
+    switch (suite) {
+    case 0x000fac01: return QStringLiteral("WEP-40");
+    case 0x000fac02: return QStringLiteral("TKIP");
+    case 0x000fac04: return QStringLiteral("CCMP-128");
+    case 0x000fac05: return QStringLiteral("WEP-104");
+    case 0x000fac06: return QStringLiteral("BIP-CMAC-128");
+    case 0x000fac08: return QStringLiteral("GCMP-128");
+    case 0x000fac09: return QStringLiteral("GCMP-256");
+    case 0x000fac0a: return QStringLiteral("CCMP-256");
+    case 0x000fac0b: return QStringLiteral("BIP-GMAC-128");
+    case 0x000fac0c: return QStringLiteral("BIP-GMAC-256");
+    case 0x000fac0d: return QStringLiteral("BIP-CMAC-256");
+    default: return {};
+    }
+}
+
+void collectWiphyAndReg(Query &query, __u16 id, __u32 wiphyIndex, WirelessHardwareInfo &hw)
+{
+    QByteArray wiphyReq;
+    appendAttribute(wiphyReq, NL80211_ATTR_WIPHY,
+                    QByteArray(reinterpret_cast<const char *>(&wiphyIndex), sizeof(wiphyIndex)));
+    NetlinkAttributes wiphy;
+    if (query.request(id, NL80211_CMD_GET_WIPHY, NL80211_CMD_NEW_WIPHY, wiphyReq, wiphy)) {
+        hw.present = true;
+        hw.source = QStringLiteral("nl80211: NL80211_CMD_GET_WIPHY (phy%1)").arg(wiphyIndex);
+
+        bool hasHt = false, hasVht = false, hasHe = false, hasEht = false, has6Ghz = false;
+        int maxWidth = 20;
+        if (const QByteArray *bandsData = unique(wiphy, NL80211_ATTR_WIPHY_BANDS)) {
+            NetlinkAttributes bands;
+            if (parseAttributes(*bandsData, bands)) {
+                for (const NetlinkAttribute &bandAttr : bands) {
+                    if (bandAttr.type == NL80211_BAND_2GHZ && !hw.bands.contains(QStringLiteral("2.4 GHz")))
+                        hw.bands.append(QStringLiteral("2.4 GHz"));
+                    else if (bandAttr.type == NL80211_BAND_5GHZ && !hw.bands.contains(QStringLiteral("5 GHz")))
+                        hw.bands.append(QStringLiteral("5 GHz"));
+                    else if (bandAttr.type == NL80211_BAND_6GHZ) {
+                        has6Ghz = true;
+                        if (!hw.bands.contains(QStringLiteral("6 GHz")))
+                            hw.bands.append(QStringLiteral("6 GHz"));
+                    }
+                    else if (bandAttr.type == NL80211_BAND_60GHZ && !hw.bands.contains(QStringLiteral("60 GHz")))
+                        hw.bands.append(QStringLiteral("60 GHz"));
+
+                    NetlinkAttributes bandItems;
+                    if (!parseAttributes(bandAttr.data, bandItems)) continue;
+
+                    __u16 htCap = 0;
+                    if (readNumber(unique(bandItems, NL80211_BAND_ATTR_HT_CAPA), htCap)) {
+                        hasHt = true;
+                        if (htCap & 0x0002u) maxWidth = qMax(maxWidth, 40);
+                    }
+                    __u32 vhtCap = 0;
+                    if (readNumber(unique(bandItems, NL80211_BAND_ATTR_VHT_CAPA), vhtCap)) {
+                        hasVht = true;
+                        const unsigned widthBits = (vhtCap >> 2) & 0x3u;
+                        maxWidth = qMax(maxWidth, widthBits > 0 ? 160 : 80);
+                    }
+                    if (const QByteArray *iftypeData = unique(bandItems, NL80211_BAND_ATTR_IFTYPE_DATA)) {
+                        NetlinkAttributes entries;
+                        if (parseAttributes(*iftypeData, entries)) {
+                            for (const NetlinkAttribute &entry : entries) {
+                                NetlinkAttributes caps;
+                                if (!parseAttributes(entry.data, caps)) continue;
+                                if (const QByteArray *hePhy = unique(caps, NL80211_BAND_IFTYPE_ATTR_HE_CAP_PHY)) {
+                                    hasHe = true;
+                                    if (!hePhy->isEmpty()) {
+                                        const unsigned char b0 = static_cast<unsigned char>(hePhy->at(0));
+                                        if (b0 & 0x18u) maxWidth = qMax(maxWidth, 160);
+                                        else if (b0 & 0x04u) maxWidth = qMax(maxWidth, 80);
+                                        else if (b0 & 0x02u) maxWidth = qMax(maxWidth, 40);
+                                    }
+                                }
+#ifdef NL80211_EHT_MIN_CAPABILITY_LEN
+                                if (const QByteArray *ehtPhy = unique(caps, NL80211_BAND_IFTYPE_ATTR_EHT_CAP_PHY)) {
+                                    hasEht = true;
+                                    if (!ehtPhy->isEmpty() && (static_cast<unsigned char>(ehtPhy->at(0)) & 0x02u))
+                                        maxWidth = qMax(maxWidth, 320);
+                                }
+#endif
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (hasEht) hw.highestStandard = QCoreApplication::translate("Wireless", "Wi-Fi 7 (802.11be)");
+        else if (hasHe && has6Ghz) hw.highestStandard = QCoreApplication::translate("Wireless", "Wi-Fi 6E (802.11ax)");
+        else if (hasHe) hw.highestStandard = QCoreApplication::translate("Wireless", "Wi-Fi 6 (802.11ax)");
+        else if (hasVht) hw.highestStandard = QCoreApplication::translate("Wireless", "Wi-Fi 5 (802.11ac)");
+        else if (hasHt) hw.highestStandard = QCoreApplication::translate("Wireless", "Wi-Fi 4 (802.11n)");
+        else if (!hw.bands.isEmpty()) hw.highestStandard = QStringLiteral("802.11a/b/g");
+        if (!hw.bands.isEmpty()) hw.maxWidthMhz = maxWidth;
+
+        __u32 txMask = 0, rxMask = 0;
+        if (readNumber(unique(wiphy, NL80211_ATTR_WIPHY_ANTENNA_AVAIL_TX), txMask)) {
+            hw.antennaMaskTx = txMask;
+            hw.antennasTx = popcount32(txMask);
+        }
+        if (readNumber(unique(wiphy, NL80211_ATTR_WIPHY_ANTENNA_AVAIL_RX), rxMask)) {
+            hw.antennaMaskRx = rxMask;
+            hw.antennasRx = popcount32(rxMask);
+        }
+
+        if (const QByteArray *modesData = unique(wiphy, NL80211_ATTR_SUPPORTED_IFTYPES)) {
+            NetlinkAttributes modes;
+            if (parseAttributes(*modesData, modes)) {
+                const auto addMode = [&](const QString &label) {
+                    if (!hw.supportedModes.contains(label)) hw.supportedModes.append(label);
+                };
+                for (const NetlinkAttribute &m : modes) {
+                    switch (m.type) {
+                    case NL80211_IFTYPE_STATION: addMode(QCoreApplication::translate("Wireless", "Client")); break;
+                    case NL80211_IFTYPE_AP: addMode(QCoreApplication::translate("Wireless", "AP / Hotspot")); break;
+                    case NL80211_IFTYPE_MONITOR: addMode(QCoreApplication::translate("Wireless", "Monitor")); break;
+                    case NL80211_IFTYPE_MESH_POINT: addMode(QCoreApplication::translate("Wireless", "Mesh")); break;
+                    case NL80211_IFTYPE_ADHOC: addMode(QCoreApplication::translate("Wireless", "Ad hoc")); break;
+                    case NL80211_IFTYPE_P2P_CLIENT:
+                    case NL80211_IFTYPE_P2P_GO: addMode(QCoreApplication::translate("Wireless", "Wi-Fi Direct (P2P)")); break;
+                    default: break;
+                    }
+                }
+            }
+        }
+
+        if (const QByteArray *cipherBytes = unique(wiphy, NL80211_ATTR_CIPHER_SUITES)) {
+            const int count = qMin<int>(static_cast<int>(cipherBytes->size()) / 4, 32);
+            for (int i = 0; i < count; ++i) {
+                __u32 suite = 0;
+                std::memcpy(&suite, cipherBytes->constData() + i * 4, sizeof(suite));
+                const QString name = cipherSuiteName(suite);
+                if (!name.isEmpty() && !hw.ciphers.contains(name)) hw.ciphers.append(name);
+            }
+        }
+    }
+
+    // Regulatory domain: try wiphy-specific first (self-managed cards), fall back to global.
+    NetlinkAttributes reg;
+    bool gotReg = query.request(id, NL80211_CMD_GET_REG, NL80211_CMD_GET_REG, wiphyReq, reg);
+    if (!gotReg) gotReg = query.request(id, NL80211_CMD_GET_REG, NL80211_CMD_GET_REG, QByteArray(), reg);
+    if (gotReg) {
+        if (const QByteArray *alpha = unique(reg, NL80211_ATTR_REG_ALPHA2)) {
+            QString code = QString::fromLatin1(alpha->constData(),
+                                               static_cast<int>(strnlen(alpha->constData(), static_cast<size_t>(alpha->size())))).trimmed();
+            if (code.size() == 2) {
+                hw.regAlpha2 = code;
+                hw.regSource = QStringLiteral("nl80211: NL80211_CMD_GET_REG");
+                __u8 dfs = 0;
+                if (readNumber(unique(reg, NL80211_ATTR_DFS_REGION), dfs)) {
+                    if (dfs == NL80211_DFS_FCC) hw.regDfsRegion = QStringLiteral("FCC");
+                    else if (dfs == NL80211_DFS_ETSI) hw.regDfsRegion = QStringLiteral("ETSI");
+                    else if (dfs == NL80211_DFS_JP) hw.regDfsRegion = QStringLiteral("JP");
+                }
+            }
+        }
+    }
 }
 #ifdef QLDM_HAVE_DBUS
 // All calls are read-only, on the system bus. Never retrieve connection secrets,
@@ -165,7 +343,7 @@ WirelessProperties collectWirelessProperties(const QString &name, unsigned int i
     result.applicable = true;
     const QString source = QStringLiteral("nl80211: ifindex %1 (%2)").arg(index).arg(name);
     const QStringList keys {"mode", "ssid", "bssid", "frequency", "width", "signal", "txrate", "rxrate",
-                           "txstreams", "rxstreams", "txpower", "security", "nmrate", "quality", "securityconfig", "connection"};
+                           "txstreams", "rxstreams", "txphy", "rxphy", "txpower", "security", "nmrate", "quality", "securityconfig", "connection"};
     for (const QString &key : keys) {
         result.values.insert(key, {});
         result.sources.insert(key, source);
@@ -187,10 +365,13 @@ WirelessProperties collectWirelessProperties(const QString &name, unsigned int i
     native = native && query.request(id, NL80211_CMD_GET_INTERFACE, NL80211_CMD_NEW_INTERFACE, interfaceRequest, info)
         && matching(info, index);
     __u32 mode = 0;
+    __u32 wiphyIndex = 0;
+    bool hasWiphy = false;
     QByteArray ownMac;
     if (native) {
         put(result, "mode", number<__u32>(info, NL80211_ATTR_IFTYPE), source);
         readNumber(unique(info, NL80211_ATTR_IFTYPE), mode);
+        hasWiphy = readNumber(unique(info, NL80211_ATTR_WIPHY), wiphyIndex);
         put(result, "frequency", number<__u32>(info, NL80211_ATTR_WIPHY_FREQ), source);
         put(result, "width", number<__u32>(info, NL80211_ATTR_CHANNEL_WIDTH), source);
         put(result, "txpower", number<qint32>(info, NL80211_ATTR_WIPHY_TX_POWER_LEVEL), source);
@@ -201,6 +382,7 @@ WirelessProperties collectWirelessProperties(const QString &name, unsigned int i
         if (const auto *bytes = unique(info, NL80211_ATTR_MAC))
             if (!mac(*bytes).isEmpty()) ownMac = *bytes;
         if (mode == NL80211_IFTYPE_AP && !ownMac.isEmpty()) put(result, "bssid", available(mac(ownMac)), source);
+        if (hasWiphy) collectWiphyAndReg(query, id, wiphyIndex, result.hardware);
     } else result.invalidate(failure(query.error() ? query.error() : EPROTO));
     QByteArray peer;
 #ifdef QLDM_HAVE_DBUS
@@ -302,8 +484,8 @@ WirelessProperties collectWirelessProperties(const QString &name, unsigned int i
             if (matching(stationReply, index) && unique(stationReply, NL80211_ATTR_MAC)
                 && *unique(stationReply, NL80211_ATTR_MAC) == peer && stationInfo && parseAttributes(*stationInfo, station)) {
                 put(result, "signal", number<qint8>(station, NL80211_STA_INFO_SIGNAL), source);
-                rate(result, station, NL80211_STA_INFO_TX_BITRATE, "txrate", "txstreams", source);
-                rate(result, station, NL80211_STA_INFO_RX_BITRATE, "rxrate", "rxstreams", source);
+                rate(result, station, NL80211_STA_INFO_TX_BITRATE, "txrate", "txstreams", "txphy", source);
+                rate(result, station, NL80211_STA_INFO_RX_BITRATE, "rxrate", "rxstreams", "rxphy", source);
             }
         } else for (const char *key : {"signal", "txrate", "rxrate", "txstreams", "rxstreams"})
             put(result, key, failure(linkQuery.error()), source);
@@ -336,14 +518,14 @@ WirelessProperties collectWirelessProperties(const QString &name, unsigned int i
         } else if (afterDevice.value("State") != device.value("State")
             || afterDevice.value("ActiveConnection") != device.value("ActiveConnection")) changed = true;
         if (device.contains("State") && device.value("State").toUInt() != 100) {
-            for (const char *key : {"ssid", "bssid", "signal", "txrate", "rxrate", "txstreams", "rxstreams", "security"})
+            for (const char *key : {"ssid", "bssid", "signal", "txrate", "rxrate", "txstreams", "rxstreams", "txphy", "rxphy", "security"})
                 put(result, key, {ReadState::NotApplicable, {}, 0}, nm + " : interface has no activated connection");
         }
     }
 #endif
     if (mode == NL80211_IFTYPE_AP) {
         if (native && ownMac.size() == 6) put(result, "bssid", available(mac(ownMac)), source);
-        for (const char *key : {"signal", "txrate", "rxrate", "txstreams", "rxstreams", "nmrate"})
+        for (const char *key : {"signal", "txrate", "rxrate", "txstreams", "rxstreams", "txphy", "rxphy", "nmrate"})
             put(result, key, {ReadState::NotApplicable, {}, 0}, source + "; hotspot rates are per client");
     }
     if (changed) result.invalidate(failure(EAGAIN));
@@ -435,4 +617,23 @@ QString wirelessPropertyText(const QString &key, const Attribute &value)
             : tr("%1 MHz").arg(QLocale().toString(number));
     }
     return value.value;
+}
+
+QString wirelessHardwareStandardsText(const WirelessHardwareInfo &hw)
+{
+    QStringList parts;
+    if (!hw.highestStandard.isEmpty()) parts.append(hw.highestStandard);
+    if (!hw.bands.isEmpty()) parts.append(hw.bands.join(QStringLiteral(" / ")));
+    if (hw.maxWidthMhz > 0)
+        parts.append(QCoreApplication::translate("Wireless", "Up to %1 MHz").arg(hw.maxWidthMhz));
+    return parts.join(QStringLiteral(" · "));
+}
+
+QString wirelessRegulatoryText(const WirelessHardwareInfo &hw)
+{
+    if (hw.regAlpha2.isEmpty()) return {};
+    if (hw.regAlpha2 == QLatin1String("00"))
+        return QCoreApplication::translate("Wireless", "00 (World)");
+    return hw.regDfsRegion.isEmpty() ? hw.regAlpha2
+                                     : QStringLiteral("%1 (%2)").arg(hw.regAlpha2, hw.regDfsRegion);
 }

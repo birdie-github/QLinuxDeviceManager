@@ -25,4 +25,5 @@ struct NetworkProperties {
     WirelessProperties wireless;
 };
 
+QString formatNetworkAddressWithPrefix(const NetworkAddress &address);
 NetworkProperties collectNetworkProperties(const QString &name, unsigned int index, bool ethernet);

@@ -123,3 +123,30 @@ NetworkProperties collectNetworkProperties(const QString &name, unsigned int ind
     }
     return result;
 }
+
+QString formatNetworkAddressWithPrefix(const NetworkAddress &address)
+{
+    if (address.netmask.state != ReadState::Available || address.netmask.value.isEmpty())
+        return address.address;
+    const int af = address.family == QLatin1String("IPv4") ? AF_INET
+        : address.family == QLatin1String("IPv6") ? AF_INET6 : 0;
+    if (!af) return address.address + '/' + address.netmask.value;
+    unsigned char bytes[16] {};
+    const int byteCount = af == AF_INET ? 4 : 16;
+    if (inet_pton(af, address.netmask.value.toLatin1().constData(), bytes) != 1)
+        return address.address + '/' + address.netmask.value;
+    int prefix = 0;
+    bool seenZero = false;
+    for (int i = 0; i < byteCount; ++i) {
+        for (int bit = 7; bit >= 0; --bit) {
+            const bool one = (bytes[i] & (1u << bit)) != 0;
+            if (one) {
+                if (seenZero) return address.address + '/' + address.netmask.value; // Non-contiguous mask.
+                ++prefix;
+            } else {
+                seenZero = true;
+            }
+        }
+    }
+    return address.address + '/' + QString::number(prefix);
+}
