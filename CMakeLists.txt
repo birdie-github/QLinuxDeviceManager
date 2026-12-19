@@ -156,6 +156,10 @@ if(BUILD_TESTING)
         src/devices/audioproperties.cpp src/devices/audioproperties.h)
     target_link_libraries(audio-properties-test PRIVATE qldm-core)
     add_test(NAME audio-properties COMMAND audio-properties-test)
+    add_executable(power-supply-properties-test tests/power-supply-properties.cpp
+        src/devices/powersupplyproperties.cpp src/devices/powersupplyproperties.h)
+    target_link_libraries(power-supply-properties-test PRIVATE qldm-core)
+    add_test(NAME power-supply-properties COMMAND power-supply-properties-test)
     add_executable(gpu-link-sample-test tests/gpu-link-sample.cpp src/devices/gpulinksample.h)
     target_include_directories(gpu-link-sample-test PRIVATE src/devices)
     target_link_libraries(gpu-link-sample-test PRIVATE Qt6::Core)
@@ -219,6 +223,7 @@ if(BUILD_TESTING)
         add_executable(device-search-test tests/device-search.cpp
             src/devices/devicesearch.cpp src/devices/devicesearch.h
             src/devices/deviceproperties.cpp src/devices/deviceproperties.h
+            src/devices/powersupplyproperties.cpp src/devices/powersupplyproperties.h
             src/devices/pcieproperties.cpp src/devices/pcieproperties.h
             src/devices/usbproperties.h src/devices/usbproperties.cpp src/devices/usbformat.cpp
             src/devices/efivalue.h src/devices/efivalue.cpp
@@ -297,7 +302,7 @@ endif()
 # Apply the declared Qt baseline's API checks to project executables and fixture targets.
 foreach(qldm_target IN ITEMS qlinuxdevicemanager monitor-state-test device-events-test
         device-rules-test device-resources-test device-search-test system-properties-test system-report-test
-        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test tree-export-test)
+        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test power-supply-properties-test tree-export-test)
     if(TARGET ${qldm_target})
         target_compile_definitions(${qldm_target} PRIVATE QT_ENABLE_STRICT_MODE_UP_TO=${APP_QT_STRICT_VERSION})
     endif()

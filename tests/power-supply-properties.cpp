@@ -1,0 +1,225 @@
+#include "powersupplyproperties.h"
+
+#include <QCoreApplication>
+#include <QFile>
+#include <QLocale>
+#include <QTemporaryDir>
+#include <cstdio>
+#include <fcntl.h>
+#include <unistd.h>
+
+namespace {
+bool writeTextFile(const QString &path, const char *content)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+    return file.write(content) >= 0;
+}
+} // namespace
+
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    int failures = 0;
+    const auto check = [&](bool ok, const char *message) {
+        if (!ok) {
+            std::fprintf(stderr, "FAIL: %s\n", message);
+            ++failures;
+        }
+    };
+
+    // 1. Bracketed sysfs selection parser (usb_type & charge_behaviour).
+    {
+        const PowerSupplySelection pd = parsePowerSupplySelection(QStringLiteral("C [PD] PD_PPS\n"));
+        check(pd.active == QStringLiteral("PD")
+                  && pd.supported == QStringList({QStringLiteral("C"), QStringLiteral("PD"), QStringLiteral("PD_PPS")}),
+              "Bracketed active usb_type token parsed");
+
+        const PowerSupplySelection single = parsePowerSupplySelection(QStringLiteral("DCP"));
+        check(single.active == QStringLiteral("DCP") && single.supported == QStringList({QStringLiteral("DCP")}),
+              "Single unbracketed token becomes active");
+
+        const PowerSupplySelection empty = parsePowerSupplySelection(QStringLiteral("   "));
+        check(empty.active.isEmpty() && empty.supported.isEmpty(), "Whitespace-only selection yields empty");
+    }
+
+    // 2. Formatting helpers (supply type, usb_type, charge_behaviour, decimal trimming).
+    {
+        check(formatPowerSupplyType(QStringLiteral("Mains")) == QStringLiteral("AC Mains"),
+              "Mains formatted as AC Mains");
+        check(formatPowerSupplyType(QStringLiteral("USB_PD_DRP")) == QStringLiteral("USB PD Dual-Role Power (DRP)"),
+              "USB_PD_DRP formatted clearly");
+        check(formatPowerSupplyType(QStringLiteral("CustomSupply")) == QStringLiteral("CustomSupply"),
+              "Unknown supply type passes through");
+
+        check(formatUsbPowerType(QStringLiteral("C [PD] PD_PPS"))
+                  == QStringLiteral("USB Power Delivery (PD) (supported: Type-C, PD, PD PPS)"),
+              "Active USB PD with supported list formatted cleanly");
+        check(formatUsbPowerType(QStringLiteral("[C] PD PD_PPS"))
+                  == QStringLiteral("USB Type-C (supported: Type-C, PD, PD PPS)"),
+              "Active USB Type-C with supported list formatted cleanly");
+        check(formatUsbPowerType(QStringLiteral("DCP"))
+                  == QStringLiteral("USB DCP (Dedicated Charging Port)"),
+              "Single USB DCP formatted without redundant supported list");
+
+        check(formatChargeBehaviour(QStringLiteral("[auto] inhibit-charge force-discharge"))
+                  == QStringLiteral("Auto (supported: Auto, Inhibit charge, Force discharge)"),
+              "Charge behaviour formatted cleanly");
+        check(formatChargeBehaviour(QStringLiteral("auto [inhibit-charge]"))
+                  == QStringLiteral("Inhibit charge (supported: Auto, Inhibit charge)"),
+              "Non-default active charge behaviour formatted cleanly");
+
+        const QLocale cLocale = QLocale::c();
+        check(formatPowerSupplyDecimal(20000000, 1000000.0, 3, QStringLiteral("V"), cLocale) == QStringLiteral("20 V"),
+              "Trailing fractional zeros stripped for exact integer voltage");
+        check(formatPowerSupplyDecimal(15400000, 1000000.0, 3, QStringLiteral("V"), cLocale) == QStringLiteral("15.4 V"),
+              "Trailing fractional zeros stripped while keeping significant decimal");
+        check(formatPowerSupplyDecimal(16372000, 1000000.0, 3, QStringLiteral("V"), cLocale) == QStringLiteral("16.372 V"),
+              "Millivolt precision preserved when non-zero");
+        check(formatPowerSupplyDecimal(0, 1000000.0, 3, QStringLiteral("W"), cLocale) == QStringLiteral("0 W"),
+              "Zero formats as 0 W without trailing zeros");
+        check(formatPowerSupplyDecimal(-1, 1000000.0, 3, QStringLiteral("A"), cLocale) == QStringLiteral("0 A"),
+              "Tiny negative rounding to zero does not produce -0 A");
+        check(formatPowerSupplyDecimal(-1250000, 1000000.0, 3, QStringLiteral("A"), cLocale) == QStringLiteral("-1.25 A"),
+              "Signed negative current preserved");
+        check(formatPowerSupplyDecimal(80, 1.0, 0, QStringLiteral("%"), cLocale) == QStringLiteral("80%"),
+              "Percentage has no space before %");
+    }
+
+    // 3. Synthetic sysfs collection: AC Mains adapter.
+    {
+        QTemporaryDir dir;
+        check(dir.isValid(), "Created temporary dir for Mains test");
+        const QString root = dir.path();
+        writeTextFile(root + QStringLiteral("/type"), "Mains\n");
+        writeTextFile(root + QStringLiteral("/online"), "1\n");
+
+        Device d;
+        d.path = root;
+        d.subsystem = QStringLiteral("power_supply");
+        d.sysname = QStringLiteral("ADP1");
+
+        const int fd = open(QFile::encodeName(root).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        check(fd >= 0, "Opened synthetic Mains directory");
+        if (fd >= 0) {
+            const BatteryProperties props = collectPowerSupplyProperties(fd, d);
+            close(fd);
+            check(props.applicable, "Mains supply is applicable");
+            check(props.state.state == ReadState::Available, "Mains supply collection succeeded");
+            check(!isPowerSupplyBattery(props, d), "Mains supply is not classified as a battery");
+            check(props.values.value(QStringLiteral("online")).value == QStringLiteral("1"),
+                  "Mains online state collected");
+        }
+    }
+
+    // 4. Synthetic sysfs collection: USB-C PD power supply.
+    {
+        QTemporaryDir dir;
+        check(dir.isValid(), "Created temporary dir for USB-C PD test");
+        const QString root = dir.path();
+        writeTextFile(root + QStringLiteral("/type"), "USB\n");
+        writeTextFile(root + QStringLiteral("/online"), "1\n");
+        writeTextFile(root + QStringLiteral("/usb_type"), "C [PD] PD_PPS\n");
+        writeTextFile(root + QStringLiteral("/scope"), "System\n");
+        writeTextFile(root + QStringLiteral("/status"), "Charging\n");
+        writeTextFile(root + QStringLiteral("/charge_type"), "Standard\n");
+        writeTextFile(root + QStringLiteral("/voltage_min"), "5000000\n");
+        writeTextFile(root + QStringLiteral("/voltage_max"), "20000000\n");
+        writeTextFile(root + QStringLiteral("/voltage_now"), "20000000\n");
+        writeTextFile(root + QStringLiteral("/current_max"), "5000000\n");
+        writeTextFile(root + QStringLiteral("/current_now"), "5000000\n");
+
+        Device d;
+        d.path = root;
+        d.subsystem = QStringLiteral("power_supply");
+        d.sysname = QStringLiteral("ucsi-source-psy-USBC000:001");
+
+        const int fd = open(QFile::encodeName(root).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (fd >= 0) {
+            const BatteryProperties props = collectPowerSupplyProperties(fd, d);
+            close(fd);
+            check(props.applicable && props.state.state == ReadState::Available,
+                  "USB-C PD supply collected cleanly");
+            check(!isPowerSupplyBattery(props, d), "USB-C PD supply is not classified as a battery");
+            check(props.values.value(QStringLiteral("usb_type")).value == QStringLiteral("C [PD] PD_PPS"),
+                  "USB-C PD usb_type collected");
+            check(props.values.value(QStringLiteral("scope")).value == QStringLiteral("System"),
+                  "USB-C PD scope collected");
+            check(props.values.value(QStringLiteral("voltage_min")).value == QStringLiteral("5000000")
+                      && props.values.value(QStringLiteral("voltage_max")).value == QStringLiteral("20000000")
+                      && props.values.value(QStringLiteral("current_max")).value == QStringLiteral("5000000"),
+                  "USB-C PD negotiated voltage/current limits collected");
+        }
+    }
+
+    // 5. Synthetic sysfs collection: Battery with design voltage, capacity level, thresholds & behaviour.
+    {
+        QTemporaryDir dir;
+        check(dir.isValid(), "Created temporary dir for Battery test");
+        const QString root = dir.path();
+        writeTextFile(root + QStringLiteral("/type"), "Battery\n");
+        writeTextFile(root + QStringLiteral("/present"), "1\n");
+        writeTextFile(root + QStringLiteral("/status"), "Not charging\n");
+        writeTextFile(root + QStringLiteral("/capacity"), "80\n");
+        writeTextFile(root + QStringLiteral("/capacity_level"), "Normal\n");
+        writeTextFile(root + QStringLiteral("/voltage_now"), "16372000\n");
+        writeTextFile(root + QStringLiteral("/voltage_min_design"), "15400000\n");
+        writeTextFile(root + QStringLiteral("/charge_control_start_threshold"), "75\n");
+        writeTextFile(root + QStringLiteral("/charge_control_end_threshold"), "80\n");
+        writeTextFile(root + QStringLiteral("/charge_behaviour"), "[auto] inhibit-charge force-discharge\n");
+        writeTextFile(root + QStringLiteral("/energy_full_design"), "70070000\n");
+        writeTextFile(root + QStringLiteral("/energy_full"), "69854000\n");
+        writeTextFile(root + QStringLiteral("/energy_now"), "55563000\n");
+        writeTextFile(root + QStringLiteral("/cycle_count"), "9\n");
+
+        Device d;
+        d.path = root;
+        d.subsystem = QStringLiteral("power_supply");
+        d.sysname = QStringLiteral("BAT0");
+
+        const int fd = open(QFile::encodeName(root).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (fd >= 0) {
+            const BatteryProperties props = collectPowerSupplyProperties(fd, d);
+            close(fd);
+            check(props.applicable && props.state.state == ReadState::Available,
+                  "Battery collected cleanly");
+            check(isPowerSupplyBattery(props, d), "Battery classified as battery");
+            check(props.values.value(QStringLiteral("voltage_min_design")).value == QStringLiteral("15400000"),
+                  "Battery design voltage collected");
+            check(props.values.value(QStringLiteral("capacity_level")).value == QStringLiteral("Normal"),
+                  "Battery capacity_level collected");
+            check(props.values.value(QStringLiteral("charge_control_start_threshold")).value == QStringLiteral("75")
+                      && props.values.value(QStringLiteral("charge_control_end_threshold")).value == QStringLiteral("80")
+                      && props.values.value(QStringLiteral("charge_behaviour")).value
+                          == QStringLiteral("[auto] inhibit-charge force-discharge"),
+                  "Battery charge thresholds and charge behaviour collected");
+        }
+    }
+
+    // 6. Absent removable battery marks dynamic attributes NotApplicable.
+    {
+        QTemporaryDir dir;
+        check(dir.isValid(), "Created temporary dir for absent battery test");
+        const QString root = dir.path();
+        writeTextFile(root + QStringLiteral("/type"), "Battery\n");
+        writeTextFile(root + QStringLiteral("/present"), "0\n");
+
+        Device d;
+        d.path = root;
+        d.subsystem = QStringLiteral("power_supply");
+        d.sysname = QStringLiteral("BAT1");
+
+        const int fd = open(QFile::encodeName(root).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (fd >= 0) {
+            const BatteryProperties props = collectPowerSupplyProperties(fd, d);
+            close(fd);
+            check(props.applicable && props.state.state == ReadState::Available,
+                  "Absent battery still succeeds");
+            check(props.values.value(QStringLiteral("capacity_level")).state == ReadState::NotApplicable
+                      && props.values.value(QStringLiteral("voltage_min_design")).state == ReadState::NotApplicable,
+                  "Absent battery dynamic attributes marked NotApplicable");
+        }
+    }
+
+    return failures ? 1 : 0;
+}

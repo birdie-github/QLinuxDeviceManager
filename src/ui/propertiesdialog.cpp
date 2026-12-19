@@ -274,8 +274,9 @@ void PropertiesDialog::rebuildBattery()
 {
     const BatteryProperties &data = snapshot_.battery;
     const bool applicable = device().subsystem == "power_supply" && data.applicable;
-    setPageVisible(batteryPage_, applicable, tr("Battery"), 2);
-    if (applicable) batteryPage_->setSnapshot(data, device().path);
+    const bool battery = isPowerSupplyBattery(data, device());
+    setPageVisible(batteryPage_, applicable, battery ? tr("Battery") : tr("Power"), 2);
+    if (applicable) batteryPage_->setSnapshot(data, device().path, battery);
     else batteryPage_->clear();
 }
 

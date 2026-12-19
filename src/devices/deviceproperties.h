@@ -14,14 +14,9 @@
 #include "gpuproperties.h"
 #include "inputproperties.h"
 #include "pcieproperties.h"
+#include "powersupplyproperties.h"
 #include <QByteArray>
 #include <QThread>
-
-struct BatteryProperties {
-    bool applicable = false;
-    QHash<QString, Attribute> values;
-    Attribute state;
-};
 
 // Owned raw results. Display labels, translations and hex formatting belong to UI.
 struct DeviceProperties : CommonProperties {
