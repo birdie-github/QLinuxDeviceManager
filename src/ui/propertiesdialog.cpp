@@ -5,6 +5,11 @@
 #include "devicelabel.h"
 #include "devicepages/all.h"
 
+#ifdef QLDM_HAVE_EFIVARDECODE
+#include "devicepages/efidecode.h"
+#include <QFontDatabase>
+#include <QPlainTextEdit>
+#endif
 #include <QDialogButtonBox>
 #include <QLabel>
 #include <QPair>
@@ -42,6 +47,16 @@ PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent) : QDia
     storagePage_ = new StoragePage(tabs);
     volumesPage_ = new VolumesPage(tabs);
     healthPage_ = new HealthPage(tabs);
+#ifdef QLDM_HAVE_EFIVARDECODE
+    if (device.subsystem == "efivarfs") {
+        efiPage_ = new QPlainTextEdit(tabs);
+        efiPage_->setReadOnly(true);
+        efiPage_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        efiPage_->setLineWrapMode(QPlainTextEdit::NoWrap);
+        efiPage_->setPlainText(tr("Loading value…"));
+        tabs->addTab(efiPage_, tr("Value"));
+    }
+#endif
     detailsPage_ = new DetailsPage(tabs);
     tabs->addTab(detailsPage_, tr("Details"));
     resourcesPage_ = new ResourcesPage(tabs);
@@ -85,6 +100,9 @@ void PropertiesDialog::acceptResult(DeviceProperties result)
         return;
     }
     snapshot_ = std::move(result);
+#ifdef QLDM_HAVE_EFIVARDECODE
+    if (efiPage_) efiPage_->setPlainText(efiDecodedValue(snapshot_));
+#endif
     banner_->clear();
     banner_->hide();
     rebuild();
@@ -250,6 +268,12 @@ void PropertiesDialog::updateEvents(const DeviceEventsSnapshot &history, const Q
 void PropertiesDialog::selectInitialPage()
 {
     if (device().subsystem == "efivarfs") {
+#ifdef QLDM_HAVE_EFIVARDECODE
+        if (efiPage_) {
+            tabs_->setCurrentWidget(efiPage_);
+            return;
+        }
+#endif
         tabs_->setCurrentWidget(detailsPage_);
         detailsPage_->selectProperty(QStringLiteral("efi/hex"));
         return;

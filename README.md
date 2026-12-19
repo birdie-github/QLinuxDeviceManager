@@ -41,7 +41,7 @@ does not upload it.
   camera formats and resolutions, battery capacity, cycle count and charging status.
 - **Live device events:** see devices appear or disappear as you connect or remove
   hardware, and inspect events recorded during the current session.
-- **UEFI variables:** browse readable firmware variables and view their raw contents.
+- **UEFI variables:** view raw contents and, with libefivardecode, decoded values.
 
 Search device names, enable **Deep search** to include identifiers, generic
 properties, resources and native storage metadata, and copy information from the

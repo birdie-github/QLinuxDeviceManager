@@ -18,6 +18,7 @@ class BluetoothPage;
 class AudioPage;
 class NetworkPage;
 class PropertyFieldsPage;
+class QPlainTextEdit;
 class QLabel;
 class QPushButton;
 class QTabWidget;
@@ -50,6 +51,9 @@ private:
     void rebuildPcie();
     void rebuildBattery();
     DeviceProperties snapshot_;
+#ifdef QLDM_HAVE_EFIVARDECODE
+    QPlainTextEdit *efiPage_ = nullptr;
+#endif
     QLabel *banner_ = nullptr;
     QTabWidget *tabs_ = nullptr;
     ResourcesPage *resourcesPage_ = nullptr;

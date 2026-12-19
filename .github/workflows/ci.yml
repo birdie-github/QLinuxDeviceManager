@@ -18,10 +18,28 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build pkg-config python3 wget file \
             libudev-dev libkmod-dev libssl-dev libgl-dev libegl-dev \
-            libxkbcommon-dev libxcb-cursor0 libxcb-randr0-dev libwayland-dev libdisplay-info-dev libv4l-dev libpulse-dev
+            libxkbcommon-dev libxcb-cursor0 libxcb-randr0-dev libwayland-dev libdisplay-info-dev libv4l-dev libpulse-dev libjansson-dev
           pkg-config --atleast-version=30 libkmod
           pkg-config --atleast-version=0.1.1 libdisplay-info
           pkg-config --atleast-version=5.0 libpulse
+
+      - name: Fetch libefivardecode
+        uses: actions/checkout@v4
+        with:
+          repository: birdie-github/libefivardecode
+          ref: efcf7e973a8347298b6da4e23a450d425dda084f
+          path: _efivardecode
+          persist-credentials: false
+
+      - name: Build static EFI decoder
+        run: |
+          prefix="$RUNNER_TEMP/evd"
+          cmake -S _efivardecode -B _evd-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF \
+            -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib
+          cmake --build _evd-build --parallel
+          cmake --install _evd-build
+          echo "PKG_CONFIG_PATH=$prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "$GITHUB_ENV"
 
       # Ubuntu 24.04's packaged Qt is older than our required Qt 6.8.
       - name: Install Qt
@@ -42,8 +60,11 @@ jobs:
             -DCMAKE_INSTALL_LIBDIR=lib \
             -DBUILD_TESTING=OFF -DKMOD=ON -DUDISKS2=ON -DDISPLAY_INFO=ON -DAUDIO=ON
           cmake --build _build --parallel "$(nproc)"
+          # A missing optional dependency must fail the AppImage build.
+          nm --defined-only _build/qlinuxdevicemanager | grep -E ' T evd_decode$'
           DESTDIR="$PWD/_build/AppDir" cmake --install _build
           install -Dm644 LICENSE _build/AppDir/usr/share/licenses/QLinuxDeviceManager/LICENSE
+          install -Dm644 _efivardecode/LICENSE _build/AppDir/usr/share/licenses/libefivardecode/LICENSE
           python3 - <<'PY' >> "$GITHUB_ENV"
           import json
           from pathlib import Path

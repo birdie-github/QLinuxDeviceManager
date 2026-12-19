@@ -609,8 +609,10 @@ Equal names in different namespaces remain separate records.
 
 Opening Properties reads up to **64 KiB** of the variable file as a hex/ASCII dump,
 including its attribute prefix. Longer values receive a truncation notice.
-Contents are not decoded or modified, and actual access can still be denied by
-security policy despite the file's permission bits.
+With libefivardecode, the GUI opens the **Value** tab first. It decodes known
+variables and shows a payload hex dump for unknown variables, with a text preview
+when readable. **Details** retains the original dump. The viewer is read-only.
+Security policy can still deny access despite the file's permission bits.
 
 System Information also shows firmware Secure Boot status and exposed runtime MOK
 certificates (owner, issuer and expiration in UTC). This is certificate metadata,
@@ -632,7 +634,9 @@ chmod +x QLinuxDeviceManager-*.AppImage
 ```
 
 The package includes Qt 6.8, X11/Wayland platform plugins, application icons and
-translations, and enables libkmod, QtDBus and libdisplay-info monitor decoding. It is built on Ubuntu 24.04;
+translations, and enables libkmod, QtDBus and libdisplay-info monitor decoding.
+CI statically links libefivardecode and its built-in rules into the GUI.
+The AppImage is built on Ubuntu 24.04;
 older distributions are not guaranteed to be compatible. The host still provides
 the Linux kernel, device metadata and optional UDisks2 service.
 
@@ -754,6 +758,13 @@ Requirements:
 - Optional QtDBus **6.8 or newer** for cached UDisks2 storage metadata and BlueZ Bluetooth metadata.
 - Optional libkmod **30 or newer** for installed-module metadata and fallback names.
 - Optional libdisplay-info **0.1.1 or newer** for monitor EDID decoding.
+- Optional [libefivardecode](https://github.com/birdie-github/libefivardecode)
+  for the GUI **Value** tab. Install it before configuring the application.
+  Building the decoder requires Jansson 2.14 or newer (Fedora `jansson-devel`,
+  Debian/Ubuntu `libjansson-dev`). For a custom prefix, add the directory
+  containing `libefivardecode.pc` to `PKG_CONFIG_PATH`. Check with
+  `pkg-config --modversion libefivardecode`, then rerun CMake and look for
+  `UEFI variable decoding: enabled`.
 - Optional Qt Linguist tools **6.8 or newer** to build translation catalogs.
 - Optional Vulkan development headers and `glslangValidator`, with Vulkan-enabled
   Qt, for the GPU link test. Runtime needs a Vulkan 1.1 driver exposing PCI identity
