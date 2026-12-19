@@ -11,6 +11,7 @@
 #include "bluetoothproperties.h"
 #include "audioproperties.h"
 #include "accelproperties.h"
+#include "gpuproperties.h"
 #include "inputproperties.h"
 #include "pcieproperties.h"
 #include <QByteArray>
@@ -36,6 +37,7 @@ struct DeviceProperties : CommonProperties {
     BluetoothProperties bluetooth;
     AudioProperties audio;
     AccelProperties accel;
+    GpuProperties gpu;
     InputProperties input;
     PcieProperties pcie;
     QByteArray efiBytes;

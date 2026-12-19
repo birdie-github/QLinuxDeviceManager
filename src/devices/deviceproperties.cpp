@@ -217,6 +217,9 @@ DeviceProperties collectDeviceProperties(const Device &device, bool cachedStorag
         if (cachedStorageService && (d.category == "accel" || d.subsystem == "accel")
             && !QThread::currentThread()->isInterruptionRequested())
             result.accel = collectAccelProperties(fd, d);
+        if (cachedStorageService && d.category == "display" && d.subsystem == "pci"
+            && !QThread::currentThread()->isInterruptionRequested())
+            result.gpu = collectGpuProperties(fd, d);
     });
     if (result.state != ReadState::Available && result.bluetooth.applicable)
         result.bluetooth.invalidate({result.state, {}, result.error});

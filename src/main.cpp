@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 #include "gpulinktest.h"
+#include "gpuproperties.h"
 #include "cameraproperties.h"
 #include "displaybackend.h"
 #include "functionnames.h"
@@ -22,6 +23,10 @@
 int main(int argc, char **argv)
 {
     // Private hardware-query child: no GUI, settings, session access or capture.
+    if (argc == 5 && std::strcmp(argv[1], "--gpu-query") == 0) {
+        return runGpuQueryHelper(QString::fromLatin1(argv[2]), QString::fromLocal8Bit(argv[3]),
+                                 QString::fromLatin1(argv[4]));
+    }
     if (argc == 5 && std::strcmp(argv[1], "--camera-query") == 0) {
         char *end = nullptr;
         errno = 0;

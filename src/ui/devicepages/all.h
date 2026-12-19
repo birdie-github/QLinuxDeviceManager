@@ -8,6 +8,7 @@
 #include "detailspage.h"
 #include "displaypage.h"
 #include "eventspage.h"
+#include "gpupage.h"
 #include "healthpage.h"
 #include "inputpage.h"
 #include "networkpage.h"

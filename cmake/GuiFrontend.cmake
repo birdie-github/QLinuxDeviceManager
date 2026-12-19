@@ -47,6 +47,7 @@ add_executable(qlinuxdevicemanager
     src/devices/bluetoothproperties.h src/devices/bluetoothproperties.cpp
     src/devices/audioproperties.h src/devices/audioproperties.cpp
     src/devices/accelproperties.h src/devices/accelproperties.cpp
+    src/devices/gpuproperties.h src/devices/gpuproperties.cpp
     src/devices/inputproperties.h src/devices/inputproperties.cpp
     src/devices/displaybackend.h src/devices/displayx11.cpp src/devices/displaywayland.cpp
     src/devices/displayidentity.h src/devices/displayidentity.cpp
@@ -77,6 +78,7 @@ add_executable(qlinuxdevicemanager
     src/ui/devicepages/networkpage.h src/ui/devicepages/networkpage.cpp
     src/ui/devicepages/camerapage.h src/ui/devicepages/camerapage.cpp
     src/ui/devicepages/displaypage.h src/ui/devicepages/displaypage.cpp
+    src/ui/devicepages/gpupage.h src/ui/devicepages/gpupage.cpp
     src/ui/devicepages/accelpage.h src/ui/devicepages/accelpage.cpp
     src/ui/devicepages/inputpage.h src/ui/devicepages/inputpage.cpp
     src/ui/devicepages/usbpage.h src/ui/devicepages/usbpage.cpp
@@ -113,7 +115,7 @@ qt_add_resources(qlinuxdevicemanager app_icons
 target_include_directories(qlinuxdevicemanager PRIVATE
     src/devices src/ui "${CMAKE_CURRENT_BINARY_DIR}/generated"
     ${DISPLAY_X11_INCLUDE_DIRS} ${DISPLAY_WAYLAND_INCLUDE_DIRS})
-target_link_libraries(qlinuxdevicemanager PRIVATE Qt6::Widgets Qt6::Network PkgConfig::UDEV PkgConfig::V4L2)
+target_link_libraries(qlinuxdevicemanager PRIVATE Qt6::Widgets Qt6::Network PkgConfig::UDEV PkgConfig::V4L2 ${CMAKE_DL_LIBS})
 pkg_check_modules(EVD QUIET IMPORTED_TARGET libefivardecode)
 if(TARGET PkgConfig::EVD)
     target_sources(qlinuxdevicemanager PRIVATE src/ui/devicepages/efidecode.cpp)

@@ -148,6 +148,10 @@ if(BUILD_TESTING)
         src/devices/accelproperties.cpp src/devices/accelproperties.h)
     target_link_libraries(accel-properties-test PRIVATE qldm-core)
     add_test(NAME accel-properties COMMAND accel-properties-test)
+    add_executable(gpu-properties-test tests/gpu-properties.cpp
+        src/devices/gpuproperties.cpp src/devices/gpuproperties.h)
+    target_link_libraries(gpu-properties-test PRIVATE qldm-core ${CMAKE_DL_LIBS})
+    add_test(NAME gpu-properties COMMAND gpu-properties-test)
     add_executable(gpu-link-sample-test tests/gpu-link-sample.cpp src/devices/gpulinksample.h)
     target_include_directories(gpu-link-sample-test PRIVATE src/devices)
     target_link_libraries(gpu-link-sample-test PRIVATE Qt6::Core)
@@ -223,6 +227,7 @@ if(BUILD_TESTING)
             src/devices/bluetoothproperties.cpp src/devices/bluetoothproperties.h
             src/devices/audioproperties.h src/devices/audioproperties.cpp
             src/devices/accelproperties.h src/devices/accelproperties.cpp
+            src/devices/gpuproperties.h src/devices/gpuproperties.cpp
             src/devices/inputproperties.h src/devices/inputproperties.cpp
             src/devices/displaybackend.h src/devices/displayx11.cpp src/devices/displaywayland.cpp
             src/devices/displayidentity.h src/devices/displayidentity.cpp
@@ -245,7 +250,7 @@ if(BUILD_TESTING)
             src/ui/devicefilter.cpp src/ui/devicefilter.h)
         target_include_directories(device-search-test PRIVATE src/core src/devices src/ui
             ${DISPLAY_X11_INCLUDE_DIRS} ${DISPLAY_WAYLAND_INCLUDE_DIRS})
-        target_link_libraries(device-search-test PRIVATE Qt6::Widgets PkgConfig::UDEV PkgConfig::V4L2)
+        target_link_libraries(device-search-test PRIVATE Qt6::Widgets PkgConfig::UDEV PkgConfig::V4L2 ${CMAKE_DL_LIBS})
         if(DISPLAY_INFO AND TARGET PkgConfig::DISPLAY_INFO)
             target_link_libraries(device-search-test PRIVATE PkgConfig::DISPLAY_INFO)
             target_compile_definitions(device-search-test PRIVATE QLDM_HAVE_DISPLAY_INFO)
@@ -288,7 +293,7 @@ endif()
 # Apply the declared Qt baseline's API checks to project executables and fixture targets.
 foreach(qldm_target IN ITEMS qlinuxdevicemanager monitor-state-test device-events-test
         device-rules-test device-resources-test device-search-test system-properties-test system-report-test
-        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test tree-export-test)
+        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test tree-export-test)
     if(TARGET ${qldm_target})
         target_compile_definitions(${qldm_target} PRIVATE QT_ENABLE_STRICT_MODE_UP_TO=${APP_QT_STRICT_VERSION})
     endif()
