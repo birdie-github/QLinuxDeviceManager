@@ -211,6 +211,9 @@ DeviceProperties collectDeviceProperties(const Device &device, bool cachedStorag
         if (cachedStorageService && (d.category == "audio" || d.subsystem == "sound" || d.subsystem == "hdaudio")
             && !QThread::currentThread()->isInterruptionRequested())
             result.audio = collectAudioProperties(d);
+        if (cachedStorageService && d.subsystem == "input" && d.sysname.startsWith("input")
+            && !QThread::currentThread()->isInterruptionRequested())
+            result.input = collectInputProperties(fd, d);
     });
     if (result.state != ReadState::Available && result.bluetooth.applicable)
         result.bluetooth.invalidate({result.state, {}, result.error});

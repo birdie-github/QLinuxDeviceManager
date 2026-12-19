@@ -10,6 +10,7 @@
 #include "cameraproperties.h"
 #include "bluetoothproperties.h"
 #include "audioproperties.h"
+#include "inputproperties.h"
 #include "pcieproperties.h"
 #include <QByteArray>
 #include <QThread>
@@ -33,6 +34,7 @@ struct DeviceProperties : CommonProperties {
     BatteryProperties battery;
     BluetoothProperties bluetooth;
     AudioProperties audio;
+    InputProperties input;
     PcieProperties pcie;
     QByteArray efiBytes;
     bool efiTruncated = false;

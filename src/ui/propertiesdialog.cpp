@@ -42,6 +42,7 @@ PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent) : QDia
     audioPage_ = new AudioPage(tabs);
     cameraPage_ = new CameraPage(tabs);
     displayPage_ = new DisplayPage(tabs);
+    inputPage_ = new InputPage(tabs);
     usbPage_ = new UsbPage(tabs);
     batteryPage_ = new BatteryPage(tabs);
     pciePage_ = new PciePage(tabs);
@@ -143,6 +144,7 @@ void PropertiesDialog::rebuild()
     rebuildBattery();
     rebuildCamera();
     rebuildDisplay();
+    rebuildInput();
     rebuildAudio();
     rebuildBluetooth();
     rebuildNetwork();
@@ -210,6 +212,14 @@ void PropertiesDialog::rebuildDisplay()
     setPageVisible(displayPage_, applicable, tr("Display"), 2);
     if (applicable) displayPage_->setSnapshot(snapshot_.display, snapshot_.monitor, device().path);
     else displayPage_->clear();
+}
+
+void PropertiesDialog::rebuildInput()
+{
+    const bool applicable = device().subsystem == "input" && device().sysname.startsWith(QLatin1String("input"));
+    setPageVisible(inputPage_, applicable, tr("Input"), 2);
+    if (applicable) inputPage_->setSnapshot(snapshot_.input, device().path);
+    else inputPage_->clear();
 }
 
 void PropertiesDialog::rebuildUsb()
@@ -289,6 +299,7 @@ void PropertiesDialog::selectInitialPage()
                           static_cast<QWidget *>(audioPage_),
                           static_cast<QWidget *>(cameraPage_),
                           static_cast<QWidget *>(displayPage_),
+                          static_cast<QWidget *>(inputPage_),
                           static_cast<QWidget *>(batteryPage_),
                           static_cast<QWidget *>(storagePage_),
                           static_cast<QWidget *>(usbPage_),
