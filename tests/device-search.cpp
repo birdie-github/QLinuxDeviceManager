@@ -4,6 +4,7 @@
 #include "resourceformat.h"
 #include "propertytext.h"
 #include "storagepresentation.h"
+#include "usbproperties.h"
 #include "bluetoothproperties.h"
 #include <QtEndian>
 #include <QCoreApplication>
@@ -792,5 +793,50 @@ int main(int argc, char **argv)
     check(excludedStorageEntries > 3, "Details exclusion fixture exercises storage and raw metadata");
     check(isDetailsProperty({"udev/ID_SERIAL", "Serial", "value", {}, true, 2}, device),
           "Raw non-storage device identity remains available");
+
+    {
+        const auto av = [](const QString &v) { return Attribute {ReadState::Available, v, 0}; };
+        UsbProperties usb;
+        usb.values = {
+            {"busnum", av("3")}, {"devnum", av("4")}, {"devpath", av("2.1")},
+            {"bMaxPacketSize0", av("512")}, {"bcdDevice", av("0100")},
+            {"rx_lanes", av("2")}, {"tx_lanes", av("2")},
+            {"removable", av("removable")}, {"ltm_capable", av("yes")}, {"maxchild", av("4")},
+            {"bmAttributes", av("a0")}, {"bMaxPower", av("896mA")},
+            {"power/wakeup", av("enabled")}, {"power/control", av("auto")},
+            {"bConfigurationValue", av("1")}, {"bNumConfigurations", av("1")},
+            {"bNumInterfaces", av("1")}, {"bDeviceClass", av("00")},
+            {"bDeviceSubClass", av("00")}, {"bDeviceProtocol", av("00")}
+        };
+        usb.interfaceState = av(QString());
+        UsbInterfaceProperties iface;
+        iface.name = "3-2.1:1.0";
+        iface.path = "/sys/bus/usb/devices/3-2.1/3-2.1:1.0";
+        iface.values = {
+            {"bInterfaceNumber", av("00")}, {"bAlternateSetting", av("0")},
+            {"bNumEndpoints", av("0a")}, {"bInterfaceClass", av("11")},
+            {"bInterfaceSubClass", av("00")}, {"bInterfaceProtocol", av("00")},
+            {"interface", av("USB-C Billboard")}, {"driver", av("hub")}
+        };
+        usb.interfaces.append(iface);
+        const auto sections = usbPropertySections(usb, av("3.20"), av("20000"), "/sys/bus/usb/devices/3-2.1");
+        QStringList rendered;
+        for (const UsbSection &s : sections)
+            for (const PropertyEntry &f : s.fields)
+                rendered.append(s.title + '/' + f.label + ": " + f.value);
+        const QString all = rendered.join('\n');
+        check(all.contains("Connection/Bus address: Bus 3 · Device 4 · Port 2.1")
+              && all.contains("Connection/USB version: 3.20 · EP0 max packet 512 B")
+              && all.contains("Connection/Link speed: 20 Gbps (SuperSpeed+ / USB 3.2 Gen 2x2) · 2 lanes")
+              && all.contains("Connection/Port type: Removable · LTM supported · 4 downstream ports")
+              && all.contains("Power/Supply: Bus-powered · 896mA max declared")
+              && all.contains("Power/Wakeup: Supported (enabled)")
+              && all.contains("Configuration/Active: Configuration 1 of 1 · 1 interface")
+              && all.contains("Configuration/Device class: Defined at interface level (0x00)")
+              && all.contains("Interface 3-2.1:1.0/Function: Billboard (0x11) · Subclass 0x00 · Protocol 0x00")
+              && all.contains("Interface 3-2.1:1.0/Details: #0 · Alt setting 0 · 10 endpoints · USB-C Billboard")
+              && all.contains("Interface 3-2.1:1.0/Bound driver: hub"),
+              "USB sections combine lanes, port capabilities, wakeup, hex endpoint count and compact interfaces");
+    }
     return failures ? 1 : 0;
 }

@@ -86,6 +86,14 @@ UsbProperties collectUsbProperties(int fd, const Device &device, int openError)
     for (const char *key : {"bConfigurationValue", "bNumConfigurations", "configuration",
                            "bNumInterfaces", "bmAttributes", "bMaxPower"})
         usb.values.insert(QLatin1String(key), readText(fd, key));
+    for (const char *key : {"busnum", "devnum", "devpath", "bMaxPacketSize0", "bcdDevice",
+                           "rx_lanes", "tx_lanes", "removable", "ltm_capable", "maxchild",
+                           "authorized", "bDeviceClass", "bDeviceSubClass", "bDeviceProtocol",
+                           "power/wakeup", "power/control"}) {
+        const Attribute attr = readText(fd, key);
+        if (attr.state == ReadState::Available && !attr.value.isEmpty())
+            usb.values.insert(QLatin1String(key), attr);
+    }
     const Attribute configuration = usb.values.value("bConfigurationValue");
     const bool unconfigured = configuration.state == ReadState::Available
         && (configuration.value.isEmpty() || configuration.value == "0");
@@ -115,8 +123,8 @@ UsbProperties collectUsbProperties(int fd, const Device &device, int openError)
             interface.values.insert("state", failure(readError));
         } else {
             const Attribute driver = linkTarget(child.fd, "driver");
-            for (const char *key : {"bInterfaceNumber", "bAlternateSetting", "bInterfaceClass",
-                                   "bInterfaceSubClass", "bInterfaceProtocol", "interface"})
+            for (const char *key : {"bInterfaceNumber", "bAlternateSetting", "bNumEndpoints",
+                                   "bInterfaceClass", "bInterfaceSubClass", "bInterfaceProtocol", "interface"})
                 interface.values.insert(QLatin1String(key), readText(child.fd, key));
             Attribute binding = driver;
             if (binding.state == ReadState::Available) binding.value = QFileInfo(binding.value).fileName();
