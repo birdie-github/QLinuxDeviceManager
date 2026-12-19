@@ -29,6 +29,7 @@ const QVector<Category> &categories()
         {"mouse", QT_TRANSLATE_NOOP("Categories", "Mice and pointing devices"), "input-mouse"},
         {"monitor", QT_TRANSLATE_NOOP("Categories", "Display outputs"), "video-display"},
         {"network", QT_TRANSLATE_NOOP("Categories", "Network adapters"), "network-wired"},
+        {"accel", QT_TRANSLATE_NOOP("Categories", "Neural processors and accelerators"), "cpu"},
         {"cpu", QT_TRANSLATE_NOOP("Categories", "Processors"), "cpu"},
         {"storage", QT_TRANSLATE_NOOP("Categories", "Storage controllers"), "drive-harddisk"},
         {"system", QT_TRANSLATE_NOOP("Categories", "System devices"), "computer"},
@@ -69,6 +70,7 @@ void classify(Device &d)
         else if (ok && base == 3) d.category = "display";
         else if (ok && base == 4) d.category = "audio";
         else if (ok && base == 0x0c && sub == 3) d.category = "usb";
+        else if (ok && base == 0x12) d.category = "accel";
         else d.category = "system";
     } else if (s == "usb") {
         d.category = "usb";
@@ -106,6 +108,9 @@ void classify(Device &d)
         const bool unused = status.state == ReadState::Available && status.value == "disconnected"
             && enabled.state == ReadState::Available && enabled.value == "disabled";
         d.hidden = d.hidden || !connector || unused;
+    } else if (s == "accel") {
+        d.category = "accel";
+        d.hidden = d.hidden || !n.startsWith("accel");
     } else if (s == "net") d.category = "network";
     else if (s == "bluetooth") {
         d.category = "bluetooth";

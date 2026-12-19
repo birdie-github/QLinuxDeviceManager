@@ -144,6 +144,10 @@ if(BUILD_TESTING)
         src/devices/inputproperties.cpp src/devices/inputproperties.h)
     target_link_libraries(input-properties-test PRIVATE qldm-core)
     add_test(NAME input-properties COMMAND input-properties-test)
+    add_executable(accel-properties-test tests/accel-properties.cpp
+        src/devices/accelproperties.cpp src/devices/accelproperties.h)
+    target_link_libraries(accel-properties-test PRIVATE qldm-core)
+    add_test(NAME accel-properties COMMAND accel-properties-test)
     add_executable(gpu-link-sample-test tests/gpu-link-sample.cpp src/devices/gpulinksample.h)
     target_include_directories(gpu-link-sample-test PRIVATE src/devices)
     target_link_libraries(gpu-link-sample-test PRIVATE Qt6::Core)
@@ -218,6 +222,7 @@ if(BUILD_TESTING)
             src/devices/cameraproperties.cpp src/devices/cameraproperties.h
             src/devices/bluetoothproperties.cpp src/devices/bluetoothproperties.h
             src/devices/audioproperties.h src/devices/audioproperties.cpp
+            src/devices/accelproperties.h src/devices/accelproperties.cpp
             src/devices/inputproperties.h src/devices/inputproperties.cpp
             src/devices/displaybackend.h src/devices/displayx11.cpp src/devices/displaywayland.cpp
             src/devices/displayidentity.h src/devices/displayidentity.cpp
@@ -283,7 +288,7 @@ endif()
 # Apply the declared Qt baseline's API checks to project executables and fixture targets.
 foreach(qldm_target IN ITEMS qlinuxdevicemanager monitor-state-test device-events-test
         device-rules-test device-resources-test device-search-test system-properties-test system-report-test
-        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test tree-export-test)
+        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test tree-export-test)
     if(TARGET ${qldm_target})
         target_compile_definitions(${qldm_target} PRIVATE QT_ENABLE_STRICT_MODE_UP_TO=${APP_QT_STRICT_VERSION})
     endif()

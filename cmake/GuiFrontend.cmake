@@ -46,6 +46,7 @@ add_executable(qlinuxdevicemanager
     src/devices/cameraproperties.h src/devices/cameraproperties.cpp
     src/devices/bluetoothproperties.h src/devices/bluetoothproperties.cpp
     src/devices/audioproperties.h src/devices/audioproperties.cpp
+    src/devices/accelproperties.h src/devices/accelproperties.cpp
     src/devices/inputproperties.h src/devices/inputproperties.cpp
     src/devices/displaybackend.h src/devices/displayx11.cpp src/devices/displaywayland.cpp
     src/devices/displayidentity.h src/devices/displayidentity.cpp
@@ -76,6 +77,7 @@ add_executable(qlinuxdevicemanager
     src/ui/devicepages/networkpage.h src/ui/devicepages/networkpage.cpp
     src/ui/devicepages/camerapage.h src/ui/devicepages/camerapage.cpp
     src/ui/devicepages/displaypage.h src/ui/devicepages/displaypage.cpp
+    src/ui/devicepages/accelpage.h src/ui/devicepages/accelpage.cpp
     src/ui/devicepages/inputpage.h src/ui/devicepages/inputpage.cpp
     src/ui/devicepages/usbpage.h src/ui/devicepages/usbpage.cpp
     src/ui/devicepages/batterypage.h src/ui/devicepages/batterypage.cpp

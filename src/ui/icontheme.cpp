@@ -103,7 +103,7 @@ QString IconTheme::categoryRole(const QString &category)
 {
     if (category == "display") return QStringLiteral("graphics-card");
     if (category == "hid") return QStringLiteral("human-interface");
-    if (category == "cpu") return QStringLiteral("processor");
+    if (category == "cpu" || category == "accel") return QStringLiteral("processor");
     if (category == "storage") return QStringLiteral("storage-controller");
     if (category == "system") return QStringLiteral("system-device");
     if (category == "efi") return QStringLiteral("uefi");

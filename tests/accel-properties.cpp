@@ -1,0 +1,141 @@
+#include "accelproperties.h"
+#include "device.h"
+#include "devicepresentation.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <cstdio>
+#include <fcntl.h>
+#include <unistd.h>
+
+namespace {
+bool writeTextFile(const QString &path, const QByteArray &data)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(data) == data.size();
+}
+} // namespace
+
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    int failures = 0;
+    const auto check = [&](bool ok, const char *message) {
+        if (!ok) {
+            std::fprintf(stderr, "FAIL: %s\n", message);
+            ++failures;
+        }
+    };
+
+    // 1. Pure formatting / parsing helpers.
+    unsigned int maj = 0, min = 0;
+    check(parseAccelDevNumbers(QStringLiteral("261:0"), maj, min) && maj == 261 && min == 0,
+          "parseAccelDevNumbers parses valid MAJOR:MINOR");
+    check(!parseAccelDevNumbers(QStringLiteral("261"), maj, min),
+          "parseAccelDevNumbers rejects missing colon");
+    check(!parseAccelDevNumbers(QStringLiteral("abc:0"), maj, min),
+          "parseAccelDevNumbers rejects non-numeric input");
+
+    check(formatIvpuApiVersion((3ULL << 16) | 27ULL) == QStringLiteral("3.27"),
+          "formatIvpuApiVersion decodes major.minor");
+    check(formatAccelPowerMode(0) == QStringLiteral("Default"), "Power mode 0 decoded");
+    check(formatAccelPowerMode(4) == QStringLiteral("Turbo"), "Power mode 4 decoded");
+    check(formatAccelPowerMode(99).isEmpty(), "Unknown power mode returns empty");
+    check(formatAccelBusyTime(0) == QStringLiteral("0 ms"), "Zero busy time formatted");
+    check(formatAccelBytes(68714496ULL).contains(QStringLiteral("MiB")),
+          "Allocated memory formatted in MiB");
+
+    // 2. Classification and refinePresentation promotion.
+    Device intelPci;
+    intelPci.path = QStringLiteral("/sys/devices/pci0000:00/0000:00:0b.0");
+    intelPci.subsystem = QStringLiteral("pci");
+    intelPci.sysname = QStringLiteral("0000:00:0b.0");
+    intelPci.properties.insert(QStringLiteral("PCI_CLASS"), QStringLiteral("120000"));
+    classify(intelPci);
+    check(intelPci.category == QStringLiteral("accel") && !intelPci.hidden,
+          "PCI base class 0x12 classified as accel");
+
+    // AMD XDNA uses PCI class 0x1180 (Signal Processing), promoted when owning accel0.
+    Device amdPci;
+    amdPci.path = QStringLiteral("/sys/devices/pci0000:00/0000:00:08.2/0000:c5:00.1");
+    amdPci.subsystem = QStringLiteral("pci");
+    amdPci.sysname = QStringLiteral("0000:c5:00.1");
+    amdPci.properties.insert(QStringLiteral("PCI_CLASS"), QStringLiteral("118000"));
+    classify(amdPci);
+    check(amdPci.category == QStringLiteral("system"),
+          "PCI 0x1180 starts as system before presentation pass");
+
+    Device amdAccel;
+    amdAccel.path = amdPci.path + QStringLiteral("/accel/accel0");
+    amdAccel.parentPath = amdPci.path;
+    amdAccel.subsystem = QStringLiteral("accel");
+    amdAccel.sysname = QStringLiteral("accel0");
+    classify(amdAccel);
+    check(amdAccel.category == QStringLiteral("accel") && !amdAccel.hidden,
+          "accel0 classified as accel");
+
+    QVector<Device> devices {amdPci, amdAccel};
+    refinePresentation(devices);
+    check(devices[0].category == QStringLiteral("accel") && !devices[0].hidden,
+          "Parent PCI device with accel0 child promoted to accel category");
+    check(devices[1].hidden && devices[1].representedByPath == amdPci.path,
+          "accel0 child hidden in normal view and linked to PCI parent");
+
+    // 3. Synthetic sysfs collection (Intel NPU layout).
+    QTemporaryDir temp;
+    check(temp.isValid(), "Temporary directory created");
+    if (temp.isValid()) {
+        const QString root = temp.path() + QStringLiteral("/0000:00:0b.0");
+        QDir().mkpath(root + QStringLiteral("/accel/accel0"));
+        QDir().mkpath(root + QStringLiteral("/freq"));
+        QDir().mkpath(root + QStringLiteral("/power"));
+
+        writeTextFile(root + QStringLiteral("/accel/accel0/dev"), "261:0\n");
+        writeTextFile(root + QStringLiteral("/accel/accel0/uevent"),
+                      "MAJOR=261\nMINOR=0\nDEVNAME=accel/accel0\nDEVTYPE=accel_minor\n");
+        writeTextFile(root + QStringLiteral("/power_state"), "D3hot\n");
+        writeTextFile(root + QStringLiteral("/power/runtime_status"), "suspended\n");
+        writeTextFile(root + QStringLiteral("/power/control"), "auto\n");
+        writeTextFile(root + QStringLiteral("/sched_mode"), "HW\n");
+        writeTextFile(root + QStringLiteral("/freq/current_freq"), "0\n");
+        writeTextFile(root + QStringLiteral("/freq/hw_min_freq"), "650\n");
+        writeTextFile(root + QStringLiteral("/freq/hw_efficient_freq"), "950\n");
+        writeTextFile(root + QStringLiteral("/freq/hw_max_freq"), "2050\n");
+        writeTextFile(root + QStringLiteral("/freq/set_min_freq"), "650\n");
+        writeTextFile(root + QStringLiteral("/freq/set_max_freq"), "2050\n");
+        writeTextFile(root + QStringLiteral("/npu_memory_utilization"), "68714496\n");
+        writeTextFile(root + QStringLiteral("/npu_busy_time_us"), "0\n");
+
+        Device d;
+        d.path = root;
+        d.subsystem = QStringLiteral("pci");
+        d.sysname = QStringLiteral("0000:00:0b.0");
+        d.category = QStringLiteral("accel");
+        d.driver = QStringLiteral("intel_vpu");
+
+        const int fd = open(QFile::encodeName(root).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        check(fd >= 0, "Opened synthetic NPU sysfs directory");
+        if (fd >= 0) {
+            const AccelProperties props = collectAccelProperties(fd, d);
+            close(fd);
+            check(props.applicable, "collectAccelProperties marks accel device applicable");
+            check(props.nodes.size() == 1 && props.nodes[0].name == QStringLiteral("accel0")
+                      && props.nodes[0].devNode == QStringLiteral("/dev/accel/accel0")
+                      && props.nodes[0].devNumber == QStringLiteral("261:0"),
+                  "Collected accel0 node metadata");
+            check(props.sysfs.value(QStringLiteral("power_state")).value == QStringLiteral("D3hot"),
+                  "Collected power_state");
+            check(props.sysfs.value(QStringLiteral("sched_mode")).value == QStringLiteral("HW"),
+                  "Collected sched_mode");
+            check(props.sysfs.value(QStringLiteral("freq/hw_max")).value == QStringLiteral("2050")
+                      && props.sysfs.value(QStringLiteral("freq/hw_efficient")).value == QStringLiteral("950"),
+                  "Collected NPU frequency table");
+            check(props.sysfs.value(QStringLiteral("npu_memory_utilization")).value == QStringLiteral("68714496"),
+                  "Collected NPU memory utilization");
+        }
+    }
+
+    return failures ? 1 : 0;
+}

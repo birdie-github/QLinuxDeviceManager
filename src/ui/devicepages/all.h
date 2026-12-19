@@ -1,5 +1,6 @@
 #pragma once
 
+#include "accelpage.h"
 #include "audiopage.h"
 #include "batterypage.h"
 #include "bluetoothpage.h"

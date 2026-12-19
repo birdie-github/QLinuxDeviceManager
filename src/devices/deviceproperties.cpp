@@ -214,6 +214,9 @@ DeviceProperties collectDeviceProperties(const Device &device, bool cachedStorag
         if (cachedStorageService && d.subsystem == "input" && d.sysname.startsWith("input")
             && !QThread::currentThread()->isInterruptionRequested())
             result.input = collectInputProperties(fd, d);
+        if (cachedStorageService && (d.category == "accel" || d.subsystem == "accel")
+            && !QThread::currentThread()->isInterruptionRequested())
+            result.accel = collectAccelProperties(fd, d);
     });
     if (result.state != ReadState::Available && result.bluetooth.applicable)
         result.bluetooth.invalidate({result.state, {}, result.error});

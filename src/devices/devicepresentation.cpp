@@ -77,6 +77,18 @@ void refinePresentation(QVector<Device> &devices)
             const int card = ancestor(d, devices, lookup, "sound");
             if (card >= 0) devices[i].representedByPath = devices.at(card).path;
         }
+        if (d.subsystem == "accel" && d.sysname.startsWith("accel")) {
+            int parent = ancestor(d, devices, lookup, "pci");
+            if (parent < 0) parent = ancestor(d, devices, lookup, "platform");
+            if (parent >= 0 && !devices.at(parent).hidden) {
+                // Promote parent PCI/platform device (e.g. AMD XDNA PCI class 0x1180)
+                // into the NPU/accelerator category and nest accelN under it.
+                devices[parent].category = QStringLiteral("accel");
+                devices[i].hidden = true;
+                devices[i].representedByPath = devices.at(parent).path;
+            }
+            continue;
+        }
         if (d.hidden || (d.subsystem != "net" && d.subsystem != "nvme" && d.subsystem != "sound")) continue;
         const int parent = ancestor(d, devices, lookup, "pci");
         if (parent < 0 || devices.at(parent).hidden) continue;

@@ -20,7 +20,7 @@ TypeProjection typeProjection(const QVector<Device> &devices, bool showAll)
             // ACPI namespace ancestry only: no ID/name/physical-device guesses.
             if (ancestor.subsystem == "acpi") result.parents.insert(device.path, parent);
         } else if (showAll && (device.subsystem == "net" || device.subsystem == "sound"
-                || device.subsystem == "drm" || device.subsystem == "bluetooth"
+                || device.subsystem == "drm" || device.subsystem == "accel" || device.subsystem == "bluetooth"
                 || !device.representedByPath.isEmpty()
                 || (device.subsystem == "usb" && (device.devtype == "usb_interface"
                     || device.sysname.startsWith("usb"))))) {
@@ -68,6 +68,8 @@ QString typeDeviceLabel(const Device &device, bool nested, bool includeIdentifie
         if (name.startsWith("renderD")) role = QT_TRANSLATE_NOOP("DeviceLabels", "DRM render node");
         else if (name.startsWith("card") && !name.contains('-')) role = QT_TRANSLATE_NOOP("DeviceLabels", "DRM primary node");
         else if (name.startsWith("card") && name.contains('-')) role = QT_TRANSLATE_NOOP("DeviceLabels", "Display output");
+    } else if (subsystem == "accel") {
+        role = QT_TRANSLATE_NOOP("DeviceLabels", "Compute accelerator node");
     } else if (subsystem == "bluetooth") {
         role = name.contains(':') ? QT_TRANSLATE_NOOP("DeviceLabels", "Bluetooth child device")
                                   : QT_TRANSLATE_NOOP("DeviceLabels", "Bluetooth controller");

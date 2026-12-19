@@ -13,6 +13,7 @@ class PciePage;
 class BatteryPage;
 class UsbPage;
 class DisplayPage;
+class AccelPage;
 class InputPage;
 class CameraPage;
 class BluetoothPage;
@@ -47,6 +48,7 @@ private:
     void rebuildBluetooth();
     void rebuildAudio();
     void rebuildDisplay();
+    void rebuildAccel();
     void rebuildInput();
     void rebuildCamera();
     void rebuildUsb();
@@ -69,6 +71,7 @@ private:
     AudioPage *audioPage_ = nullptr;
     CameraPage *cameraPage_ = nullptr;
     DisplayPage *displayPage_ = nullptr;
+    AccelPage *accelPage_ = nullptr;
     InputPage *inputPage_ = nullptr;
     UsbPage *usbPage_ = nullptr;
     PciePage *pciePage_ = nullptr;
