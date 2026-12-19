@@ -1,3 +1,36 @@
+### v2.9.9 beta (19 December 2026)
+
+- **New hardware tabs and device categories:**
+  - **Graphics cards (GPU tab):** Inspect your graphics card's Vulkan version and driver, dedicated or shared memory (including Resizable BAR), compute/AI capabilities, and hardware video decode/encode codecs (via VA-API).
+  - **AI accelerators and NPUs (NPU tab):** Neural processing units and compute accelerators now have their own category and dedicated tab showing hardware capabilities, architecture, clocks, and utilization.
+  - **Input devices (Input tab):** View capabilities for keyboards, mice, touchpads, gamepads, and hardware switches (connection bus, multi-touch gestures, buttons, axes, LEDs, and force feedback) safely without monitoring your input.
+  - **USB Type-C and USB4 / Thunderbolt:** Dedicated tabs for USB-C ports and USB4/Thunderbolt devices showing power delivery roles, alternate modes, link speeds, security level, and DMA protection.
+  - **Power supplies (Power tab):** AC adapters and USB-C chargers now get their own Power tab displaying online status, USB Power Delivery protocol, and negotiated voltage and current limits.
+- **Deeper details across existing device tabs:**
+  - **Batteries:** Added design voltage, charge level status, and firmware charge thresholds / charge behaviour (when supported by your laptop), in a cleaner compact layout.
+  - **Audio:** Reads hardware details directly from Linux sound drivers—audio codec chips, physical jacks (speakers, headphones, microphones, HDMI), supported sample rates and bit depths, and USB audio formats—even when PulseAudio or PipeWire is not running.
+  - **Cameras:** Displays camera capabilities (including metadata capture devices) and read-only hardware controls grouped by function (focus/zoom, exposure/lighting, image/color, and privacy shutter).
+  - **Displays and monitors:** Shows supported screen timings, color depth, HDR capabilities, HDMI/DisplayPort audio support, and connector details read from the monitor's EDID data.
+  - **Networking (Wi-Fi and Ethernet):**
+    - **Wi-Fi:** Shows supported Wi-Fi generation (up to Wi-Fi 7), frequency bands, maximum channel width, MIMO antenna configuration, regulatory region, and radio kill-switch (RFKill) status.
+    - **Ethernet:** Shows physical port type, Wake-on-LAN, Energy Efficient Ethernet (EEE), flow control, hardware queues/offloads, precision hardware clocks (PTP), and plug-in fiber/SFP transceiver module details.
+  - **Storage:** Added NVMe/PCIe and SATA link speeds, TRIM/discard support, I/O schedulers, MMC/SD/eMMC card details and eMMC wear health, plus optical (CD/DVD/Blu-ray) drive formats and speeds.
+  - **PCIe and USB:** Expanded PCIe power, topology, error-reporting, and capability details with plain-English tooltips explaining technical terms, and tightened the USB layout with richer link, port, and power metadata.
+  - **UEFI firmware variables:** Decodes common UEFI variables into readable text instead of raw hex when built with optional decoding support (included in the Linux AppImage).
+- **System Information upgrades:**
+  - **New Power and Clocks tab:** View CPU frequency scaling drivers, performance and efficiency core speed ranges, ACPI CPPC performance scaling, and processor sleep states (C-states).
+  - **New DMI tab (administrator access):** Browse the full firmware hardware table (SMBIOS/DMI) in a structured table when running with `root`/`sudo`.
+  - **Expanded Motherboard and Processor tabs:** Added physical expansion slots, TPM security chip identity, BIOS/UEFI flash chip size, processor socket details, and clearer cache layouts.
+  - **Stronger Terminal (TUI) parity:** Core device details, CPU topology, UEFI variables, and System Information pages are now shared between the graphical and terminal versions, and the terminal frontend can be built without desktop dependencies.
+- **Reworked Export (`File → Export…`):**
+  - **Unified export dialog:** Export System Information, the Device Tree, or both together as Plain text (`.txt`) or a self-contained offline HTML report (`.html`), stamped with the application version and UTC timestamp.
+  - **Privacy protection enabled by default:** Automatically masks your hostname, hardware serial numbers, UUIDs, MAC addresses, and private Secure Boot (MOK) keys before saving, making reports safe to share online.
+  - **Improved HTML reports:** Includes a clickable Table of Contents, automatic light and dark mode, embedded icons, collapsible device branches, and a floating "Back to top" button.
+- **Usability and interface polish:**
+  - **Multi-cell table copying:** Selecting multiple cells or rows in any table now copies the entire selection via `Ctrl+C` or right-click **Copy**; the System Information tab button is clearly labeled **Copy Tab**.
+  - **Smarter dialogs and tabs:** Property windows scale comfortably to your screen size and open directly on the most relevant hardware tab (such as GPU, Network, Audio, Camera, or Power).
+  - **Clearer permission notices:** Fields that require administrator access (`root`/`sudo`) are clearly highlighted with straightforward guidance.
+
 ### v2.0.0 (27 October 2026)
 
 - **New terminal interface:** An optional terminal version lets you browse devices, search, view system information, and inspect device properties without opening a graphical window. It used FINAL CUT, a C++ library for creating terminal-based applications (TUI) with text-based widgets.
