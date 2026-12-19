@@ -8,6 +8,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QDateTime>
+#include <QFile>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -16,20 +17,97 @@
 #include <QLabel>
 #include <QLocale>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <cerrno>
 #include <cmath>
+#include <fcntl.h>
 #include <memory>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace {
-QString combineSources(const QStringList &sources)
+struct PcieTermEntry {
+    QString label;
+    QString description;
+};
+
+const QHash<QString, PcieTermEntry> &pcieTerms()
+{
+    static const QHash<QString, PcieTermEntry> table = [] {
+        QStringList paths {
+            QCoreApplication::applicationDirPath() + QStringLiteral("/pcie-terms.tsv"),
+            QCoreApplication::applicationDirPath() + QStringLiteral("/../share/QLinuxDeviceManager/pcie-terms.tsv")
+        };
+        for (const QString &directory : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation))
+            paths.append(directory + QStringLiteral("/QLinuxDeviceManager/pcie-terms.tsv"));
+#ifdef QLDM_INSTALLED_PCIE_TERMS
+        paths.append(QStringLiteral(QLDM_INSTALLED_PCIE_TERMS));
+#endif
+        for (const QString &path : paths) {
+            const int fd = open(QFile::encodeName(path).constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+            if (fd < 0) continue;
+            struct stat info {};
+            if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size > 65536) { close(fd); continue; }
+            QFile file;
+            if (!file.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) { close(fd); continue; }
+            const QByteArray bytes = file.read(65537);
+            if (bytes.size() > 65536 || file.error() != QFileDevice::NoError) continue;
+            QHash<QString, PcieTermEntry> entries;
+            bool valid = true;
+            for (const QString &line : QString::fromUtf8(bytes).split('\n')) {
+                const QString trimmed = line.trimmed();
+                if (trimmed.isEmpty() || trimmed.startsWith('#')) continue;
+                const QStringList fields = line.split('\t');
+                if (fields.size() != 3) { valid = false; break; }
+                const QString key = fields[0].trimmed();
+                const QString label = fields[1].trimmed();
+                const QString desc = fields[2].trimmed();
+                if (key.isEmpty() || desc.isEmpty() || key.size() > 64 || label.size() > 128
+                    || desc.size() > 512 || entries.contains(key)) {
+                    valid = false;
+                    break;
+                }
+                entries.insert(key, {label == QLatin1String("-") ? QString() : label, desc});
+            }
+            if (valid && !entries.isEmpty()) return entries;
+        }
+        return QHash<QString, PcieTermEntry>{};
+    }();
+    return table;
+}
+
+QString pcieTermLabel(const QString &key, const QString &fallback)
+{
+    const auto it = pcieTerms().constFind(key);
+    if (it == pcieTerms().cend() || it->label.isEmpty()) return fallback;
+    return QCoreApplication::translate("PcieTerms", it->label.toUtf8().constData());
+}
+
+void appendTermNote(QStringList &notes, const QString &key)
+{
+    const auto it = pcieTerms().constFind(key);
+    if (it == pcieTerms().cend() || it->description.isEmpty()) return;
+    const QString text = QCoreApplication::translate("PcieTerms", it->description.toUtf8().constData());
+    if (!notes.contains(text)) notes.append(text);
+}
+
+QString combineLines(const QStringList &lines)
 {
     QStringList nonEmpty;
-    for (const QString &source : sources)
-        if (!source.trimmed().isEmpty() && !nonEmpty.contains(source)) nonEmpty.append(source);
+    for (const QString &line : lines)
+        if (!line.trimmed().isEmpty() && !nonEmpty.contains(line)) nonEmpty.append(line);
     return nonEmpty.join('\n');
+}
+
+QString formatRichTooltip(const QStringList &notes, const QStringList &sources)
+{
+    const QString notesText = combineLines(notes);
+    const QString sourcesText = combineLines(sources);
+    if (notesText.isEmpty()) return sourcesText;
+    if (sourcesText.isEmpty()) return notesText;
+    return notesText + QStringLiteral("\n\n") + sourcesText;
 }
 
 QString aspmLevelText(int mask)
@@ -42,13 +120,42 @@ QString aspmLevelText(int mask)
     }
 }
 
-QString formatAerBucket(const QString &label, const PcieAerBucket &bucket, const QLocale &locale)
+QStringList compactLinkPowerList(const QStringList &raw)
+{
+    QStringList out;
+    const bool hasL11Aspm = raw.contains(QStringLiteral("L1.1 ASPM"));
+    const bool hasL12Aspm = raw.contains(QStringLiteral("L1.2 ASPM"));
+    const bool hasL11Pcipm = raw.contains(QStringLiteral("L1.1 PCI-PM"));
+    const bool hasL12Pcipm = raw.contains(QStringLiteral("L1.2 PCI-PM"));
+    bool emittedAspmSub = false;
+    bool emittedPcipmSub = false;
+    for (const QString &item : raw) {
+        if (item == QLatin1String("L1.1 ASPM") || item == QLatin1String("L1.2 ASPM")) {
+            if (!emittedAspmSub) {
+                out.append(hasL11Aspm && hasL12Aspm ? QStringLiteral("L1.1/L1.2 ASPM") : item);
+                emittedAspmSub = true;
+            }
+        } else if (item == QLatin1String("L1.1 PCI-PM") || item == QLatin1String("L1.2 PCI-PM")) {
+            if (!emittedPcipmSub) {
+                out.append(hasL11Pcipm && hasL12Pcipm ? QStringLiteral("L1.1/L1.2 PCI-PM") : item);
+                emittedPcipmSub = true;
+            }
+        } else {
+            out.append(item);
+        }
+    }
+    return out;
+}
+
+QString formatAerBucket(const QString &label, const PcieAerBucket &bucket, const QLocale &locale, QStringList &notes)
 {
     QString text = QStringLiteral("%1 %2").arg(locale.toString(bucket.total), label);
     if (!bucket.nonZero.isEmpty()) {
         QStringList details;
-        for (const auto &item : bucket.nonZero)
+        for (const auto &item : bucket.nonZero) {
             details.append(QStringLiteral("%1: %2").arg(item.first, locale.toString(item.second)));
+            appendTermNote(notes, QStringLiteral("aer/") + item.first);
+        }
         text += QStringLiteral(" (%1)").arg(details.join(QStringLiteral(", ")));
     }
     return text;
@@ -61,7 +168,7 @@ PciePage::PciePage(QWidget *parent) : QWidget(parent)
         tr("ℹ️ PCIe link and device snapshot"),
         tr("Current link readings can reflect power management and topology; a lower speed is not a fault verdict. "
         "Device maxima do not establish the capacity of the upstream path. Reading link attributes may temporarily "
-        "runtime-resume the device. Reload properties to refresh."),
+        "runtime-resume the device. Hover over values for term descriptions and sources. Reload properties to refresh."),
         tr("Copy PCIe properties"));
     groups_ = widgets.groups;
     connect(widgets.copyButton, &QPushButton::clicked, this, [this] {
@@ -198,6 +305,7 @@ void PciePage::rebuild()
         typeText = tr("Malformed PCI capability data");
     else if (cfg.status.state == ReadState::Error && cfg.status.error == EMSGSIZE)
         typeText = tr("Incomplete PCI configuration data");
+    QStringList typeNotes;
     if (validType) {
         switch (cfg.deviceType) {
         case 0: typeText = tr("PCIe endpoint"); break;
@@ -219,25 +327,32 @@ void PciePage::rebuild()
     }
 
     auto *connection = group(tr("Connection"));
-    QString typeSource = cfg.source;
     if (cfg.status.state == ReadState::PermissionDenied)
-        typeSource += '\n' + administrativeReadHint(cfg.status);
-    field(connection, tr("Connection type"), typeText, typeSource);
+        typeNotes.append(administrativeReadHint(cfg.status));
+    field(connection, tr("Connection type"), typeText, formatRichTooltip(typeNotes, {cfg.source}));
 
     if (validType && cfg.slotImplemented) {
         QStringList slotParts;
+        QStringList slotNotes;
         if (cfg.physicalSlotNumber > 0)
             slotParts.append(tr("Slot #%1").arg(cfg.physicalSlotNumber));
-        if (cfg.hotPlugCapable) slotParts.append(tr("Hot-Plug"));
-        if (cfg.hotPlugSurprise) slotParts.append(tr("Hot-Plug Surprise"));
+        if (cfg.hotPlugCapable) {
+            slotParts.append(tr("Hot-Plug"));
+            appendTermNote(slotNotes, QStringLiteral("term/HotPlug"));
+        }
+        if (cfg.hotPlugSurprise) {
+            slotParts.append(tr("Hot-Plug Surprise"));
+            appendTermNote(slotNotes, QStringLiteral("term/HotPlugSurprise"));
+        }
         if (!cfg.hotPlugCapable && !cfg.hotPlugSurprise) slotParts.append(tr("No hot-plug"));
         if (cfg.slotPowerLimitWatts > 0.0) {
             const QString watts = std::floor(cfg.slotPowerLimitWatts) == cfg.slotPowerLimitWatts
                 ? locale.toString(std::llround(cfg.slotPowerLimitWatts))
                 : locale.toString(cfg.slotPowerLimitWatts, 'g', 4);
             slotParts.append(tr("%1 W power limit").arg(watts));
+            appendTermNote(slotNotes, QStringLiteral("term/SlotPowerLimit"));
         }
-        field(connection, tr("Slot"), slotParts.join(QStringLiteral(" · ")), cfg.source);
+        field(connection, tr("Slot"), slotParts.join(QStringLiteral(" · ")), formatRichTooltip(slotNotes, {cfg.source}));
     }
 
     const bool internal = validType && (cfg.deviceType == 9 || cfg.deviceType == 10);
@@ -279,49 +394,70 @@ void PciePage::rebuild()
         }
         if (hasPayload) {
             QStringList payloadParts;
+            QStringList payloadNotes;
             if (cfg.maxPayloadConfigured > 0 && cfg.maxPayloadSupported > 0) {
                 payloadParts.append(cfg.maxPayloadConfigured == cfg.maxPayloadSupported
                     ? tr("MPS %1 B").arg(cfg.maxPayloadConfigured)
                     : tr("MPS %1 B (max %2 B)").arg(cfg.maxPayloadConfigured).arg(cfg.maxPayloadSupported));
+                appendTermNote(payloadNotes, QStringLiteral("term/MPS"));
             } else if (cfg.maxPayloadSupported > 0) {
                 payloadParts.append(tr("Max MPS %1 B").arg(cfg.maxPayloadSupported));
+                appendTermNote(payloadNotes, QStringLiteral("term/MPS"));
             }
-            if (cfg.maxReadRequest > 0)
+            if (cfg.maxReadRequest > 0) {
                 payloadParts.append(tr("MRRS %1 B").arg(cfg.maxReadRequest));
-            field(capability, tr("Payload and read request"), payloadParts.join(QStringLiteral(" · ")), cfg.source);
+                appendTermNote(payloadNotes, QStringLiteral("term/MRRS"));
+            }
+            field(capability, tr("Payload and read request"), payloadParts.join(QStringLiteral(" · ")),
+                  formatRichTooltip(payloadNotes, {cfg.source}));
         }
         if (hasExtCaps) {
+            QStringList extNotes;
+            for (const QString &cap : cfg.extCapabilities)
+                appendTermNote(extNotes, QStringLiteral("extcap/") + cap);
+            extNotes.append(tr("Standard PCIe extended capability headers (0x100–0xffc); vendor-specific blocks omitted."));
             field(capability, tr("Extended capabilities"), cfg.extCapabilities.join(QStringLiteral(" · ")),
-                  cfg.source + '\n' + tr("Standard PCIe extended capability headers (0x100–0xffc); vendor-specific blocks omitted."));
+                  formatRichTooltip(extNotes, {cfg.source}));
         }
     }
 
-    // Power management (unprivileged sysfs + optional root config ASPM/latency details).
     QStringList powerStateParts;
+    QStringList powerStateNotes;
     QStringList powerStateSources;
     const Attribute dState = pcie.values.value("sysfs/power_state");
     if (dState.state == ReadState::Available) {
         powerStateParts.append(dState.value);
+        appendTermNote(powerStateNotes, QStringLiteral("power/") + dState.value);
         powerStateSources.append(pcie.sources.value("sysfs/power_state"));
     }
     const Attribute rtStatus = pcie.values.value("sysfs/power/runtime_status");
     if (rtStatus.state == ReadState::Available) {
-        powerStateParts.append(tr("Runtime %1").arg(rtStatus.value));
+        powerStateParts.append(rtStatus.value == QLatin1String("unsupported")
+            ? tr("Runtime PM unsupported") : tr("Runtime %1").arg(rtStatus.value));
+        appendTermNote(powerStateNotes, QStringLiteral("term/RuntimePM"));
         powerStateSources.append(pcie.sources.value("sysfs/power/runtime_status"));
     }
     const Attribute d3cold = pcie.values.value("sysfs/d3cold_allowed");
     if (d3cold.state == ReadState::Available && (d3cold.value == "0" || d3cold.value == "1")) {
         powerStateParts.append(d3cold.value == "1" ? tr("D3cold allowed") : tr("D3cold disallowed"));
+        appendTermNote(powerStateNotes, QStringLiteral("term/D3coldPolicy"));
         powerStateSources.append(pcie.sources.value("sysfs/d3cold_allowed"));
     }
 
     QStringList aspmParts;
+    QStringList aspmNotes;
     QStringList aspmSources;
     if (pcie.linkPower.present) {
-        if (!pcie.linkPower.enabled.isEmpty())
-            aspmParts.append(tr("Enabled: %1").arg(pcie.linkPower.enabled.join(QStringLiteral(", "))));
-        if (!pcie.linkPower.disabled.isEmpty())
-            aspmParts.append(tr("Disabled: %1").arg(pcie.linkPower.disabled.join(QStringLiteral(", "))));
+        const QStringList enabled = compactLinkPowerList(pcie.linkPower.enabled);
+        const QStringList disabled = compactLinkPowerList(pcie.linkPower.disabled);
+        if (!enabled.isEmpty())
+            aspmParts.append(tr("Enabled: %1").arg(enabled.join(QStringLiteral(", "))));
+        if (!disabled.isEmpty())
+            aspmParts.append(tr("Disabled: %1").arg(disabled.join(QStringLiteral(", "))));
+        appendTermNote(aspmNotes, QStringLiteral("term/ASPM"));
+        if (pcie.linkPower.enabled.contains(QStringLiteral("Clock PM"))
+            || pcie.linkPower.disabled.contains(QStringLiteral("Clock PM")))
+            appendTermNote(aspmNotes, QStringLiteral("term/ClockPM"));
         aspmSources.append(pcie.linkPower.source);
     } else if (validType && cfg.hasLinkCap) {
         const QString supported = aspmLevelText(cfg.aspmSupport);
@@ -330,11 +466,14 @@ void PciePage::rebuild()
             aspmParts.append(active.isEmpty()
                 ? tr("Disabled (supported: %1)").arg(supported)
                 : tr("Active: %1 (supported: %2)").arg(active, supported));
+            appendTermNote(aspmNotes, QStringLiteral("term/ASPM"));
         } else {
             aspmParts.append(tr("Not supported"));
         }
-        if (cfg.clockPmSupported)
+        if (cfg.clockPmSupported) {
             aspmParts.append(cfg.clockPmEnabled ? tr("Clock PM enabled") : tr("Clock PM supported"));
+            appendTermNote(aspmNotes, QStringLiteral("term/ClockPM"));
+        }
         aspmSources.append(cfg.source);
     }
 
@@ -353,15 +492,18 @@ void PciePage::rebuild()
     if (!powerStateParts.isEmpty() || !aspmParts.isEmpty() || !latencyParts.isEmpty()) {
         auto *power = group(tr("Power management"));
         if (!powerStateParts.isEmpty())
-            field(power, tr("Power state"), powerStateParts.join(QStringLiteral(" · ")), combineSources(powerStateSources));
+            field(power, tr("Power state"), powerStateParts.join(QStringLiteral(" · ")),
+                  formatRichTooltip(powerStateNotes, powerStateSources));
         if (!aspmParts.isEmpty())
-            field(power, tr("ASPM and Clock PM"), aspmParts.join(QStringLiteral(" · ")), combineSources(aspmSources));
+            field(power, tr("ASPM and Clock PM"), aspmParts.join(QStringLiteral(" · ")),
+                  formatRichTooltip(aspmNotes, aspmSources));
         if (!latencyParts.isEmpty())
-            field(power, tr("Exit latency"), latencyParts.join(QStringLiteral(" · ")), cfg.source);
+            field(power, tr("Exit latency"), latencyParts.join(QStringLiteral(" · ")),
+                  formatRichTooltip({tr("Maximum time required for this device to exit ASPM L0s/L1 back to L0")}, {cfg.source}));
     }
 
-    // System, addressing, features, and AER (mostly unprivileged sysfs + root config flags).
     QStringList topologyParts;
+    QStringList topologyNotes;
     QStringList topologySources;
     const Attribute dmaBits = pcie.values.value("sysfs/dma_mask_bits");
     const Attribute coherentBits = pcie.values.value("sysfs/consistent_dma_mask_bits");
@@ -370,6 +512,7 @@ void PciePage::rebuild()
             topologyParts.append(tr("%1-bit DMA (%2-bit coherent)").arg(dmaBits.value, coherentBits.value));
         else
             topologyParts.append(tr("%1-bit DMA").arg(dmaBits.value));
+        appendTermNote(topologyNotes, QStringLiteral("term/DMA"));
         topologySources.append(pcie.sources.value("sysfs/dma_mask_bits"));
         if (coherentBits.state == ReadState::Available)
             topologySources.append(pcie.sources.value("sysfs/consistent_dma_mask_bits"));
@@ -377,6 +520,7 @@ void PciePage::rebuild()
     const Attribute iommu = pcie.values.value("sysfs/iommu_group");
     if (iommu.state == ReadState::Available) {
         topologyParts.append(tr("IOMMU group %1").arg(iommu.value));
+        appendTermNote(topologyNotes, QStringLiteral("term/IOMMU"));
         topologySources.append(pcie.sources.value("sysfs/iommu_group"));
     }
     const Attribute numa = pcie.values.value("sysfs/numa_node");
@@ -385,6 +529,7 @@ void PciePage::rebuild()
         const int node = numa.value.toInt(&ok);
         if (ok && node >= 0) {
             topologyParts.append(tr("NUMA node %1").arg(node));
+            appendTermNote(topologyNotes, QStringLiteral("term/NUMA"));
             topologySources.append(pcie.sources.value("sysfs/numa_node"));
         }
     }
@@ -395,14 +540,17 @@ void PciePage::rebuild()
     }
 
     QStringList featureParts;
+    QStringList featureNotes;
     QStringList featureSources;
     if (validType && cfg.busMaster) {
         featureParts.append(tr("Bus Mastering"));
+        appendTermNote(featureNotes, QStringLiteral("term/BusMaster"));
         featureSources.append(cfg.source);
     }
     const Attribute ari = pcie.values.value("sysfs/ari_enabled");
     if (ari.state == ReadState::Available && ari.value == "1") {
-        featureParts.append(tr("ARI enabled"));
+        featureParts.append(tr("ARI"));
+        appendTermNote(featureNotes, QStringLiteral("term/ARI"));
         featureSources.append(pcie.sources.value("sysfs/ari_enabled"));
     }
     const Attribute totalVfs = pcie.values.value("sysfs/sriov_totalvfs");
@@ -412,54 +560,81 @@ void PciePage::rebuild()
         if (ok && maxVf > 0) {
             const Attribute numVfs = pcie.values.value("sysfs/sriov_numvfs");
             featureParts.append(numVfs.state == ReadState::Available
-                ? tr("SR-IOV (%1 / %2 VFs)").arg(numVfs.value, totalVfs.value)
+                ? tr("SR-IOV (%1/%2 VFs)").arg(numVfs.value, totalVfs.value)
                 : tr("SR-IOV (up to %1 VFs)").arg(totalVfs.value));
+            appendTermNote(featureNotes, QStringLiteral("term/SR-IOV"));
             featureSources.append(pcie.sources.value("sysfs/sriov_totalvfs"));
             if (numVfs.state == ReadState::Available)
                 featureSources.append(pcie.sources.value("sysfs/sriov_numvfs"));
         }
     }
     if (validType && cfg.hasDevCap) {
-        if (cfg.extTagEnabled) featureParts.append(tr("Extended Tag"));
-        else if (cfg.extTagSupported) featureParts.append(tr("Extended Tag (supported)"));
-        if (cfg.relaxedOrdering) featureParts.append(tr("Relaxed Ordering"));
-        if (cfg.noSnoop) featureParts.append(tr("No Snoop"));
-        if (cfg.ltrSupported) featureParts.append(tr("LTR"));
+        if (cfg.extTagEnabled) {
+            featureParts.append(tr("Extended Tag"));
+            appendTermNote(featureNotes, QStringLiteral("term/ExtTag"));
+        } else if (cfg.extTagSupported) {
+            featureParts.append(tr("Extended Tag (supported)"));
+            appendTermNote(featureNotes, QStringLiteral("term/ExtTag"));
+        }
+        if (cfg.relaxedOrdering) {
+            featureParts.append(tr("Relaxed Ordering"));
+            appendTermNote(featureNotes, QStringLiteral("term/RelaxedOrdering"));
+        }
+        if (cfg.noSnoop) {
+            featureParts.append(tr("No Snoop"));
+            appendTermNote(featureNotes, QStringLiteral("term/NoSnoop"));
+        }
+        if (cfg.ltrSupported) {
+            featureParts.append(tr("LTR"));
+            appendTermNote(featureNotes, QStringLiteral("term/LTR"));
+        }
         if (cfg.extTagEnabled || cfg.extTagSupported || cfg.relaxedOrdering || cfg.noSnoop || cfg.ltrSupported)
             featureSources.append(cfg.source);
     }
     const Attribute bootVga = pcie.values.value("sysfs/boot_vga");
     if (bootVga.state == ReadState::Available && bootVga.value == "1") {
         featureParts.append(tr("Boot VGA"));
+        appendTermNote(featureNotes, QStringLiteral("term/BootVGA"));
         featureSources.append(pcie.sources.value("sysfs/boot_vga"));
     }
     const Attribute reset = pcie.values.value("sysfs/reset_method");
     if (reset.state == ReadState::Available) {
-        const QStringList methods = reset.value.split(' ', Qt::SkipEmptyParts);
-        if (!methods.isEmpty()) {
-            featureParts.append(tr("Reset: %1").arg(methods.join(QStringLiteral(", "))));
+        const QStringList rawMethods = reset.value.split(' ', Qt::SkipEmptyParts);
+        if (!rawMethods.isEmpty()) {
+            QStringList labels;
+            for (const QString &method : rawMethods) {
+                const QString key = QStringLiteral("reset/") + method;
+                labels.append(pcieTermLabel(key, method));
+                appendTermNote(featureNotes, key);
+            }
+            featureParts.append(tr("Reset: %1").arg(labels.join(QStringLiteral(", "))));
             featureSources.append(pcie.sources.value("sysfs/reset_method"));
         }
     }
 
     QStringList aerParts;
+    QStringList aerNotes;
     if (pcie.aer.present) {
+        appendTermNote(aerNotes, QStringLiteral("term/AER"));
         if (pcie.aer.correctable.present)
-            aerParts.append(formatAerBucket(tr("correctable"), pcie.aer.correctable, locale));
+            aerParts.append(formatAerBucket(tr("correctable"), pcie.aer.correctable, locale, aerNotes));
         if (pcie.aer.nonFatal.present)
-            aerParts.append(formatAerBucket(tr("non-fatal"), pcie.aer.nonFatal, locale));
+            aerParts.append(formatAerBucket(tr("non-fatal"), pcie.aer.nonFatal, locale, aerNotes));
         if (pcie.aer.fatal.present)
-            aerParts.append(formatAerBucket(tr("fatal"), pcie.aer.fatal, locale));
+            aerParts.append(formatAerBucket(tr("fatal"), pcie.aer.fatal, locale, aerNotes));
     }
 
     if (!topologyParts.isEmpty() || !featureParts.isEmpty() || !aerParts.isEmpty()) {
         auto *systemGroup = group(tr("System and addressing"));
         if (!topologyParts.isEmpty())
-            field(systemGroup, tr("DMA and topology"), topologyParts.join(QStringLiteral(" · ")), combineSources(topologySources));
+            field(systemGroup, tr("DMA and topology"), topologyParts.join(QStringLiteral(" · ")),
+                  formatRichTooltip(topologyNotes, topologySources));
         if (!featureParts.isEmpty())
-            field(systemGroup, tr("Features"), featureParts.join(QStringLiteral(" · ")), combineSources(featureSources));
+            field(systemGroup, tr("Features"), featureParts.join(QStringLiteral(" · ")),
+                  formatRichTooltip(featureNotes, featureSources));
         if (!aerParts.isEmpty())
-            field(systemGroup, tr("AER errors"), aerParts.join(QStringLiteral(" · ")), pcie.aer.source);
+            field(systemGroup, tr("AER errors"), aerParts.join(QStringLiteral(" · ")),
+                  formatRichTooltip(aerNotes, {pcie.aer.source}));
     }
 
     if (!internal) {

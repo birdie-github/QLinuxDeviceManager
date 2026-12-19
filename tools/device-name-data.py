@@ -63,14 +63,35 @@ def import_acpica(args):
     print(f"Wrote {len(names)} names ({len(overrides)} local captions/overrides)")
 
 
+def read_pcie_terms(path):
+    strings = set()
+    if not path.exists():
+        return strings
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        fields = line.split("\t")
+        if len(fields) != 3 or not fields[0].strip() or not fields[2].strip():
+            raise ValueError(f"{path}:{number}: invalid PCIe term entry")
+        if fields[1].strip() and fields[1].strip() != "-":
+            strings.add(fields[1].strip())
+        strings.add(fields[2].strip())
+    return strings
+
+
 def translations(args):
     names = read_names(DATA / "acpi-pnp.ids")
+    pcie_terms = read_pcie_terms(DATA / "pcie-terms.tsv")
     # Temporary extraction input only: no generated table is compiled or checked in.
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "device-name-captions.cpp"
-        path.write_text("".join('QT_TRANSLATE_NOOP("DeviceFunctions", '
-                        + json.dumps(label, ensure_ascii=False) + ');\n'
-                        for label in sorted(set(names.values()))), encoding="utf-8")
+        lines = ['QT_TRANSLATE_NOOP("DeviceFunctions", '
+                 + json.dumps(label, ensure_ascii=False) + ');\n'
+                 for label in sorted(set(names.values()))]
+        lines += ['QT_TRANSLATE_NOOP("PcieTerms", '
+                  + json.dumps(text, ensure_ascii=False) + ');\n'
+                  for text in sorted(pcie_terms)]
+        path.write_text("".join(lines), encoding="utf-8")
         subprocess.run([args.lupdate, str(ROOT / "src"), str(path),
                         "-locations", "none", "-ts", str(ROOT /
                         "resources/external/translations/qlinuxdevicemanager_en.ts")], check=True)

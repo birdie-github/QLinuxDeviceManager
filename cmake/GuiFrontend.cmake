@@ -201,8 +201,13 @@ install(FILES "${ACPI_NAME_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAM
 set(BLUETOOTH_SERVICE_FILE "${CMAKE_CURRENT_SOURCE_DIR}/resources/external/device-names/bluetooth-services.ids")
 configure_file("${BLUETOOTH_SERVICE_FILE}" "${CMAKE_CURRENT_BINARY_DIR}/bluetooth-services.ids" COPYONLY)
 install(FILES "${BLUETOOTH_SERVICE_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME})
+set(PCIE_TERMS_FILE "${CMAKE_CURRENT_SOURCE_DIR}/resources/external/device-names/pcie-terms.tsv")
+configure_file("${PCIE_TERMS_FILE}" "${CMAKE_CURRENT_BINARY_DIR}/pcie-terms.tsv" COPYONLY)
+install(FILES "${PCIE_TERMS_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME})
 target_compile_definitions(qlinuxdevicemanager PRIVATE
     QLDM_INSTALLED_BLUETOOTH_SERVICES="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/bluetooth-services.ids")
+target_compile_definitions(qlinuxdevicemanager PRIVATE
+    QLDM_INSTALLED_PCIE_TERMS="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/pcie-terms.tsv")
 target_compile_definitions(qlinuxdevicemanager PRIVATE
     QLDM_INSTALLED_ACPI_IDS="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/acpi-pnp.ids")
 target_link_libraries(qlinuxdevicemanager PRIVATE qldm-core)

@@ -1,0 +1,74 @@
+# PCIe terminology, kernel token display labels, and GUI hover descriptions.
+# Format: key<TAB>label<TAB>description
+# Blank lines and lines starting with # are ignored. Use "-" as label to keep the raw key/token.
+
+# Reset methods (/sys/bus/pci/devices/.../reset_method)
+reset/flr	FLR	FLR — Function-Level Reset (resets only this PCIe function)
+reset/pm	PM (D3hot)	PM (D3hot) — Power-management reset via D0→D3hot→D0 transition
+reset/bus	Bus	Bus — Secondary bus reset via the upstream bridge
+reset/acpi	ACPI	ACPI — Firmware-controlled ACPI reset (_RST)
+reset/device_specific	Device-specific	Device-specific — Driver-implemented hardware reset
+reset/cxl	CXL	CXL — Compute Express Link reset
+
+# PCIe Extended Capabilities (PCIe Base Specification, 0x100-0xffc)
+extcap/AER	-	AER — Advanced Error Reporting
+extcap/ACS	-	ACS — Access Control Services (peer-to-peer and IOMMU isolation)
+extcap/ARI	-	ARI — Alternative Routing-ID Interpretation
+extcap/ATS	-	ATS — Address Translation Services
+extcap/SR-IOV	-	SR-IOV — Single Root I/O Virtualization
+extcap/PRI	-	PRI — Page Request Interface
+extcap/TPH	-	TPH — TLP Processing Hints
+extcap/LTR	-	LTR — Latency Tolerance Reporting
+extcap/PASID	-	PASID — Process Address Space ID
+extcap/DPC	-	DPC — Downstream Port Containment
+extcap/L1 PM Substates	-	L1 PM Substates — Deep L1.1 / L1.2 link power-saving states
+extcap/PTM	-	PTM — Precision Time Measurement
+extcap/Resizable BAR	-	Resizable BAR — Negotiable PCIe memory aperture size
+extcap/VF Resizable BAR	-	VF Resizable BAR — Resizable BAR for SR-IOV virtual functions
+extcap/DOE	-	DOE — Data Object Exchange
+extcap/IDE	-	IDE — Integrity and Data Encryption
+
+# PCI power states (/sys/bus/pci/devices/.../power_state)
+power/D0	-	D0 — Fully powered and operational
+power/D1	-	D1 — Intermediate low-power state
+power/D2	-	D2 — Intermediate low-power state
+power/D3hot	-	D3hot — Low-power sleep state with main power present
+power/D3cold	-	D3cold — Main power removed; auxiliary power only
+
+# AER error counters (/sys/bus/pci/devices/.../aer_dev_*)
+aer/RxErr	-	RxErr — Physical layer receiver error
+aer/BadTLP	-	BadTLP — Bad Transaction Layer Packet
+aer/BadDLLP	-	BadDLLP — Bad Data Link Layer Packet
+aer/Rollover	-	Rollover — Replay number rollover
+aer/Timeout	-	Timeout — Replay timer timeout
+aer/DLP	-	DLP — Data Link Protocol error
+aer/CmpltTO	-	CmpltTO — Completion timeout
+aer/MalfTLP	-	MalfTLP — Malformed Transaction Layer Packet
+aer/UnsupReq	-	UnsupReq — Unsupported request
+aer/RxOF	-	RxOF — Receiver buffer overflow
+aer/HeaderOF	-	HeaderOF — Header log overflow
+aer/ECRC	-	ECRC — End-to-End CRC check failure
+aer/ACSViol	-	ACSViol — Access Control Services violation
+
+# General PCIe terms and feature flags
+term/MPS	-	MPS — Maximum Payload Size per PCIe Transaction Layer Packet
+term/MRRS	-	MRRS — Maximum Read Request Size the device may issue
+term/ASPM	-	ASPM — Active State Power Management (L0s/L1 link idle states; L1.1/L1.2 deep substates)
+term/ClockPM	-	Clock PM — Reference clock power management via CLKREQ#
+term/RuntimePM	-	Runtime PM — Linux kernel runtime power management status
+term/D3coldPolicy	-	D3cold — Deepest PCI power state where main power is removed during suspend
+term/DMA	-	DMA — Direct Memory Access physical address width configured by the driver
+term/IOMMU	-	IOMMU group — Hardware DMA isolation unit used by the kernel and VFIO passthrough
+term/NUMA	-	NUMA node — Memory/CPU locality domain closest to this PCIe root complex
+term/BusMaster	-	Bus Mastering — Device is allowed to initiate DMA transfers on the PCIe bus
+term/ARI	-	ARI — Alternative Routing-ID Interpretation (supports up to 256 functions per bus)
+term/SR-IOV	-	SR-IOV — Single Root I/O Virtualization (active / maximum virtual functions)
+term/ExtTag	-	Extended Tag — 8-bit transaction tags allowing more outstanding PCIe requests
+term/RelaxedOrdering	-	Relaxed Ordering — Device may relax strict PCI transaction ordering rules
+term/NoSnoop	-	No Snoop — Device may request cache-coherency bypass on DMA transfers
+term/LTR	-	LTR — Latency Tolerance Reporting
+term/BootVGA	-	Boot VGA — Primary display adapter initialized by system firmware at boot
+term/AER	-	AER — PCIe Advanced Error Reporting counters recorded by Linux since boot
+term/HotPlug	-	Hot-Plug — Slot supports hot insertion and removal
+term/HotPlugSurprise	-	Hot-Plug Surprise — Device may be removed without prior OS notification
+term/SlotPowerLimit	-	Slot Power Limit — Maximum power supplied by this slot as declared by firmware
