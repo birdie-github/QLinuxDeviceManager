@@ -272,6 +272,8 @@ QString normalizeTransportToken(const QString &raw)
     if (lower == QLatin1String("usb")) return QStringLiteral("USB");
     if (lower == QLatin1String("scsi")) return QStringLiteral("SCSI");
     if (lower == QLatin1String("mmc")) return QStringLiteral("MMC");
+    if (lower == QLatin1String("sd")) return QStringLiteral("SD");
+    if (lower == QLatin1String("sdcombo")) return QStringLiteral("SD Combo");
     if (lower == QLatin1String("sdio")) return QStringLiteral("SDIO");
     if (lower == QLatin1String("ieee1394")) return QStringLiteral("FireWire");
     if (lower == QLatin1String("virtio")) return QStringLiteral("Virtio");
@@ -353,7 +355,7 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const StorageEnti
     QStringList modelSources, vendorSources;
     bool hasModel = false, hasVendor = false;
     const QString modelText = collectFactText(entity,
-        {"model", "hardware/model", "ID_MODEL", "org.freedesktop.UDisks2.Drive/Model"}, modelSources, hasModel);
+        {"model", "hardware/model", "mmc/name", "ID_MODEL", "org.freedesktop.UDisks2.Drive/Model"}, modelSources, hasModel);
     const QString vendorText = collectFactText(entity,
         {"hardware/vendor", "ID_VENDOR", "org.freedesktop.UDisks2.Drive/Vendor"}, vendorSources, hasVendor);
     const QString unavailable = tr("Unavailable");
@@ -375,10 +377,33 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const StorageEnti
         idFields.append({tr("Model"), combined, allSources.join('\n')});
     }
 
-    fact(idFields, entity, "Firmware revision",
-         {"firmware_rev", "hardware/firmware_rev", "hardware/rev", "ID_REVISION", "org.freedesktop.UDisks2.Drive/Revision"});
+    QStringList mmcRevSources;
+    const QString mmcFw = rawAvailable(entity, QStringLiteral("mmc/fwrev"), &mmcRevSources);
+    const QString mmcHw = rawAvailable(entity, QStringLiteral("mmc/hwrev"), &mmcRevSources);
+    if (!mmcFw.isEmpty() || !mmcHw.isEmpty()) {
+        QStringList revParts;
+        if (!mmcFw.isEmpty()) revParts.append(tr("FW %1").arg(mmcFw));
+        if (!mmcHw.isEmpty()) revParts.append(tr("HW %1").arg(mmcHw));
+        idFields.append({tr("Firmware / Hardware rev"), revParts.join(QStringLiteral(" · ")), mmcRevSources.join('\n')});
+    } else {
+        fact(idFields, entity, "Firmware revision",
+             {"firmware_rev", "hardware/firmware_rev", "hardware/rev", "ID_REVISION", "org.freedesktop.UDisks2.Drive/Revision"});
+    }
     fact(idFields, entity, "Serial number",
-         {"serial", "hardware/serial", "ID_SERIAL_SHORT", "org.freedesktop.UDisks2.Drive/Serial"});
+         {"serial", "hardware/serial", "mmc/serial", "ID_SERIAL_SHORT", "org.freedesktop.UDisks2.Drive/Serial"});
+
+    // MMC / SD / eMMC card metadata (manfid, oemid, OCR, manufacture date)
+    QStringList cardParts, cardSources;
+    const QString mmcManf = rawAvailable(entity, QStringLiteral("mmc/manfid"), &cardSources);
+    const QString mmcOem = rawAvailable(entity, QStringLiteral("mmc/oemid"), &cardSources);
+    const QString mmcOcr = rawAvailable(entity, QStringLiteral("mmc/ocr"), &cardSources);
+    const QString mmcDate = rawAvailable(entity, QStringLiteral("mmc/date"), &cardSources);
+    if (!mmcManf.isEmpty()) cardParts.append(tr("Manf %1").arg(mmcManf));
+    if (!mmcOem.isEmpty()) cardParts.append(tr("OEM %1").arg(mmcOem));
+    if (!mmcOcr.isEmpty()) cardParts.append(tr("OCR %1").arg(mmcOcr));
+    if (!mmcDate.isEmpty()) cardParts.append(tr("Manufactured %1").arg(mmcDate));
+    if (!cardParts.isEmpty())
+        idFields.append({tr("Card metadata"), cardParts.join(QStringLiteral(" · ")), cardSources.join('\n')});
 
     // Identifiers (NSID, WWN / EUI-64 / NGUID / WWID, Subsystem NQN)
     QStringList idParts, idTip, idSources;
@@ -453,13 +478,24 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const StorageEnti
     if (!transParts.isEmpty())
         ifaceFields.append({tr("Transport"), transParts.join(QStringLiteral(" · ")), transSources.join('\n'), transTip.join('\n')});
 
-    // Media (solid-state / HDD + RPM + fixed/removable + media available + read-only)
+    // Media (optical / solid-state / HDD + RPM + fixed/removable + media available + read-only)
+    static const QRegularExpression srNameRe(QStringLiteral("^sr[0-9]+$"));
+    QStringList optSources;
+    const QString optCapsRaw = rawAvailable(entity, QStringLiteral("optical/capabilities"), &optSources);
+    const QString optProfilesRaw = rawAvailable(entity, QStringLiteral("optical/profiles"), &optSources);
+    const QString optSpeedRaw = rawAvailable(entity, QStringLiteral("optical/speed"), &optSources);
+    const QString optSlotsRaw = rawAvailable(entity, QStringLiteral("optical/slots"), &optSources);
+    const bool isOptical = !optCapsRaw.isEmpty() || !optProfilesRaw.isEmpty() || !optSpeedRaw.isEmpty()
+        || srNameRe.match(QFileInfo(entity.id).fileName()).hasMatch();
+
     QStringList mediaParts, mediaSources;
     const QString rotational = rawAvailable(entity, QStringLiteral("queue/rotational"), &mediaSources);
     const QString udisksRpm = rawAvailable(entity, QStringLiteral("org.freedesktop.UDisks2.Drive/RotationRate"), &mediaSources);
     const QString ataRpm = rawAvailable(entity, QStringLiteral("ID_ATA_ROTATION_RATE_RPM"), &mediaSources);
     const qulonglong rpmVal = !udisksRpm.isEmpty() ? udisksRpm.toULongLong() : ataRpm.toULongLong();
-    if (rpmVal > 0) {
+    if (isOptical) {
+        mediaParts.append(tr("Optical drive"));
+    } else if (rpmVal > 0) {
         mediaParts.append(tr("Rotational HDD · %1 RPM").arg(QLocale().toString(rpmVal)));
     } else if (rotational == QLatin1String("1")) {
         mediaParts.append(tr("Rotational HDD"));
@@ -484,6 +520,39 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const StorageEnti
     if (ro == QLatin1String("1")) mediaParts.append(tr("Read-only"));
     if (!mediaParts.isEmpty())
         ifaceFields.append({tr("Media"), mediaParts.join(QStringLiteral(" · ")), mediaSources.join('\n')});
+
+    // Optical drive formats and capabilities
+    if (isOptical && (!optCapsRaw.isEmpty() || !optProfilesRaw.isEmpty() || !optSpeedRaw.isEmpty())) {
+        bool capOk = false;
+        const quint32 capsMask = optCapsRaw.toUInt(&capOk, 16);
+        const QStringList profiles = optProfilesRaw.isEmpty()
+            ? QStringList() : optProfilesRaw.split(QLatin1Char(','), Qt::SkipEmptyParts);
+        const OpticalCapabilitiesDisplay optDisplay = formatOpticalCapabilities(
+            capOk ? capsMask : 0U, profiles, optSpeedRaw.toInt(), optSlotsRaw.toInt());
+        const QString optTip = capOk ? tr("CDROM_GET_CAPABILITY mask: %1").arg(optCapsRaw) : QString();
+        if (!optDisplay.formats.isEmpty())
+            ifaceFields.append({tr("Optical formats"), optDisplay.formats, optSources.join('\n'), optTip});
+        if (!optDisplay.features.isEmpty())
+            ifaceFields.append({tr("Drive capabilities"), optDisplay.features, optSources.join('\n'), optTip});
+    }
+
+    // eMMC health summary (EXT_CSD pre_eol_info & life_time)
+    QStringList mmcHealthParts, mmcHealthTip, mmcHealthSources;
+    const QString mmcPreEol = rawAvailable(entity, QStringLiteral("mmc/pre_eol_info"), &mmcHealthSources);
+    const QString mmcLife = rawAvailable(entity, QStringLiteral("mmc/life_time"), &mmcHealthSources);
+    if (!mmcPreEol.isEmpty()) {
+        mmcHealthParts.append(tr("Pre-EOL: %1").arg(formatMmcPreEolInfo(mmcPreEol)));
+        mmcHealthTip.append(tr("Raw pre_eol_info (EXT_CSD[267]): %1").arg(mmcPreEol));
+    }
+    if (!mmcLife.isEmpty()) {
+        mmcHealthParts.append(tr("Life time: %1").arg(formatMmcLifeTime(mmcLife)));
+        mmcHealthTip.append(tr("Raw life_time (EXT_CSD[268..269]): %1").arg(mmcLife));
+    }
+    if (!mmcHealthParts.isEmpty()) {
+        mmcHealthTip.append(tr("JEDEC JESD84-B51 eMMC health estimate reported by card firmware."));
+        ifaceFields.append({tr("eMMC health"), mmcHealthParts.join(QStringLiteral(" · ")),
+                            mmcHealthSources.join('\n'), mmcHealthTip.join('\n')});
+    }
 
     // NVMe queues
     QStringList nvmeQParts, nvmeQTip, nvmeQSources;
@@ -711,7 +780,24 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
         StorageDisplayRow row;
         row.id = selectedPath;
         row.name = entities.contains(selectedPath) ? name(entities.value(selectedPath)) : QFileInfo(selectedPath).fileName();
-        row.fields.append({tr("Cached health"), tr("Unavailable"), tr("No supported cached drive health in this snapshot")});
+        QStringList eolSources, lifeSources;
+        const QString preEol = rawAvailable(selected, QStringLiteral("mmc/pre_eol_info"), &eolSources);
+        const QString life = rawAvailable(selected, QStringLiteral("mmc/life_time"), &lifeSources);
+        if (!preEol.isEmpty() || !life.isEmpty()) {
+            row.kind = tr("eMMC health");
+            QVector<StorageDisplayField> mmcFields;
+            if (!preEol.isEmpty()) {
+                mmcFields.append({tr("Pre-EOL status"), formatMmcPreEolInfo(preEol), eolSources.join('\n'),
+                                  tr("Raw EXT_CSD[267] value: %1 (Normal: <80% reserved blocks consumed)").arg(preEol)});
+            }
+            if (!life.isEmpty()) {
+                mmcFields.append({tr("Device life time"), formatMmcLifeTime(life), lifeSources.join('\n'),
+                                  tr("Raw EXT_CSD[268..269] values: %1 (JEDEC JESD84-B51 estimate)").arg(life)});
+            }
+            row.healthGroups.append({tr("eMMC health (EXT_CSD)"), mmcFields});
+        } else {
+            row.fields.append({tr("Cached health"), tr("Unavailable"), tr("No supported cached drive health in this snapshot")});
+        }
         result.health.append(row);
     }
     const auto byName = [](const StorageDisplayRow &a, const StorageDisplayRow &b) {

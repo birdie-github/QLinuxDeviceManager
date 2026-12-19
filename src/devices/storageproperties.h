@@ -1,6 +1,7 @@
 #pragma once
 
 #include "device.h"
+#include <QStringList>
 
 // Owned metadata only. Relationships are explicit edges, never capacity totals.
 struct StorageField {
@@ -43,3 +44,24 @@ struct StorageProperties {
 // Worker only. cachedService=false is used by deep search to avoid repeated
 // service snapshots; it still searches native metadata and storage relations.
 StorageProperties collectStorageProperties(const Device &device, bool cachedService);
+
+// Edge-case storage helpers (MMC/SD/eMMC and optical drives).
+struct OpticalDriveInfo {
+    bool found = false;
+    quint32 capabilities = 0;
+    int speed = 0;
+    int slotCount = 0;
+};
+
+struct OpticalCapabilitiesDisplay {
+    QString formats;
+    QString features;
+};
+
+void collectMmcDeviceAttrs(StorageEntity &entity, const QString &mmcDir);
+QString formatMmcLifeTime(const QString &raw);
+QString formatMmcPreEolInfo(const QString &raw);
+OpticalDriveInfo parseProcCdromInfo(const QString &text, const QString &sysname);
+OpticalCapabilitiesDisplay formatOpticalCapabilities(quint32 caps,
+                                                     const QStringList &udevProfiles = {},
+                                                     int speed = 0, int slotCount = 0);
