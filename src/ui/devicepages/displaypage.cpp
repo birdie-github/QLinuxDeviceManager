@@ -109,7 +109,7 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
         const auto hardwareField = [&](QGridLayout *form, const QString &caption, const QString &key) {
             field(form, caption, hardwareValue(key), monitor.sources.value(key));
         };
-        auto *identity = group(tr("Monitor hardware (reported)"));
+        auto *identity = group(tr("Panel"));
         QString descriptorStatus;
         if (monitor.descriptor.state == ReadState::Available) {
             descriptorStatus = monitor.values.contains("warnings") ? tr("Decoded with conformance warnings") : tr("Decoded by libdisplay-info");
@@ -220,7 +220,7 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
             field(identity, tr("Display size"), sizeText, sizeSource);
             if (monitor.values.contains("warnings")) hardwareField(identity, tr("Conformance warnings"), "warnings");
 
-            auto *capabilities = group(tr("Monitor input & capabilities (reported)"));
+            auto *capabilities = group(tr("Input and capabilities"));
             const Attribute digital = monitor.values.value("digital");
             const Attribute iface = monitor.values.value("interface");
             const Attribute depth = monitor.values.value("depth");
@@ -269,7 +269,7 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
                 }
             }
             if (!syncParts.isEmpty()) {
-                field(capabilities, tr("Sync & clock"), syncParts.join(QStringLiteral(" · ")),
+                field(capabilities, tr("Sync and clock"), syncParts.join(QStringLiteral(" · ")),
                       combineSources({monitor.sources.value("range_vert"), monitor.sources.value("range_horiz"),
                                       monitor.sources.value("max_pixel_clock")}));
             }
@@ -330,7 +330,7 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
                 || colorimetry.state == ReadState::Available
                 || monitor.hdr.hasStaticMetadata || monitor.hdr.hdr10Plus || monitor.hdr.dolbyVision;
             if (hasColorOrHdr) {
-                auto *colorGroup = group(tr("Color & HDR (reported)"));
+                auto *colorGroup = group(tr("Color and HDR"));
                 if (gamma.state == ReadState::Available) {
                     bool ok = false;
                     const double value = gamma.value.toDouble(&ok);
@@ -408,7 +408,7 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
             }
 
             if (monitor.audio.basicAudio || !monitor.audio.speakers.isEmpty() || !monitor.audio.formats.isEmpty()) {
-                auto *audioGroup = group(tr("Display audio (reported)"));
+                auto *audioGroup = group(tr("Audio"));
                 const QString audioSource = monitor.sources.value("audio");
                 if (!monitor.audio.speakers.isEmpty())
                     field(audioGroup, tr("Speakers"), formatSpeakerLayout(monitor.audio.speakers), audioSource);
