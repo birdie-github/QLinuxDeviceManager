@@ -1,7 +1,7 @@
 #include "mainwindow.h"
 #include "propertypage.h"
 #include "aboutdialog.h"
-#include "treeexport.h"
+#include "reportexport.h"
 #ifdef QLDM_ENABLE_DONATION_BUTTON
 #include "donatebutton.h"
 #include <QDesktopServices>
@@ -111,11 +111,11 @@ MainWindow::MainWindow()
     systemInfo->setToolTip(tr("Show System Information"));
     systemInfo->setShortcut(QKeySequence(Qt::ALT | Qt::Key_I));
     connect(systemInfo, &QAction::triggered, this, &MainWindow::openSystemInformation);
-    auto *exportTree = file->addAction(tr("Export device tree…"));
-    connect(exportTree, &QAction::triggered, this, [this] {
+    auto *exportReport = file->addAction(tr("Export…"));
+    connect(exportReport, &QAction::triggered, this, [this] {
         if (filterTimer_.isActive()) applyFilter();
-        exportDeviceTree(tree_, DeviceModel::viewLabel(model_->view()), filterEdit_->text().trimmed(),
-                         IconTheme::instance().theme().startsWith("Icons8", Qt::CaseInsensitive));
+        runExportDialog(this, tree_, DeviceModel::viewLabel(model_->view()), filterEdit_->text().trimmed(),
+                        IconTheme::instance().theme().startsWith("Icons8", Qt::CaseInsensitive));
     });
     file->addSeparator();
     auto *quit = file->addAction(tr("&Quit"));

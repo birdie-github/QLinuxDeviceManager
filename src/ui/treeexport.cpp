@@ -80,6 +80,12 @@ TreeExportSnapshot capture(const QTreeView &tree, const QString &view, const QSt
 }
 }
 
+TreeExportSnapshot captureTreeExportSnapshot(const QTreeView &tree, const QString &view,
+                                             const QString &query, bool icons8)
+{
+    return capture(tree, view, query, icons8);
+}
+
 QByteArray treeExportText(const TreeExportSnapshot &snapshot)
 {
     QByteArray output;

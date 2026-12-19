@@ -133,6 +133,12 @@ if(BUILD_TESTING)
         target_include_directories(tree-export-test PRIVATE src/ui)
         target_link_libraries(tree-export-test PRIVATE Qt6::Widgets)
         add_test(NAME tree-export COMMAND tree-export-test)
+        add_executable(report-export-test tests/report-export.cpp
+            src/ui/reportexport.h src/ui/reportexport.cpp
+            src/ui/treeexport.h src/ui/treeexport.cpp)
+        target_include_directories(report-export-test PRIVATE src/ui)
+        target_link_libraries(report-export-test PRIVATE qldm-core Qt6::Widgets)
+        add_test(NAME report-export COMMAND report-export-test)
         add_executable(camera-properties-test tests/camera-properties.cpp
             src/devices/cameraproperties.cpp src/devices/cameraproperties.h)
         target_link_libraries(camera-properties-test PRIVATE qldm-core PkgConfig::V4L2)
@@ -324,7 +330,7 @@ endif()
 # Apply the declared Qt baseline's API checks to project executables and fixture targets.
 foreach(qldm_target IN ITEMS qlinuxdevicemanager monitor-state-test device-events-test
         device-rules-test device-resources-test device-search-test system-properties-test system-report-test
-        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test power-supply-properties-test storage-media-test network-properties-test camera-properties-test smbios-test tree-export-test)
+        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test power-supply-properties-test storage-media-test network-properties-test camera-properties-test smbios-test tree-export-test report-export-test)
     if(TARGET ${qldm_target})
         target_compile_definitions(${qldm_target} PRIVATE QT_ENABLE_STRICT_MODE_UP_TO=${APP_QT_STRICT_VERSION})
     endif()

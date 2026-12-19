@@ -780,7 +780,7 @@ SmbiosTable collectSmbiosTable()
     SmbiosTable table;
     QString dmiPath = QStringLiteral("/sys/firmware/dmi/tables/DMI");
     QString entryPath = QStringLiteral("/sys/firmware/dmi/tables/smbios_entry_point");
-    // Temporary testing override: prefer a "DMI" file next to the executable if present.
+    // Optional local override: if a DMI file sits next to the binary, load it for offline inspection.
     if (QCoreApplication::instance()) {
         const QString localDmi = QCoreApplication::applicationDirPath() + QStringLiteral("/DMI");
         if (QFile::exists(localDmi)) {

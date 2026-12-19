@@ -19,6 +19,8 @@ struct TreeExportSnapshot {
     bool icons8 = false; // Capture selected-theme attribution before the file dialog.
 };
 
+TreeExportSnapshot captureTreeExportSnapshot(const QTreeView &tree, const QString &view,
+                                             const QString &query, bool icons8);
 QByteArray treeExportText(const TreeExportSnapshot &snapshot);
 QByteArray treeExportHtml(const TreeExportSnapshot &snapshot);
 // Captures current model labels and resolved icons synchronously, before opening the save dialog.
