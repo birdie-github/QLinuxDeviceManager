@@ -62,7 +62,7 @@ jobs:
             -DBUILD_TESTING=OFF -DKMOD=ON -DUDISKS2=ON -DDISPLAY_INFO=ON -DAUDIO=ON
           cmake --build _build --parallel "$(nproc)"
           # A missing optional dependency must fail the AppImage build.
-          nm --defined-only _build/qlinuxdevicemanager | grep -E ' T evd_decode$'
+          nm --defined-only _build/qlinuxdevicemanager | grep -E ' [Tt] evd_decode$'
           DESTDIR="$PWD/_build/AppDir" cmake --install _build
           install -Dm644 LICENSE _build/AppDir/usr/share/licenses/QLinuxDeviceManager/LICENSE
           install -Dm644 _efivardecode/LICENSE _build/AppDir/usr/share/licenses/libefivardecode/LICENSE
