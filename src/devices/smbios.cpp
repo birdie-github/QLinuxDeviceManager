@@ -324,8 +324,10 @@ QString formatPciBdf(quint16 seg, quint8 bus, quint8 devfn)
         .arg(devfn & 0x07);
 }
 
-QString decodeRecordSummary(quint8 type, const QByteArray &body, const QStringList &strings, QString &details)
+void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &strings)
 {
+    const quint8 type = rec.type;
+    QString &details = rec.details;
     const auto str = [&](int off) -> QString {
         const quint8 idx = u8At(body, off);
         if (idx == 0 || idx > strings.size()) return {};
@@ -343,17 +345,29 @@ QString decodeRecordSummary(quint8 type, const QByteArray &body, const QStringLi
         }
         return out;
     };
+    const auto addPart = [&](const QString &text) {
+        if (!text.isEmpty())
+            rec.summarySegments.append({text, {}, false});
+    };
+    const auto addSensitiveValue = [&](const QString &value) {
+        if (!value.isEmpty() && !rec.sensitiveValues.contains(value))
+            rec.sensitiveValues.append(value);
+    };
+    const auto addSerial = [&](const QString &ser) {
+        if (ser.isEmpty()) return;
+        rec.summarySegments.append({trDmi("Serial %1"), ser, true});
+        addSensitiveValue(ser);
+    };
     const QLocale locale;
-    QStringList parts;
 
     switch (type) {
     case 0: { // BIOS Information
         const QString vendor = cleanStr(0x04);
         const QString ver = cleanStr(0x05);
         const QString date = cleanStr(0x08);
-        if (!vendor.isEmpty()) parts.append(vendor);
-        if (!ver.isEmpty()) parts.append(trDmi("Version %1").arg(ver));
-        if (!date.isEmpty()) parts.append(date);
+        if (!vendor.isEmpty()) addPart(vendor);
+        if (!ver.isEmpty()) addPart(trDmi("Version %1").arg(ver));
+        if (!date.isEmpty()) addPart(date);
         quint64 romBytes = 0;
         if (body.size() >= 0x12) {
             const quint8 rom = u8At(body, 0x09);
@@ -367,9 +381,9 @@ QString decodeRecordSummary(quint8 type, const QByteArray &body, const QStringLi
                 else if (unit == 1) romBytes = val * 1024ULL * 1024ULL * 1024ULL;
             }
         }
-        if (romBytes > 0) parts.append(trDmi("%1 ROM").arg(formatIecBytes(romBytes)));
+        if (romBytes > 0) addPart(trDmi("%1 ROM").arg(formatIecBytes(romBytes)));
         if (body.size() >= 0x14 && (u8At(body, 0x13) & 0x08u))
-            parts.append(QStringLiteral("UEFI"));
+            addPart(QStringLiteral("UEFI"));
         break;
     }
     case 1: { // System Information
@@ -379,11 +393,11 @@ QString decodeRecordSummary(quint8 type, const QByteArray &body, const QStringLi
         const QString ser = cleanStr(0x07);
         const QString sku = body.size() >= 0x1a ? cleanStr(0x19) : QString();
         const QString fam = body.size() >= 0x1b ? cleanStr(0x1a) : QString();
-        if (!mfg.isEmpty()) parts.append(mfg);
-        if (!prod.isEmpty()) parts.append(prod);
-        if (!ver.isEmpty()) parts.append(ver);
-        if (!sku.isEmpty()) parts.append(trDmi("SKU %1").arg(sku));
-        if (!ser.isEmpty()) parts.append(trDmi("Serial %1").arg(ser));
+        if (!mfg.isEmpty()) addPart(mfg);
+        if (!prod.isEmpty()) addPart(prod);
+        if (!ver.isEmpty()) addPart(ver);
+        if (!sku.isEmpty()) addPart(trDmi("SKU %1").arg(sku));
+        addSerial(ser);
         if (!fam.isEmpty()) details = trDmi("Family: %1").arg(fam);
         break;
     }
@@ -392,55 +406,55 @@ QString decodeRecordSummary(quint8 type, const QByteArray &body, const QStringLi
         const QString prod = cleanStr(0x05);
         const QString ver = cleanStr(0x06);
         const QString ser = cleanStr(0x07);
-        if (!mfg.isEmpty()) parts.append(mfg);
-        if (!prod.isEmpty()) parts.append(prod);
-        if (!ver.isEmpty()) parts.append(trDmi("Rev %1").arg(ver));
-        if (!ser.isEmpty()) parts.append(trDmi("Serial %1").arg(ser));
+        if (!mfg.isEmpty()) addPart(mfg);
+        if (!prod.isEmpty()) addPart(prod);
+        if (!ver.isEmpty()) addPart(trDmi("Rev %1").arg(ver));
+        addSerial(ser);
         break;
     }
     case 3: { // Chassis
         const QString mfg = cleanStr(0x04);
         const QString ch = smbiosChassisName(u8At(body, 0x05));
         const QString ser = cleanStr(0x07);
-        if (!mfg.isEmpty()) parts.append(mfg);
-        if (!ch.isEmpty()) parts.append(ch);
-        if (!ser.isEmpty()) parts.append(trDmi("Serial %1").arg(ser));
+        if (!mfg.isEmpty()) addPart(mfg);
+        if (!ch.isEmpty()) addPart(ch);
+        addSerial(ser);
         break;
     }
     case 4: { // Processor
         const QString ver = cleanStr(0x10);
         const QString sock = cleanStr(0x04);
         const QString sockType = body.size() >= 0x33 ? cleanStr(0x32) : QString();
-        if (!ver.isEmpty()) parts.append(ver);
+        if (!ver.isEmpty()) addPart(ver);
         if (!sockType.isEmpty() && !sock.isEmpty() && sockType != sock)
-            parts.append(trDmi("Socket %1 (%2)").arg(sockType, sock));
+            addPart(trDmi("Socket %1 (%2)").arg(sockType, sock));
         else if (!sockType.isEmpty())
-            parts.append(trDmi("Socket %1").arg(sockType));
+            addPart(trDmi("Socket %1").arg(sockType));
         else if (!sock.isEmpty())
-            parts.append(trDmi("Socket %1").arg(sock));
+            addPart(trDmi("Socket %1").arg(sock));
         if (body.size() >= 0x26) {
             const quint16 cores = (u8At(body, 0x23) == 0xff && body.size() >= 0x2c)
                 ? u16At(body, 0x2a) : u8At(body, 0x23);
             const quint16 threads = (u8At(body, 0x25) == 0xff && body.size() >= 0x30)
                 ? u16At(body, 0x2e) : u8At(body, 0x25);
             if (cores > 0 && threads > 0)
-                parts.append(trDmi("%1 cores / %2 threads").arg(cores).arg(threads));
+                addPart(trDmi("%1 cores / %2 threads").arg(cores).arg(threads));
             else if (cores > 0)
-                parts.append(trDmi("%1 cores").arg(cores));
+                addPart(trDmi("%1 cores").arg(cores));
         }
         const quint16 maxMhz = u16At(body, 0x14);
         const quint16 curMhz = u16At(body, 0x16);
-        if (maxMhz > 0) parts.append(trDmi("Max %1 MHz").arg(locale.toString(maxMhz)));
+        if (maxMhz > 0) addPart(trDmi("Max %1 MHz").arg(locale.toString(maxMhz)));
         if (curMhz > 0) details = trDmi("Current speed: %1 MHz").arg(locale.toString(curMhz));
         break;
     }
     case 7: { // Cache
         const QString desig = cleanStr(0x04);
-        if (!desig.isEmpty()) parts.append(desig);
+        if (!desig.isEmpty()) addPart(desig);
         if (body.size() >= 0x0b) {
             const quint16 cfg = u16At(body, 0x05);
             const int level = (cfg & 0x07u) + 1;
-            if (desig.isEmpty()) parts.append(QStringLiteral("L%1").arg(level));
+            if (desig.isEmpty()) addPart(QStringLiteral("L%1").arg(level));
             quint64 instBytes = 0;
             const quint16 inst16 = u16At(body, 0x09);
             if (inst16 == 0xffff && body.size() >= 0x1b) {
@@ -451,7 +465,7 @@ QString decodeRecordSummary(quint8 type, const QByteArray &body, const QStringLi
                 const quint64 gran = (inst16 & 0x8000u) ? 65536ULL : 1024ULL;
                 instBytes = static_cast<quint64>(inst16 & 0x7fffu) * gran;
             }
-            if (instBytes > 0) parts.append(formatIecBytes(instBytes));
+            if (instBytes > 0) addPart(formatIecBytes(instBytes));
         }
         break;
     }
@@ -462,56 +476,57 @@ QString decodeRecordSummary(quint8 type, const QByteArray &body, const QStringLi
         const QString extConn = smbiosPortConnectorName(u8At(body, 0x07));
         const QString portType = smbiosPortTypeName(u8At(body, 0x08));
         if (!extRef.isEmpty() && !intRef.isEmpty() && extRef.compare(intRef, Qt::CaseInsensitive) != 0)
-            parts.append(QStringLiteral("%1 (%2)").arg(extRef, intRef));
+            addPart(QStringLiteral("%1 (%2)").arg(extRef, intRef));
         else if (!extRef.isEmpty())
-            parts.append(extRef);
+            addPart(extRef);
         else if (!intRef.isEmpty())
-            parts.append(intRef);
-        if (!portType.isEmpty()) parts.append(portType);
+            addPart(intRef);
+        if (!portType.isEmpty()) addPart(portType);
         const QString conn = !extConn.isEmpty() ? extConn : intConn;
         if (!conn.isEmpty() && conn.compare(portType, Qt::CaseInsensitive) != 0)
-            parts.append(conn);
+            addPart(conn);
         break;
     }
     case 9: { // System Slot
         const QString desig = cleanStr(0x04);
         const QString usage = smbiosSlotUsageName(u8At(body, 0x07));
-        if (!desig.isEmpty()) parts.append(desig);
-        if (!usage.isEmpty()) parts.append(usage);
+        if (!desig.isEmpty()) addPart(desig);
+        if (!usage.isEmpty()) addPart(usage);
         if (body.size() >= 0x11) {
             const QString bdf = formatPciBdf(u16At(body, 0x0d), u8At(body, 0x0f), u8At(body, 0x10));
-            if (!bdf.isEmpty()) parts.append(QStringLiteral("PCI %1").arg(bdf));
+            if (!bdf.isEmpty()) addPart(QStringLiteral("PCI %1").arg(bdf));
         }
         break;
     }
     case 10: { // On Board Devices (legacy)
         const int count = (body.size() - 4) / 2;
-        QStringList lines;
         for (int idx = 0; idx < count; ++idx) {
             const quint8 dt = u8At(body, 4 + idx * 2);
             const QString desc = cleanStr(5 + idx * 2);
             const QString typeLabel = smbiosOnboardTypeName(dt);
             const QString state = (dt & 0x80u) ? trDmi("Enabled") : trDmi("Disabled");
-            lines.append(desc.isEmpty()
-                             ? QStringLiteral("%1 (%2)").arg(typeLabel, state)
-                             : QStringLiteral("%1 · %2 (%3)").arg(desc, typeLabel, state));
+            addPart(desc.isEmpty()
+                        ? QStringLiteral("%1 (%2)").arg(typeLabel, state)
+                        : QStringLiteral("%1 · %2 (%3)").arg(desc, typeLabel, state));
         }
-        if (!lines.isEmpty())
-            return lines.join(QLatin1Char('\n'));
+        if (!rec.summarySegments.isEmpty())
+            rec.multilineSummary = true;
         break;
     }
     case 11:
     case 12: { // OEM Strings / System Configuration Options
         const QStringList all = nonEmptyStrings();
-        if (!all.isEmpty())
-            return all.join(QLatin1Char('\n'));
+        for (const QString &s : all)
+            addPart(s);
+        if (!rec.summarySegments.isEmpty())
+            rec.multilineSummary = true;
         break;
     }
     case 13: { // BIOS Language
         const quint8 count = u8At(body, 0x04);
         const QString current = body.size() >= 0x16 ? cleanStr(0x15) : QString();
-        if (!current.isEmpty()) parts.append(trDmi("Active: %1").arg(current));
-        if (count > 0) parts.append(trDmi("%1 installed").arg(count));
+        if (!current.isEmpty()) addPart(trDmi("Active: %1").arg(current));
+        if (count > 0) addPart(trDmi("%1 installed").arg(count));
         const QStringList all = nonEmptyStrings();
         if (!all.isEmpty()) details = all.join(QStringLiteral(", "));
         break;
@@ -519,8 +534,8 @@ QString decodeRecordSummary(quint8 type, const QByteArray &body, const QStringLi
     case 14: { // Group Associations
         const QString groupName = cleanStr(0x04);
         const int items = (body.size() >= 5) ? (body.size() - 5) / 3 : 0;
-        if (!groupName.isEmpty()) parts.append(groupName);
-        if (items > 0) parts.append(items == 1 ? trDmi("1 item") : trDmi("%1 items").arg(items));
+        if (!groupName.isEmpty()) addPart(groupName);
+        if (items > 0) addPart(items == 1 ? trDmi("1 item") : trDmi("%1 items").arg(items));
         break;
     }
     case 16: { // Physical Memory Array
@@ -530,22 +545,22 @@ QString decodeRecordSummary(quint8 type, const QByteArray &body, const QStringLi
             maxBytes = u64At(body, 0x0f);
         else if (maxKb > 0)
             maxBytes = static_cast<quint64>(maxKb) * 1024ULL;
-        if (maxBytes > 0) parts.append(trDmi("Max %1").arg(formatIecBytes(maxBytes)));
+        if (maxBytes > 0) addPart(trDmi("Max %1").arg(formatIecBytes(maxBytes)));
         const quint16 ndev = u16At(body, 0x0d);
-        if (ndev > 0) parts.append(ndev == 1 ? trDmi("1 slot") : trDmi("%1 slots").arg(ndev));
+        if (ndev > 0) addPart(ndev == 1 ? trDmi("1 slot") : trDmi("%1 slots").arg(ndev));
         const QString ecc = smbiosEccName(u8At(body, 0x06));
-        if (!ecc.isEmpty()) parts.append(trDmi("ECC: %1").arg(ecc));
+        if (!ecc.isEmpty()) addPart(trDmi("ECC: %1").arg(ecc));
         break;
     }
     case 17: { // Memory Device
         const QString loc = cleanStr(0x10);
         const QString bank = cleanStr(0x11);
         if (!loc.isEmpty() && !bank.isEmpty())
-            parts.append(QStringLiteral("%1 (%2)").arg(loc, bank));
+            addPart(QStringLiteral("%1 (%2)").arg(loc, bank));
         else if (!loc.isEmpty())
-            parts.append(loc);
+            addPart(loc);
         else if (!bank.isEmpty())
-            parts.append(bank);
+            addPart(bank);
         const quint16 sizeWord = u16At(body, 0x0c);
         quint64 bytes = 0;
         if (sizeWord == 0x7fff && body.size() >= 0x20) {
@@ -556,18 +571,19 @@ QString decodeRecordSummary(quint8 type, const QByteArray &body, const QStringLi
         }
         const QString memType = smbiosMemoryTypeName(u8At(body, 0x12));
         if (bytes > 0) {
-            parts.append(memType.isEmpty()
-                             ? formatIecBytes(bytes)
-                             : QStringLiteral("%1 %2").arg(formatIecBytes(bytes), memType));
+            addPart(memType.isEmpty()
+                        ? formatIecBytes(bytes)
+                        : QStringLiteral("%1 %2").arg(formatIecBytes(bytes), memType));
         } else if (sizeWord == 0) {
-            parts.append(trDmi("Empty slot"));
+            addPart(trDmi("Empty slot"));
         }
         const QString mfg = body.size() > 0x17 ? cleanStr(0x17) : QString();
-        if (!mfg.isEmpty()) parts.append(mfg);
+        if (!mfg.isEmpty()) addPart(mfg);
+        if (body.size() > 0x18) addSensitiveValue(cleanStr(0x18));
         const quint16 cfgSpd = body.size() >= 0x22 ? u16At(body, 0x20) : 0;
         const quint16 spd = u16At(body, 0x15);
         const quint16 shownSpd = cfgSpd > 0 && cfgSpd != 0xffff ? cfgSpd : (spd > 0 && spd != 0xffff ? spd : 0);
-        if (shownSpd > 0) parts.append(QStringLiteral("%1 MT/s").arg(locale.toString(shownSpd)));
+        if (shownSpd > 0) addPart(QStringLiteral("%1 MT/s").arg(locale.toString(shownSpd)));
         break;
     }
     case 19:
@@ -586,10 +602,10 @@ QString decodeRecordSummary(quint8 type, const QByteArray &body, const QStringLi
             endB = (static_cast<quint64>(e32) + 1ULL) * 1024ULL - 1ULL;
         }
         if (endB > startB) {
-            parts.append(QStringLiteral("0x%1–0x%2")
-                             .arg(startB, 8, 16, QLatin1Char('0'))
-                             .arg(endB, 8, 16, QLatin1Char('0')));
-            parts.append(formatIecBytes(endB - startB + 1ULL));
+            addPart(QStringLiteral("0x%1–0x%2")
+                        .arg(startB, 8, 16, QLatin1Char('0'))
+                        .arg(endB, 8, 16, QLatin1Char('0')));
+            addPart(formatIecBytes(endB - startB + 1ULL));
         }
         break;
     }
@@ -597,27 +613,28 @@ QString decodeRecordSummary(quint8 type, const QByteArray &body, const QStringLi
         const QString loc = cleanStr(0x04);
         const QString name = cleanStr(0x08);
         const QString mfg = cleanStr(0x05);
-        if (!loc.isEmpty()) parts.append(loc);
-        if (!name.isEmpty()) parts.append(name);
-        if (!mfg.isEmpty()) parts.append(mfg);
+        if (body.size() > 0x07) addSensitiveValue(cleanStr(0x07));
+        if (!loc.isEmpty()) addPart(loc);
+        if (!name.isEmpty()) addPart(name);
+        if (!mfg.isEmpty()) addPart(mfg);
         QString chem = smbiosBatteryChemistry(u8At(body, 0x09));
         if (chem.isEmpty() && body.size() >= 0x15)
             chem = cleanStr(0x14);
-        if (!chem.isEmpty()) parts.append(chem);
+        if (!chem.isEmpty()) addPart(chem);
         const quint16 cap = u16At(body, 0x0a);
         const quint8 mult = (body.size() >= 0x16 && u8At(body, 0x15) > 0) ? u8At(body, 0x15) : 1;
         if (cap > 0) {
             const double wh = static_cast<double>(static_cast<quint64>(cap) * mult) / 1000.0;
-            parts.append(QStringLiteral("%1 Wh").arg(locale.toString(wh, 'f', 2)));
+            addPart(QStringLiteral("%1 Wh").arg(locale.toString(wh, 'f', 2)));
         }
         const quint16 mv = u16At(body, 0x0c);
         if (mv > 0)
-            parts.append(QStringLiteral("%1 V").arg(locale.toString(static_cast<double>(mv) / 1000.0, 'f', 1)));
+            addPart(QStringLiteral("%1 V").arg(locale.toString(static_cast<double>(mv) / 1000.0, 'f', 1)));
         break;
     }
     case 32: { // System Boot
         if (body.size() >= 0x0b)
-            parts.append(smbiosBootStatus(u8At(body, 0x0a)));
+            addPart(smbiosBootStatus(u8At(body, 0x0a)));
         break;
     }
     case 41: { // Onboard Device Extended
@@ -625,12 +642,12 @@ QString decodeRecordSummary(quint8 type, const QByteArray &body, const QStringLi
         const quint8 dt = u8At(body, 0x05);
         const QString typeLabel = smbiosOnboardTypeName(dt);
         const QString state = (dt & 0x80u) ? trDmi("Enabled") : trDmi("Disabled");
-        if (!ref.isEmpty()) parts.append(ref);
-        parts.append(typeLabel);
-        parts.append(state);
+        if (!ref.isEmpty()) addPart(ref);
+        addPart(typeLabel);
+        addPart(state);
         if (body.size() >= 0x0b) {
             const QString bdf = formatPciBdf(u16At(body, 0x07), u8At(body, 0x09), u8At(body, 0x0a));
-            if (!bdf.isEmpty()) parts.append(QStringLiteral("PCI %1").arg(bdf));
+            if (!bdf.isEmpty()) addPart(QStringLiteral("PCI %1").arg(bdf));
         }
         break;
     }
@@ -642,12 +659,12 @@ QString decodeRecordSummary(quint8 type, const QByteArray &body, const QStringLi
                 if (c >= 0x20 && c <= 0x7e) vendor.append(QLatin1Char(static_cast<char>(c)));
             }
             vendor = vendor.trimmed();
-            if (!vendor.isEmpty()) parts.append(vendor);
+            if (!vendor.isEmpty()) addPart(vendor);
             const QString desc = cleanStr(0x12);
-            if (!desc.isEmpty()) parts.append(desc);
+            if (!desc.isEmpty()) addPart(desc);
             const quint8 maj = u8At(body, 0x08);
             const quint8 min = u8At(body, 0x09);
-            if (maj > 0) parts.append(trDmi("Spec %1.%2").arg(maj).arg(min));
+            if (maj > 0) addPart(trDmi("Spec %1.%2").arg(maj).arg(min));
         }
         break;
     }
@@ -665,7 +682,7 @@ QString decodeRecordSummary(quint8 type, const QByteArray &body, const QStringLi
                 : arch == 9 ? QStringLiteral("LoongArch 32")
                 : arch == 10 ? QStringLiteral("LoongArch 64")
                 : QString();
-            if (!archName.isEmpty()) parts.append(archName);
+            if (!archName.isEmpty()) addPart(archName);
         }
         break;
     }
@@ -675,26 +692,47 @@ QString decodeRecordSummary(quint8 type, const QByteArray &body, const QStringLi
         const QString date = cleanStr(0x09);
         const QString mfg = cleanStr(0x0a);
         const QString state = body.size() >= 0x17 ? smbiosFirmwareState(u8At(body, 0x16)) : QString();
-        if (!name.isEmpty()) parts.append(name);
-        if (!ver.isEmpty()) parts.append(ver);
-        if (!mfg.isEmpty()) parts.append(mfg);
-        if (!date.isEmpty()) parts.append(date);
-        if (!state.isEmpty()) parts.append(state);
+        if (!name.isEmpty()) addPart(name);
+        if (!ver.isEmpty()) addPart(ver);
+        if (!mfg.isEmpty()) addPart(mfg);
+        if (!date.isEmpty()) addPart(date);
+        if (!state.isEmpty()) addPart(state);
         break;
     }
     default: {
         const QStringList all = nonEmptyStrings();
-        if (!all.isEmpty())
-            return all.join(QLatin1Char('\n'));
+        for (const QString &s : all)
+            addPart(s);
+        if (!rec.summarySegments.isEmpty())
+            rec.multilineSummary = true;
         break;
     }
     }
 
-    if (parts.isEmpty())
-        parts.append(trDmi("%1 bytes").arg(body.size()));
-    return parts.join(QStringLiteral(" · "));
+    if (rec.summarySegments.isEmpty())
+        addPart(trDmi("%1 bytes").arg(body.size()));
+    rec.summary = formatSmbiosSummary(rec, false);
 }
 } // namespace
+
+QString formatSmbiosSummary(const SmbiosRecord &record, bool redact)
+{
+    if (record.summarySegments.isEmpty())
+        return record.summary;
+    QStringList rendered;
+    rendered.reserve(record.summarySegments.size());
+    for (const SmbiosSummarySegment &seg : record.summarySegments) {
+        if (seg.sensitive) {
+            const QString value = redact ? QStringLiteral("[redacted]") : seg.value;
+            rendered.append(seg.text.contains(QLatin1String("%1"))
+                                ? seg.text.arg(value)
+                                : value);
+        } else {
+            rendered.append(seg.text);
+        }
+    }
+    return rendered.join(record.multilineSummary ? QStringLiteral("\n") : QStringLiteral(" · "));
+}
 
 QString parseSmbiosEntryPointVersion(const QByteArray &entryPoint)
 {
@@ -764,7 +802,7 @@ QVector<SmbiosRecord> parseSmbiosTable(const QByteArray &dmiBytes)
         rec.handle = handle;
         rec.formattedLength = length;
         rec.typeName = smbiosTypeName(type);
-        rec.summary = decodeRecordSummary(type, body, strings, rec.details);
+        decodeRecord(rec, body, strings);
         records.append(std::move(rec));
     }
 

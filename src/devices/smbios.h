@@ -3,7 +3,14 @@
 #include "device.h"
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 #include <QVector>
+
+struct SmbiosSummarySegment {
+    QString text; // Plain segment text, or translated format string containing "%1" when sensitive.
+    QString value; // Raw sensitive value when sensitive is true.
+    bool sensitive = false;
+};
 
 struct SmbiosRecord {
     quint8 type = 0;
@@ -12,6 +19,9 @@ struct SmbiosRecord {
     QString typeName;
     QString summary;
     QString details;
+    QVector<SmbiosSummarySegment> summarySegments;
+    QStringList sensitiveValues;
+    bool multilineSummary = false;
 };
 
 struct SmbiosTable {
@@ -25,6 +35,7 @@ struct SmbiosTable {
 // Pure DMTF SMBIOS (DSP0134) parsers — bounded, no shell or external libraries.
 QString parseSmbiosEntryPointVersion(const QByteArray &entryPoint);
 QVector<SmbiosRecord> parseSmbiosTable(const QByteArray &dmiBytes);
+QString formatSmbiosSummary(const SmbiosRecord &record, bool redact = false);
 
 // Reads /sys/firmware/dmi/tables/DMI (and smbios_entry_point for version).
 // Preserves ReadState::PermissionDenied when not run as root.

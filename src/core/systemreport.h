@@ -45,6 +45,7 @@ QString systemRamEccSummary(const SystemProperties &snapshot);
 QString systemRamEccDetails(const SystemProperties &snapshot);
 struct SystemMemoryDeviceTable {
     QStringList headers;
+    QStringList columnKeys;
     QVector<QStringList> rows;
     QStringList rowTooltips;
     QString status;

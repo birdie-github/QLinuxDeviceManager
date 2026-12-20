@@ -158,7 +158,52 @@ int main(int argc, char **argv)
         }
     }
 
-    // 3. Truncated/malformed input stops cleanly without crashing.
+    // 3. Structured sensitive fields (Type 1/2/3/17 serials vs Type 8 "Serial Port").
+    {
+        QByteArray table;
+
+        // Type 1 (System Information with serial number).
+        QByteArray t1(23, '\0');
+        t1[0] = 1; // manufacturer
+        t1[1] = 2; // product
+        t1[3] = 3; // serial
+        table.append(makeRecord(1, 0x0001, t1,
+                                {QStringLiteral("HP"), QStringLiteral("HP OmniBook 7"), QStringLiteral("5CD60468Z6")}));
+
+        // Type 8 (Port Connector: Serial Port — must never be treated as a serial number).
+        QByteArray t8(5, '\0');
+        t8[0] = 1;    // internal ref
+        t8[1] = 0x08; // DB-9 (male)
+        t8[4] = 0x09; // Serial Port (16550A)
+        table.append(makeRecord(8, 0x0008, t8, {QStringLiteral("COM1")}));
+
+        // Type 17 (Memory Device with DIMM serial at offset 0x18).
+        QByteArray t17(30, '\0');
+        t17[8] = 0x00; t17[9] = 0x40; // 16384 MiB
+        t17[12] = 1;                  // locator (0x10)
+        t17[14] = 0x22;               // DDR5 (0x12)
+        t17[19] = 2;                  // manufacturer (0x17)
+        t17[20] = 3;                  // serial number (0x18)
+        table.append(makeRecord(17, 0x0011, t17,
+                                {QStringLiteral("DIMM_A1"), QStringLiteral("Crucial"), QStringLiteral("DIMMSER9988")}));
+
+        const QVector<SmbiosRecord> records = parseSmbiosTable(table);
+        check(records.size() == 3, "Structured redaction fixture parsed all 3 records");
+        if (records.size() == 3) {
+            check(records[0].summary == QStringLiteral("HP · HP OmniBook 7 · Serial 5CD60468Z6")
+                      && formatSmbiosSummary(records[0], true) == QStringLiteral("HP · HP OmniBook 7 · Serial [redacted]")
+                      && records[0].sensitiveValues == QStringList {QStringLiteral("5CD60468Z6")},
+                  "Type 1 serial is preserved structurally and redacted without regex parsing");
+            check(records[1].summary == QStringLiteral("COM1 · Serial Port · DB-9 (male)")
+                      && formatSmbiosSummary(records[1], true) == records[1].summary
+                      && records[1].sensitiveValues.isEmpty(),
+                  "Type 8 Serial Port is not misclassified as a serial number");
+            check(records[2].sensitiveValues == QStringList {QStringLiteral("DIMMSER9988")},
+                  "Type 17 DIMM serial number is recorded structurally in sensitiveValues");
+        }
+    }
+
+    // 4. Truncated/malformed input stops cleanly without crashing.
     {
         QByteArray bad;
         bad.append(char(1));

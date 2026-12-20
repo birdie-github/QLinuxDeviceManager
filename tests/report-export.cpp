@@ -60,7 +60,6 @@ int main(int argc, char **argv)
         data.system.values.insert(QStringLiteral("architecture"), ok(QStringLiteral("x86_64")));
         data.system.values.insert(QStringLiteral("manufacturer"), ok(QStringLiteral("HP")));
         data.system.values.insert(QStringLiteral("model"), ok(QStringLiteral("HP OmniBook 7")));
-        data.system.values.insert(QStringLiteral("product_serial"), ok(QStringLiteral("5CD60468Z6")));
         data.system.values.insert(QStringLiteral("board_vendor"), ok(QStringLiteral("HP")));
         data.system.values.insert(QStringLiteral("board_model"), ok(QStringLiteral("8E60")));
         data.system.values.insert(QStringLiteral("cpu"), ok(QStringLiteral("Intel Core Ultra X7")));
@@ -78,14 +77,56 @@ int main(int argc, char **argv)
         data.system.mok.status = ok(QStringLiteral("2"));
         data.system.mok.certificates = {fedoraCert, personalCert};
 
-        data.system.dmi.status = ok(QStringLiteral("2"));
+        data.system.dmi.status = ok(QStringLiteral("4"));
         data.system.dmi.version = QStringLiteral("3.7");
-        data.system.dmi.records = {
-            {1, 0x0001, 27, QStringLiteral("System Information"),
-             QStringLiteral("HP · HP OmniBook 7 · Serial 5CD60468Z6"), {}},
-            {41, 0x000f, 11, QStringLiteral("Onboard Device"),
-             QStringLiteral("Onboard IGD · Video · Enabled · PCI 0000:00:02.0"), {}},
+        SmbiosRecord sysRec;
+        sysRec.type = 1;
+        sysRec.handle = 0x0001;
+        sysRec.formattedLength = 27;
+        sysRec.typeName = QStringLiteral("System Information");
+        sysRec.summarySegments = {
+            {QStringLiteral("HP"), {}, false},
+            {QStringLiteral("HP OmniBook 7"), {}, false},
+            {QStringLiteral("Serial %1"), QStringLiteral("5CD60468Z6"), true},
         };
+        sysRec.sensitiveValues = {QStringLiteral("5CD60468Z6")};
+        sysRec.summary = formatSmbiosSummary(sysRec, false);
+
+        SmbiosRecord portRec;
+        portRec.type = 8;
+        portRec.handle = 0x0008;
+        portRec.formattedLength = 9;
+        portRec.typeName = QStringLiteral("Port Connector");
+        portRec.summarySegments = {
+            {QStringLiteral("COM1"), {}, false},
+            {QStringLiteral("Serial Port"), {}, false},
+            {QStringLiteral("DB-9 (male)"), {}, false},
+        };
+        portRec.summary = formatSmbiosSummary(portRec, false);
+
+        SmbiosRecord oemRec;
+        oemRec.type = 11;
+        oemRec.handle = 0x000b;
+        oemRec.formattedLength = 5;
+        oemRec.typeName = QStringLiteral("OEM Strings");
+        oemRec.summarySegments = {{QStringLiteral("ServiceTag=5CD60468Z6"), {}, false}};
+        oemRec.multilineSummary = true;
+        oemRec.summary = formatSmbiosSummary(oemRec, false);
+
+        SmbiosRecord onboardRec;
+        onboardRec.type = 41;
+        onboardRec.handle = 0x000f;
+        onboardRec.formattedLength = 11;
+        onboardRec.typeName = QStringLiteral("Onboard Device");
+        onboardRec.summarySegments = {
+            {QStringLiteral("Onboard IGD"), {}, false},
+            {QStringLiteral("Video"), {}, false},
+            {QStringLiteral("Enabled"), {}, false},
+            {QStringLiteral("PCI 0000:00:02.0"), {}, false},
+        };
+        onboardRec.summary = formatSmbiosSummary(onboardRec, false);
+
+        data.system.dmi.records = {sysRec, portRec, oemRec, onboardRec};
 
         data.tree.view = QStringLiteral("Devices by type");
         data.tree.capturedAt = data.capturedAt;
@@ -108,8 +149,10 @@ int main(int argc, char **argv)
         check(!htmlOut.contains("alice-workstation"), "Redacted HTML hides hostname in OS and Device Tree");
         check(htmlOut.contains("<summary>This computer</summary>"),
               "Redacted HTML replaces computer root node with This computer");
-        check(!htmlOut.contains("5CD60468Z6"), "Redacted HTML strips DMI laptop serial number");
+        check(!htmlOut.contains("5CD60468Z6"), "Redacted HTML strips DMI laptop serial number everywhere");
         check(htmlOut.contains("Serial [redacted]"), "Redacted HTML marks stripped DMI serial cleanly");
+        check(htmlOut.contains("Serial Port") && htmlOut.contains("Port Connector"),
+              "Redacted HTML preserves Type 8 Serial Port and does not treat Port as a secret");
         check(htmlOut.contains("Fedora Secure Boot CA"), "Redacted HTML preserves public Fedora MOK cert");
         check(!htmlOut.contains("Alice Personal Key") && !htmlOut.contains("alice@example.org"),
               "Redacted HTML omits private MOK owner and issuer");
@@ -199,6 +242,33 @@ int main(int argc, char **argv)
               "Unredacted plain text preserves search query");
         check(htmlFull.contains("Search filter: 5CD604"),
               "Unredacted HTML preserves search query");
+    }
+
+    // 6. Localized SMBIOS serial segment (non-English format string) still redacts structurally.
+    {
+        ReportExportData localized;
+        localized.capturedAt = QStringLiteral("2026-12-20T04:25:00Z");
+        localized.appVersion = QStringLiteral("2.0.0");
+        localized.system.dmi.status = ok(QStringLiteral("1"));
+        SmbiosRecord board;
+        board.type = 2;
+        board.handle = 0x0002;
+        board.formattedLength = 15;
+        board.typeName = QStringLiteral("Baseboard Information");
+        board.summarySegments = {
+            {QStringLiteral("ASUS"), {}, false},
+            {QStringLiteral("Seriennummer %1"), QStringLiteral("A1"), true},
+        };
+        board.sensitiveValues = {QStringLiteral("A1")};
+        board.summary = formatSmbiosSummary(board, false);
+        localized.system.dmi.records = {board};
+
+        const QByteArray txt = buildReportText(localized, {true, false, true, false});
+        const QByteArray html = buildReportHtml(localized, {true, false, true, true});
+        check(txt.contains("Seriennummer [redacted]") && !txt.contains("Seriennummer A1"),
+              "Localized short SMBIOS serial redacts structurally in plain text");
+        check(html.contains("Seriennummer [redacted]") && !html.contains("Seriennummer A1"),
+              "Localized short SMBIOS serial redacts structurally in HTML");
     }
 
     return failures ? 1 : 0;

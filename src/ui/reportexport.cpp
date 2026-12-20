@@ -60,15 +60,9 @@ QStringList collectKnownSecrets(const SystemProperties &sys, const TreeExportSna
         if (!isGenericSecretPlaceholder(v) && !raw.contains(v))
             raw.append(v);
     };
-    const auto addVal = [&](const QString &key) {
-        const Attribute a = sys.values.value(key);
-        if (a.state == ReadState::Available)
-            addSecret(a.value);
-    };
-    addVal(QStringLiteral("hostname"));
-    addVal(QStringLiteral("product_serial"));
-    addVal(QStringLiteral("board_serial"));
-    addVal(QStringLiteral("chassis_serial"));
+    const Attribute hostname = sys.values.value(QStringLiteral("hostname"));
+    if (hostname.state == ReadState::Available)
+        addSecret(hostname.value);
     for (const TreeExportRow &row : tree.rows) {
         if (!row.computer) continue;
         const QString host = row.label.trimmed();
@@ -76,17 +70,9 @@ QStringList collectKnownSecrets(const SystemProperties &sys, const TreeExportSna
             && host.compare(trExport("This computer"), Qt::CaseInsensitive) != 0)
             addSecret(host);
     }
-    for (const FirmwareMemoryDevice &dev : sys.memoryDevices.devices) {
-        const Attribute ser = dev.values.value(QStringLiteral("SERIAL_NUMBER"));
-        if (ser.state == ReadState::Available)
-            addSecret(ser.value);
-    }
-    // Extract DMI serial values (Types 1, 2, 3, 17, etc.) so they are scrubbed everywhere.
-    static const QRegularExpression dmiSerialRe(QStringLiteral("\\bSerial\\s+([^·\\n]+)"));
     for (const SmbiosRecord &rec : sys.dmi.records) {
-        auto it = dmiSerialRe.globalMatch(rec.summary);
-        while (it.hasNext())
-            addSecret(it.next().captured(1));
+        for (const QString &sensitive : rec.sensitiveValues)
+            addSecret(sensitive);
     }
     std::sort(raw.begin(), raw.end(), [](const QString &a, const QString &b) {
         return a.size() > b.size();
@@ -100,14 +86,6 @@ QString treeRowLabel(const TreeExportRow &row, bool redact, const QStringList &s
         return singleLine(trExport("This computer"));
     const QString label = singleLine(row.label);
     return redact ? redactPrivateText(label, secrets) : label;
-}
-
-QString redactDmiSummary(const QString &summary, const QStringList &extraSecrets)
-{
-    static const QRegularExpression serialSegRe(QStringLiteral("\\bSerial\\s+[^·\\n]+?(?=\\s*(?:·|\\n|$))"));
-    QString out = summary;
-    out.replace(serialSegRe, QStringLiteral("Serial [redacted]"));
-    return redactPrivateText(out, extraSecrets);
 }
 
 struct ReportKV {
@@ -395,8 +373,8 @@ QVector<ReportSection> buildSystemSections(const SystemProperties &sys, bool red
                 QStringList cleaned;
                 cleaned.reserve(row.size());
                 for (qsizetype col = 0; col < row.size(); ++col) {
-                    const QString hdr = tbl.headers.value(col);
-                    if (redact && hdr.contains(QLatin1String("Serial"), Qt::CaseInsensitive))
+                    const QString colKey = memTbl.columnKeys.value(col);
+                    if (redact && colKey == QLatin1String("serial"))
                         cleaned.append(QStringLiteral("[redacted]"));
                     else
                         cleaned.append(scrub(row.at(col)));
@@ -421,7 +399,9 @@ QVector<ReportSection> buildSystemSections(const SystemProperties &sys, bool red
         for (const SmbiosRecord &rec : sys.dmi.records) {
             const QString typeCol = QStringLiteral("%1 — %2").arg(rec.type).arg(rec.typeName);
             const QString handleCol = QStringLiteral("0x%1").arg(rec.handle, 4, 16, QLatin1Char('0'));
-            const QString detailsCol = redact ? redactDmiSummary(rec.summary, secrets) : rec.summary;
+            const QString detailsCol = redact
+                ? redactPrivateText(formatSmbiosSummary(rec, true), secrets)
+                : formatSmbiosSummary(rec, false);
             dmiTbl.rows.append({typeCol, handleCol, detailsCol});
         }
         sec.tables.append(std::move(dmiTbl));
