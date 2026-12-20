@@ -80,12 +80,66 @@ QStringList collectKnownSecrets(const SystemProperties &sys, const TreeExportSna
     return raw;
 }
 
-QString treeRowLabel(const TreeExportRow &row, bool redact, const QStringList &secrets)
+class ReportRedactor {
+public:
+    ReportRedactor() = default;
+    explicit ReportRedactor(const QStringList &secrets)
+    {
+        secretPatterns_.reserve(secrets.size());
+        for (const QString &secret : secrets) {
+            if (isGenericSecretPlaceholder(secret)) continue;
+            QRegularExpression re(QStringLiteral("(?<![A-Za-z0-9_])%1(?![A-Za-z0-9_])")
+                                      .arg(QRegularExpression::escape(secret)),
+                                  QRegularExpression::CaseInsensitiveOption);
+            re.optimize();
+            secretPatterns_.append(std::move(re));
+        }
+    }
+    ReportRedactor(const SystemProperties &sys, const TreeExportSnapshot &tree)
+        : ReportRedactor(collectKnownSecrets(sys, tree))
+    {
+    }
+
+    QString redact(const QString &text) const
+    {
+        if (text.isEmpty())
+            return text;
+        QString out = text;
+
+        // 1. Exact known secrets (hostname, structured SMBIOS serials).
+        for (const QRegularExpression &re : secretPatterns_)
+            out.replace(re, QStringLiteral("[redacted]"));
+
+        // 2. MAC addresses (colon- or hyphen-separated 6 octets; never matches PCI BDF or HH:MM:SS).
+        static const QRegularExpression macColonRe(
+            QStringLiteral("(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:])"));
+        static const QRegularExpression macHyphenRe(
+            QStringLiteral("(?<![0-9A-Fa-f-])(?:[0-9A-Fa-f]{2}-){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f-])"));
+        out.replace(macColonRe, QStringLiteral("XX:XX:XX:XX:XX:XX"));
+        out.replace(macHyphenRe, QStringLiteral("XX:XX:XX:XX:XX:XX"));
+
+        // 3. Systemd predictable MAC-derived USB interface names (enx<12hex>, wlx<12hex>).
+        static const QRegularExpression enxRe(QStringLiteral("\\b(enx|wlx)[0-9A-Fa-f]{12}\\b"));
+        out.replace(enxRe, QStringLiteral("\\1XXXXXXXXXXXX"));
+
+        // 4. Standard UUIDs.
+        static const QRegularExpression uuidRe(
+            QStringLiteral("\\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\\b"));
+        out.replace(uuidRe, QStringLiteral("[redacted]"));
+
+        return out;
+    }
+
+private:
+    QVector<QRegularExpression> secretPatterns_;
+};
+
+QString treeRowLabel(const TreeExportRow &row, bool redact, const ReportRedactor &redactor)
 {
     if (redact && row.computer)
         return singleLine(trExport("This computer"));
     const QString label = singleLine(row.label);
-    return redact ? redactPrivateText(label, secrets) : label;
+    return redact ? redactor.redact(label) : label;
 }
 
 struct ReportKV {
@@ -170,10 +224,10 @@ QStringList expansionSlotRow(const ExpansionSlot &slot)
 }
 
 QVector<ReportSection> buildSystemSections(const SystemProperties &sys, bool redact,
-                                           const QStringList &secrets)
+                                           const ReportRedactor &redactor)
 {
     const auto scrub = [&](const QString &s) {
-        return redact ? redactPrivateText(s, secrets) : s;
+        return redact ? redactor.redact(s) : s;
     };
     const auto addKv = [&](ReportSection &sec, const QString &k, const QString &v) {
         if (!v.trimmed().isEmpty())
@@ -400,7 +454,7 @@ QVector<ReportSection> buildSystemSections(const SystemProperties &sys, bool red
             const QString typeCol = QStringLiteral("%1 — %2").arg(rec.type).arg(rec.typeName);
             const QString handleCol = QStringLiteral("0x%1").arg(rec.handle, 4, 16, QLatin1Char('0'));
             const QString detailsCol = redact
-                ? redactPrivateText(formatSmbiosSummary(rec, true), secrets)
+                ? redactor.redact(formatSmbiosSummary(rec, true))
                 : formatSmbiosSummary(rec, false);
             dmiTbl.rows.append({typeCol, handleCol, detailsCol});
         }
@@ -524,44 +578,14 @@ bool isPublicMokCertificate(const MokCertificate &cert)
 
 QString redactPrivateText(const QString &text, const QStringList &extraSecrets)
 {
-    if (text.isEmpty())
-        return text;
-    QString out = text;
-
-    // 1. Exact known secrets (hostname, board/system/RAM/DMI serials).
-    for (const QString &secret : extraSecrets) {
-        if (isGenericSecretPlaceholder(secret)) continue;
-        const QRegularExpression re(QStringLiteral("(?<![A-Za-z0-9_])%1(?![A-Za-z0-9_])")
-                                        .arg(QRegularExpression::escape(secret)),
-                                    QRegularExpression::CaseInsensitiveOption);
-        out.replace(re, QStringLiteral("[redacted]"));
-    }
-
-    // 2. MAC addresses (colon- or hyphen-separated 6 octets; never matches PCI BDF or HH:MM:SS).
-    static const QRegularExpression macColonRe(
-        QStringLiteral("(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:])"));
-    static const QRegularExpression macHyphenRe(
-        QStringLiteral("(?<![0-9A-Fa-f-])(?:[0-9A-Fa-f]{2}-){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f-])"));
-    out.replace(macColonRe, QStringLiteral("XX:XX:XX:XX:XX:XX"));
-    out.replace(macHyphenRe, QStringLiteral("XX:XX:XX:XX:XX:XX"));
-
-    // 3. Systemd predictable MAC-derived USB interface names (enx<12hex>, wlx<12hex>).
-    static const QRegularExpression enxRe(QStringLiteral("\\b(enx|wlx)[0-9A-Fa-f]{12}\\b"));
-    out.replace(enxRe, QStringLiteral("\\1XXXXXXXXXXXX"));
-
-    // 4. Standard UUIDs.
-    static const QRegularExpression uuidRe(
-        QStringLiteral("\\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\\b"));
-    out.replace(uuidRe, QStringLiteral("[redacted]"));
-
-    return out;
+    return ReportRedactor(extraSecrets).redact(text);
 }
 
 QByteArray buildReportText(const ReportExportData &data, const ReportExportOptions &options)
 {
-    const QStringList secrets = options.redactPrivate
-        ? collectKnownSecrets(data.system, data.tree)
-        : QStringList();
+    const ReportRedactor redactor = options.redactPrivate
+        ? ReportRedactor(data.system, data.tree)
+        : ReportRedactor();
     QStringList lines;
 
     const QString version = !data.appVersion.isEmpty() ? data.appVersion : QCoreApplication::applicationVersion();
@@ -587,7 +611,7 @@ QByteArray buildReportText(const ReportExportData &data, const ReportExportOptio
     }
 
     if (options.includeSystem) {
-        const QVector<ReportSection> sections = buildSystemSections(data.system, options.redactPrivate, secrets);
+        const QVector<ReportSection> sections = buildSystemSections(data.system, options.redactPrivate, redactor);
         for (const ReportSection &sec : sections) {
             lines.append(QString());
             lines.append(QString(72, QLatin1Char('=')));
@@ -619,7 +643,7 @@ QByteArray buildReportText(const ReportExportData &data, const ReportExportOptio
         lines.append(QString(72, QLatin1Char('=')));
         for (const TreeExportRow &row : data.tree.rows) {
             lines.append(QString(row.depth * 2, QLatin1Char(' '))
-                         + treeRowLabel(row, options.redactPrivate, secrets));
+                         + treeRowLabel(row, options.redactPrivate, redactor));
         }
     }
 
@@ -629,11 +653,11 @@ QByteArray buildReportText(const ReportExportData &data, const ReportExportOptio
 
 QByteArray buildReportHtml(const ReportExportData &data, const ReportExportOptions &options)
 {
-    const QStringList secrets = options.redactPrivate
-        ? collectKnownSecrets(data.system, data.tree)
-        : QStringList();
+    const ReportRedactor redactor = options.redactPrivate
+        ? ReportRedactor(data.system, data.tree)
+        : ReportRedactor();
     const QVector<ReportSection> sections = options.includeSystem
-        ? buildSystemSections(data.system, options.redactPrivate, secrets)
+        ? buildSystemSections(data.system, options.redactPrivate, redactor)
         : QVector<ReportSection>();
 
     const QString title = options.includeSystem && options.includeTree
@@ -916,7 +940,7 @@ footer {
                 html += QStringLiteral("</ul></details></li>\n");
                 --depth;
             }
-            QString label = treeRowLabel(row, options.redactPrivate, secrets).toHtmlEscaped();
+            QString label = treeRowLabel(row, options.redactPrivate, redactor).toHtmlEscaped();
             if (row.icon >= 0 && row.icon < data.tree.icons.size() && !data.tree.icons[row.icon].isEmpty()) {
                 label.prepend(QStringLiteral(
                     "<svg class=\"icon\" viewBox=\"0 0 32 32\" aria-hidden=\"true\" focusable=\"false\">"
