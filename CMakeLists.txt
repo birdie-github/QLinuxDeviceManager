@@ -55,7 +55,12 @@ add_library(qldm-core STATIC
     src/core/systemreportprocessor.cpp src/core/systemreportmemory.cpp
     src/devices/secureboot.h src/devices/secureboot.cpp
     src/devices/smbios.h src/devices/smbios.cpp
-    src/devices/systemproperties.h src/devices/systemproperties.cpp src/devices/cputopology.h
+    src/devices/systemproperties.h src/devices/cputopology.h
+    src/devices/system/internal.h
+    src/devices/system/properties.cpp
+    src/devices/system/cpu.cpp
+    src/devices/system/memory.cpp
+    src/devices/system/platform.cpp
     src/devices/device.h src/devices/device.cpp
     src/devices/deviceevents.h src/devices/deviceevents.cpp
     src/devices/cpumetadata.h src/devices/cpumetadata.cpp
@@ -325,7 +330,12 @@ if(BUILD_TESTING)
         add_test(NAME device-search COMMAND device-search-test)
     endif()
     add_executable(system-properties-test tests/system-properties.cpp
-        src/devices/systemproperties.cpp src/devices/systemproperties.h src/devices/cputopology.h
+        src/devices/systemproperties.h src/devices/cputopology.h
+        src/devices/system/internal.h
+        src/devices/system/properties.cpp
+        src/devices/system/cpu.cpp
+        src/devices/system/memory.cpp
+        src/devices/system/platform.cpp
         src/devices/secureboot.cpp src/devices/secureboot.h
         src/devices/smbios.cpp src/devices/smbios.h
         src/devices/cpumetadata.cpp src/devices/cpumetadata.h)

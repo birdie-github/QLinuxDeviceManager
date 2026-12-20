@@ -62,6 +62,8 @@ QString formatTextTable(const ReportTableBlock &tbl)
 
 QByteArray buildReportText(const ReportExportData &data, const ReportExportOptions &options)
 {
+    using namespace ReportInternal;
+
     const ReportRedactor redactor = options.redactPrivate
         ? ReportRedactor(data.system, data.tree)
         : ReportRedactor();
