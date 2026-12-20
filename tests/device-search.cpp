@@ -572,11 +572,15 @@ int main(int argc, char **argv)
     check(childIndex.parent() == resourceOwner && model.rowCount(childIndex) == 2,
           "Connection view follows recorded parents and adds direct resource children");
     filter.setQuery("121", false);
-    check(filter.visibleCount() == 3, "Resource filtering retains connection-context ancestors");
-    filter.setQuery({}, false);
+    check(filter.visibleCount() == 3 && filter.visibleCount() == 3,
+          "Resource filtering retains connection-context ancestors and caches count");
     childGeneration = currentGeneration(child.path);
     model.setInventory({bus, pci, usb});
-    check(model.visibleCount() == 2 && !model.findDevice(child.path, childGeneration).isValid(),
+    check(filter.visibleCount() == 2,
+          "Filtered visibleCount cache invalidates when source inventory changes");
+    filter.setQuery({}, false);
+    check(model.visibleCount() == 2 && filter.visibleCount() == 2
+          && !model.findDevice(child.path, childGeneration).isValid(),
           "Resource connection updates remove vanished records");
     model.setView(DeviceModel::View::ResourcesByType);
     resourceOwner = model.findDevice(pci.path, pciGeneration);

@@ -16,4 +16,5 @@ private:
     QString query_;
     bool deep_ = false;
     QHash<QString, SearchMatch> matches_;
+    mutable int cachedVisibleCount_ = -1;
 };

@@ -475,7 +475,8 @@ void MainWindow::updateStatus()
         statusBar()->showMessage(initializing_ ? tr("Initializing…") : tr("Refreshing devices…"));
         return;
     }
-    QString message = tr("%1 shown / %2 discovered").arg(filter_->visibleCount()).arg(model_->inventoryCount());
+    const int shown = filter_->active() ? filter_->visibleCount() : model_->visibleCount();
+    QString message = tr("%1 shown / %2 discovered").arg(shown).arg(model_->inventoryCount());
     if (filter_->active() && deepSearch_->isChecked()) {
         message += tr(" — Deep search: %1/%2").arg(searchDone_).arg(searchTotal_);
         if (searchUnavailable_) message += tr("; %1 property reads unavailable").arg(searchUnavailable_);

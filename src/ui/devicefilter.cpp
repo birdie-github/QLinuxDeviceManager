@@ -5,6 +5,12 @@
 DeviceFilter::DeviceFilter(QObject *parent) : QSortFilterProxyModel(parent)
 {
     setRecursiveFilteringEnabled(true);
+    const auto invalidate = [this] { cachedVisibleCount_ = -1; };
+    connect(this, &QAbstractItemModel::rowsInserted, this, invalidate);
+    connect(this, &QAbstractItemModel::rowsRemoved, this, invalidate);
+    connect(this, &QAbstractItemModel::modelReset, this, invalidate);
+    connect(this, &QAbstractItemModel::layoutChanged, this, invalidate);
+    connect(this, &QAbstractProxyModel::sourceModelChanged, this, invalidate);
 }
 void DeviceFilter::setQuery(const QString &query, bool deep)
 {
@@ -14,11 +20,13 @@ void DeviceFilter::setQuery(const QString &query, bool deep)
     query_ = query;
     deep_ = deep;
     matches_.clear();
+    cachedVisibleCount_ = -1;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     endFilterChange(Direction::Rows);
 #else
     invalidateFilter();
 #endif
+    cachedVisibleCount_ = -1;
 }
 void DeviceFilter::addMatches(const QVector<SearchMatch> &matches)
 {
@@ -27,11 +35,13 @@ void DeviceFilter::addMatches(const QVector<SearchMatch> &matches)
     beginFilterChange();
 #endif
     for (const SearchMatch &match : matches) matches_.insert(match.path, match);
+    cachedVisibleCount_ = -1;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     endFilterChange(Direction::Rows);
 #else
     invalidateFilter();
 #endif
+    cachedVisibleCount_ = -1;
 }
 bool DeviceFilter::filterAcceptsRow(int row, const QModelIndex &parent) const
 {
@@ -60,6 +70,12 @@ bool DeviceFilter::filterAcceptsRow(int row, const QModelIndex &parent) const
 }
 int DeviceFilter::visibleCount() const
 {
+    if (!active()) {
+        if (const auto *devices = qobject_cast<const DeviceModel *>(sourceModel()))
+            return devices->visibleCount();
+    }
+    if (cachedVisibleCount_ >= 0)
+        return cachedVisibleCount_;
     QSet<QString> paths;
     std::function<void(const QModelIndex &)> visit = [&](const QModelIndex &parent) {
         for (int row = 0; row < rowCount(parent); ++row) {
@@ -70,7 +86,8 @@ int DeviceFilter::visibleCount() const
         }
     };
     visit({});
-    return static_cast<int>(paths.size());
+    cachedVisibleCount_ = static_cast<int>(paths.size());
+    return cachedVisibleCount_;
 }
 QString DeviceFilter::matchReason(const QModelIndex &index) const
 {
