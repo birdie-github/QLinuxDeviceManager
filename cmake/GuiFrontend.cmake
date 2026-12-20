@@ -38,6 +38,7 @@ add_executable(qlinuxdevicemanager
     src/devices/monitorstate.h src/devices/monitorstate.cpp
     src/devices/deviceproperties.h src/devices/deviceproperties.cpp
     src/devices/powersupplyproperties.h src/devices/powersupplyproperties.cpp
+    src/devices/powersupplypresentation.h src/devices/powersupplypresentation.cpp
     src/devices/pcieproperties.h src/devices/pcieproperties.cpp
     src/devices/networkproperties.h src/devices/networkproperties.cpp
     src/devices/ethernetproperties.h src/devices/ethernetproperties.cpp

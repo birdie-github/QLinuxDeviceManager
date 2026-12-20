@@ -1,3 +1,4 @@
+#include "powersupplypresentation.h"
 #include "powersupplyproperties.h"
 
 #include <QCoreApplication>
@@ -149,6 +150,26 @@ int main(int argc, char **argv)
                       && props.values.value(QStringLiteral("voltage_max")).value == QStringLiteral("20000000")
                       && props.values.value(QStringLiteral("current_max")).value == QStringLiteral("5000000"),
                   "USB-C PD negotiated voltage/current limits collected");
+
+            const PowerSupplyPresentation pres = powerSupplyPresentation(props, root, false, QLocale::c());
+            const auto findField = [&](const QString &groupTitle, const QString &caption) -> QString {
+                for (const PowerSupplyDisplayGroup &g : pres.groups) {
+                    if (g.title != groupTitle) continue;
+                    for (const PowerSupplyDisplayField &f : g.fields)
+                        if (f.caption == caption) return f.value;
+                }
+                return {};
+            };
+            check(!pres.isBattery
+                      && findField(QStringLiteral("Power supply"), QStringLiteral("Status"))
+                          == QStringLiteral("Online · Charging (Standard)")
+                      && findField(QStringLiteral("Power supply"), QStringLiteral("Supply type"))
+                          == QStringLiteral("USB · System")
+                      && findField(QStringLiteral("Electrical ratings"), QStringLiteral("Voltage"))
+                          == QStringLiteral("20 V (range 5–20 V)")
+                      && findField(QStringLiteral("Electrical ratings"), QStringLiteral("Current"))
+                          == QStringLiteral("5 A (max 5 A)"),
+                  "Widget-free USB-C PD presentation formats status, supply type, and electrical ratings");
         }
     }
 
@@ -193,6 +214,30 @@ int main(int argc, char **argv)
                       && props.values.value(QStringLiteral("charge_behaviour")).value
                           == QStringLiteral("[auto] inhibit-charge force-discharge"),
                   "Battery charge thresholds and charge behaviour collected");
+
+            const PowerSupplyPresentation pres = powerSupplyPresentation(props, root, true, QLocale::c());
+            const auto findField = [&](const QString &groupTitle, const QString &caption) -> QString {
+                for (const PowerSupplyDisplayGroup &g : pres.groups) {
+                    if (g.title != groupTitle) continue;
+                    for (const PowerSupplyDisplayField &f : g.fields)
+                        if (f.caption == caption) return f.value;
+                }
+                return {};
+            };
+            check(pres.isBattery
+                      && findField(QStringLiteral("Current state"), QStringLiteral("Status"))
+                          == QStringLiteral("Present · Not charging")
+                      && findField(QStringLiteral("Current state"), QStringLiteral("Charge"))
+                          == QStringLiteral("80% · Normal")
+                      && findField(QStringLiteral("Current state"), QStringLiteral("Voltage"))
+                          == QStringLiteral("16.372 V (design 15.4 V)")
+                      && findField(QStringLiteral("Capacity"), QStringLiteral("Full / Design"))
+                          == QStringLiteral("69.854 Wh / 70.07 Wh · 99.7% retention (estimate)")
+                      && findField(QStringLiteral("Capacity"), QStringLiteral("Cycle count"))
+                          == QStringLiteral("9")
+                      && findField(QStringLiteral("Charging control"), QStringLiteral("Charge thresholds"))
+                          == QStringLiteral("Start at 75% · Stop at 80%"),
+                  "Widget-free battery presentation computes retention, voltage, and charging controls");
         }
     }
 
@@ -218,6 +263,13 @@ int main(int argc, char **argv)
             check(props.values.value(QStringLiteral("capacity_level")).state == ReadState::NotApplicable
                       && props.values.value(QStringLiteral("voltage_min_design")).state == ReadState::NotApplicable,
                   "Absent battery dynamic attributes marked NotApplicable");
+
+            const PowerSupplyPresentation pres = powerSupplyPresentation(props, root, true, QLocale::c());
+            check(pres.groups.size() == 1
+                      && pres.groups.first().title == QStringLiteral("Current state")
+                      && pres.groups.first().fields.size() == 1
+                      && pres.groups.first().fields.first().value == QStringLiteral("Absent"),
+                  "Widget-free absent battery presentation omits capacity and charging control sections");
         }
     }
 
