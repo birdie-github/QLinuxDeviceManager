@@ -130,7 +130,13 @@ include(CTest)
 if(BUILD_TESTING)
     if(GUI)
         add_executable(report-export-test tests/report-export.cpp
-            src/ui/reportexport.h src/ui/reportexport.cpp
+            src/ui/reportexport.h
+            src/ui/report/internal.h
+            src/ui/report/redaction.cpp
+            src/ui/report/sections.cpp
+            src/ui/report/text.cpp
+            src/ui/report/html.cpp
+            src/ui/report/exportdialog.cpp
             src/ui/treeexport.h src/ui/treeexport.cpp)
         target_include_directories(report-export-test PRIVATE src/ui)
         target_link_libraries(report-export-test PRIVATE qldm-core Qt6::Widgets)

@@ -68,7 +68,13 @@ add_executable(qlinuxdevicemanager
     src/ui/mainwindow.h src/ui/mainwindow.cpp
     src/ui/aboutdialog.h src/ui/aboutdialog.cpp
     src/ui/treeexport.h src/ui/treeexport.cpp src/ui/iconcredits.h
-    src/ui/reportexport.h src/ui/reportexport.cpp
+    src/ui/reportexport.h
+    src/ui/report/internal.h
+    src/ui/report/redaction.cpp
+    src/ui/report/sections.cpp
+    src/ui/report/text.cpp
+    src/ui/report/html.cpp
+    src/ui/report/exportdialog.cpp
     src/devices/pcielinktext.h
     src/ui/gpulinktest.h src/ui/gpulinktest.cpp
     src/ui/propertiesdialog.h src/ui/propertiesdialog.cpp
