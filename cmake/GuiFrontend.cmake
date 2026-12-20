@@ -31,7 +31,9 @@ option(DISPLAY_INFO "Use optional libdisplay-info for monitor EDID decoding" ON)
 if(DISPLAY_INFO)
     pkg_check_modules(DISPLAY_INFO QUIET IMPORTED_TARGET libdisplay-info>=0.1.1)
 endif()
+qt_add_resources(REPORT_EXPORT_RESOURCES resources/embedded/report_assets.qrc)
 add_executable(qlinuxdevicemanager
+    ${REPORT_EXPORT_RESOURCES}
     src/main.cpp
     src/ui/reporttable.h src/ui/reporttable.cpp
     src/devices/enumerator.h src/devices/enumerator.cpp

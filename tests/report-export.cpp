@@ -159,6 +159,8 @@ int main(int argc, char **argv)
         check(htmlOut.contains("enxXXXXXXXXXXXX"), "Redacted HTML masks USB NIC MAC name");
         check(htmlOut.contains("PCI 0000:00:02.0"), "Redacted HTML preserves PCI BDF");
         check(!htmlOut.contains("<script>"), "HTML escapes device labels safely");
+        check(htmlOut.contains("<style>\n:root {") && htmlOut.contains(".back-to-top {"),
+              "HTML embeds report.css inline from Qt resources");
         check(!htmlOut.contains("<link ") && !htmlOut.contains("<script src="), "HTML is self-contained offline");
 
         // 3b. Unredacted plain text report.

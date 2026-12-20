@@ -135,6 +135,7 @@ include(CTest)
 if(BUILD_TESTING)
     if(GUI)
         add_executable(report-export-test tests/report-export.cpp
+            ${REPORT_EXPORT_RESOURCES}
             src/ui/reportexport.h
             src/ui/report/internal.h
             src/ui/report/redaction.cpp
