@@ -245,6 +245,7 @@ if(BUILD_TESTING)
     add_test(NAME device-resources COMMAND device-resources-test)
     if(GUI)
         add_executable(device-search-test tests/device-search.cpp
+            ${UEFI_SPELLING_RESOURCES}
             src/devices/devicesearch.cpp src/devices/devicesearch.h
             src/devices/deviceproperties.cpp src/devices/deviceproperties.h
             src/devices/powersupplyproperties.cpp src/devices/powersupplyproperties.h
