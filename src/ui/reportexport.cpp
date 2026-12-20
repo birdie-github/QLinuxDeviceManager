@@ -1119,7 +1119,8 @@ void ExportDialog::startExport()
         const bool hasFilter = !searchQuery_.isEmpty();
         const bool applyFilter = !hasFilter || (filterCheck_ && filterCheck_->isChecked());
         const QString exportQuery = (hasFilter && applyFilter) ? searchQuery_ : QString();
-        pendingTree_ = captureTreeExportSnapshot(*tree_, viewLabel_, exportQuery, icons8_, applyFilter);
+        const bool includeIcons = htmlRadio_->isChecked();
+        pendingTree_ = captureTreeExportSnapshot(*tree_, viewLabel_, exportQuery, icons8_, applyFilter, includeIcons);
     } else {
         pendingTree_ = {};
     }

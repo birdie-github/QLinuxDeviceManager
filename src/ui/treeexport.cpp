@@ -29,7 +29,7 @@ QString singleLine(QString label)
     return label;
 }
 TreeExportSnapshot capture(const QTreeView &tree, const QString &view, const QString &query,
-                           bool icons8, bool applyFilter)
+                           bool icons8, bool applyFilter, bool includeIcons)
 {
     const auto *viewModel = tree.model();
     const auto *proxy = !applyFilter ? qobject_cast<const QAbstractProxyModel *>(viewModel) : nullptr;
@@ -37,7 +37,7 @@ TreeExportSnapshot capture(const QTreeView &tree, const QString &view, const QSt
     const QAbstractItemModel *model = bypassProxy ? proxy->sourceModel() : viewModel;
     TreeExportSnapshot result {view, applyFilter ? query : QString(),
                                QDateTime::currentDateTimeUtc().toString(Qt::ISODate), {}};
-    result.icons8 = icons8;
+    result.icons8 = includeIcons && icons8;
     if (!model) return result;
     QHash<qint64, int> iconCache;
     QHash<QByteArray, int> images;
@@ -85,7 +85,8 @@ TreeExportSnapshot capture(const QTreeView &tree, const QString &view, const QSt
         // bypassing the proxy for a full export, keep only the computer root expanded.
         const bool expanded = bypassProxy ? computer : tree.isExpanded(index);
         result.rows.append({singleLine(index.data(Qt::DisplayRole).toString()),
-            static_cast<int>(stack.size() - 1), branch, expanded, captureIcon(index), computer});
+            static_cast<int>(stack.size() - 1), branch, expanded,
+            includeIcons ? captureIcon(index) : -1, computer});
         if (branch) stack.append({index, 0});
     }
     return result;
@@ -93,9 +94,10 @@ TreeExportSnapshot capture(const QTreeView &tree, const QString &view, const QSt
 }
 
 TreeExportSnapshot captureTreeExportSnapshot(const QTreeView &tree, const QString &view,
-                                             const QString &query, bool icons8, bool applyFilter)
+                                             const QString &query, bool icons8,
+                                             bool applyFilter, bool includeIcons)
 {
-    return capture(tree, view, query, icons8, applyFilter);
+    return capture(tree, view, query, icons8, applyFilter, includeIcons);
 }
 
 QByteArray treeExportText(const TreeExportSnapshot &snapshot)
@@ -182,7 +184,7 @@ for (const [id, open] of [['expand', true], ['collapse', false]]) {
 void exportDeviceTree(QTreeView *tree, const QString &view, const QString &query, bool icons8)
 {
     // A modal file dialog processes live updates; own the snapshot before entering it.
-    const TreeExportSnapshot snapshot = capture(*tree, view, query, icons8, true);
+    const TreeExportSnapshot snapshot = capture(*tree, view, query, icons8, true, true);
     const QString htmlFilter = text("Interactive HTML (*.html)");
     const QString textFilter = text("Plain text (*.txt)");
     QFileDialog dialog(tree, text("Export device tree"));

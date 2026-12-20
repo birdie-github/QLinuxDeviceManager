@@ -22,7 +22,7 @@ struct TreeExportSnapshot {
 
 TreeExportSnapshot captureTreeExportSnapshot(const QTreeView &tree, const QString &view,
                                              const QString &query, bool icons8,
-                                             bool applyFilter = true);
+                                             bool applyFilter = true, bool includeIcons = true);
 QByteArray treeExportText(const TreeExportSnapshot &snapshot);
 QByteArray treeExportHtml(const TreeExportSnapshot &snapshot);
 // Captures current model labels and resolved icons synchronously, before opening the save dialog.
