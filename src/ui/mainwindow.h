@@ -80,6 +80,7 @@ private:
     QProgressBar *initializationProgress_ = nullptr;
     bool closing_ = false;
     QSet<QString> expanded_;
+    QSet<QString> searchCollapsed_;
     QString selectedPath_;
     QString selectedNodeKey_;
     quint64 selectedGeneration_ = 0;

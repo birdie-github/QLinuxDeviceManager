@@ -20,6 +20,7 @@
 #include <QThread>
 #include <QCloseEvent>
 #include <QCheckBox>
+#include <QHash>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -65,6 +66,16 @@ MainWindow::MainWindow()
     tree_->setSelectionMode(QAbstractItemView::SingleSelection);
     tree_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     tree_->setTextElideMode(Qt::ElideMiddle);
+    connect(tree_, &QTreeView::collapsed, this, [this](const QModelIndex &index) {
+        if (!filter_->active()) return;
+        const QString key = index.data(DeviceModel::NodeKeyRole).toString();
+        if (!key.isEmpty()) searchCollapsed_.insert(key);
+    });
+    connect(tree_, &QTreeView::expanded, this, [this](const QModelIndex &index) {
+        if (!filter_->active()) return;
+        const QString key = index.data(DeviceModel::NodeKeyRole).toString();
+        if (!key.isEmpty()) searchCollapsed_.remove(key);
+    });
     auto *central = new QWidget(this);
     auto *layout = new QVBoxLayout(central);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -198,8 +209,26 @@ MainWindow::MainWindow()
     view->addSeparator();
     auto *expand = view->addAction(tr("Expand all"));
     auto *collapse = view->addAction(tr("Collapse all"));
-    connect(expand, &QAction::triggered, tree_, &QTreeView::expandAll);
-    connect(collapse, &QAction::triggered, tree_, &QTreeView::collapseAll);
+    connect(expand, &QAction::triggered, this, [this] {
+        searchCollapsed_.clear();
+        tree_->expandAll();
+    });
+    connect(collapse, &QAction::triggered, this, [this] {
+        if (filter_->active()) {
+            std::function<void(const QModelIndex &)> mark = [&](const QModelIndex &parent) {
+                for (int row = 0; row < filter_->rowCount(parent); ++row) {
+                    const QModelIndex child = filter_->index(row, 0, parent);
+                    if (filter_->hasChildren(child)) {
+                        const QString key = child.data(DeviceModel::NodeKeyRole).toString();
+                        if (!key.isEmpty()) searchCollapsed_.insert(key);
+                        mark(child);
+                    }
+                }
+            };
+            mark({});
+        }
+        tree_->collapseAll();
+    });
     auto *options = menuBar()->addMenu(tr("&Options"));
     auto *iconsMenu = options->addMenu(tr("&Icons"));
     auto *iconChoices = new QActionGroup(iconsMenu);
@@ -414,8 +443,11 @@ void MainWindow::restoreTree()
     std::function<void(const QModelIndex &)> visit = [&](const QModelIndex &parent) {
         for (int row = 0; row < model_->rowCount(parent); ++row) {
             const QModelIndex i = model_->index(row, 0, parent);
-            tree_->setExpanded(filter_->mapFromSource(i), filter_->active()
-                || expanded_.contains(prefix + i.data(DeviceModel::NodeKeyRole).toString()));
+            const QString key = i.data(DeviceModel::NodeKeyRole).toString();
+            const bool open = filter_->active()
+                ? !searchCollapsed_.contains(key)
+                : expanded_.contains(prefix + key);
+            tree_->setExpanded(filter_->mapFromSource(i), open);
             visit(i);
         }
     };
@@ -577,6 +609,7 @@ void MainWindow::applyFilter()
     const bool leavingSearch = filter_->active() && query.isEmpty();
     rememberTree(); // Capture the current result before changing the proxy filter.
     filter_->setQuery(query, deepSearch_->isChecked());
+    searchCollapsed_.clear();
     searchDone_ = searchTotal_ = searchUnavailable_ = 0;
     restoreTree();
     if (leavingSearch && tree_->currentIndex().isValid()) tree_->scrollTo(tree_->currentIndex());
@@ -599,11 +632,57 @@ void MainWindow::acceptSearchBatch(const SearchBatch &batch)
 {
     Q_ASSERT(QThread::isMainThread());
     if (closing_ || batch.request != searchRequest_ || !filter_->active() || !deepSearch_->isChecked()) return;
-    filter_->addMatches(batch.matches);
     searchDone_ = batch.done;
     searchTotal_ = batch.total;
     searchUnavailable_ = batch.unavailable;
-    tree_->expandAll();
+    if (!batch.matches.isEmpty()) {
+        QHash<QString, quint64> batchTargets;
+        batchTargets.reserve(batch.matches.size());
+        for (const SearchMatch &match : batch.matches)
+            batchTargets.insert(match.path, match.generation);
+
+        QVector<QModelIndex> newlyMatched;
+        std::function<void(const QModelIndex &)> collect = [&](const QModelIndex &parent) {
+            for (int row = 0; row < model_->rowCount(parent); ++row) {
+                const QModelIndex src = model_->index(row, 0, parent);
+                const QString path = src.data(DeviceModel::PathRole).toString();
+                if (!path.isEmpty()) {
+                    const auto it = batchTargets.constFind(path);
+                    if (it != batchTargets.cend()
+                        && it.value() == src.data(DeviceModel::GenerationRole).toULongLong()
+                        && !filter_->mapFromSource(src).isValid()) {
+                        newlyMatched.append(src);
+                    }
+                }
+                collect(src);
+            }
+        };
+        collect({});
+
+        filter_->addMatches(batch.matches);
+
+        for (const QModelIndex &src : newlyMatched) {
+            const QModelIndex proxy = filter_->mapFromSource(src);
+            if (!proxy.isValid()) continue;
+            QVector<QModelIndex> ancestors;
+            for (QModelIndex p = proxy.parent(); p.isValid(); p = p.parent())
+                ancestors.append(p);
+            bool blockedByCollapsed = false;
+            for (qsizetype i = ancestors.size() - 1; i >= 0; --i) {
+                const QString key = ancestors.at(i).data(DeviceModel::NodeKeyRole).toString();
+                if (searchCollapsed_.contains(key)) {
+                    blockedByCollapsed = true;
+                    break;
+                }
+                tree_->setExpanded(ancestors.at(i), true);
+            }
+            if (!blockedByCollapsed && filter_->hasChildren(proxy)) {
+                const QString key = proxy.data(DeviceModel::NodeKeyRole).toString();
+                if (!searchCollapsed_.contains(key))
+                    tree_->setExpanded(proxy, true);
+            }
+        }
+    }
     updateStatus();
 }
 void MainWindow::searchFinished()

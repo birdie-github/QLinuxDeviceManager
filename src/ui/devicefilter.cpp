@@ -22,6 +22,7 @@ void DeviceFilter::setQuery(const QString &query, bool deep)
 }
 void DeviceFilter::addMatches(const QVector<SearchMatch> &matches)
 {
+    if (matches.isEmpty()) return;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     beginFilterChange();
 #endif
