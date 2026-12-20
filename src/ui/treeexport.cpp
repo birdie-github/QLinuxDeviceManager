@@ -2,6 +2,7 @@
 #include "deviceroles.h"
 #include "iconcredits.h"
 #include <QAbstractItemModel>
+#include <QAbstractProxyModel>
 #include <QBuffer>
 #include <QHash>
 #include <QIcon>
@@ -27,11 +28,16 @@ QString singleLine(QString label)
         if (character.isSpace()) character = QLatin1Char(' ');
     return label;
 }
-TreeExportSnapshot capture(const QTreeView &tree, const QString &view, const QString &query, bool icons8)
+TreeExportSnapshot capture(const QTreeView &tree, const QString &view, const QString &query,
+                           bool icons8, bool applyFilter)
 {
-    TreeExportSnapshot result {view, query, QDateTime::currentDateTimeUtc().toString(Qt::ISODate), {}};
+    const auto *viewModel = tree.model();
+    const auto *proxy = !applyFilter ? qobject_cast<const QAbstractProxyModel *>(viewModel) : nullptr;
+    const bool bypassProxy = proxy && proxy->sourceModel();
+    const QAbstractItemModel *model = bypassProxy ? proxy->sourceModel() : viewModel;
+    TreeExportSnapshot result {view, applyFilter ? query : QString(),
+                               QDateTime::currentDateTimeUtc().toString(Qt::ISODate), {}};
     result.icons8 = icons8;
-    const auto *model = tree.model();
     if (!model) return result;
     QHash<qint64, int> iconCache;
     QHash<QByteArray, int> images;
@@ -67,15 +73,19 @@ TreeExportSnapshot capture(const QTreeView &tree, const QString &view, const QSt
         return id;
     };
     struct Level { QModelIndex parent; int next = 0; };
-    QVector<Level> stack {{tree.rootIndex(), 0}};
+    const QModelIndex root = bypassProxy ? proxy->mapToSource(tree.rootIndex()) : tree.rootIndex();
+    QVector<Level> stack {{root, 0}};
     while (!stack.isEmpty()) {
         auto &level = stack.last();
         if (level.next >= model->rowCount(level.parent)) { stack.removeLast(); continue; }
         const QModelIndex index = model->index(level.next++, 0, level.parent);
         const bool branch = model->rowCount(index) > 0;
         const bool computer = index.data(DeviceRoles::NodeKeyRole).toString() == QLatin1String("computer");
+        // An active filter temporarily expands every matching branch in the view; when
+        // bypassing the proxy for a full export, keep only the computer root expanded.
+        const bool expanded = bypassProxy ? computer : tree.isExpanded(index);
         result.rows.append({singleLine(index.data(Qt::DisplayRole).toString()),
-            static_cast<int>(stack.size() - 1), branch, tree.isExpanded(index), captureIcon(index), computer});
+            static_cast<int>(stack.size() - 1), branch, expanded, captureIcon(index), computer});
         if (branch) stack.append({index, 0});
     }
     return result;
@@ -83,9 +93,9 @@ TreeExportSnapshot capture(const QTreeView &tree, const QString &view, const QSt
 }
 
 TreeExportSnapshot captureTreeExportSnapshot(const QTreeView &tree, const QString &view,
-                                             const QString &query, bool icons8)
+                                             const QString &query, bool icons8, bool applyFilter)
 {
-    return capture(tree, view, query, icons8);
+    return capture(tree, view, query, icons8, applyFilter);
 }
 
 QByteArray treeExportText(const TreeExportSnapshot &snapshot)
@@ -172,7 +182,7 @@ for (const [id, open] of [['expand', true], ['collapse', false]]) {
 void exportDeviceTree(QTreeView *tree, const QString &view, const QString &query, bool icons8)
 {
     // A modal file dialog processes live updates; own the snapshot before entering it.
-    const TreeExportSnapshot snapshot = capture(*tree, view, query, icons8);
+    const TreeExportSnapshot snapshot = capture(*tree, view, query, icons8, true);
     const QString htmlFilter = text("Interactive HTML (*.html)");
     const QString textFilter = text("Plain text (*.txt)");
     QFileDialog dialog(tree, text("Export device tree"));

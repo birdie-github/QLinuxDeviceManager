@@ -54,6 +54,8 @@ private:
 
     QCheckBox *systemCheck_ = nullptr;
     QCheckBox *treeCheck_ = nullptr;
+    QLabel *treeHintLabel_ = nullptr;
+    QCheckBox *filterCheck_ = nullptr;
     QCheckBox *redactCheck_ = nullptr;
     QRadioButton *textRadio_ = nullptr;
     QRadioButton *htmlRadio_ = nullptr;

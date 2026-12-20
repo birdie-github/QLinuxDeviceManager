@@ -173,5 +173,33 @@ int main(int argc, char **argv)
               "Short (<3 char) hostname on computer node is replaced in redacted HTML");
     }
 
+    // 5. Filtered device tree query is omitted when redaction is enabled.
+    {
+        ReportExportData filtered;
+        filtered.capturedAt = QStringLiteral("2026-12-20T04:25:00Z");
+        filtered.appVersion = QStringLiteral("2.0.0");
+        filtered.tree.view = QStringLiteral("Devices by type");
+        filtered.tree.query = QStringLiteral("5CD604");
+        filtered.tree.capturedAt = filtered.capturedAt;
+        filtered.tree.rows = {
+            {QStringLiteral("alice-workstation"), 0, true, true, -1, true},
+            {QStringLiteral("NVMe SSD"), 1, false, false, -1, false},
+        };
+
+        const QByteArray txtRedacted = buildReportText(filtered, {false, true, true, false});
+        const QByteArray htmlRedacted = buildReportHtml(filtered, {false, true, true, true});
+        check(!txtRedacted.contains("5CD604") && txtRedacted.contains("Filter:   Filtered device tree"),
+              "Redacted plain text omits search query and notes filtered device tree");
+        check(!htmlRedacted.contains("5CD604") && htmlRedacted.contains("<span>Filtered device tree</span>"),
+              "Redacted HTML omits search query and notes filtered device tree");
+
+        const QByteArray txtFull = buildReportText(filtered, {false, true, false, false});
+        const QByteArray htmlFull = buildReportHtml(filtered, {false, true, false, true});
+        check(txtFull.contains("Filter:   5CD604"),
+              "Unredacted plain text preserves search query");
+        check(htmlFull.contains("Search filter: 5CD604"),
+              "Unredacted HTML preserves search query");
+    }
+
     return failures ? 1 : 0;
 }

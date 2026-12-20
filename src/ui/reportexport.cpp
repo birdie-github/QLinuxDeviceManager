@@ -10,6 +10,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGroupBox>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
 #include <QMessageBox>
@@ -599,8 +600,11 @@ QByteArray buildReportText(const ReportExportData &data, const ReportExportOptio
         lines.append(trExport("Captured: %1").arg(stamp));
     if (options.redactPrivate)
         lines.append(trExport("Privacy:  Private information redacted"));
-    if (options.includeTree && !data.tree.query.isEmpty())
-        lines.append(trExport("Filter:   %1").arg(data.tree.query));
+    if (options.includeTree && !data.tree.query.isEmpty()) {
+        lines.append(options.redactPrivate
+                         ? trExport("Filter:   Filtered device tree")
+                         : trExport("Filter:   %1").arg(singleLine(data.tree.query)));
+    }
 
     if (options.includeSystem) {
         const QVector<ReportSection> sections = buildSystemSections(data.system, options.redactPrivate, secrets);
@@ -859,8 +863,12 @@ footer {
     const QString stamp = !data.capturedAt.isEmpty() ? data.capturedAt : data.tree.capturedAt;
     if (!stamp.isEmpty())
         html += QStringLiteral("<span>%1</span>").arg(trExport("Captured: %1").arg(stamp).toHtmlEscaped());
-    if (options.includeTree && !data.tree.query.isEmpty())
-        html += QStringLiteral("<span>%1</span>").arg(trExport("Search filter: %1").arg(data.tree.query).toHtmlEscaped());
+    if (options.includeTree && !data.tree.query.isEmpty()) {
+        const QString filterMeta = options.redactPrivate
+            ? trExport("Filtered device tree")
+            : trExport("Search filter: %1").arg(data.tree.query);
+        html += QStringLiteral("<span>%1</span>").arg(filterMeta.toHtmlEscaped());
+    }
     if (options.redactPrivate)
         html += QStringLiteral("<span class=\"badge\">%1</span>").arg(trExport("Private information redacted").toHtmlEscaped());
     html += QStringLiteral("</div></header>\n");
@@ -1004,10 +1012,24 @@ ExportDialog::ExportDialog(QTreeView *tree, const QString &viewLabel, const QStr
     treeCheck_ = new QCheckBox(tr("Device Tree"), includeBox);
     treeCheck_->setChecked(true);
     includeLayout->addWidget(treeCheck_);
-    QString treeHint = tr("Current view: %1").arg(viewLabel_);
-    if (!searchQuery_.isEmpty())
-        treeHint += tr(" · Filter: \"%1\"").arg(searchQuery_);
-    includeLayout->addWidget(makeHint(treeHint, includeBox));
+    treeHintLabel_ = makeHint({}, includeBox);
+    includeLayout->addWidget(treeHintLabel_);
+    if (!searchQuery_.isEmpty()) {
+        const QString cleanQuery = singleLine(searchQuery_);
+        QString displayQuery = cleanQuery;
+        if (displayQuery.size() > 48)
+            displayQuery = displayQuery.left(47) + QStringLiteral("…");
+        displayQuery.replace(QLatin1Char('&'), QLatin1String("&&"));
+        filterCheck_ = new QCheckBox(
+            tr("Export filtered device tree (\"%1\")").arg(displayQuery), includeBox);
+        filterCheck_->setChecked(false);
+        if (cleanQuery.size() > 48)
+            filterCheck_->setToolTip(cleanQuery);
+        auto *filterRow = new QHBoxLayout;
+        filterRow->setContentsMargins(22, 0, 0, 4);
+        filterRow->addWidget(filterCheck_);
+        includeLayout->addLayout(filterRow);
+    }
     root->addWidget(includeBox);
 
     // 2. Privacy
@@ -1043,6 +1065,8 @@ ExportDialog::ExportDialog(QTreeView *tree, const QString &viewLabel, const QStr
 
     connect(systemCheck_, &QCheckBox::toggled, this, &ExportDialog::updateButtons);
     connect(treeCheck_, &QCheckBox::toggled, this, &ExportDialog::updateButtons);
+    if (filterCheck_)
+        connect(filterCheck_, &QCheckBox::toggled, this, &ExportDialog::updateButtons);
     connect(cancelButton_, &QPushButton::clicked, this, &QDialog::reject);
     connect(saveButton_, &QPushButton::clicked, this, &ExportDialog::startExport);
     connect(&systemWorker_, &QThread::finished, this, &ExportDialog::onSystemCollected, Qt::QueuedConnection);
@@ -1062,12 +1086,22 @@ void ExportDialog::updateButtons()
 {
     const bool anySelected = systemCheck_->isChecked() || treeCheck_->isChecked();
     saveButton_->setEnabled(!collecting_ && anySelected);
+    if (filterCheck_)
+        filterCheck_->setEnabled(!collecting_ && treeCheck_->isChecked());
+    if (treeHintLabel_) {
+        const bool filtered = filterCheck_ && filterCheck_->isChecked();
+        treeHintLabel_->setText(filtered
+                                    ? tr("Current view: %1 · Filtered").arg(viewLabel_)
+                                    : tr("Current view: %1").arg(viewLabel_));
+    }
 }
 
 void ExportDialog::setControlsEnabled(bool enabled)
 {
     systemCheck_->setEnabled(enabled);
     treeCheck_->setEnabled(enabled);
+    if (filterCheck_)
+        filterCheck_->setEnabled(enabled && treeCheck_->isChecked());
     redactCheck_->setEnabled(enabled);
     textRadio_->setEnabled(enabled);
     htmlRadio_->setEnabled(enabled);
@@ -1077,10 +1111,14 @@ void ExportDialog::setControlsEnabled(bool enabled)
 void ExportDialog::startExport()
 {
     if (collecting_) return;
-    if (treeCheck_->isChecked() && tree_)
-        pendingTree_ = captureTreeExportSnapshot(*tree_, viewLabel_, searchQuery_, icons8_);
-    else
+    if (treeCheck_->isChecked() && tree_) {
+        const bool hasFilter = !searchQuery_.isEmpty();
+        const bool applyFilter = !hasFilter || (filterCheck_ && filterCheck_->isChecked());
+        const QString exportQuery = (hasFilter && applyFilter) ? searchQuery_ : QString();
+        pendingTree_ = captureTreeExportSnapshot(*tree_, viewLabel_, exportQuery, icons8_, applyFilter);
+    } else {
         pendingTree_ = {};
+    }
 
     if (systemCheck_->isChecked() && !systemCollected_) {
         collecting_ = true;
