@@ -4,6 +4,7 @@
 #include <QResource>
 #include <QRegularExpression>
 #include <QStringList>
+#include <QStringView>
 #include <QThread>
 #include <algorithm>
 #include <dirent.h>
@@ -58,28 +59,31 @@ QString efiVariableLabel(const QString &name)
         });
         return result;
     }();
-    const auto preservedAt = [&name](int offset) {
+    const QStringView nameView(name);
+    const auto preservedAt = [nameView](qsizetype offset) -> const QString * {
         for (const QString &word : preserved) {
-            const int end = offset + static_cast<int>(word.size());
-            if (name.mid(offset, word.size()) == word && (end == name.size() || !name[end].isLower()))
-                return word;
+            const qsizetype end = offset + word.size();
+            if (end <= nameView.size()
+                && nameView.sliced(offset, word.size()) == word
+                && (end == nameView.size() || !nameView.at(end).isLower())) {
+                return &word;
+            }
         }
-        return QString();
+        return nullptr;
     };
     QStringList words;
     int offset = 0;
     while (offset < name.size()) {
         if (name[offset].isSpace() || name[offset] == '_' || name[offset] == '-') { ++offset; continue; }
-        const QString preservedWord = preservedAt(offset);
-        if (!preservedWord.isEmpty()) {
-            words.append(preservedWord);
-            offset += static_cast<int>(preservedWord.size());
+        if (const QString *preservedWord = preservedAt(offset)) {
+            words.append(*preservedWord);
+            offset += static_cast<int>(preservedWord->size());
             continue;
         }
         const int start = offset++;
         while (offset < name.size()) {
             const QChar previous = name[offset - 1], current = name[offset];
-            if (current.isSpace() || current == '_' || current == '-' || !preservedAt(offset).isEmpty()) break;
+            if (current.isSpace() || current == '_' || current == '-' || preservedAt(offset)) break;
             const bool nextLower = offset + 1 < name.size() && name[offset + 1].isLower();
             if ((previous.isLower() && current.isUpper())
                 || (previous.isUpper() && current.isUpper() && nextLower)
