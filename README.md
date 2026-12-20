@@ -18,65 +18,93 @@ does not upload it.
 
 ## What you can see
 
-- **Hardware and drivers:** CPU, GPU, PCI and USB devices, network adapters,
-  storage, audio, keyboards, mice, Bluetooth, cameras and batteries. Explore
-  devices by type, connection or driver, and inspect assigned hardware resources.
-- **System information:** processor models, cores, caches and supported CPU
-  features; RAM capacity and memory-device details; motherboard and BIOS/UEFI
-  information; Linux version, uptime, Secure Boot and MOK certificates.
-- **LAN adapters:** IP addresses, MAC addresses, MTU and available Ethernet
-  link speed, duplex and supported link modes.
-- **Wi-Fi adapters**: the connected network name, operating mode, channels, channel
-  widths, signal strength, transmit power, link rates, and security information.
-- **Bluetooth adapters**: controller identity, version, address, capabilities,
-  radio blocking, and supported services.
-- **Monitors and graphics:** monitor identity and capabilities, display resolution,
-  refresh rate, rotation and scale; PCIe link speed and lane width; GPU Resizable
-  BAR capabilities and allocated sizes where available. An optional GPU link test
-  applies a short graphics load and records the highest observed PCIe link.
-- **Storage and drive health:** drive model, capacity and firmware, partitions,
-  filesystems and mount points, plus detailed cached ATA SMART attributes and
-  NVMe health counters where UDisks2 provides them.
-- **USB devices, cameras and batteries:** USB version and connection speed,
-  camera formats and resolutions, battery capacity, cycle count and charging status.
-- **Live device events:** see devices appear or disappear as you connect or remove
-  hardware, and inspect events recorded during the current session.
-- **UEFI variables:** view raw contents and, with libefivardecode, decoded values.
-
-Search device names, enable **Deep search** to include identifiers, generic
-properties, resources and native storage metadata, and copy information from the
-dialogs for troubleshooting or bug reports. Deep search does not cover every
-field in specialized hardware tabs.
+- **Hardware, drivers and resources:** Browse CPUs, GPUs, NPUs, PCIe and USB
+  devices, USB-C / USB4 / Thunderbolt, network adapters, storage, audio, input
+  devices, Bluetooth, cameras, batteries and power supplies by type, physical
+  connection or kernel driver, along with assigned hardware resources.
+- **System information:** Operating system, kernel, uptime, virtualization
+  detection, Secure Boot status and MOK certificates; motherboard, BIOS/UEFI
+  version, boot mode, flash ROM size, expansion slots, TPM identity and (as root)
+  the full SMBIOS/DMI table; hybrid CPU core groups (P-cores/E-cores), shared
+  caches, instruction sets, frequency scaling, ACPI CPPC and C-states; per-module
+  RAM capacity, manufacturer, speed (MT/s) and soldered vs. replaceable form
+  factor.
+- **Graphics, AI accelerators and monitors:** GPU Vulkan version and driver,
+  dedicated/shared memory, Resizable BAR capabilities and allocations, compute/AI
+  support, VA-API video decode/encode codecs and PCIe link speed/width; NPU / AI
+  accelerator architecture, clocks and utilization; monitor EDID identity,
+  supported timings, color depth, HDR, display audio and active X11/Wayland mode,
+  refresh rate, rotation and scale.
+- **Networking and Bluetooth:** Ethernet IP/MAC/MTU, link speed, duplex,
+  supported link modes, physical port type, Wake-on-LAN, Energy Efficient
+  Ethernet (EEE), flow control, queues/offloads, PTP hardware clocks and SFP/QSFP
+  transceiver modules; Wi-Fi generation (up to Wi-Fi 7), frequency bands, MIMO
+  configuration, regulatory region, RFKill status, active SSID, channel/width,
+  signal, transmit power, PHY rates and security; Bluetooth controller identity,
+  capabilities, RFKill blocking, known devices and named service UUIDs.
+- **Storage and removable media:** Drive model, capacity, firmware, NVMe/PCIe
+  and SATA link speeds, TRIM/discard, I/O schedulers, partitions, filesystems
+  and mount points; ATA SMART and NVMe health counters (via UDisks2 and optional
+  `smartctl`); MMC/SD/eMMC metadata and eMMC wear health; optical (CD/DVD/Blu-ray)
+  drive formats and speeds.
+- **Audio, cameras and input:** Direct ALSA hardware codecs, physical jacks,
+  supported sample rates/bit depths and USB audio formats alongside PulseAudio /
+  PipeWire-Pulse cards, profiles, ports and endpoints; V4L2 camera capabilities,
+  formats/resolutions/frame rates and grouped read-only hardware controls (focus,
+  zoom, exposure, privacy shutter); read-only input capabilities for keyboards,
+  mice, touchpads, gamepads and switches (multi-touch, axes, LEDs, force feedback)
+  without monitoring your input.
+- **USB, USB-C, USB4/Thunderbolt and power:** USB version, speed, power draw
+  and remote wakeup; USB Type-C Power Delivery roles and alternate modes;
+  USB4/Thunderbolt link speeds, security level and DMA protection; battery
+  capacity, voltage, current, power, cycle count and firmware charge
+  thresholds/behaviour; AC adapters and USB-C PD chargers with online state, PD
+  protocol and negotiated voltage/current limits.
+- **UEFI variables and live events:** Browse raw UEFI NVRAM variables (decoded
+  into readable text with `libefivardecode`), watch devices appear or disappear
+  in real time and review connect/disconnect events from the current session.
 
 ## Unique features not found in other such applications
-- **Shows extended CPU hierarchy and cache configuration**, including CPU groups, i.e.
-  performance and efficiency cores,  their maximum frequency, and per-domain caches.
-  Sadly, Intel doesn't provide the information  needed to distinguish between efficiency
-  cores and low-power efficiency cores.
-- **Shows full RAM information**, including manufacturer, performance (speed in MT/s),
-  number of modules, whether they are soldered or replaceable.
-- **Shows PCI-express devices** link speed, link width, PCIe version standard. Offers
-  a GPU PCIe link test to make the GPU reach its maximum PCIe link state and speed.
-- **Shows USB devices** USB version, bandwidth, voltage, power source, remote wakeup
-  capability.
-- **Shows audio devices** extended information including the PulseAudio server version,
-  audio codec, audio profiles, ports, playback and recording sinks.
-- **Shows full battery status** including presence, status, charge percentage, voltage,
-  current, power, number of charge cycles, factory (design) and remaining capacities,
-  manufacturer and serial number.
-- **Shows storage devices SMART/health status**, including temperature, bytes read
-  and written (TBW), available spare, estimated undurance used, power-on time, power
-  cycles, number of unsafe shutdowns, SMART errors.
-- **Shows Secure Boot status** and default plus enrolled MOK keys.
-- **Shows UEFI/BIOS version and date**. Shows whether the system was booted in BIOS
-  or EFI mode.
-- **Shows whether you're running in a virtual environment**.
-- **Includes search/filtering** which allows to instantly view only the devices you
-  are interested in.
-- **Includes deep search** which allows to search for almost all reported attributes.
-- **Allows to browse and view UEFI variables**.
-- **Live monitoring** - no need to restart the app to discover newly attached devices.
-- **Can show hidden or virtual devices**.
+
+Most Linux hardware viewers (such as HardInfo2, CPU-X, lshw-gtk and KInfoCenter)
+are static system profilers, desktop-specific control panels or text wrappers
+around CLI tools. QLinuxDeviceManager stands out with:
+
+- **True Windows Device Manager workflow with live hotplug monitoring:** Switch
+  between type, physical connection and kernel driver trees, toggle hidden or
+  virtual devices on demand and watch hardware attach or detach in real time
+  without restarting — complete with a session event log.
+- **Built-in GPU PCIe link activation test:** Runs a short, isolated offscreen
+  Vulkan workload on a selected PCI GPU to wake power-saving links and record
+  the highest observed PCIe generation and lane width (similar to GPU-Z's render
+  test on Windows).
+- **Modern hardware subsystems in one place:** Dedicated views for AI
+  accelerators/NPUs, USB Type-C PD and USB4/Thunderbolt (roles, alt modes,
+  security, DMA protection), non-battery AC/USB-C chargers, GPU Vulkan + VA-API
+  + Resizable BAR and read-only input-device capabilities — areas typically
+  missing from traditional Linux hardware utilities.
+- **Deep direct kernel inspection instead of raw CLI dumps:** Queries Linux
+  subsystems directly for details rarely combined in one GUI, including hybrid
+  P-core/E-core hierarchy and CPPC/C-states, hardware ALSA codecs and physical
+  jacks (even without PulseAudio or PipeWire running), Wi-Fi 7/MIMO/RFKill and
+  Ethernet PTP/SFP modules, camera V4L2 controls, EDID HDR/timings, battery
+  charge thresholds and eMMC/optical media specs.
+- **Decoded UEFI variables and Secure Boot / MOK inspection:** Browse UEFI
+  firmware variables with human-readable decoding (`libefivardecode`), inspect
+  Secure Boot alongside enrolled Machine Owner Key (MOK) certificates and view
+  the full SMBIOS/DMI table under root.
+- **Instant tree filtering and Deep search:** Filter devices by name as you type,
+  or enable **Deep search** to match hardware IDs, generic properties, assigned
+  resources and native storage metadata.
+- **Privacy-redacted offline reports (`File → Export…`):** Export System
+  Information, the Device Tree or both as plain text or a self-contained HTML
+  report (with Table of Contents, automatic light/dark mode and collapsible
+  branches), masking hostnames, serial numbers, UUIDs, MAC addresses and private
+  MOK keys by default so reports are safe to share.
+- **Desktop-agnostic, strictly read-only, with a shared-core TUI:** Works on
+  X11 and Wayland without tying you to KDE or GNOME, never modifies settings or
+  uploads data, and includes an optional FINAL CUT terminal frontend sharing the
+  same core discovery engine and System Information pages.
 
 ## Download and run on Linux
 
