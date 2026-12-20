@@ -477,6 +477,18 @@ int main(int argc, char **argv)
           && formatted.at(0).details.contains("MSI-X") && formatted.at(1).details.contains("BAR 0")
           && formatted.at(1).details.contains("Prefetchable"), "Shared resource formatter preserves vectors/BAR flags");
     {
+        DeviceProperties resProps;
+        resProps.device = pci;
+        resProps.state = ReadState::Available;
+        resProps.resources = *resources;
+        const auto resDoc = deviceSearchDocument({pci, "PCI fixture", {}}, resProps);
+        check(searchDocumentMatch(resDoc, "MSI-X") == "IRQ"
+                  && searchDocumentMatch(resDoc, "BAR 0") == "Memory range"
+                  && searchDocumentMatch(resDoc, "Prefetchable") == "Memory range"
+                  && searchDocumentMatch(resDoc, "0x80000000") == "Memory range",
+              "Deep search indexes shared formatted resource labels alongside raw numeric addresses");
+    }
+    {
         // Real SATA shape with non-enumerated ata and block directories.
         Device controller = pci;
         controller.path = "/sys/devices/pci0000:00/0000:08:00.0";

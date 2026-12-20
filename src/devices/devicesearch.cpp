@@ -1,6 +1,7 @@
 #include "devicesearch.h"
 #include "devicelabel.h"
 #include "propertytext.h"
+#include "resourceformat.h"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QSet>
@@ -82,32 +83,14 @@ SearchDocument deviceSearchDocument(const SearchRecord &record, const DeviceProp
     if (p.resources.pnpState == "disabled") add(QCoreApplication::translate("PropertiesDialog", "PnP device state"), QCoreApplication::translate("PropertiesDialog", "PnP device disabled"));
     if (p.efiTruncated) add(QCoreApplication::translate("PropertiesDialog", "UEFI variable — hex dump"), QCoreApplication::translate("PropertiesDialog", "Truncated: first 65536 bytes shown."));
     for (const DeviceResource &r : p.resources.items) {
-        QString label;
-        switch (r.type) {
-        case DeviceResource::Type::Memory: label = QCoreApplication::translate("PropertiesDialog", "Memory range"); break;
-        case DeviceResource::Type::Io: label = QCoreApplication::translate("PropertiesDialog", "I/O range"); break;
-        case DeviceResource::Type::Irq: label = QCoreApplication::translate("PropertiesDialog", "IRQ"); break;
-        case DeviceResource::Type::Dma: label = QCoreApplication::translate("PropertiesDialog", "DMA channel"); break;
-        case DeviceResource::Type::Bus: label = QCoreApplication::translate("PropertiesDialog", "Bus range"); break;
-        }
-        add(label, r.source);
-        add(label, numbers(r.start) + ' ' + numbers(r.end) + ' ' + numbers(r.flags));
-        add(label, QStringLiteral("%1 – %2").arg(r.start, r.type == DeviceResource::Type::Memory ? 16 : 4, 16, QLatin1Char('0'))
-            .arg(r.end, r.type == DeviceResource::Type::Memory ? 16 : 4, 16, QLatin1Char('0')));
-        if (r.pci) add(label, r.index < 6 ? QCoreApplication::translate("PropertiesDialog", "BAR %1").arg(r.index)
-            : r.index == 6 ? QCoreApplication::translate("PropertiesDialog", "Expansion ROM") : QCoreApplication::translate("PropertiesDialog", "PCI resource %1").arg(r.index));
-        switch (r.allocation) {
-        case DeviceResource::Allocation::Assigned: break;
-        case DeviceResource::Allocation::Unassigned: add(label, QCoreApplication::translate("PropertiesDialog", "Unassigned")); break;
-        case DeviceResource::Allocation::Disabled: add(label, QCoreApplication::translate("PropertiesDialog", "Disabled")); break;
-        case DeviceResource::Allocation::Unavailable: add(label, QCoreApplication::translate("PropertiesDialog", "Address unavailable (zeroed or masked)")); break;
-        }
-        if (r.flags & 0x2000) add(label, QCoreApplication::translate("PropertiesDialog", "Prefetchable"));
-        if (r.flags & 0x4000) add(label, QCoreApplication::translate("PropertiesDialog", "Read-only"));
-        if (r.flags & 0x100000) add(label, QCoreApplication::translate("PropertiesDialog", "64-bit memory"));
-        if (r.flags & 0x200000) add(label, QCoreApplication::translate("PropertiesDialog", "Bridge window"));
-        add(label, r.mode == "msix" ? QStringLiteral("MSI-X") : r.mode);
-        if (r.mode == "reported") add(label, QCoreApplication::translate("PropertiesDialog", "Reported irq attribute; active mode not established"));
+        const FormattedResource formatted = formatDeviceResource(r);
+        add(formatted.type, r.source);
+        add(formatted.type, numbers(r.start) + ' ' + numbers(r.end) + ' ' + numbers(r.flags));
+        add(formatted.type, formatted.setting);
+        for (const QString &detail : formatted.details)
+            add(formatted.type, detail);
+        if (!r.mode.isEmpty())
+            add(formatted.type, r.mode);
     }
     for (const ResourceIssue &issue : p.resources.issues) attribute(QCoreApplication::translate("PropertiesDialog", "Resource metadata"), issue.error, issue.source);
     return doc;
