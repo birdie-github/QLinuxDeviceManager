@@ -271,5 +271,83 @@ int main(int argc, char **argv)
               "Localized short SMBIOS serial redacts structurally in HTML");
     }
 
+    // 7. Tree serialization, escaping, deduplicated icons, and Icons8 attribution (transferred from tree-export-test).
+    {
+        ReportExportData treeData;
+        treeData.capturedAt = QStringLiteral("2026-10-25T12:00:00Z");
+        treeData.tree = {QStringLiteral("Devices <by> connection"), QStringLiteral("<script>search</script>"),
+                         treeData.capturedAt, {
+            {QStringLiteral("Host & computer"), 0, true, true, -1, true},
+            {QStringLiteral("Controller"), 1, true, false, -1, false},
+            {QStringLiteral("Disk\nwith\ttabs"), 2, false, false, -1, false},
+            {QStringLiteral("<script>alert('x')</script>"), 1, false, false, -1, false},
+            {QString::fromUtf8("Камера ♡"), 1, false, false, -1, false},
+        }};
+
+        const ReportExportOptions txtOpts {false, true, false, false};
+        const ReportExportOptions htmlOpts {false, true, false, true};
+
+        const QByteArray plain = buildReportText(treeData, txtOpts);
+        check(plain.contains("Host & computer\n  Controller\n    Disk with tabs\n"),
+              "Plain text uses two spaces per level, normalizes whitespace, and includes collapsed descendants");
+        check(plain.contains(QString::fromUtf8("Камера ♡").toUtf8()),
+              "Plain text preserves UTF-8 labels");
+
+        const QByteArray html = buildReportHtml(treeData, htmlOpts);
+        check(html.contains("<details open><summary>Host &amp; computer</summary>")
+                  && html.contains("<details><summary>Controller</summary>"),
+              "HTML preserves branch expansion states");
+        check(!html.contains("<script>alert") && !html.contains("<script>search")
+                  && html.contains("&lt;script&gt;")
+                  && html.contains("Devices &lt;by&gt; connection"),
+              "HTML escapes labels, view names, and search text");
+        check(html.count("<details") == html.count("</details>")
+                  && html.count("<ul") == html.count("</ul>")
+                  && html.count("<li>") == html.count("</li>"),
+              "HTML closes nested branches and leaves");
+        check(html.contains("id=\"expand\"") && html.contains("id=\"collapse\"")
+                  && !html.contains("<script src=") && !html.contains("<link "),
+              "HTML supplies offline expansion controls without external assets");
+
+        check(!buildReportText({}, txtOpts).isEmpty() && buildReportHtml({}, htmlOpts).contains("</html>"),
+              "Empty trees serialize safely");
+
+        // A tiny PNG fixture needs no graphical application or live icon theme.
+        const QByteArray png = QByteArray::fromBase64(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9WQAAAAASUVORK5CYII=");
+        treeData.tree.icons = {png};
+        treeData.tree.rows[0].icon = 0;
+        treeData.tree.rows[1].icon = 0;
+        treeData.tree.rows[2].icon = 0;
+        treeData.tree.rows[3].icon = 999; // Invalid/missing icons must not remove or break labels.
+        treeData.tree.rows[4].icon = -2;
+
+        const QByteArray decorated = buildReportHtml(treeData, htmlOpts);
+        check(decorated.count("data:image/png;base64,") == 1
+                  && decorated.count("<use href=\"#tree-icon-0\"") == 3
+                  && decorated.contains(png.toBase64()),
+              "Repeated row icons reuse one embedded PNG definition without external files");
+        check(!decorated.contains("#tree-icon-999") && !decorated.contains("#tree-icon--2")
+                  && decorated.contains("&lt;script&gt;alert")
+                  && decorated.contains(QString::fromUtf8("Камера ♡").toUtf8()),
+              "Missing icons preserve escaped labels and Unicode text");
+        check(buildReportText(treeData, txtOpts) == plain,
+              "Embedded icons do not change plain-text export");
+        check(!decorated.contains("<footer>"),
+              "Other themes do not receive Icons8 attribution");
+
+        treeData.tree.icons8 = true;
+        const QByteArray credited = buildReportHtml(treeData, htmlOpts);
+        check(credited.contains("<footer><p>") && credited.contains("Copyright Icons8.")
+                  && credited.contains("href=\"https://icons8.com/\"")
+                  && credited.contains("excluded from GPLv3")
+                  && credited.contains("independent extraction, redistribution or reuse requires a license from Icons8.")
+                  && credited.indexOf("<footer>") > credited.lastIndexOf("</li>")
+                  && credited.indexOf("</footer>") < credited.indexOf("</body>"),
+              "Icons8 exports carry the full application notice at the bottom of the report");
+        check(buildReportText(treeData, txtOpts) == plain,
+              "Copyright attribution is confined to HTML export");
+    }
+
     return failures ? 1 : 0;
 }

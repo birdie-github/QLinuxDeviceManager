@@ -129,10 +129,6 @@ endif()
 include(CTest)
 if(BUILD_TESTING)
     if(GUI)
-        add_executable(tree-export-test tests/tree-export.cpp src/ui/treeexport.h src/ui/treeexport.cpp)
-        target_include_directories(tree-export-test PRIVATE src/ui)
-        target_link_libraries(tree-export-test PRIVATE Qt6::Widgets)
-        add_test(NAME tree-export COMMAND tree-export-test)
         add_executable(report-export-test tests/report-export.cpp
             src/ui/reportexport.h src/ui/reportexport.cpp
             src/ui/treeexport.h src/ui/treeexport.cpp)
@@ -331,7 +327,7 @@ endif()
 # Apply the declared Qt baseline's API checks to project executables and fixture targets.
 foreach(qldm_target IN ITEMS qlinuxdevicemanager monitor-state-test device-events-test
         device-rules-test device-resources-test device-search-test system-properties-test system-report-test
-        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test power-supply-properties-test storage-media-test network-properties-test camera-properties-test smbios-test tree-export-test report-export-test)
+        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test power-supply-properties-test storage-media-test network-properties-test camera-properties-test smbios-test report-export-test)
     if(TARGET ${qldm_target})
         target_compile_definitions(${qldm_target} PRIVATE QT_ENABLE_STRICT_MODE_UP_TO=${APP_QT_STRICT_VERSION})
     endif()
