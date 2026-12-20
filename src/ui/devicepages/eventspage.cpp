@@ -91,6 +91,11 @@ void EventsPage::markRemoved()
     eventsNotice_->setToolTip(propertyToolTip(eventScope_));
 }
 
+void EventsPage::resetForDevice()
+{
+    removed_ = false;
+}
+
 void EventsPage::updateEvents(const Device &device, const DeviceEventsSnapshot &history, const QString &monitorNote)
 {
     Q_ASSERT(QThread::isMainThread());

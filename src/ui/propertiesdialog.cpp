@@ -12,11 +12,15 @@
 #include <QPlainTextEdit>
 #endif
 #include <QDialogButtonBox>
+#include <QHBoxLayout>
+#include <QKeySequence>
 #include <QLabel>
 #include <QPair>
 #include <QPushButton>
+#include <QShortcut>
 #include <QTabWidget>
 #include <QThread>
+#include <QTimer>
 #include <QScopedValueRollback>
 #include <QVBoxLayout>
 #include <utility>
@@ -52,30 +56,119 @@ PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent) : QDia
     volumesPage_ = new VolumesPage(tabs);
     healthPage_ = new HealthPage(tabs);
 #ifdef QLDM_HAVE_EFIVARDECODE
-    if (device.subsystem == "efivarfs") {
-        efiPage_ = new QPlainTextEdit(tabs);
-        efiPage_->setReadOnly(true);
-        efiPage_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-        efiPage_->setLineWrapMode(QPlainTextEdit::NoWrap);
-        efiPage_->setPlainText(tr("Loading value…"));
-        tabs->addTab(efiPage_, tr("Value"));
-    }
+    efiPage_ = new QPlainTextEdit(tabs);
+    efiPage_->setReadOnly(true);
+    efiPage_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    efiPage_->setLineWrapMode(QPlainTextEdit::NoWrap);
+    efiPage_->hide();
 #endif
     detailsPage_ = new DetailsPage(tabs);
     tabs->addTab(detailsPage_, tr("Details"));
     resourcesPage_ = new ResourcesPage(tabs);
     eventsPage_ = new EventsPage(tabs);
     tabs->addTab(eventsPage_, tr("Events"));
+    auto *bottomRow = new QHBoxLayout();
+    previous_ = new QPushButton(tr("&Previous"), this);
+    next_ = new QPushButton(tr("&Next"), this);
+    previous_->setToolTip(tr("Previous device (%1, %2)").arg(
+        QKeySequence(Qt::CTRL | Qt::Key_P).toString(QKeySequence::NativeText),
+        QKeySequence(Qt::ALT | Qt::Key_Left).toString(QKeySequence::NativeText)));
+    next_->setToolTip(tr("Next device (%1, %2)").arg(
+        QKeySequence(Qt::CTRL | Qt::Key_N).toString(QKeySequence::NativeText),
+        QKeySequence(Qt::ALT | Qt::Key_Right).toString(QKeySequence::NativeText)));
+    connect(previous_, &QPushButton::clicked, this, &PropertiesDialog::previousRequested);
+    connect(next_, &QPushButton::clicked, this, &PropertiesDialog::nextRequested);
+    auto bindShortcut = [this](const QKeySequence &seq, void (PropertiesDialog::*signal)()) {
+        auto *shortcut = new QShortcut(seq, this);
+        shortcut->setContext(Qt::WindowShortcut);
+        connect(shortcut, &QShortcut::activated, this, [this, signal] {
+            if (previous_->isEnabled()) emit (this->*signal)();
+        });
+    };
+    bindShortcut(QKeySequence(Qt::CTRL | Qt::Key_P), &PropertiesDialog::previousRequested);
+    bindShortcut(QKeySequence(Qt::ALT | Qt::Key_Left), &PropertiesDialog::previousRequested);
+    bindShortcut(QKeySequence(Qt::CTRL | Qt::Key_N), &PropertiesDialog::nextRequested);
+    bindShortcut(QKeySequence(Qt::ALT | Qt::Key_Right), &PropertiesDialog::nextRequested);
+    wrapNotice_ = new QLabel(this);
+    wrapNotice_->setAutoFillBackground(true);
+    wrapNotice_->setContentsMargins(6, 2, 6, 2);
+    QPalette noticePalette = wrapNotice_->palette();
+    noticePalette.setColor(QPalette::Window, noticePalette.color(QPalette::Highlight));
+    noticePalette.setColor(QPalette::WindowText, noticePalette.color(QPalette::HighlightedText));
+    wrapNotice_->setPalette(noticePalette);
+    wrapNotice_->hide();
+    wrapTimer_ = new QTimer(this);
+    wrapTimer_->setSingleShot(true);
+    connect(wrapTimer_, &QTimer::timeout, wrapNotice_, &QWidget::hide);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     reload_ = buttons->addButton(tr("Reload properties"), QDialogButtonBox::ActionRole);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(reload_, &QPushButton::clicked, this, &PropertiesDialog::reloadRequested);
-    layout->addWidget(buttons);
+    bottomRow->addWidget(previous_);
+    bottomRow->addWidget(next_);
+    bottomRow->addWidget(wrapNotice_);
+    bottomRow->addStretch(1);
+    bottomRow->addWidget(buttons);
+    layout->addLayout(bottomRow);
     rebuild();
     if (device.subsystem == "efivarfs") selectInitialPage();
     connect(tabs_, &QTabWidget::currentChanged, this, [this] {
-        if (!rebuilding_) initialSelectionPending_ = false;
+        if (!rebuilding_) {
+            initialSelectionPending_ = false;
+            preferredPage_ = tabs_->currentWidget();
+        }
     });
+}
+
+void PropertiesDialog::setDevice(const Device &device, const DeviceProperties *cached)
+{
+    removed_ = false;
+    initialSelectionPending_ = true;
+    pciePage_->resetForDevice();
+    eventsPage_->resetForDevice();
+    setWindowTitle(tr("%1 — Properties").arg(deviceDisplayName(device)));
+    if (cached && cached->state == ReadState::Available
+        && cached->device.path == device.path && cached->device.generation == device.generation) {
+        setUpdatesEnabled(false);
+        snapshot_ = *cached;
+#ifdef QLDM_HAVE_EFIVARDECODE
+        if (efiPage_ && device.subsystem == "efivarfs") efiPage_->setPlainText(efiDecodedValue(snapshot_));
+#endif
+        banner_->clear();
+        banner_->hide();
+        reload_->setEnabled(true);
+        rebuild();
+        initialSelectionPending_ = false;
+        selectInitialPage();
+        setUpdatesEnabled(true);
+        return;
+    }
+    snapshot_ = DeviceProperties{};
+    snapshot_.device = device;
+    // Defer rebuilding tabs until acceptResult() arrives to avoid a double-rebuild flicker.
+    if (device.subsystem == "efivarfs") {
+        setUpdatesEnabled(false);
+#ifdef QLDM_HAVE_EFIVARDECODE
+        if (efiPage_) efiPage_->setPlainText(tr("Loading value…"));
+#endif
+        rebuild();
+        initialSelectionPending_ = false;
+        selectInitialPage();
+        setUpdatesEnabled(true);
+    }
+}
+
+void PropertiesDialog::setNavigationEnabled(bool enabled)
+{
+    previous_->setEnabled(enabled);
+    next_->setEnabled(enabled);
+}
+
+void PropertiesDialog::flashWrapNotice(bool wrappedToStart)
+{
+    wrapNotice_->setText(wrappedToStart ? tr("Wrapped to first device") : tr("Wrapped to last device"));
+    wrapNotice_->show();
+    wrapTimer_->start(1800);
 }
 void PropertiesDialog::setBusy(bool busy)
 {
@@ -103,6 +196,7 @@ void PropertiesDialog::acceptResult(DeviceProperties result)
         banner_->setText(message);
         return;
     }
+    setUpdatesEnabled(false);
     snapshot_ = std::move(result);
 #ifdef QLDM_HAVE_EFIVARDECODE
     if (efiPage_) efiPage_->setPlainText(efiDecodedValue(snapshot_));
@@ -114,6 +208,7 @@ void PropertiesDialog::acceptResult(DeviceProperties result)
         initialSelectionPending_ = false;
         selectInitialPage();
     }
+    setUpdatesEnabled(true);
 }
 void PropertiesDialog::reconcileInstance(const Device *current)
 {
@@ -152,6 +247,14 @@ void PropertiesDialog::rebuild()
     rebuildAudio();
     rebuildBluetooth();
     rebuildNetwork();
+#ifdef QLDM_HAVE_EFIVARDECODE
+    if (efiPage_) {
+        const int detailsIndex = tabs_->indexOf(detailsPage_);
+        const bool isEfi = device().subsystem == "efivarfs";
+        if (isEfi && tabs_->indexOf(efiPage_) < 0) efiPage_->setPlainText(tr("Loading value…"));
+        setPageVisible(efiPage_, isEfi, tr("Value"), detailsIndex >= 0 ? detailsIndex : 2);
+    }
+#endif
     generalPage_->setSnapshot(entries);
     driverPage_->setSnapshot(entries);
     detailsPage_->setSnapshot(entries, device());
@@ -303,6 +406,11 @@ void PropertiesDialog::updateEvents(const DeviceEventsSnapshot &history, const Q
 
 void PropertiesDialog::selectInitialPage()
 {
+    const QScopedValueRollback<bool> rebuilding(rebuilding_, true);
+    if (preferredPage_ && tabs_->indexOf(preferredPage_) >= 0) {
+        tabs_->setCurrentWidget(preferredPage_);
+        return;
+    }
     if (device().subsystem == "efivarfs") {
 #ifdef QLDM_HAVE_EFIVARDECODE
         if (efiPage_) {

@@ -25,6 +25,7 @@ public:
     // Called before rebuilding a removed device's retained snapshot. Terminal
     // for this page: subsequent snapshots must not re-enable GPU testing.
     void markRemoved();
+    void resetForDevice();
 
 private:
     const Device &device() const { return snapshot_.device; }

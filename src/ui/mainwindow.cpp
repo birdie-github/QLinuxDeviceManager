@@ -388,6 +388,10 @@ void MainWindow::acceptInventory(const Inventory &inventory)
     rememberTree();
     const bool changed = model_->setInventory(inventory.devices, inventory.removedPaths, inventory.identityLost);
     if (changed || manualRefresh) {
+        propertiesCache_.clear();
+        prefetchQueue_.clear();
+    }
+    if (changed || manualRefresh) {
         cancelSearch();
         ++searchRevision_;
     }
@@ -471,6 +475,7 @@ void MainWindow::updateStatus()
     if (closing_) return;
     propertiesAction_->setEnabled(tree_->currentIndex().data(DeviceModel::NodeKeyRole).toString() == "computer"
         || !propertyTarget(tree_->currentIndex()).data(DeviceModel::PathRole).toString().isEmpty());
+    updatePropertiesNavigation();
     if (initializing_ || busy_) {
         statusBar()->showMessage(initializing_ ? tr("Initializing…") : tr("Refreshing devices…"));
         return;
@@ -532,20 +537,162 @@ void MainWindow::openProperties()
     auto *dialog = new PropertiesDialog(*record, this);
     propertiesDialog_ = dialog;
     dialog->updateEvents(events_, scanNote_);
-    connect(dialog, &PropertiesDialog::reloadRequested, this, &MainWindow::requestProperties);
+    connect(dialog, &PropertiesDialog::reloadRequested, this, [this] {
+        if (propertiesDialog_) propertiesCache_.remove(propertiesDialog_->device().path);
+        requestProperties();
+    });
+    connect(dialog, &PropertiesDialog::previousRequested, this, [this] { navigateProperties(-1); });
+    connect(dialog, &PropertiesDialog::nextRequested, this, [this] { navigateProperties(1); });
+    updatePropertiesNavigation();
     connect(dialog, &QDialog::finished, this, [this, dialog] {
         if (propertiesDialog_ != dialog) return;
         propertiesDialog_.clear();
         pendingProperties_.reset();
+        prefetchQueue_.clear();
+        propertiesCache_.clear();
+        propertiesPrefetching_ = false;
         ++propertiesRequest_;
         propertiesWorker_.requestInterruption();
     });
     dialog->show(); // Modeless: tree Refresh stays available while properties are open.
     requestProperties();
 }
+
+QList<QModelIndex> MainWindow::navigableDevices() const
+{
+    QList<QModelIndex> devices;
+    std::function<void(const QModelIndex &)> visit = [&](const QModelIndex &parent) {
+        const int rows = filter_->rowCount(parent);
+        for (int row = 0; row < rows; ++row) {
+            const QModelIndex index = filter_->index(row, 0, parent);
+            if (!index.data(DeviceModel::ResourceRole).toBool()
+                && !index.data(DeviceModel::PathRole).toString().isEmpty()) {
+                devices.append(index);
+            }
+            visit(index);
+        }
+    };
+    visit(QModelIndex());
+    return devices;
+}
+
+void MainWindow::updatePropertiesNavigation()
+{
+    if (!propertiesDialog_) return;
+    propertiesDialog_->setNavigationEnabled(navigableDevices().size() > 1);
+}
+
+void MainWindow::navigateProperties(int delta)
+{
+    if (closing_ || !propertiesDialog_) return;
+    const QList<QModelIndex> devices = navigableDevices();
+    const int count = devices.size();
+    if (count <= 1) return;
+
+    const QModelIndex currentTarget = propertyTarget(tree_->currentIndex());
+    int pos = devices.indexOf(currentTarget);
+    if (pos < 0) {
+        const Device &current = propertiesDialog_->device();
+        for (int i = 0; i < count; ++i) {
+            if (devices[i].data(DeviceModel::PathRole).toString() == current.path
+                && devices[i].data(DeviceModel::GenerationRole).toULongLong() == current.generation) {
+                pos = i;
+                break;
+            }
+        }
+    }
+
+    int nextPos = 0;
+    bool wrapped = false;
+    if (pos < 0) {
+        nextPos = delta > 0 ? 0 : count - 1;
+    } else {
+        nextPos = (pos + delta + count) % count;
+        wrapped = (delta > 0 && nextPos <= pos) || (delta < 0 && nextPos >= pos);
+    }
+
+    const QModelIndex target = devices[nextPos];
+    const auto record = model_->device(target.data(DeviceModel::PathRole).toString(),
+                                      target.data(DeviceModel::GenerationRole).toULongLong());
+    if (!record) return;
+
+    for (QModelIndex ancestor = target.parent(); ancestor.isValid(); ancestor = ancestor.parent())
+        tree_->expand(ancestor);
+    tree_->setCurrentIndex(target);
+    tree_->scrollTo(target);
+
+    const DeviceProperties *cached = cachedProperties(*record);
+    propertiesDialog_->setDevice(*record, cached);
+    propertiesDialog_->updateEvents(events_, scanNote_);
+    if (wrapped) propertiesDialog_->flashWrapNotice(delta > 0);
+    if (cached) {
+        prefetchAdjacentProperties();
+    } else {
+        requestProperties();
+    }
+}
+
+const DeviceProperties *MainWindow::cachedProperties(const Device &device) const
+{
+    const auto it = propertiesCache_.constFind(device.path);
+    if (it == propertiesCache_.constEnd()) return nullptr;
+    if (it->state != ReadState::Available
+        || it->device.generation != device.generation
+        || it->device.incarnation != device.incarnation) {
+        return nullptr;
+    }
+    return &*it;
+}
+
+void MainWindow::prefetchAdjacentProperties()
+{
+    prefetchQueue_.clear();
+    if (closing_ || !propertiesDialog_ || propertiesDialog_->isRemoved()) return;
+    const QList<QModelIndex> devices = navigableDevices();
+    const int count = devices.size();
+    if (count <= 1) return;
+
+    const QModelIndex currentTarget = propertyTarget(tree_->currentIndex());
+    int pos = devices.indexOf(currentTarget);
+    if (pos < 0) {
+        const Device &current = propertiesDialog_->device();
+        for (int i = 0; i < count; ++i) {
+            if (devices[i].data(DeviceModel::PathRole).toString() == current.path
+                && devices[i].data(DeviceModel::GenerationRole).toULongLong() == current.generation) {
+                pos = i;
+                break;
+            }
+        }
+    }
+    if (pos < 0) return;
+
+    for (const int delta : {1, -1}) {
+        const QModelIndex target = devices[(pos + delta + count) % count];
+        const auto record = model_->device(target.data(DeviceModel::PathRole).toString(),
+                                          target.data(DeviceModel::GenerationRole).toULongLong());
+        if (record && !cachedProperties(*record)) prefetchQueue_.append(*record);
+    }
+    if (!propertiesBusy_ && !pendingProperties_) startNextPrefetch();
+}
+
+void MainWindow::startNextPrefetch()
+{
+    if (closing_ || !propertiesDialog_ || propertiesDialog_->isRemoved() || propertiesBusy_ || pendingProperties_) return;
+    while (!prefetchQueue_.isEmpty()) {
+        const Device next = prefetchQueue_.takeFirst();
+        if (cachedProperties(next)) continue;
+        propertiesPrefetching_ = true;
+        propertiesWorker_.setRequest(next, 0);
+        propertiesBusy_ = true;
+        propertiesWorker_.start();
+        return;
+    }
+}
+
 void MainWindow::requestProperties()
 {
     if (closing_ || !propertiesDialog_ || propertiesDialog_->isRemoved()) return;
+    prefetchQueue_.clear();
     pendingProperties_ = propertiesDialog_->device();
     ++propertiesRequest_;
     propertiesDialog_->setBusy(true);
@@ -553,6 +700,7 @@ void MainWindow::requestProperties()
         propertiesWorker_.requestInterruption();
         return; // Only the latest pending request survives.
     }
+    propertiesPrefetching_ = false;
     propertiesWorker_.setRequest(*pendingProperties_, propertiesRequest_);
     pendingProperties_.reset();
     propertiesBusy_ = true;
@@ -563,8 +711,13 @@ void MainWindow::acceptProperties()
     Q_ASSERT(QThread::isMainThread());
     propertiesWorker_.wait(); // Join final thread-local cleanup before reusing it.
     DeviceProperties result = propertiesWorker_.takeResult();
+    const bool wasPrefetch = propertiesPrefetching_;
+    propertiesPrefetching_ = false;
     propertiesBusy_ = false;
     if (closing_) { close(); return; }
+    if (result.state == ReadState::Available) {
+        propertiesCache_.insert(result.device.path, result);
+    }
     if (pendingProperties_ && propertiesDialog_ && !propertiesDialog_->isRemoved()) {
         propertiesWorker_.setRequest(*pendingProperties_, propertiesRequest_);
         pendingProperties_.reset();
@@ -573,8 +726,12 @@ void MainWindow::acceptProperties()
         return;
     }
     pendingProperties_.reset();
-    if (propertiesDialog_ && result.request == propertiesRequest_)
+    if (!wasPrefetch && propertiesDialog_ && result.request == propertiesRequest_) {
         propertiesDialog_->acceptResult(std::move(result));
+        prefetchAdjacentProperties();
+        return;
+    }
+    if (wasPrefetch) startNextPrefetch();
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)

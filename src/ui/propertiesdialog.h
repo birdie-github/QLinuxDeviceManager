@@ -25,11 +25,15 @@ class QPlainTextEdit;
 class QLabel;
 class QPushButton;
 class QTabWidget;
+class QTimer;
 
 class PropertiesDialog final : public QDialog {
     Q_OBJECT
 public:
     explicit PropertiesDialog(const Device &device, QWidget *parent = nullptr);
+    void setDevice(const Device &device, const DeviceProperties *cached = nullptr);
+    void setNavigationEnabled(bool enabled);
+    void flashWrapNotice(bool wrappedToStart);
     const Device &device() const { return snapshot_.device; }
     bool isRemoved() const { return removed_; }
     void acceptResult(DeviceProperties result);
@@ -39,6 +43,8 @@ public:
     void updateEvents(const DeviceEventsSnapshot &history, const QString &monitorNote);
 signals:
     void reloadRequested();
+    void previousRequested();
+    void nextRequested();
 private:
     void rebuild();
     void selectInitialPage();
@@ -79,9 +85,14 @@ private:
     UsbPage *usbPage_ = nullptr;
     PciePage *pciePage_ = nullptr;
     BatteryPage *batteryPage_ = nullptr;
+    QPushButton *previous_ = nullptr;
+    QPushButton *next_ = nullptr;
+    QLabel *wrapNotice_ = nullptr;
+    QTimer *wrapTimer_ = nullptr;
     QPushButton *reload_ = nullptr;
     EventsPage *eventsPage_ = nullptr;
     DetailsPage *detailsPage_ = nullptr;
+    QWidget *preferredPage_ = nullptr;
     bool removed_ = false;
     bool initialSelectionPending_ = true;
     bool rebuilding_ = false;

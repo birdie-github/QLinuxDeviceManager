@@ -18,6 +18,7 @@ public:
     void updateEvents(const Device &device, const DeviceEventsSnapshot &history,
                       const QString &monitorNote);
     void markRemoved();
+    void resetForDevice();
 
 private:
     void showEvent();

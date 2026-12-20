@@ -188,6 +188,12 @@ void PciePage::markRemoved()
     if (gpuTest_) gpuTest_->kill();
 }
 
+void PciePage::resetForDevice()
+{
+    removed_ = false;
+    if (gpuTest_) gpuTest_->kill();
+}
+
 void PciePage::rebuild()
 {
     gpuTestButton_ = nullptr;

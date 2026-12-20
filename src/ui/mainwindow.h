@@ -4,7 +4,10 @@
 #include "systemproperties.h"
 #include <QPointer>
 #include <optional>
+#include <QHash>
+#include <QList>
 #include <QMainWindow>
+#include <QModelIndex>
 #include <QSet>
 #include <QTimer>
 #include "devicesearch.h"
@@ -36,11 +39,17 @@ private:
     void acceptSearchBatch(const SearchBatch &batch);
     void searchFinished();
     void openProperties();
+    QList<QModelIndex> navigableDevices() const;
+    void navigateProperties(int delta);
+    void updatePropertiesNavigation();
     void openSystemInformation();
     void requestSystemInformation();
     void acceptSystemInformation();
     void requestProperties();
     void acceptProperties();
+    void prefetchAdjacentProperties();
+    void startNextPrefetch();
+    const DeviceProperties *cachedProperties(const Device &device) const;
     void acceptInventory(const Inventory &inventory);
     void rememberTree();
     void restoreTree();
@@ -68,8 +77,11 @@ private:
     QPointer<PropertiesDialog> propertiesDialog_;
     PropertiesReader propertiesWorker_;
     std::optional<Device> pendingProperties_;
+    QList<Device> prefetchQueue_;
+    QHash<QString, DeviceProperties> propertiesCache_;
     quint64 propertiesRequest_ = 0;
     bool propertiesBusy_ = false;
+    bool propertiesPrefetching_ = false;
     SystemDialog *systemDialog_ = nullptr;
     SystemPropertiesReader systemWorker_;
     bool systemBusy_ = false;
