@@ -61,6 +61,7 @@ add_executable(qlinuxdevicemanager
     src/devices/devicesearch.h src/devices/devicesearch.cpp
     src/devices/propertytext.h src/devices/propertytext.cpp
     src/ui/devicefilter.h src/ui/devicefilter.cpp
+    src/ui/deviceroles.h
     src/ui/devicemodel.h src/ui/devicemodel.cpp
     src/ui/icontheme.h src/ui/icontheme.cpp
     src/ui/mainwindow.h src/ui/mainwindow.cpp

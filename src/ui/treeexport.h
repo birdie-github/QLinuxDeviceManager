@@ -9,6 +9,7 @@ struct TreeExportRow {
     int depth = 0;
     bool branch = false, expanded = false;
     int icon = -1; // Index into the snapshot's deduplicated PNG images.
+    bool computer = false;
 };
 struct TreeExportSnapshot {
     QString view, query, capturedAt;

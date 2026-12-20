@@ -1,4 +1,5 @@
 #include "treeexport.h"
+#include "deviceroles.h"
 #include "iconcredits.h"
 #include <QAbstractItemModel>
 #include <QBuffer>
@@ -72,8 +73,9 @@ TreeExportSnapshot capture(const QTreeView &tree, const QString &view, const QSt
         if (level.next >= model->rowCount(level.parent)) { stack.removeLast(); continue; }
         const QModelIndex index = model->index(level.next++, 0, level.parent);
         const bool branch = model->rowCount(index) > 0;
+        const bool computer = index.data(DeviceRoles::NodeKeyRole).toString() == QLatin1String("computer");
         result.rows.append({singleLine(index.data(Qt::DisplayRole).toString()),
-            static_cast<int>(stack.size() - 1), branch, tree.isExpanded(index), captureIcon(index)});
+            static_cast<int>(stack.size() - 1), branch, tree.isExpanded(index), captureIcon(index), computer});
         if (branch) stack.append({index, 0});
     }
     return result;

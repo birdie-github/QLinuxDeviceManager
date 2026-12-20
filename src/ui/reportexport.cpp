@@ -51,43 +51,54 @@ bool isGenericSecretPlaceholder(const QString &s)
         || t.compare(QLatin1String("Serial Number"), Qt::CaseInsensitive) == 0;
 }
 
-QStringList collectKnownSecrets(const SystemProperties &sys)
+QStringList collectKnownSecrets(const SystemProperties &sys, const TreeExportSnapshot &tree)
 {
     QStringList raw;
+    const auto addSecret = [&](const QString &value) {
+        const QString v = value.trimmed();
+        if (!isGenericSecretPlaceholder(v) && !raw.contains(v))
+            raw.append(v);
+    };
     const auto addVal = [&](const QString &key) {
         const Attribute a = sys.values.value(key);
-        if (a.state == ReadState::Available) {
-            const QString v = a.value.trimmed();
-            if (!isGenericSecretPlaceholder(v) && !raw.contains(v))
-                raw.append(v);
-        }
+        if (a.state == ReadState::Available)
+            addSecret(a.value);
     };
     addVal(QStringLiteral("hostname"));
     addVal(QStringLiteral("product_serial"));
     addVal(QStringLiteral("board_serial"));
     addVal(QStringLiteral("chassis_serial"));
+    for (const TreeExportRow &row : tree.rows) {
+        if (!row.computer) continue;
+        const QString host = row.label.trimmed();
+        if (host.compare(QLatin1String("This computer"), Qt::CaseInsensitive) != 0
+            && host.compare(trExport("This computer"), Qt::CaseInsensitive) != 0)
+            addSecret(host);
+    }
     for (const FirmwareMemoryDevice &dev : sys.memoryDevices.devices) {
         const Attribute ser = dev.values.value(QStringLiteral("SERIAL_NUMBER"));
-        if (ser.state == ReadState::Available) {
-            const QString v = ser.value.trimmed();
-            if (!isGenericSecretPlaceholder(v) && !raw.contains(v))
-                raw.append(v);
-        }
+        if (ser.state == ReadState::Available)
+            addSecret(ser.value);
     }
     // Extract DMI serial values (Types 1, 2, 3, 17, etc.) so they are scrubbed everywhere.
     static const QRegularExpression dmiSerialRe(QStringLiteral("\\bSerial\\s+([^·\\n]+)"));
     for (const SmbiosRecord &rec : sys.dmi.records) {
         auto it = dmiSerialRe.globalMatch(rec.summary);
-        while (it.hasNext()) {
-            const QString v = it.next().captured(1).trimmed();
-            if (!isGenericSecretPlaceholder(v) && !raw.contains(v))
-                raw.append(v);
-        }
+        while (it.hasNext())
+            addSecret(it.next().captured(1));
     }
     std::sort(raw.begin(), raw.end(), [](const QString &a, const QString &b) {
         return a.size() > b.size();
     });
     return raw;
+}
+
+QString treeRowLabel(const TreeExportRow &row, bool redact, const QStringList &secrets)
+{
+    if (redact && row.computer)
+        return singleLine(trExport("This computer"));
+    const QString label = singleLine(row.label);
+    return redact ? redactPrivateText(label, secrets) : label;
 }
 
 QString redactDmiSummary(const QString &summary, const QStringList &extraSecrets)
@@ -567,7 +578,9 @@ QString redactPrivateText(const QString &text, const QStringList &extraSecrets)
 
 QByteArray buildReportText(const ReportExportData &data, const ReportExportOptions &options)
 {
-    const QStringList secrets = options.redactPrivate ? collectKnownSecrets(data.system) : QStringList();
+    const QStringList secrets = options.redactPrivate
+        ? collectKnownSecrets(data.system, data.tree)
+        : QStringList();
     QStringList lines;
 
     const QString version = !data.appVersion.isEmpty() ? data.appVersion : QCoreApplication::applicationVersion();
@@ -621,10 +634,8 @@ QByteArray buildReportText(const ReportExportData &data, const ReportExportOptio
                          : trExport("Device Tree — %1").arg(data.tree.view));
         lines.append(QString(72, QLatin1Char('=')));
         for (const TreeExportRow &row : data.tree.rows) {
-            QString label = singleLine(row.label);
-            if (options.redactPrivate)
-                label = redactPrivateText(label, secrets);
-            lines.append(QString(row.depth * 2, QLatin1Char(' ')) + label);
+            lines.append(QString(row.depth * 2, QLatin1Char(' '))
+                         + treeRowLabel(row, options.redactPrivate, secrets));
         }
     }
 
@@ -634,7 +645,9 @@ QByteArray buildReportText(const ReportExportData &data, const ReportExportOptio
 
 QByteArray buildReportHtml(const ReportExportData &data, const ReportExportOptions &options)
 {
-    const QStringList secrets = options.redactPrivate ? collectKnownSecrets(data.system) : QStringList();
+    const QStringList secrets = options.redactPrivate
+        ? collectKnownSecrets(data.system, data.tree)
+        : QStringList();
     const QVector<ReportSection> sections = options.includeSystem
         ? buildSystemSections(data.system, options.redactPrivate, secrets)
         : QVector<ReportSection>();
@@ -915,10 +928,7 @@ footer {
                 html += QStringLiteral("</ul></details></li>\n");
                 --depth;
             }
-            QString rawLabel = singleLine(row.label);
-            if (options.redactPrivate)
-                rawLabel = redactPrivateText(rawLabel, secrets);
-            QString label = rawLabel.toHtmlEscaped();
+            QString label = treeRowLabel(row, options.redactPrivate, secrets).toHtmlEscaped();
             if (row.icon >= 0 && row.icon < data.tree.icons.size() && !data.tree.icons[row.icon].isEmpty()) {
                 label.prepend(QStringLiteral(
                     "<svg class=\"icon\" viewBox=\"0 0 32 32\" aria-hidden=\"true\" focusable=\"false\">"

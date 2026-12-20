@@ -90,9 +90,9 @@ int main(int argc, char **argv)
         data.tree.view = QStringLiteral("Devices by type");
         data.tree.capturedAt = data.capturedAt;
         data.tree.rows = {
-            {QStringLiteral("alice-workstation"), 0, true, true, -1},
-            {QStringLiteral("USB Ethernet [enx001122334455]"), 1, false, false, -1},
-            {QStringLiteral("Intel Wi-Fi 7 <script>"), 1, false, false, -1},
+            {QStringLiteral("alice-workstation"), 0, true, true, -1, true},
+            {QStringLiteral("USB Ethernet [enx001122334455]"), 1, false, false, -1, false},
+            {QStringLiteral("Intel Wi-Fi 7 <script>"), 1, false, false, -1, false},
         };
 
         // 3a. Redacted HTML report.
@@ -106,6 +106,8 @@ int main(int argc, char **argv)
         check(htmlOut.contains("class=\"back-to-top\"") && htmlOut.contains("href=\"#top\""),
               "HTML includes floating Back to Top anchor");
         check(!htmlOut.contains("alice-workstation"), "Redacted HTML hides hostname in OS and Device Tree");
+        check(htmlOut.contains("<summary>This computer</summary>"),
+              "Redacted HTML replaces computer root node with This computer");
         check(!htmlOut.contains("5CD60468Z6"), "Redacted HTML strips DMI laptop serial number");
         check(htmlOut.contains("Serial [redacted]"), "Redacted HTML marks stripped DMI serial cleanly");
         check(htmlOut.contains("Fedora Secure Boot CA"), "Redacted HTML preserves public Fedora MOK cert");
@@ -131,6 +133,44 @@ int main(int argc, char **argv)
         const QByteArray nonRootTxt = buildReportText(data, {true, true, true, false});
         check(!nonRootHtml.contains("sec-dmi") && !nonRootTxt.contains("=== DMI"),
               "Unreadable DMI section is omitted cleanly from non-root exports");
+    }
+
+    // 4. Tree-only redacted exports (including short hostnames < 3 chars) never leak hostname.
+    {
+        ReportExportData treeOnly;
+        treeOnly.capturedAt = QStringLiteral("2026-12-20T04:25:00Z");
+        treeOnly.appVersion = QStringLiteral("2.0.0");
+        treeOnly.tree.view = QStringLiteral("Devices by type");
+        treeOnly.tree.capturedAt = treeOnly.capturedAt;
+        treeOnly.tree.rows = {
+            {QStringLiteral("alice-workstation"), 0, true, true, -1, true},
+            {QStringLiteral("Bluetooth Adapter (alice-workstation)"), 1, false, false, -1, false},
+        };
+
+        const QByteArray txtRedacted = buildReportText(treeOnly, {false, true, true, false});
+        const QByteArray htmlRedacted = buildReportHtml(treeOnly, {false, true, true, true});
+        check(!txtRedacted.contains("alice-workstation") && txtRedacted.contains("\nThis computer\n"),
+              "Tree-only redacted text replaces computer node with This computer and scrubs hostname");
+        check(!htmlRedacted.contains("alice-workstation")
+                  && htmlRedacted.contains("<summary>This computer</summary>"),
+              "Tree-only redacted HTML replaces computer node with This computer and scrubs hostname");
+
+        const QByteArray txtUnredacted = buildReportText(treeOnly, {false, true, false, false});
+        check(txtUnredacted.contains("alice-workstation"),
+              "Tree-only unredacted text preserves hostname");
+
+        ReportExportData shortHost = treeOnly;
+        shortHost.tree.rows = {
+            {QStringLiteral("pc"), 0, true, true, -1, true},
+            {QStringLiteral("Intel Wi-Fi 7"), 1, false, false, -1, false},
+        };
+        const QByteArray shortTxt = buildReportText(shortHost, {false, true, true, false});
+        const QByteArray shortHtml = buildReportHtml(shortHost, {false, true, true, true});
+        check(shortTxt.contains("\nThis computer\n") && !shortTxt.contains("\npc\n"),
+              "Short (<3 char) hostname on computer node is replaced in redacted text");
+        check(shortHtml.contains("<summary>This computer</summary>")
+                  && !shortHtml.contains("<summary>pc</summary>"),
+              "Short (<3 char) hostname on computer node is replaced in redacted HTML");
     }
 
     return failures ? 1 : 0;

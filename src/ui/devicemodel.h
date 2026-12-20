@@ -1,5 +1,6 @@
 #pragma once
 #include "device.h"
+#include "deviceroles.h"
 #include "devicesearch.h"
 #include <QAbstractItemModel>
 #include <memory>
@@ -9,8 +10,15 @@
 class DeviceModel final : public QAbstractItemModel {
     Q_OBJECT
 public:
-    enum { PathRole = Qt::UserRole + 1, GenerationRole, CategoryRole, NodeKeyRole,
-           ResourceRole, OwnerPathRole, OwnerGenerationRole };
+    enum {
+        PathRole = DeviceRoles::PathRole,
+        GenerationRole = DeviceRoles::GenerationRole,
+        CategoryRole = DeviceRoles::CategoryRole,
+        NodeKeyRole = DeviceRoles::NodeKeyRole,
+        ResourceRole = DeviceRoles::ResourceRole,
+        OwnerPathRole = DeviceRoles::OwnerPathRole,
+        OwnerGenerationRole = DeviceRoles::OwnerGenerationRole,
+    };
     enum class View { Type, Connection, DevicesByDriver, DriversByDevice, DriversByType,
                       ResourcesByType, ResourcesByConnection };
     View view() const { return view_; }
