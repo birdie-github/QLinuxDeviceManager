@@ -176,7 +176,13 @@ if(BUILD_TESTING)
     target_link_libraries(power-supply-properties-test PRIVATE qldm-core)
     add_test(NAME power-supply-properties COMMAND power-supply-properties-test)
     add_executable(storage-media-test tests/storage-media.cpp
-        src/devices/storageproperties.cpp src/devices/storageproperties.h
+        src/devices/storageproperties.h
+        src/devices/storage/internal.h
+        src/devices/storage/properties.cpp
+        src/devices/storage/topology.cpp
+        src/devices/storage/media.cpp
+        src/devices/storage/udisks.cpp
+        src/devices/storage/health.cpp
         src/devices/storagepresentation.cpp src/devices/storagepresentation.h
         src/devices/propertytext.cpp src/devices/propertytext.h)
     target_link_libraries(storage-media-test PRIVATE qldm-core PkgConfig::UDEV)
@@ -268,7 +274,13 @@ if(BUILD_TESTING)
             src/devices/inputproperties.h src/devices/inputproperties.cpp
             src/devices/displaybackend.h src/devices/displayx11.cpp src/devices/displaywayland.cpp
             src/devices/displayidentity.h src/devices/displayidentity.cpp
-            src/devices/storageproperties.cpp src/devices/storageproperties.h
+            src/devices/storageproperties.h
+            src/devices/storage/internal.h
+            src/devices/storage/properties.cpp
+            src/devices/storage/topology.cpp
+            src/devices/storage/media.cpp
+            src/devices/storage/udisks.cpp
+            src/devices/storage/health.cpp
             src/devices/storagepresentation.cpp src/devices/storagepresentation.h
             src/devices/deviceresources.cpp src/devices/deviceresources.h
             src/devices/device.cpp src/devices/device.h

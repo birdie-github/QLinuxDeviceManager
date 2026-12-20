@@ -53,7 +53,13 @@ add_executable(qlinuxdevicemanager
     src/devices/inputproperties.h src/devices/inputproperties.cpp
     src/devices/displaybackend.h src/devices/displayx11.cpp src/devices/displaywayland.cpp
     src/devices/displayidentity.h src/devices/displayidentity.cpp
-    src/devices/storageproperties.h src/devices/storageproperties.cpp
+    src/devices/storageproperties.h
+    src/devices/storage/internal.h
+    src/devices/storage/properties.cpp
+    src/devices/storage/topology.cpp
+    src/devices/storage/media.cpp
+    src/devices/storage/udisks.cpp
+    src/devices/storage/health.cpp
     src/devices/directoryscan.h src/devices/naturalsort.h
     src/devices/storagepresentation.h src/devices/storagepresentation.cpp
 
