@@ -245,7 +245,7 @@ MainWindow::MainWindow()
 #ifdef QLDM_ENABLE_DONATION_BUTTON
     donationLink = new QAction(this);
     connect(donationLink, &QAction::triggered, this, [this] {
-        if (!QDesktopServices::openUrl(QUrl(QStringLiteral("https://paypal.me/ArtemTashkinov"))))
+        if (!QDesktopServices::openUrl(QUrl(QStringLiteral("https://ko-fi.com/artemstashkinov"))))
             QMessageBox::warning(this, tr("Open donation page"),
                 tr("Could not open the donation page in your web browser."));
     });

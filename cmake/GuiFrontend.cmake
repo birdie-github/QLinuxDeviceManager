@@ -100,6 +100,11 @@ add_executable(qlinuxdevicemanager
     src/ui/systemdialog.h src/ui/systemdialog.cpp)
 if(ENABLE_DONATION_BUTTON)
     target_sources(qlinuxdevicemanager PRIVATE src/ui/donatebutton.h src/ui/donatebutton.cpp)
+    set_source_files_properties(resources/embedded/icons/kofi_logo.svg
+        PROPERTIES QT_RESOURCE_ALIAS "kofi")
+    qt_add_resources(qlinuxdevicemanager donate_icons
+        PREFIX "/icons"
+        FILES resources/embedded/icons/kofi_logo.svg)
     target_compile_definitions(qlinuxdevicemanager PRIVATE QLDM_ENABLE_DONATION_BUTTON)
 endif()
 # Embed existing PNG assets so a build-tree executable has its own icon without

@@ -1,4 +1,4 @@
-### v2.9.9 beta (19 December 2026)
+### v2.9.9 beta (20 December 2026)
 
 - **New hardware tabs and device categories:**
   - **Graphics cards (GPU tab):** Inspect your graphics card's Vulkan version and driver, dedicated or shared memory (including Resizable BAR), compute/AI capabilities, and hardware video decode/encode codecs (via VA-API).
