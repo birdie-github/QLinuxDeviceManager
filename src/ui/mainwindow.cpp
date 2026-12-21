@@ -55,6 +55,17 @@ void visitTree(const QAbstractItemModel &model, const Visitor &visit, const QMod
     }
 }
 
+bool canPrefetchProperties(const Device &device)
+{
+    // Only speculate on complete, inexpensive snapshots. Other collectors may
+    // contact desktop services, open device nodes or run external helpers.
+    if (device.subsystem == "efivarfs") return true;
+    if (device.category == "network" || device.category == "audio"
+        || device.category == "accel") return false;
+    return device.subsystem == "acpi" || device.subsystem == "pnp"
+        || device.subsystem == "platform" || device.subsystem == "cpu";
+}
+
 QModelIndex propertyTarget(QModelIndex index)
 {
     if (index.data(DeviceModel::ResourceRole).toBool()) index = index.parent();
@@ -658,7 +669,9 @@ void MainWindow::prefetchAdjacentProperties()
         const QModelIndex target = navigation_[(pos + delta + count) % count];
         const auto record = model_->device(target.data(DeviceModel::PathRole).toString(),
                                           target.data(DeviceModel::GenerationRole).toULongLong());
-        if (record && !cachedProperties(*record)) prefetchQueue_.append(*record);
+        if (record && canPrefetchProperties(*record) && !cachedProperties(*record))
+            prefetchQueue_.append(*record);
+        if (count == 2) break; // Previous and Next are the same device.
     }
     if (!propertiesBusy_ && !pendingProperties_) startNextPrefetch();
 }
