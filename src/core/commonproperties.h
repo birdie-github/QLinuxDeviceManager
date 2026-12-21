@@ -22,6 +22,7 @@ struct CommonProperties {
     ReadState state = ReadState::Unavailable;
     int error = 0;
 };
+QString combineSources(const QStringList &sources);
 QString propertyReadValue(const Attribute &attribute);
 // Only for sources known to use administrative access.
 QString administrativeReadValue(const Attribute &attribute);

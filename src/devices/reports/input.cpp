@@ -5,16 +5,6 @@
 #include <QLocale>
 
 namespace {
-QString combineSources(const QStringList &sources)
-{
-    QStringList nonEmpty;
-    for (const QString &source : sources) {
-        if (!source.trimmed().isEmpty() && !nonEmpty.contains(source))
-            nonEmpty.append(source);
-    }
-    return nonEmpty.join(QLatin1Char('\n'));
-}
-
 QString formatBusType(const Attribute &attr)
 {
     if (attr.state != ReadState::Available) return propertyReadValue(attr);

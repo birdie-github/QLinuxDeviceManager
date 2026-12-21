@@ -1,20 +1,13 @@
 #pragma once
 #include "reports/document.h"
 #include "systemreport.h"
+#include "commonproperties.h"
 #include <QCoreApplication>
 
 namespace DeviceReport::System {
 inline QString tr(const char *text)
 {
     return QCoreApplication::translate("SystemDialog", text);
-}
-
-inline QString combineSources(const QStringList &sources)
-{
-    QStringList nonEmpty;
-    for (const auto &source : sources)
-        if (!source.trimmed().isEmpty() && !nonEmpty.contains(source)) nonEmpty.append(source);
-    return nonEmpty.join('\n');
 }
 
 Document operatingSystem(const SystemProperties &snapshot);

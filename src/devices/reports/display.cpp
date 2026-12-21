@@ -8,14 +8,6 @@
 #include <cmath>
 
 namespace {
-QString combineSources(const QStringList &sources)
-{
-    QStringList nonEmpty;
-    for (const QString &source : sources)
-        if (!source.trimmed().isEmpty() && !nonEmpty.contains(source)) nonEmpty.append(source);
-    return nonEmpty.join('\n');
-}
-
 QString formatLuminance(double cdm2)
 {
     const QLocale locale;

@@ -78,18 +78,10 @@ void appendTermNote(QStringList &notes, const QString &key)
     if (!notes.contains(text)) notes.append(text);
 }
 
-QString combineLines(const QStringList &lines)
-{
-    QStringList nonEmpty;
-    for (const QString &line : lines)
-        if (!line.trimmed().isEmpty() && !nonEmpty.contains(line)) nonEmpty.append(line);
-    return nonEmpty.join('\n');
-}
-
 QString formatRichTooltip(const QStringList &notes, const QStringList &sources)
 {
-    const QString notesText = combineLines(notes);
-    const QString sourcesText = combineLines(sources);
+    const QString notesText = combineSources(notes);
+    const QString sourcesText = combineSources(sources);
     if (notesText.isEmpty()) return sourcesText;
     if (sourcesText.isEmpty()) return notesText;
     return notesText + QStringLiteral("\n\n") + sourcesText;

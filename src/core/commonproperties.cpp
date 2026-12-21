@@ -5,6 +5,15 @@
 #include <cerrno>
 #include <unistd.h>
 
+QString combineSources(const QStringList &sources)
+{
+    QStringList lines;
+    for (const auto &source : sources)
+        if (!source.trimmed().isEmpty() && !lines.contains(source))
+            lines.append(source);
+    return lines.join('\n');
+}
+
 QString propertyReadValue(const Attribute &a)
 {
     switch (a.state) {

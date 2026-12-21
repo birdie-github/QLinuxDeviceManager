@@ -6,14 +6,6 @@
 #include <linux/ethtool.h>
 
 namespace {
-QString combineSources(const QStringList &sources)
-{
-    QStringList nonEmpty;
-    for (const QString &source : sources)
-        if (!source.trimmed().isEmpty() && !nonEmpty.contains(source)) nonEmpty.append(source);
-    return nonEmpty.join('\n');
-}
-
 QString formatPortType(const Attribute &port)
 {
     if (port.state != ReadState::Available) return {};

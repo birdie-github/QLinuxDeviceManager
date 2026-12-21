@@ -11,16 +11,6 @@ QString trPower(const char *text)
     return QCoreApplication::translate("PropertiesDialog", text);
 }
 
-QString combineSources(const QStringList &sources)
-{
-    QStringList nonEmpty;
-    for (const QString &source : sources) {
-        if (!source.trimmed().isEmpty() && !nonEmpty.contains(source))
-            nonEmpty.append(source);
-    }
-    return nonEmpty.join(QLatin1Char('\n'));
-}
-
 bool isMissing(const Attribute &attr)
 {
     return attr.state == ReadState::Unavailable && attr.error == ENOENT;
