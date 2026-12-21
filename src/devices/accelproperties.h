@@ -83,4 +83,3 @@ bool parseAccelDevNumbers(const QString &raw, unsigned int &majorOut, unsigned i
 QString formatIvpuApiVersion(quint64 raw);
 QString formatAccelPowerMode(int mode);
 QString formatAccelBusyTime(quint64 busyUs);
-QString formatAccelBytes(quint64 bytes);

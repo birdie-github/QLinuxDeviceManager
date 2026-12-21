@@ -1,4 +1,5 @@
 #include "builders.h"
+#include "commonproperties.h"
 #include "gpuproperties.h"
 #include "propertytext.h"
 
@@ -107,19 +108,19 @@ Document gpu(const DeviceProperties &snapshot)
                 if (devLocal > 0) {
                     const bool unified = (devType == 1) || (hostOnly == 0 && devHostVis == devLocal);
                     if (unified) {
-                        memParts.append(tr("%1 shared device-local (unified memory)").arg(formatGpuBytes(devLocal)));
+                        memParts.append(tr("%1 shared device-local (unified memory)").arg(formatMemorySize(devLocal)));
                     } else if (devHostVis > 0) {
                         if (devHostVis >= devLocal / 2)
-                            memParts.append(tr("%1 VRAM (Resizable BAR)").arg(formatGpuBytes(devLocal)));
+                            memParts.append(tr("%1 VRAM (Resizable BAR)").arg(formatMemorySize(devLocal)));
                         else
                             memParts.append(tr("%1 VRAM (%2 host-visible BAR)")
-                                                .arg(formatGpuBytes(devLocal), formatGpuBytes(devHostVis)));
+                                                .arg(formatMemorySize(devLocal), formatMemorySize(devHostVis)));
                     } else {
-                        memParts.append(tr("%1 VRAM").arg(formatGpuBytes(devLocal)));
+                        memParts.append(tr("%1 VRAM").arg(formatMemorySize(devLocal)));
                     }
                 }
                 if (hostOnly > 0)
-                    memParts.append(tr("%1 host memory").arg(formatGpuBytes(hostOnly)));
+                    memParts.append(tr("%1 host memory").arg(formatMemorySize(hostOnly)));
                 memGroup->field(tr("Device memory"), memParts.join(QStringLiteral(" · ")), vkSource);
             }
             if (!queues.isEmpty())
@@ -245,15 +246,15 @@ Document gpu(const DeviceProperties &snapshot)
             }
             wgParts.append(s);
         }
-        if (sharedMem > 0) wgParts.append(tr("%1 shared memory").arg(formatGpuBytes(sharedMem)));
+        if (sharedMem > 0) wgParts.append(tr("%1 shared memory").arg(formatMemorySize(sharedMem)));
         if (!wgParts.isEmpty())
             limGroup->field(tr("Compute workgroups"), wgParts.join(QStringLiteral(" · ")), vkSource);
 
         const quint64 maxBuf = static_cast<quint64>(vk.value(QStringLiteral("max_storage_buf")).toInteger());
         const quint64 maxAlloc = static_cast<quint64>(vk.value(QStringLiteral("max_mem_alloc")).toInteger());
         QStringList bufParts;
-        if (maxBuf > 0) bufParts.append(tr("%1 storage buffer").arg(formatGpuBytes(maxBuf)));
-        if (maxAlloc > 0) bufParts.append(tr("%1 single allocation").arg(formatGpuBytes(maxAlloc)));
+        if (maxBuf > 0) bufParts.append(tr("%1 storage buffer").arg(formatMemorySize(maxBuf)));
+        if (maxAlloc > 0) bufParts.append(tr("%1 single allocation").arg(formatMemorySize(maxAlloc)));
         if (!bufParts.isEmpty())
             limGroup->field(tr("Max buffer / alloc"), bufParts.join(QStringLiteral(" · ")), vkSource);
     }

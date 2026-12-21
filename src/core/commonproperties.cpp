@@ -1,9 +1,25 @@
 #include "commonproperties.h"
 #include "devicelabel.h"
 #include <QCoreApplication>
+#include <QLocale>
 #include <QStringList>
+#include <cmath>
 #include <cerrno>
 #include <unistd.h>
+
+QString formatMemorySize(quint64 bytes)
+{
+    constexpr quint64 KiB = 1024, MiB = KiB * 1024, GiB = MiB * 1024;
+    const QLocale locale;
+    if (bytes < KiB) return locale.toString(bytes) + " B";
+    if (bytes >= GiB) return locale.toString(double(bytes) / GiB, 'f', 1) + " GiB";
+
+    const auto unit = bytes < MiB ? KiB : MiB;
+    const double value = double(bytes) / unit;
+    const bool whole = bytes % unit == 0 || bytes >= 100 * MiB;
+    return (whole ? locale.toString(std::llround(value)) : locale.toString(value, 'f', 1))
+        + (unit == KiB ? " KiB" : " MiB");
+}
 
 QString combineSources(const QStringList &sources)
 {

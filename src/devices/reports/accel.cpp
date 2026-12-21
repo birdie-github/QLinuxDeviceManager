@@ -1,4 +1,5 @@
 #include "builders.h"
+#include "commonproperties.h"
 #include "accelproperties.h"
 #include "propertytext.h"
 
@@ -228,7 +229,7 @@ Document accel(const DeviceProperties &snapshot)
             if (data.ioctl.hasNumContexts)
                 ctxParts.append(tr("Up to %1 concurrent").arg(locale.toString(data.ioctl.numContexts)));
             if (data.ioctl.hasPreemptBufferBytes)
-                ctxParts.append(tr("Preemption buffer %1").arg(formatAccelBytes(data.ioctl.preemptBufferBytes)));
+                ctxParts.append(tr("Preemption buffer %1").arg(formatMemorySize(data.ioctl.preemptBufferBytes)));
             arch->field(tr("Contexts"), ctxParts.join(QStringLiteral(" · ")), ioctlSource);
         }
 
@@ -316,7 +317,7 @@ Document accel(const DeviceProperties &snapshot)
         }
 
         if (hasMem) {
-            clocks->field(tr("Allocated memory"), formatAccelBytes(memBytes),
+            clocks->field(tr("Allocated memory"), formatMemorySize(memBytes),
                   data.sources.value(QStringLiteral("npu_memory_utilization")));
         }
         if (hasBusy) {

@@ -1,10 +1,12 @@
 #include "accelproperties.h"
+#include "commonproperties.h"
 #include "device.h"
 #include "devicepresentation.h"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QLocale>
 #include <QTemporaryDir>
 #include <cstdio>
 #include <fcntl.h>
@@ -44,7 +46,7 @@ int main(int argc, char **argv)
     check(formatAccelPowerMode(4) == QStringLiteral("Turbo"), "Power mode 4 decoded");
     check(formatAccelPowerMode(99).isEmpty(), "Unknown power mode returns empty");
     check(formatAccelBusyTime(0) == QStringLiteral("0 ms"), "Zero busy time formatted");
-    check(formatAccelBytes(68714496ULL).contains(QStringLiteral("MiB")),
+    check(formatMemorySize(68714496ULL) == QLocale().toString(65.5, 'f', 1) + " MiB",
           "Allocated memory formatted in MiB");
 
     // 2. Classification and refinePresentation promotion.

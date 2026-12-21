@@ -10,7 +10,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLocale>
 #include <QSet>
 #include <QThread>
 #include <algorithm>
@@ -812,28 +811,6 @@ GpuProperties collectGpuProperties(int fd, const Device &device)
                               QStringLiteral("VA-API query on %1").arg(renderNode));
     }
     return result;
-}
-
-QString formatGpuBytes(quint64 bytes)
-{
-    const QLocale locale;
-    if (bytes < 1024ULL) return QStringLiteral("%1 B").arg(locale.toString(bytes));
-    constexpr double kKiB = 1024.0;
-    constexpr double kMiB = 1024.0 * 1024.0;
-    constexpr double kGiB = 1024.0 * 1024.0 * 1024.0;
-    if (bytes < 1024ULL * 1024ULL) {
-        const double val = static_cast<double>(bytes) / kKiB;
-        return QStringLiteral("%1 KiB").arg(std::floor(val) == val ? locale.toString(std::llround(val))
-                                                                   : locale.toString(val, 'f', 1));
-    }
-    if (bytes < 1024ULL * 1024ULL * 1024ULL) {
-        const double val = static_cast<double>(bytes) / kMiB;
-        return QStringLiteral("%1 MiB").arg(val >= 100.0 || std::floor(val) == val
-                                                ? locale.toString(std::llround(val))
-                                                : locale.toString(val, 'f', 1));
-    }
-    const double val = static_cast<double>(bytes) / kGiB;
-    return QStringLiteral("%1 GiB").arg(locale.toString(val, 'f', 1));
 }
 
 QString formatVulkanApiVersion(quint32 raw)

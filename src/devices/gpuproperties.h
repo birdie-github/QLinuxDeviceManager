@@ -36,7 +36,6 @@ GpuProperties collectGpuProperties(int fd, const Device &device);
 int runGpuQueryHelper(const QString &pciBdf, const QString &renderNode, const QString &renderDevNum);
 
 // Pure formatting and summarization helpers (unit-tested directly).
-QString formatGpuBytes(quint64 bytes);
 QString formatVulkanApiVersion(quint32 raw);
 QString formatVulkanDeviceType(int deviceType);
 QString formatVulkanMsaa(quint32 sampleCountsMask);

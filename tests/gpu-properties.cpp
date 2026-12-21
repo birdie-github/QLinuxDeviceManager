@@ -1,4 +1,5 @@
 #include "gpuproperties.h"
+#include "commonproperties.h"
 
 #include <QCoreApplication>
 #include <cstdio>
@@ -28,11 +29,11 @@ int main(int argc, char **argv)
           "Highest MSAA count decoded from bitmask");
     check(formatVulkanMsaa(0x01u).isEmpty(),
           "1x-only sample mask returns empty MSAA string");
-    check(formatGpuBytes(65536ULL) == QStringLiteral("64 KiB"),
+    check(formatMemorySize(65536ULL) == QStringLiteral("64 KiB"),
           "64 KiB shared memory formatted cleanly");
-    check(formatGpuBytes(256ULL * 1024ULL * 1024ULL) == QStringLiteral("256 MiB"),
+    check(formatMemorySize(256ULL * 1024ULL * 1024ULL) == QStringLiteral("256 MiB"),
           "256 MiB BAR formatted cleanly");
-    check(formatGpuBytes(24ULL * 1024ULL * 1024ULL * 1024ULL).contains(QStringLiteral("GiB")),
+    check(formatMemorySize(24ULL * 1024ULL * 1024ULL * 1024ULL).contains(QStringLiteral("GiB")),
           "24 GiB VRAM formatted in GiB");
 
     // 2. VA-API profile & entrypoint summarization.
