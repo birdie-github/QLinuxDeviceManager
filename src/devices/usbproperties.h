@@ -100,9 +100,3 @@ UsbPropertyKind usbPropertyKindFor(const Device &device);
 QString usbTabTitle(UsbPropertyKind kind);
 // Bounded reads from an already-open, instance-checked device directory.
 UsbProperties collectUsbProperties(int fd, const Device &device, int openError = 0);
-struct UsbSection {
-    QString title;
-    QVector<PropertyEntry> fields;
-};
-QVector<UsbSection> usbPropertySections(const UsbProperties &data, const Attribute &version,
-                                      const Attribute &speed, const QString &devicePath);

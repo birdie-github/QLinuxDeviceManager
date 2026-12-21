@@ -32,15 +32,4 @@ Document resources(const DeviceResources &data)
     }
     return doc;
 }
-
-void appendUsbSections(Document &doc, const UsbProperties &data, const Attribute &version,
-                       const Attribute &speed, const QString &path)
-{
-    const auto groups = usbPropertySections(data, version, speed, path);
-    for (const auto &group : groups) {
-        auto *section = doc.group(group.title);
-        for (const auto &entry : group.fields)
-            section->field(entry.label, entry.value, entry.source);
-    }
-}
 }

@@ -4,7 +4,7 @@
 #include "resourceformat.h"
 #include "propertytext.h"
 #include "storagepresentation.h"
-#include "usbproperties.h"
+#include "reports/shared.h"
 #include "networkproperties.h"
 #include "bluetoothproperties.h"
 #include <QtEndian>
@@ -15,6 +15,22 @@
 #include <QLocale>
 #include <limits>
 #include <cerrno>
+
+static QString usbReportText(const UsbProperties &data, const Attribute &version, const Attribute &speed,
+                             const QString &path, QStringList *sources = nullptr)
+{
+    DeviceReport::Document doc;
+    DeviceReport::appendUsbSections(doc, data, version, speed, path);
+    QStringList lines;
+    for (const auto &section : doc.sections) {
+        for (const auto &item : section.items) {
+            const auto &field = std::get<DeviceReport::Field>(item);
+            lines.append(section.title + '/' + field.caption + ": " + field.value);
+            if (sources) sources->append(field.source);
+        }
+    }
+    return lines.join('\n');
+}
 
 int main(int argc, char **argv)
 {
@@ -840,12 +856,7 @@ int main(int argc, char **argv)
             {"interface", av("USB-C Billboard")}, {"driver", av("hub")}
         };
         usb.interfaces.append(iface);
-        const auto sections = usbPropertySections(usb, av("3.20"), av("20000"), "/sys/bus/usb/devices/3-2.1");
-        QStringList rendered;
-        for (const UsbSection &s : sections)
-            for (const PropertyEntry &f : s.fields)
-                rendered.append(s.title + '/' + f.label + ": " + f.value);
-        const QString all = rendered.join('\n');
+        const QString all = usbReportText(usb, av("3.20"), av("20000"), "/sys/bus/usb/devices/3-2.1");
         check(all.contains("Connection/Bus address: Bus 3 · Device 4 · Port 2.1")
               && all.contains("Connection/USB version: 3.20 · EP0 max packet 512 B")
               && all.contains("Connection/Link speed: 20 Gbps (SuperSpeed+ / USB 3.2 Gen 2x2) · 2 lanes")
@@ -960,14 +971,8 @@ int main(int argc, char **argv)
         tcData.typec.cablePath = tcPort.path + "/port0-cable";
         tcData.typec.cableType = "passive";
         tcData.typec.cablePlugType = "type-c";
-        const auto tcSections = usbPropertySections(tcData, {}, {}, tcPort.path);
-        QStringList tcLines, tcSources;
-        for (const UsbSection &s : tcSections)
-            for (const PropertyEntry &f : s.fields) {
-                tcLines.append(s.title + '/' + f.label + ": " + f.value);
-                tcSources.append(f.source);
-            }
-        const QString tcAll = tcLines.join('\n');
+        QStringList tcSources;
+        const QString tcAll = usbReportText(tcData, {}, {}, tcPort.path, &tcSources);
         const QString tcTooltips = tcSources.join('\n');
         check(tcAll.contains("Type-C port/Port: USB Type-C Port 0 · Type-C 1.3 · USB PD 3.0")
               && tcAll.contains("Type-C port/Capabilities: USB 3 · Upper left")
@@ -986,10 +991,11 @@ int main(int argc, char **argv)
         emptyPort.typec.portName = "port1";
         emptyPort.typec.powerRole = "source [sink]";
         emptyPort.typec.powerOperationMode = "default";
-        const auto emptySections = usbPropertySections(emptyPort, {}, {}, "/sys/devices/platform/USBC000:00/typec/port1");
-        check(emptySections.size() == 1
-              && emptySections.first().fields.last().label == "Partner"
-              && emptySections.first().fields.last().value == "None connected",
+        DeviceReport::Document emptyDoc;
+        DeviceReport::appendUsbSections(emptyDoc, emptyPort, {}, {}, "/sys/devices/platform/USBC000:00/typec/port1");
+        const auto *last = emptyDoc.sections.size() == 1 && !emptyDoc.sections.front().items.isEmpty()
+            ? std::get_if<DeviceReport::Field>(&emptyDoc.sections.front().items.last()) : nullptr;
+        check(last && last->caption == "Partner" && last->value == "None connected",
               "Empty Type-C port stays compact in a single section with None connected");
 
         UsbProperties tbHostData;
@@ -1005,12 +1011,7 @@ int main(int argc, char **argv)
         tbHostData.thunderbolt.domainSecurity = "user";
         tbHostData.thunderbolt.domainDmaProtection = "1";
         tbHostData.thunderbolt.authorized = "1";
-        const auto tbHostSections = usbPropertySections(tbHostData, {}, {}, tbHost.path);
-        QStringList tbHostLines;
-        for (const UsbSection &s : tbHostSections)
-            for (const PropertyEntry &f : s.fields)
-                tbHostLines.append(s.title + '/' + f.label + ": " + f.value);
-        const QString tbHostAll = tbHostLines.join('\n');
+        const QString tbHostAll = usbReportText(tbHostData, {}, {}, tbHost.path);
         check(tbHostAll.contains("USB4 / Thunderbolt/Protocol: USB4 v1.0 (Generation 4) · Host router")
               && tbHostAll.contains("USB4 / Thunderbolt/USB4 ports: 2 ports (Port 1: No link · Port 3: USB4)")
               && tbHostAll.contains("Security and authorization/Domain: Security: User approval · Kernel DMA protection enabled")
@@ -1029,12 +1030,7 @@ int main(int argc, char **argv)
         tbDevData.thunderbolt.nvmVersion = "36.0";
         tbDevData.thunderbolt.authorized = "2";
         tbDevData.thunderbolt.boot = "1";
-        const auto tbDevSections = usbPropertySections(tbDevData, {}, {}, tbHost.path + "/0-1");
-        QStringList tbDevLines;
-        for (const UsbSection &s : tbDevSections)
-            for (const PropertyEntry &f : s.fields)
-                tbDevLines.append(s.title + '/' + f.label + ": " + f.value);
-        const QString tbDevAll = tbDevLines.join('\n');
+        const QString tbDevAll = usbReportText(tbDevData, {}, {}, tbHost.path + "/0-1");
         check(tbDevAll.contains("USB4 / Thunderbolt/Protocol: Thunderbolt 3 (Generation 3)")
               && tbDevAll.contains("USB4 / Thunderbolt/Link speed: 40 Gbps (20 Gbps × 2 lanes)")
               && tbDevAll.contains("USB4 / Thunderbolt/Firmware: NVM 36.0")
