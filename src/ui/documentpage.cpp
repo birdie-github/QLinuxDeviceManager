@@ -271,6 +271,9 @@ void DocumentPage::display(DeviceReport::Document document)
     using Mode = DeviceReport::Document::Mode;
     const bool form = document.mode == Mode::Form;
     const bool values = document.mode == Mode::Values;
+    // The page already supplies the top inset when groups start the report.
+    const bool groupsFirst = document.mode == Mode::Report && document.heading.isEmpty();
+    widgets_.groups->setContentsMargins(-1, groupsFirst ? 0 : -1, -1, -1);
     widgets_.scroll->setVisible(!values);
     widgets_.notice->setVisible(!document.heading.isEmpty());
     if (values) {
