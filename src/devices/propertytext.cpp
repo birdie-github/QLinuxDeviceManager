@@ -113,7 +113,7 @@ QString storageFieldValue(const StorageField &field)
 
 QVector<PropertyEntry> propertyEntries(const DeviceProperties &snapshot, bool removed)
 {
-    QVector<PropertyEntry> entries;
+    auto entries = commonPropertyEntries(snapshot, removed);
     const Device &d = snapshot.device;
     const bool efi = d.subsystem == "efivarfs";
     const auto add = [&](const QString &id, const QString &label, const QString &value,
@@ -122,23 +122,6 @@ QVector<PropertyEntry> propertyEntries(const DeviceProperties &snapshot, bool re
         entries.append({id, label, value, source, advanced, tab, state, error});
     };
     const auto raw = [&](const QString &id) { return snapshot.values.value(id); };
-    if (snapshot.storage.applicable) {
-        add("storage/scope", QCoreApplication::translate("Storage", "Storage snapshot"),
-            QCoreApplication::translate("Storage", "Each entity is a separate storage layer; capacities are not added. Health is cached UDisks2 evidence, separate from operational status. Reload never requests SMART updates or self-tests. Deep search includes native metadata only."), {}, false, 3);
-        for (const StorageField &note : snapshot.storage.notes)
-            add("storage/note/" + note.id, QCoreApplication::translate("Storage", note.label), storageFieldValue(note), note.source, false, 3);
-        for (const StorageEntity &entity : snapshot.storage.entities) {
-            const QString prefix = "storage/entity/" + entity.id;
-            add(prefix, QCoreApplication::translate("Storage", "Storage entity"), entity.id, {}, false, 3);
-            for (const StorageField &field : entity.fields)
-                add(prefix + '/' + field.id, QCoreApplication::translate("Storage", field.label), storageFieldValue(field), field.source, false, 3);
-        }
-        int index = 0;
-        for (const StorageLink &edge : snapshot.storage.links)
-            add("storage/link/" + QString::number(index++), QCoreApplication::translate("Storage", edge.label),
-                edge.from + "\n→ " + edge.to, edge.source, false, 3);
-    }
-    entries += commonPropertyEntries(snapshot, removed);
     // Interpreted facts plus curated raw values, keeping provenance beside each.
     add("parent", QCoreApplication::translate("PropertiesDialog", "Parent device path"), d.parentPath.isEmpty() ? QCoreApplication::translate("PropertiesDialog", "Unavailable") : d.parentPath, QCoreApplication::translate("PropertiesDialog", "Recorded ancestry"), efi, 2, d.parentPath.isEmpty() ? ReadState::Unavailable : ReadState::Available);
     add("raw_name", QCoreApplication::translate("PropertiesDialog", "Original name"), d.name, d.nameSource, true);
@@ -178,7 +161,6 @@ QVector<PropertyEntry> propertyEntries(const DeviceProperties &snapshot, bool re
 // Generic device/bus/driver facts remain available for all device classes.
 bool isDetailsProperty(const PropertyEntry &entry, const Device &device)
 {
-    if (entry.tab == 3 || entry.id.startsWith("storage/")) return false;
     if (device.subsystem != "block" && device.subsystem != "nvme") return true;
     QString key = entry.id;
     for (const QString &prefix : {QStringLiteral("inventory/sysfs/"), QStringLiteral("inventory/"),

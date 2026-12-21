@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <QPersistentModelIndex>
 #include <QLocale>
+#include <limits>
 #include <cerrno>
 
 int main(int argc, char **argv)
@@ -266,16 +267,18 @@ int main(int argc, char **argv)
     volume.fields.append({"health", "Cached NVMe critical warnings", {}, "fixture/cache", StorageField::Format::NvmeHealth});
     volume.fields.append({"mounts", "Mount points", {ReadState::Available, "/fixture mount", 0}, "fixture/mountinfo"});
     storageFixture.storage.entities.append(volume);
-    const auto storageEntries = propertyEntries(storageFixture);
-    bool unavailableHealth = false;
-    bool exactCapacity = false;
-    for (const PropertyEntry &entry : storageEntries) {
-        if (entry.id.endsWith("/health")) unavailableHealth = entry.value == "Unavailable";
-        if (entry.id.endsWith("/capacity")) exactCapacity = entry.value.endsWith(" bytes") && !entry.value.contains('(');
-    }
-    check(unavailableHealth, "Missing health data cannot produce a healthy verdict");
-    check(exactCapacity, "Capacity above signed 64-bit range keeps exact bytes without a clamped size");
     const auto storageDocument = deviceSearchDocument({device, "Visible device", {}}, storageFixture);
+    const auto hasStorageField = [&](const QString &label, const QString &value) {
+        for (const auto &field : storageDocument)
+            if (field.label == label && field.value == value) return true;
+        return false;
+    };
+    check(hasStorageField("Cached NVMe critical warnings", "Unavailable"),
+          "Missing health data cannot produce a healthy verdict");
+    check(searchDocumentMatch(storageDocument, "fixture/size") == "Block capacity",
+          "Storage sources retain their field labels");
+    check(hasStorageField("Block capacity", QLocale().toString(std::numeric_limits<quint64>::max()) + " bytes"),
+          "Capacity above signed 64-bit range keeps exact bytes without a clamped size");
     check(!searchDocumentMatch(storageDocument, "/fixture mount").isEmpty(), "Storage mounts are searchable");
     storageFixture.state = ReadState::Removed;
     check(searchDocumentMatch(deviceSearchDocument({device, "Visible device", {}}, storageFixture), "/fixture mount").isEmpty(),
@@ -799,7 +802,8 @@ int main(int argc, char **argv)
     storageSnapshot.device.attributes.insert("size", {ReadState::Available, "2", 0});
     int excludedStorageEntries = 0;
     for (const PropertyEntry &entry : propertyEntries(storageSnapshot)) {
-        if (entry.tab == 3 || entry.id == "udev/ID_FS_UUID" || entry.id == "inventory/DM_UUID"
+        check(!entry.id.startsWith("storage/"), "Search-only storage entries stay out of property lists");
+        if (entry.id == "udev/ID_FS_UUID" || entry.id == "inventory/DM_UUID"
             || entry.id == "inventory/sysfs/size") {
             ++excludedStorageEntries;
             check(!isDetailsProperty(entry, storageDevice), "Storage fields never enter Details, including advanced fields");
@@ -807,7 +811,7 @@ int main(int argc, char **argv)
         if (entry.id == "name" || entry.id == "module/type")
             check(isDetailsProperty(entry, storageDevice), "Generic device and driver properties remain in Details");
     }
-    check(excludedStorageEntries > 3, "Details exclusion fixture exercises storage and raw metadata");
+    check(excludedStorageEntries == 3, "Details exclusion covers all three raw storage fields");
     check(isDetailsProperty({"udev/ID_SERIAL", "Serial", "value", {}, true, 2}, device),
           "Raw non-storage device identity remains available");
 

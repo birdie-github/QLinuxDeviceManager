@@ -40,8 +40,9 @@ SearchDocument deviceSearchDocument(const SearchRecord &record, const DeviceProp
 {
     SearchDocument doc;
     const Device &d = record.device;
-    const auto add = [&](const QString &label, const QString &value) {
+    const auto add = [&](const QString &label, const QString &value, const QString &source = {}) {
         if (!value.isEmpty()) doc.append({label, value});
+        if (!source.isEmpty()) doc.append({label, source});
     };
     const auto attribute = [&](const QString &key, const Attribute &a, const QString &source) {
         add(key, a.state == ReadState::Available ? a.value : propertyReadValue(a));
@@ -73,10 +74,22 @@ SearchDocument deviceSearchDocument(const SearchRecord &record, const DeviceProp
         return doc;
     }
     for (auto it = p.values.cbegin(); it != p.values.cend(); ++it) attribute(it.key(), it.value(), p.sources.value(it.key()));
-    for (const PropertyEntry &entry : propertyEntries(p)) {
-        add(entry.label, entry.value);
-        add(entry.label, entry.source);
+    if (p.storage.applicable) {
+        const auto addField = [&](const StorageField &field) {
+            add(QCoreApplication::translate("Storage", field.label), storageFieldValue(field), field.source);
+        };
+        add(QCoreApplication::translate("Storage", "Storage snapshot"),
+            QCoreApplication::translate("Storage", "Each entity is a separate storage layer; capacities are not added. Health is cached UDisks2 evidence, separate from operational status. Reload never requests SMART updates or self-tests. Deep search includes native metadata only."));
+        for (const auto &note : p.storage.notes) addField(note);
+        for (const auto &entity : p.storage.entities) {
+            add(QCoreApplication::translate("Storage", "Storage entity"), entity.id);
+            for (const auto &field : entity.fields) addField(field);
+        }
+        for (const auto &edge : p.storage.links)
+            add(QCoreApplication::translate("Storage", edge.label), edge.from + "\n→ " + edge.to, edge.source);
     }
+    for (const auto &entry : propertyEntries(p))
+        add(entry.label, entry.value, entry.source);
     if (p.values.value("efi/hex").state == ReadState::Available)
     add(QCoreApplication::translate("PropertiesDialog", "UEFI variable — hex dump"), QString::fromLatin1(p.efiBytes.toHex()));
     add(QCoreApplication::translate("PropertiesDialog", "PnP device state"), p.resources.pnpState);
