@@ -4,6 +4,10 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QMessageBox>
+#include <QScrollArea>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QLabel>
@@ -12,6 +16,54 @@
 
 namespace {
 using namespace DeviceReport;
+
+ReportTable *makeTable(const Table &table, QWidget *parent)
+{
+    auto *view = new ReportTable(table.rows.size(), table.headers.size(), parent);
+    view->setHorizontalHeaderLabels(table.headers);
+    if (table.selectRows) view->setSelectionBehavior(QAbstractItemView::SelectRows);
+    for (int c = 0; c < table.headers.size(); ++c) {
+        const auto headerHint = table.headerHints.value(c);
+        if (!headerHint.isEmpty()) view->horizontalHeaderItem(c)->setToolTip(propertyToolTip(headerHint));
+        const bool numeric = table.numericColumns.contains(c);
+        for (int r = 0; r < table.rows.size(); ++r) {
+            const auto &row = table.rows.at(r);
+            const auto info = row.info.value(c);
+            auto *cell = new QTableWidgetItem(row.cells.value(c));
+            QString hint = headerHint;
+            if (!info.hint.isEmpty()) hint.prepend(info.hint + '\n');
+            if (!hint.isEmpty() && !row.hint.isEmpty()) hint += '\n';
+            cell->setToolTip(propertyToolTip(hint + row.hint));
+            cell->setTextAlignment(numeric ? Qt::AlignRight | Qt::AlignVCenter : Qt::AlignLeading | Qt::AlignTop);
+            if (!info.notice.isEmpty()) {
+                cell->setText(QStringLiteral("ℹ️ ") + cell->text());
+                cell->setData(Qt::UserRole, info.notice);
+            }
+            view->setItem(r, c, cell);
+        }
+    }
+    if (!table.noticeTitle.isEmpty()) {
+        QObject::connect(view, &QTableWidget::itemClicked, view, [view, title = table.noticeTitle](QTableWidgetItem *item) {
+            const auto text = item->data(Qt::UserRole).toString();
+            if (text.isEmpty()) return;
+            auto *box = new QMessageBox(QMessageBox::Information, title, {}, QMessageBox::Ok, view);
+            box->setTextFormat(Qt::PlainText);
+            box->setText(text);
+            box->setAttribute(Qt::WA_DeleteOnClose);
+            box->setWindowModality(Qt::WindowModal);
+            box->show();
+        });
+    }
+    return view;
+}
+
+void emptyLayout(QVBoxLayout *layout)
+{
+    while (auto *item = layout->takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+}
 
 struct Grid {
     QGridLayout *layout;
@@ -50,19 +102,7 @@ struct Grid {
             }
             const auto &table = std::get<Table>(item);
             if (!table.title.isEmpty()) span(plainLabel(table.title, parent));
-            auto *view = new ReportTable(table.rows.size(), table.headers.size(), parent);
-            view->setHorizontalHeaderLabels(table.headers);
-            if (table.selectRows) view->setSelectionBehavior(QAbstractItemView::SelectRows);
-            for (int r = 0; r < table.rows.size(); ++r) {
-                const auto &data = table.rows.at(r);
-                const QString hint = propertyToolTip(data.hint);
-                for (int c = 0; c < table.headers.size(); ++c) {
-                    auto *cell = new QTableWidgetItem(data.cells.value(c));
-                    cell->setToolTip(hint);
-                    cell->setTextAlignment(Qt::AlignLeading | Qt::AlignTop);
-                    view->setItem(r, c, cell);
-                }
-            }
+            auto *view = makeTable(table, parent);
             span(view);
             view->fitContents();
         }
@@ -94,6 +134,24 @@ struct Grid {
         show(combo->currentIndex());
     }
 };
+
+void renderBody(QVBoxLayout *groups, const Body &body, const QStringList &selected = {})
+{
+    QVector<QGridLayout *> forms;
+    int width = 0, selector = 0;
+    for (const auto &section : body.sections) {
+        auto *box = new QGroupBox(QString(section.title).replace("&", "&&"), groups->parentWidget());
+        Grid grid(box);
+        grid.render(section);
+        if (!section.records.isEmpty()) grid.selector(section, selected.value(selector++));
+        if (!section.footer.isEmpty()) grid.span(plainLabel(section.footer, box));
+        width = qMax(width, grid.captionWidth);
+        forms.append(grid.layout);
+        groups->addWidget(box);
+    }
+    for (auto *form : forms) form->setColumnMinimumWidth(0, width);
+    groups->addStretch();
+}
 }
 
 DocumentPage::DocumentPage(QWidget *parent)
@@ -110,34 +168,124 @@ DocumentPage::DocumentPage(QWidget *parent)
 
 void DocumentPage::clear()
 {
-    while (auto *item = widgets_.groups->takeAt(0)) {
-        delete item->widget();
-        delete item;
-    }
+    delete selector_;
+    selector_ = nullptr;
+    delete copySelected_;
+    copySelected_ = nullptr;
+    delete details_;
+    details_ = nullptr;
+    selected_ = -1;
+    emptyLayout(widgets_.groups);
     document_ = {};
 }
 
 void DocumentPage::display(DeviceReport::Document document)
 {
+    const QString previous = selected_ >= 0 ? document_.entries.at(selected_).id : QString();
     QStringList selected;
     for (auto *combo : findChildren<QComboBox *>()) selected.append(combo->currentData().toString());
     clear();
     document_ = std::move(document);
     widgets_.notice->setText(document_.heading);
-    widgets_.notice->setToolTip(document_.hint);
+    widgets_.notice->setToolTip(propertyToolTip(document_.hint));
     widgets_.copyButton->setText(document_.copyCaption);
-    QVector<QGridLayout *> forms;
-    int width = 0, selector = 0;
-    for (const auto &section : document_.sections) {
-        auto *box = new QGroupBox(section.title, widgets_.groups->parentWidget());
-        Grid grid(box);
-        grid.render(section);
-        if (!section.records.isEmpty()) grid.selector(section, selected.value(selector++));
-        if (!section.footer.isEmpty()) grid.span(plainLabel(section.footer, box));
-        width = qMax(width, grid.captionWidth);
-        forms.append(grid.layout);
-        widgets_.groups->addWidget(box);
+    const auto &doc = std::as_const(document_);
+    if (doc.mode == DeviceReport::Document::Mode::Report) {
+        widgets_.copyButton->setEnabled(true);
+        renderBody(widgets_.groups, doc, selected);
+        return;
     }
-    for (auto *form : forms) form->setColumnMinimumWidth(0, width);
-    widgets_.groups->addStretch();
+
+    widgets_.copyButton->setEnabled(!doc.entries.isEmpty());
+    copySelected_ = new QPushButton(doc.copySelected, this);
+    widgets_.actions->insertWidget(0, copySelected_);
+    connect(copySelected_, &QPushButton::clicked, this, [this] {
+        if (selected_ >= 0) QApplication::clipboard()->setText(document_.entries.at(selected_).copyText);
+    });
+    int retained = -1, preferred = -1;
+    for (int i = 0; i < doc.entries.size(); ++i) {
+        const auto &id = doc.entries.at(i).id;
+        if (!previous.isEmpty() && id == previous) retained = i;
+        if (!doc.preferredId.isEmpty() && id == doc.preferredId) preferred = i;
+    }
+    const int initial = retained >= 0 ? retained : qMax(0, preferred);
+    if (doc.mode == DeviceReport::Document::Mode::Summary) {
+        Table table(doc.summaryHeaders);
+        table.selectRows = true;
+        for (const auto &entry : doc.entries) table.rows.append(Row{entry.cells, entry.hint, {}});
+        auto *view = makeTable(table, widgets_.groups->parentWidget());
+        view->setSelectionMode(QAbstractItemView::SingleSelection);
+        widgets_.groups->addWidget(view);
+        widgets_.groups->addStretch();
+        view->fitContents();
+        details_ = new QPushButton(doc.detailsAction, this);
+        widgets_.actions->insertWidget(0, details_);
+        if (!doc.entries.isEmpty()) view->setCurrentCell(initial, 0);
+        connect(view, &QTableWidget::currentCellChanged, this, [this](int row) { select(row); });
+        connect(view, &QTableWidget::cellDoubleClicked, this, [this] { showDetails(); });
+        connect(details_, &QPushButton::clicked, this, &DocumentPage::showDetails);
+        select(view->currentRow());
+    } else {
+        selector_ = new QWidget(this);
+        auto *layout = new QHBoxLayout(selector_);
+        layout->setContentsMargins(0, 0, 0, 0);
+        auto *label = new QLabel(doc.selectorLabel, selector_);
+        auto *combo = new QComboBox(selector_);
+        label->setBuddy(combo);
+        combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        combo->setMinimumContentsLength(24);
+        layout->addWidget(label);
+        layout->addWidget(combo, 1);
+        widgets_.layout->insertWidget(1, selector_);
+        for (const auto &entry : doc.entries) {
+            combo->addItem(entry.title, entry.id);
+            combo->setItemData(combo->count() - 1, propertyToolTip(entry.hint), Qt::ToolTipRole);
+        }
+        combo->setCurrentIndex(initial);
+        connect(combo, &QComboBox::currentIndexChanged, this, &DocumentPage::select);
+        select(combo->currentIndex());
+    }
+}
+
+void DocumentPage::select(int index)
+{
+    selected_ = index >= 0 && index < document_.entries.size() ? index : -1;
+    copySelected_->setEnabled(selected_ >= 0);
+    if (details_) {
+        details_->setEnabled(selected_ >= 0);
+        return;
+    }
+    emptyLayout(widgets_.groups);
+    if (selected_ >= 0) renderBody(widgets_.groups, document_.entries.at(selected_));
+    else {
+        widgets_.groups->addWidget(plainLabel(document_.emptyText, widgets_.groups->parentWidget()));
+        widgets_.groups->addStretch();
+    }
+}
+
+void DocumentPage::showDetails()
+{
+    if (selected_ < 0) return;
+    const auto &entry = document_.entries.at(selected_);
+    auto *dialog = new QDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(document_.detailsTitle);
+    applySessionDialogSize(dialog, document_.sizeKey, 0.42, 0.55, {760, 560}, {960, 760});
+    auto *layout = new QVBoxLayout(dialog);
+    auto *scroll = new QScrollArea(dialog);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto *page = new QWidget(scroll);
+    renderBody(new QVBoxLayout(page), entry);
+    setReportScrollContent(scroll, page);
+    layout->addWidget(scroll, 1);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
+    auto *copy = buttons->addButton(document_.detailsCopy, QDialogButtonBox::ActionRole);
+    // Reloading the parent must not change what this open dialog copies.
+    connect(copy, &QPushButton::clicked, dialog, [text = entry.copyText] {
+        QApplication::clipboard()->setText(text);
+    });
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    dialog->open();
 }

@@ -9,9 +9,6 @@ class DocumentPage;
 class DetailsPage;
 class ResourcesPage;
 class EventsPage;
-class StoragePage;
-class VolumesPage;
-class HealthPage;
 class PciePage;
 class PropertyFieldsPage;
 class QPlainTextEdit;
@@ -45,9 +42,9 @@ private:
     void rebuildReports();
     QHash<QString, DocumentPage *> reportPages_;
     DocumentPage *primaryReport_ = nullptr;
+    DocumentPage *relatedReport_ = nullptr;
     DocumentPage *transportReport_ = nullptr;
     void rebuildResources();
-    void rebuildStorage();
     void rebuildPcie();
     DeviceProperties snapshot_;
 #ifdef QLDM_HAVE_EFIVARDECODE
@@ -58,9 +55,6 @@ private:
     ResourcesPage *resourcesPage_ = nullptr;
     PropertyFieldsPage *generalPage_ = nullptr;
     PropertyFieldsPage *driverPage_ = nullptr;
-    StoragePage *storagePage_ = nullptr;
-    VolumesPage *volumesPage_ = nullptr;
-    HealthPage *healthPage_ = nullptr;
     PciePage *pciePage_ = nullptr;
     QPushButton *previous_ = nullptr;
     QPushButton *next_ = nullptr;

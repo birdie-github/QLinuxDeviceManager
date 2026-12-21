@@ -1,6 +1,4 @@
 #include "propertyreport.h"
-#include "storagepresentation.h"
-#include <QFormLayout>
 
 #include <QLabel>
 #include <QSizePolicy>
@@ -36,17 +34,4 @@ QLabel *propertyValueLabel(const QString &text, QWidget *parent)
     label->setAlignment(Qt::AlignLeading | Qt::AlignTop);
     label->setMinimumWidth(120);
     return label;
-}
-
-void showStorageFields(QFormLayout *form, const QVector<StorageDisplayField> &fields)
-{
-    while (form->rowCount()) form->removeRow(0);
-    for (const StorageDisplayField &field : fields) {
-        auto *caption = plainLabel(field.label + ':', form->parentWidget());
-        auto *value = plainLabel(field.value, form->parentWidget());
-        const QString hint = propertyToolTip(field.source);
-        caption->setToolTip(hint);
-        value->setToolTip(hint);
-        form->addRow(caption, value);
-    }
 }

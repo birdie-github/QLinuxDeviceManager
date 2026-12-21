@@ -10,6 +10,12 @@ public:
     void clear();
 
 private:
+    void select(int index);
+    void showDetails();
+    int selected_ = -1;
+    QWidget *selector_ = nullptr;
+    QPushButton *copySelected_ = nullptr;
+    QPushButton *details_ = nullptr;
     PropertyPageWidgets widgets_;
     DeviceReport::Document document_;
 };

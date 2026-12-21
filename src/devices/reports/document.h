@@ -12,10 +12,15 @@ struct Field {
     QString copySource;
 };
 
+struct CellInfo {
+    QString hint, notice;
+};
+
 struct Row {
     QStringList cells;
     QString hint;
     QString copyText;
+    QVector<CellInfo> info = {};
 };
 
 struct Table {
@@ -24,6 +29,9 @@ struct Table {
     QVector<Row> rows;
     QString title;
     QString copySource;
+    QStringList headerHints;
+    QVector<int> numericColumns;
+    QString noticeTitle;
     bool selectRows = false;
 };
 
@@ -50,10 +58,7 @@ struct Section : Content {
     QString footer;
 };
 
-struct Document {
-    QString heading, hint, copyCaption;
-    QStringList preamble;
-    QString copyFooter;
+struct Body {
     // Builders may return to an earlier section after adding another.
     std::deque<Section> sections;
 
@@ -63,6 +68,24 @@ struct Document {
         section.title = title;
         return &section;
     }
+};
+
+struct Entry : Body {
+    QString id, title, hint, copyText;
+    QStringList cells;
+};
+
+// A page with entries uses a fixed selector or a summary table with a details dialog.
+struct Document : Body {
+    enum class Mode { Report, Selector, Summary };
+    Mode mode = Mode::Report;
+    QString heading, hint, copyCaption;
+    QStringList preamble;
+    QString copyFooter, copyOverride;
+    QVector<Entry> entries;
+    QString preferredId, selectorLabel, emptyText, copySelected;
+    QStringList summaryHeaders;
+    QString detailsAction, detailsTitle, detailsCopy, sizeKey;
     QString text() const;
 };
 }

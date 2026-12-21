@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QString>
-#include <QVector>
 
 class QLabel;
 class QWidget;
@@ -13,8 +12,3 @@ QLabel *plainLabel(const QString &text, QWidget *parent);
 QLabel *propertyValueLabel(const QString &text, QWidget *parent);
 
 QString propertyToolTip(const QString &source);
-
-
-class QFormLayout;
-struct StorageDisplayField;
-void showStorageFields(QFormLayout *form, const QVector<StorageDisplayField> &fields);

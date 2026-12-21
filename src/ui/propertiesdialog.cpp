@@ -1,7 +1,6 @@
 #include "propertiesdialog.h"
 #include "documentpage.h"
 #include "reports/builders.h"
-#include "storagepresentation.h"
 #include "propertytext.h"
 #include "propertypage.h"
 #include "propertyreport.h"
@@ -44,9 +43,6 @@ PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent) : QDia
     driverPage_ = new PropertyFieldsPage(PropertyFieldsPage::Section::Driver, tabs);
     tabs->addTab(driverPage_, tr("Driver"));
     pciePage_ = new PciePage(tabs);
-    storagePage_ = new StoragePage(tabs);
-    volumesPage_ = new VolumesPage(tabs);
-    healthPage_ = new HealthPage(tabs);
 #ifdef QLDM_HAVE_EFIVARDECODE
     efiPage_ = new QPlainTextEdit(tabs);
     efiPage_->setReadOnly(true);
@@ -218,7 +214,6 @@ void PropertiesDialog::rebuild()
     const QScopedValueRollback<bool> rebuilding(rebuilding_, true);
     rebuildResources();
     const auto entries = propertyEntries(snapshot_, removed_);
-    rebuildStorage();
     rebuildPcie();
     rebuildReports();
 #ifdef QLDM_HAVE_EFIVARDECODE
@@ -263,15 +258,18 @@ void PropertiesDialog::rebuildResources()
 
 void PropertiesDialog::rebuildReports()
 {
-    primaryReport_ = transportReport_ = nullptr;
-    const auto reports = DeviceReport::tabs(snapshot_);
+    primaryReport_ = relatedReport_ = transportReport_ = nullptr;
+    auto reports = DeviceReport::tabs(snapshot_);
     auto unused = reportPages_;
-    for (const auto &tab : reports) {
+    for (auto &tab : reports) {
         unused.remove(tab.id);
         auto *&page = reportPages_[tab.id];
         if (!page) page = new DocumentPage(tabs_);
-        page->display(tab.build(snapshot_));
-        if (tab.transport) {
+        page->display(std::move(tab.document));
+        if (tab.placement == DeviceReport::Placement::Related) {
+            if (!relatedReport_) relatedReport_ = page;
+            setPageVisible(page, true, tab.title);
+        } else if (tab.placement == DeviceReport::Placement::Transport) {
             if (!transportReport_) transportReport_ = page;
             setPageVisible(page, true, tab.title, tabs_->indexOf(detailsPage_));
         } else {
@@ -296,22 +294,6 @@ void PropertiesDialog::rebuildPcie()
     page.pcie = snapshot_.pcie;
     page.pcie.applicable = applicable;
     pciePage_->setSnapshot(page);
-}
-
-void PropertiesDialog::rebuildStorage()
-{
-    for (const auto &page : {qMakePair(static_cast<QWidget *>(storagePage_), tr("Storage")),
-                             qMakePair(static_cast<QWidget *>(volumesPage_), tr("Volumes")), qMakePair(static_cast<QWidget *>(healthPage_), tr("Health"))}) {
-        setPageVisible(page.first, snapshot_.storage.applicable, page.second);
-    }
-    const StoragePresentation presentation = storagePresentation(snapshot_.storage, device().path);
-    const QString scope = tr("Read-only metadata snapshot. Each entity is a separate layer; capacities are not added. "
-        "Kernel and UDisks2 block records are merged only by their exact device-number mapping. "
-        "Source paths remain in tooltips and copied text. Deep search includes native metadata only.");
-    storagePage_->setSnapshot(presentation.overviewGroups, scope, presentation.notes);
-    volumesPage_->setSnapshot(presentation.volumes, device().path, scope, presentation.notes);
-    healthPage_->setSnapshot(presentation.health, presentation.preferredHealthDrive,
-                             presentation.notes);
 }
 
 void PropertiesDialog::updateEvents(const DeviceEventsSnapshot &history, const QString &monitorNote)
@@ -339,7 +321,7 @@ void PropertiesDialog::selectInitialPage()
     }
     // Prefer device-function tabs over bus/transport tabs (e.g. Network over PCIe/USB).
     for (QWidget *page : {static_cast<QWidget *>(primaryReport_),
-                          static_cast<QWidget *>(storagePage_),
+                          static_cast<QWidget *>(relatedReport_),
                           static_cast<QWidget *>(transportReport_),
                           static_cast<QWidget *>(pciePage_),
                           static_cast<QWidget *>(resourcesPage_)}) {

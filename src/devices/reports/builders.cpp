@@ -62,26 +62,27 @@ QVector<Tab> tabs(const DeviceProperties &snapshot)
     QVector<Tab> result;
     const auto &device = snapshot.device;
     if (device.subsystem == "net" || device.category == "network")
-        result.append(Tab{"network", tr("Network"), network});
+        result.append(Tab{"network", tr("Network"), network(snapshot)});
     if (device.subsystem == "bluetooth" && bluetoothControllerName(device.sysname))
-        result.append(Tab{"bluetooth", tr("Bluetooth"), bluetooth});
+        result.append(Tab{"bluetooth", tr("Bluetooth"), bluetooth(snapshot)});
     if (device.category == "audio" || device.subsystem == "sound" || device.subsystem == "hdaudio")
-        result.append(Tab{"audio", tr("Audio"), audio});
+        result.append(Tab{"audio", tr("Audio"), audio(snapshot)});
     if (snapshot.camera.applicable)
-        result.append(Tab{"camera", tr("Camera"), camera});
+        result.append(Tab{"camera", tr("Camera"), camera(snapshot)});
     if (device.subsystem == "drm" && device.sysname.contains('-'))
-        result.append(Tab{"display", tr("Display"), display});
+        result.append(Tab{"display", tr("Display"), display(snapshot)});
     if (device.category == "display" && device.subsystem == "pci")
-        result.append(Tab{"gpu", tr("GPU"), gpu});
+        result.append(Tab{"gpu", tr("GPU"), gpu(snapshot)});
     if (device.category == "accel" || device.subsystem == "accel")
-        result.append(Tab{"accel", tr("NPU"), accel});
+        result.append(Tab{"accel", tr("NPU"), accel(snapshot)});
     if (device.subsystem == "input" && device.sysname.startsWith(QLatin1String("input")))
-        result.append(Tab{"input", tr("Input"), input});
+        result.append(Tab{"input", tr("Input"), input(snapshot)});
     if (device.subsystem == "power_supply" && snapshot.battery.applicable)
-        result.append(Tab{"power", isPowerSupplyBattery(snapshot.battery, device) ? tr("Battery") : tr("Power"), power});
+        result.append(Tab{"power", isPowerSupplyBattery(snapshot.battery, device) ? tr("Battery") : tr("Power"), power(snapshot)});
+    if (snapshot.storage.applicable) appendStorageTabs(result, snapshot);
     const auto kind = usbPropertyKindFor(device);
     if (kind != UsbPropertyKind::None)
-        result.append(Tab{"usb", usbTabTitle(kind), usb, true});
+        result.append(Tab{"usb", usbTabTitle(kind), usb(snapshot), Placement::Transport});
     return result;
 }
 }

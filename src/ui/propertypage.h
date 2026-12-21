@@ -19,7 +19,10 @@ struct PropertyPageOptions {
     QSizePolicy::Policy headingPolicy = QSizePolicy::Preferred;
 };
 
+class QHBoxLayout;
 struct PropertyPageWidgets {
+    QVBoxLayout *layout;
+    QHBoxLayout *actions;
     QVBoxLayout *groups;
     QPushButton *copyButton;
     QLabel *notice = nullptr;
@@ -31,7 +34,6 @@ PropertyPageWidgets setupPropertyPage(QWidget *page, const QString &heading,
     const QString &tooltip, const QString &copyCaption,
     const PropertyPageOptions &options = {});
 
-class QHBoxLayout;
 struct ReportPageLayout {
     QVBoxLayout *contents;
     QHBoxLayout *actions;

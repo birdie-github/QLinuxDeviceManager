@@ -4,15 +4,17 @@
 #include <QCoreApplication>
 
 namespace DeviceReport {
+enum class Placement { Function, Related, Transport };
 struct Tab {
     QString id;
     QString title;
-    Document (*build)(const DeviceProperties &);
-    bool transport = false;
+    Document document;
+    Placement placement = Placement::Function;
 };
 
 // Ordered by initial selection priority. Builders only consume accepted snapshots.
 QVector<Tab> tabs(const DeviceProperties &snapshot);
+void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot);
 Document network(const DeviceProperties &);
 Document bluetooth(const DeviceProperties &);
 Document audio(const DeviceProperties &);
