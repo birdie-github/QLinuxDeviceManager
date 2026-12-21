@@ -50,26 +50,4 @@ Document inventoryDetails(const Device &device)
     for (const auto &key : keys) properties->field(key, propertyReadValue(device.attributes.value(key)));
     return doc;
 }
-
-Document inventoryUsb(const UsbProperties &snapshot, const QString &path)
-{
-    Document doc;
-    appendUsbSections(doc, snapshot, snapshot.values.value("version"),
-                                    snapshot.values.value("speed"), path);
-    QString note;
-    switch (snapshot.kind) {
-    case UsbPropertyKind::TypeCPort:
-        note = QStringLiteral("Port roles, USB PD capabilities, alternate modes, and cable metadata from the Linux Type-C subsystem.");
-        break;
-    case UsbPropertyKind::Thunderbolt:
-        note = QStringLiteral("Router, link speed, security level, and DMA protection metadata from the Linux Thunderbolt/USB4 subsystem.");
-        break;
-    case UsbPropertyKind::UsbDevice:
-    case UsbPropertyKind::None:
-        note = QStringLiteral("Power declarations are not measured consumption. Speed is the kernel-reported link rate.");
-        break;
-    }
-    if (!doc.sections.empty()) doc.sections.back().footer = note;
-    return doc;
-}
 }

@@ -112,19 +112,19 @@ struct Value {
 struct Document : Body {
     enum class Mode { Report, Selector, Summary, Rows, Values };
     Mode mode = Mode::Report;
-    QString heading, hint;
-    bool showHeadingInTab = false; // Keep scope or freshness notices visible beside the tab title.
-    QStringList preamble;
-    QString copyFooter, copyOverride;
+    // Notices are essential context. Hints may be shown on demand.
+    QString notice, hint;
+    QStringList copyPreamble;
+    QString copyFooter;
     QVector<Entry> entries;
     QString preferredId, selectorLabel, emptyText, copySelected;
     QStringList summaryHeaders;
     QVector<Row> rows;
-    bool inlineDetails = false;
-    QString selectionPrefix;
-    QString detailsAction, detailsTitle, detailsCopy, sizeKey;
+    bool hasRowDetails = false;
+    QString detailsAction, detailsTitle, detailsCopy;
     QVector<Value> values;
     QString advancedCaption, copyValue;
+    QStringList copyIntroduction() const;
     QString text(bool includeAdvanced = false) const;
 };
 }

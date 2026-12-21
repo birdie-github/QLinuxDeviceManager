@@ -86,7 +86,6 @@ namespace DeviceReport {
 Document network(const DeviceProperties &snapshot)
 {
     Document doc;
-    doc.heading = tr("ℹ️ Network interface snapshot");
     doc.hint = tr("Addresses belong to the application's network namespace. Reload properties to refresh. "
         "Hardware MAC is the permanent address reported by the driver. When the active MAC differs "
         "from the hardware MAC, both addresses are shown separately.");

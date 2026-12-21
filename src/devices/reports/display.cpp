@@ -56,7 +56,6 @@ namespace DeviceReport {
 Document display(const DeviceProperties &snapshot)
 {
     Document doc;
-    doc.heading = tr("ℹ️ Monitor hardware and display configuration snapshot");
     doc.hint = tr("Monitor information is reported by this connector’s cached EDID and kernel mode list; "
         "it does not guarantee capabilities. Active settings are shown separately below. Resolution and refresh rate describe the configured physical mode. "
         "Desktop color depth is not the panel or link depth. Scale excludes Qt application scaling. "

@@ -56,7 +56,9 @@ public:
             pages_.append(3);
         }
         if (hasUsb) {
-            documents_[4] = DeviceReport::inventoryUsb(*device_.usb, device_.path);
+            const auto &usb = *device_.usb;
+            documents_[4] = DeviceReport::usbReport(usb, usbKind, usb.values.value("version"),
+                                                    usb.values.value("speed"), device_.path);
             pages_.append(4);
         }
         usbKind_ = usbKind;

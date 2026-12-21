@@ -138,7 +138,7 @@ PropertyPage renderRecord(const DeviceReport::Record &record)
 PropertyPage renderReport(const DeviceReport::Document &doc, std::size_t columns)
 {
     Renderer renderer(columns);
-    for (const auto &line : doc.preamble) renderer.line(line);
+    if (!doc.notice.isEmpty()) renderer.line(doc.notice);
     if (doc.mode == DeviceReport::Document::Mode::Rows) {
         QVector<QStringList> rows {doc.summaryHeaders};
         for (const auto &row : doc.rows) rows.append(row.cells);
@@ -157,6 +157,11 @@ PropertyPage renderReport(const DeviceReport::Document &doc, std::size_t columns
                 for (const auto &part : wrapTerminalLine(section.footer, columns)) renderer.line(part);
             } else renderer.line(section.footer);
         }
+    }
+    if (!doc.hint.isEmpty()) {
+        if (columns) {
+            for (const auto &part : wrapTerminalLine(doc.hint, columns)) renderer.line(part);
+        } else renderer.line(doc.hint);
     }
     return renderer.take();
 }

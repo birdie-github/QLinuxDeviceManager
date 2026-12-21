@@ -15,13 +15,12 @@ QString audioTr(const char *text)
 Document audio(const DeviceProperties &snapshot)
 {
     Document doc;
-    doc.heading = audioTr("ℹ️ Audio hardware and session snapshot");
     doc.hint = audioTr("Hardware codec capabilities, physical pins, and ALSA PCM devices are read directly from kernel sysfs and /proc/asound "
            "without opening audio streams. Session endpoints are queried read-only from the local PulseAudio or PipeWire-Pulse server. "
            "No playback, recording, profile or volume changes. Reload properties to refresh.");
     const auto &data = snapshot.audio;
     const auto &devicePath = snapshot.device.path;
-    doc.preamble = {audioTr("Audio — read-only snapshot"), devicePath};
+    doc.copyPreamble = {audioTr("Audio — read-only snapshot"), devicePath};
     const auto value = [](const QString &s) { return s.isEmpty() ? audioTr("Not reported") : s; };
     const auto yesNo = [](bool yes) { return yes ? audioTr("Yes") : audioTr("No"); };
     const auto availability = [](int state) {

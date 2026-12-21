@@ -8,13 +8,12 @@ namespace DeviceReport {
 Document bluetooth(const DeviceProperties &snapshot)
 {
     Document doc;
-    doc.heading = tr("ℹ️ Bluetooth controller and known-device snapshot");
     doc.hint = tr("Reload properties to refresh. Known devices are current BlueZ objects, not a pairing history. "
         "Signal and advertising data are last reported values. Services are advertised/supported, not necessarily active. "
         "No scanning, pairing, connection changes or remote characteristic reads are performed.");
     const auto &bt = snapshot.bluetooth;
     const auto &devicePath = snapshot.device.path;
-    doc.preamble = {tr("Bluetooth — read-only snapshot"), devicePath};
+    doc.copyPreamble = {tr("Bluetooth — read-only snapshot"), devicePath};
     const auto services = [](Content &content, const Attribute &value, const QString &source, const QString &title = {}) {
         if (value.state != ReadState::Available || value.value.isEmpty()) {
             content.field(title, bluetoothPropertyText("UUIDs", value), source, source);

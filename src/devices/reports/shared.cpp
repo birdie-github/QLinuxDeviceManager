@@ -50,7 +50,7 @@ Document resources(const DeviceResources &data)
     doc.summaryHeaders = {tr("Resource type"), tr("Setting"), tr("Details")};
     doc.copySelected = tr("Copy selection");
     if (!data.pnpState.isEmpty())
-        doc.preamble.append(tr("PnP device state: %1").arg(data.pnpState == "active" ? tr("Active") : tr("Disabled")));
+        doc.notice = tr("PnP device state: %1").arg(data.pnpState == "active" ? tr("Active") : tr("Disabled"));
     for (const auto &row : resourceRows(data)) {
         Row entry;
         entry.id = row.key;

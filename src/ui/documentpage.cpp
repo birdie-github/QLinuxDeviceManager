@@ -273,11 +273,11 @@ void DocumentPage::clearContents()
 
 void DocumentPage::displayHeader(const DeviceReport::Document &document)
 {
-    const bool visible = document.showHeadingInTab && !document.heading.isEmpty();
+    const bool visible = !document.notice.isEmpty();
     const QString hint = propertyToolTip(document.hint);
     const int index = tabs_->indexOf(this);
     if (index >= 0) tabs_->setTabToolTip(index, hint);
-    widgets_.notice->setText(visible ? document.heading : QString());
+    widgets_.notice->setText(visible ? QStringLiteral("ℹ️ ") + document.notice : QString());
     widgets_.notice->setToolTip(visible ? hint : QString());
     widgets_.notice->setVisible(visible);
 
@@ -384,7 +384,7 @@ void DocumentPage::showDetails()
     auto *dialog = new QDialog(this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle(document_.detailsTitle);
-    applySessionDialogSize(dialog, document_.sizeKey, 0.42, 0.55, {760, 560}, {960, 760});
+    applySessionDialogSize(dialog, QStringLiteral("report_details"), 0.42, 0.55, {760, 560}, {960, 760});
     auto *layout = new QVBoxLayout(dialog);
     auto *scroll = new QScrollArea(dialog);
     scroll->setWidgetResizable(true);
@@ -416,7 +416,7 @@ void DocumentPage::updateDetails()
 void DocumentPage::displayRows(DeviceReport::Document document)
 {
     const bool reuse = rows_ && document_.summaryHeaders == document.summaryHeaders
-        && document_.inlineDetails == document.inlineDetails;
+        && document_.hasRowDetails == document.hasRowDetails;
     if (!reuse) {
         clearContents();
         rows_ = new ReportTable(0, document.summaryHeaders.size(), widgets_.groups->parentWidget());
@@ -424,7 +424,7 @@ void DocumentPage::displayRows(DeviceReport::Document document)
         rows_->setSelectionBehavior(QAbstractItemView::SelectRows);
         rows_->setSelectionMode(QAbstractItemView::ExtendedSelection);
         widgets_.groups->addWidget(rows_);
-        if (document.inlineDetails) {
+        if (document.hasRowDetails) {
             inlineDetails_ = new QPlainTextEdit(widgets_.groups->parentWidget());
             inlineDetails_->setReadOnly(true);
             widgets_.groups->addWidget(inlineDetails_, 1);
@@ -441,8 +441,7 @@ void DocumentPage::displayRows(DeviceReport::Document document)
             std::sort(indexes.begin(), indexes.end(), [](const QModelIndex &a, const QModelIndex &b) {
                 return a.row() < b.row();
             });
-            QStringList lines;
-            if (!document_.selectionPrefix.isEmpty()) lines.append(document_.selectionPrefix);
+            QStringList lines = document_.copyIntroduction();
             for (const auto &index : std::as_const(indexes))
                 lines.append(document_.rows.at(index.row()).copyText);
             QApplication::clipboard()->setText(lines.join("\n\n"));

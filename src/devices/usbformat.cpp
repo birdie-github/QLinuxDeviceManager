@@ -561,13 +561,29 @@ QString usbTabTitle(UsbPropertyKind kind)
     return tr("USB");
 }
 
-void DeviceReport::appendUsbSections(Document &doc, const UsbProperties &data, const Attribute &version,
-                                     const Attribute &speed, const QString &devicePath)
+DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPropertyKind kind,
+                                             const Attribute &version, const Attribute &speed,
+                                             const QString &devicePath)
 {
-    if (data.kind == UsbPropertyKind::TypeCPort)
-        return appendTypeCSections(doc, data.typec, devicePath);
-    if (data.kind == UsbPropertyKind::Thunderbolt)
-        return appendThunderboltSections(doc, data.thunderbolt, devicePath);
+    Document doc;
+    if (data.kind != UsbPropertyKind::None) kind = data.kind;
+    switch (kind) {
+    case UsbPropertyKind::TypeCPort:
+        doc.hint = tr("Port roles, USB Power Delivery capabilities, alternate modes, and cable metadata "
+                      "reported by the Linux Type-C subsystem.");
+        appendTypeCSections(doc, data.typec, devicePath);
+        return doc;
+    case UsbPropertyKind::Thunderbolt:
+        doc.hint = tr("Router, link speed, security level, and DMA protection metadata "
+                      "reported by the Linux Thunderbolt/USB4 subsystem.");
+        appendThunderboltSections(doc, data.thunderbolt, devicePath);
+        return doc;
+    case UsbPropertyKind::UsbDevice:
+    case UsbPropertyKind::None:
+        doc.hint = tr("Power is declared by the active USB configuration, not measured consumption. "
+                      "Speed is the kernel-reported link rate.");
+        break;
+    }
     const auto avail = [&](const QString &key) -> QString {
         const Attribute attr = data.values.value(key);
         return attr.state == ReadState::Available ? attr.value.trimmed() : QString();
@@ -843,4 +859,5 @@ void DeviceReport::appendUsbSections(Document &doc, const UsbProperties &data, c
         form->field(tr("Bound driver"), driver.state == ReadState::Available && driver.value.isEmpty()
             ? tr("Unbound") : propertyReadValue(driver), interface.path + QStringLiteral("/driver"));
     }
+    return doc;
 }

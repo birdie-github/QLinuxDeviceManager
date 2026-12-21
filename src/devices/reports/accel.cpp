@@ -30,7 +30,6 @@ namespace DeviceReport {
 Document accel(const DeviceProperties &snapshot)
 {
     Document doc;
-    doc.heading = tr("ℹ️ NPU and compute accelerator hardware snapshot");
     doc.hint = tr("Hardware metadata is read from kernel sysfs and read-only /dev/accel/accel* ioctls. "
            "No workloads are submitted and no power or frequency limits are modified. Reload properties to refresh.");
     const auto &data = snapshot.accel;

@@ -7,7 +7,7 @@ void fields(Content &content, const QVector<StorageDisplayField> &values)
 {
     for (const auto &field : values) {
         const auto hint = field.tooltip.isEmpty() ? field.source : field.tooltip + "\n\n" + field.source;
-        content.field(field.label, field.value, hint);
+        content.field(field.label, field.value, hint, field.source);
     }
 }
 
@@ -61,16 +61,13 @@ void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot)
         "Kernel and UDisks2 block records are merged only by their exact device-number mapping. "
         "Source paths remain in tooltips and copied text. Deep search includes native metadata only.");
     Document overview;
-    overview.heading = tr("ℹ️ Storage snapshot for this device");
     overview.hint = scope + "\n\n" + data.notes;
     groups(overview, data.overviewGroups);
-    overview.copyOverride = storageGroupsText(data.overviewGroups);
-    if (!data.notes.isEmpty()) overview.copyOverride += "\n\n" + data.notes;
+    if (!data.notes.isEmpty()) overview.copyFooter = '\n' + data.notes;
     result.append(Tab{"storage", tr("Storage"), std::move(overview), Placement::Related});
 
     Document volumes;
     volumes.mode = Document::Mode::Summary;
-    volumes.heading = tr("ℹ️ Related volumes and mounts");
     volumes.hint = scope + '\n' + tr("Related volumes may span several drives. Mount points cover only the application "
         "mount namespace. No filesystem is probed, mounted or unlocked.") + "\n\n" + data.notes;
     volumes.summaryHeaders = {tr("Device / label"), tr("Layer"), tr("Capacity"), tr("Content"), tr("Mount points")};
@@ -78,7 +75,6 @@ void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot)
     volumes.detailsAction = tr("Volume details…");
     volumes.detailsTitle = tr("Volume details");
     volumes.detailsCopy = tr("Copy volume details");
-    volumes.sizeKey = QStringLiteral("volume_details");
     volumes.copySelected = tr("Copy selected volume");
     for (const auto &row : data.volumes) {
         auto entry = record(row);
@@ -90,8 +86,7 @@ void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot)
 
     Document health;
     health.mode = Document::Mode::Selector;
-    health.showHeadingInTab = true;
-    health.heading = tr("ℹ️ Cached drive health");
+    health.notice = tr("Cached drive health");
     health.hint = tr("Cached UDisks2 health only, separate from device operational status. "
         "Reload does not request SMART updates or self-tests. Missing evidence is unavailable; "
         "no reported warning does not guarantee health. Related drives are shown separately.") + "\n\n" + data.notes;

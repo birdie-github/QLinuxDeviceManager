@@ -2,36 +2,6 @@
 #include "shared.h"
 
 namespace DeviceReport {
-namespace {
-Document usb(const DeviceProperties &snapshot)
-{
-    Document doc;
-    auto data = snapshot.usb;
-    if (data.kind == UsbPropertyKind::None) data.kind = usbPropertyKindFor(snapshot.device);
-    switch (data.kind) {
-    case UsbPropertyKind::TypeCPort:
-        doc.heading = tr("ℹ️ USB Type-C port snapshot");
-        doc.hint = tr("Port roles, USB Power Delivery capabilities, alternate modes, and cable metadata "
-                      "reported by the Linux Type-C subsystem. Reload properties to refresh.");
-        break;
-    case UsbPropertyKind::Thunderbolt:
-        doc.heading = tr("ℹ️ USB4 / Thunderbolt snapshot");
-        doc.hint = tr("Router, link speed, security level, and DMA protection metadata "
-                      "reported by the Linux Thunderbolt/USB4 subsystem. Reload properties to refresh.");
-        break;
-    case UsbPropertyKind::UsbDevice:
-    case UsbPropertyKind::None:
-        doc.heading = tr("ℹ️ USB configuration snapshot");
-        doc.hint = tr("Power information is declared by the active USB configuration, not measured consumption. "
-                      "USB version and speed are also available as raw values on Details. Reload properties to refresh.");
-        break;
-    }
-    appendUsbSections(doc, data, snapshot.values.value("sysfs/version"),
-                      snapshot.values.value("sysfs/speed"), snapshot.device.path);
-    return doc;
-}
-}
-
 QVector<Tab> tabs(const DeviceProperties &snapshot, const QString &unavailable)
 {
     QVector<Tab> result;
@@ -65,7 +35,8 @@ QVector<Tab> tabs(const DeviceProperties &snapshot, const QString &unavailable)
     if (snapshot.storage.applicable) appendStorageTabs(result, snapshot);
     const auto kind = usbPropertyKindFor(device);
     if (kind != UsbPropertyKind::None)
-        result.append(Tab{"usb", usbTabTitle(kind), usb(snapshot), Placement::Transport});
+        result.append(Tab{"usb", usbTabTitle(kind), usbReport(snapshot.usb, kind, snapshot.values.value("sysfs/version"),
+            snapshot.values.value("sysfs/speed"), device.path), Placement::Transport});
     return result;
 }
 }

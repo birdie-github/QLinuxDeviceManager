@@ -164,7 +164,6 @@ bool canSampleLink(const Device &device, const PcieProperties &pcie)
 Document pcieReport(const Device &device, const PcieProperties &pcie, const LinkTestState &test)
 {
     Document doc;
-    doc.heading = tr("ℹ️ PCIe link and device snapshot");
     doc.hint = tr("Current link readings can reflect power management and topology; a lower speed is not a fault verdict. "
         "Device maxima do not establish the capacity of the upstream path. Reading link attributes may temporarily "
         "runtime-resume the device. Hover over values for term descriptions and sources. Reload properties to refresh.");
@@ -190,7 +189,6 @@ Document pcieReport(const Device &device, const PcieProperties &pcie, const Link
             section->field(tr("Vulkan shader test"), test.fps, tr("Average offscreen rendering rate at 640 × 360, including preview readback."));
     };
     if (!pcie.applicable) {
-        doc.heading = tr("ℹ️ GPU shader test");
         doc.hint = tr("No PCIe link information is available for this GPU.");
         addTest(doc.group(tr("Offscreen rendering")));
         return doc;

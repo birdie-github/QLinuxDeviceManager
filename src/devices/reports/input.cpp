@@ -34,7 +34,6 @@ namespace DeviceReport {
 Document input(const DeviceProperties &snapshot)
 {
     Document doc;
-    doc.heading = tr("ℹ️ Kernel input device identity and capabilities snapshot");
     doc.hint = tr("Identity and capability bitmaps are read from the Linux input subsystem in sysfs without opening event nodes. "
            "Axis min/max ranges and live key or LED states are not queried. Reload properties to refresh.");
     const auto &data = snapshot.input;

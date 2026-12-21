@@ -19,8 +19,7 @@
 static QString usbReportText(const UsbProperties &data, const Attribute &version, const Attribute &speed,
                              const QString &path, QStringList *sources = nullptr)
 {
-    DeviceReport::Document doc;
-    DeviceReport::appendUsbSections(doc, data, version, speed, path);
+    const auto doc = DeviceReport::usbReport(data, data.kind, version, speed, path);
     QStringList lines;
     for (const auto &section : doc.sections) {
         for (const auto &item : section.items) {
@@ -1014,8 +1013,7 @@ int main(int argc, char **argv)
         emptyPort.typec.portName = "port1";
         emptyPort.typec.powerRole = "source [sink]";
         emptyPort.typec.powerOperationMode = "default";
-        DeviceReport::Document emptyDoc;
-        DeviceReport::appendUsbSections(emptyDoc, emptyPort, {}, {}, "/sys/devices/platform/USBC000:00/typec/port1");
+        const auto emptyDoc = DeviceReport::usbReport(emptyPort, emptyPort.kind, {}, {}, "/sys/devices/platform/USBC000:00/typec/port1");
         const auto *last = emptyDoc.sections.size() == 1 && !emptyDoc.sections.front().items.isEmpty()
             ? std::get_if<DeviceReport::Field>(&emptyDoc.sections.front().items.last()) : nullptr;
         check(last && last->caption == "Partner" && last->value == "None connected",

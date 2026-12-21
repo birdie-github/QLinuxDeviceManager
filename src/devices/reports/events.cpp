@@ -44,16 +44,14 @@ Document EventReport::report() const
 {
     Document doc;
     doc.mode = Document::Mode::Rows;
-    doc.showHeadingInTab = true;
-    doc.heading = tr("ℹ️ Live udev events since the application started");
+    doc.notice = tr("Live udev events since the application started");
     doc.hint = scope_;
     if (removed_) doc.hint += '\n' + tr("Removed/replaced device: retained events are a read-only instance snapshot.");
     if (rows_.isEmpty()) doc.hint += '\n' + tr("No retained live events for this instance. This does not establish that the device has had no errors.");
-    doc.preamble.append(doc.hint);
-    doc.selectionPrefix = doc.hint;
+    doc.copyPreamble.append(doc.hint);
     doc.summaryHeaders = {tr("Observed time"), tr("Event type"), tr("Description")};
     doc.copySelected = tr("Copy selection");
-    doc.inlineDetails = true;
+    doc.hasRowDetails = true;
     doc.rows = rows_;
     return doc;
 }

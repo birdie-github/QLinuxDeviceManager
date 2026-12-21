@@ -25,9 +25,14 @@ void appendContent(QStringList &lines, const Content &content)
 }
 }
 
+QStringList Document::copyIntroduction() const
+{
+    if (!copyPreamble.isEmpty()) return copyPreamble;
+    return notice.isEmpty() ? QStringList{} : QStringList{notice};
+}
+
 QString Document::text(bool includeAdvanced) const
 {
-    if (!copyOverride.isNull()) return copyOverride;
     if (mode == Mode::Values) {
         QStringList lines;
         for (const auto &value : values) {
@@ -39,7 +44,7 @@ QString Document::text(bool includeAdvanced) const
         return lines.join("\n\n");
     }
     if (mode == Mode::Rows) {
-        QStringList texts = preamble;
+        QStringList texts = copyIntroduction();
         for (const auto &row : rows) texts.append(row.copyText);
         return texts.join("\n\n");
     }
@@ -48,7 +53,7 @@ QString Document::text(bool includeAdvanced) const
         for (const auto &entry : entries) texts.append(entry.copyText);
         return texts.join("\n\n");
     }
-    QStringList lines = preamble;
+    QStringList lines = copyIntroduction();
     for (const auto &section : sections) {
         if (!lines.isEmpty()) lines.append(QString());
         if (!section.title.isEmpty()) lines.append(section.title);
