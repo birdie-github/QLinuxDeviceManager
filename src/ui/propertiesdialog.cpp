@@ -3,12 +3,8 @@
 #include "pciecontroller.h"
 #include "reports/builders.h"
 #include "propertytext.h"
-#include "propertypage.h"
 #include "propertyreport.h"
 #include "devicelabel.h"
-#include <QApplication>
-#include <QClipboard>
-#include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QLabel>
@@ -22,29 +18,21 @@
 #include <QVBoxLayout>
 #include <utility>
 
-PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent) : QDialog(parent)
+PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent)
+    : ReportDialog(parent, {QStringLiteral("properties"), 0.45, 0.60, {760, 600}, {1050, 820}},
+                   tr("Reload properties"))
 {
     snapshot_.device = device;
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowTitle(tr("%1 — Properties").arg(deviceDisplayName(device)));
-    applySessionDialogSize(this, QStringLiteral("properties"), 0.45, 0.60, {760, 600}, {1050, 820});
-    auto *layout = new QVBoxLayout(this);
     banner_ = plainLabel(tr("Loading properties…"), this);
-    layout->addWidget(banner_);
-    tabs_ = new QTabWidget(this);
-    auto *tabs = tabs_;
-    layout->addWidget(tabs, 1);
-    generalPage_ = new DocumentPage(tabs);
-    tabs->addTab(generalPage_, tr("General"));
-    driverPage_ = new DocumentPage(tabs);
-    tabs->addTab(driverPage_, tr("Driver"));
-    pciePage_ = new DocumentPage(tabs);
+    layout_->insertWidget(0, banner_);
+    generalPage_ = addPage(tr("General"));
+    driverPage_ = addPage(tr("Driver"));
+    pciePage_ = new DocumentPage(tabs_);
     pcieController_ = new PcieController(pciePage_);
-    detailsPage_ = new DocumentPage(tabs);
-    tabs->addTab(detailsPage_, tr("Details"));
-    eventsPage_ = new DocumentPage(tabs);
-    tabs->addTab(eventsPage_, tr("Events"));
-    auto *bottomRow = new QHBoxLayout();
+    detailsPage_ = addPage(tr("Details"));
+    eventsPage_ = addPage(tr("Events"));
     previous_ = new QPushButton(tr("&Previous"), this);
     next_ = new QPushButton(tr("&Next"), this);
     previous_->setToolTip(tr("Previous device (%1, %2)").arg(
@@ -77,24 +65,10 @@ PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent) : QDia
     wrapTimer_ = new QTimer(this);
     wrapTimer_->setSingleShot(true);
     connect(wrapTimer_, &QTimer::timeout, wrapNotice_, &QWidget::hide);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
-    copyTab_ = buttons->addButton(tr("Copy Tab"), QDialogButtonBox::ActionRole);
-    copyAll_ = buttons->addButton(tr("Copy All"), QDialogButtonBox::ActionRole);
-    copyTab_->setToolTip(tr("Copy all information on the current tab"));
-    copyAll_->setToolTip(tr("Copy all tabs for this device, including device identifiers"));
-    connect(copyTab_, &QPushButton::clicked, this, [this] { copyInformation(false); });
-    connect(copyAll_, &QPushButton::clicked, this, [this] { copyInformation(true); });
-    reload_ = buttons->addButton(tr("Reload properties"), QDialogButtonBox::ActionRole);
-    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    connect(reload_, &QPushButton::clicked, this, &PropertiesDialog::reloadRequested);
-    bottomRow->addWidget(previous_);
-    bottomRow->addWidget(next_);
-    layout->addWidget(wrapNotice_);
-    bottomRow->addStretch(1);
-    bottomRow->addWidget(buttons);
-    layout->addLayout(bottomRow);
+    footer_->insertWidget(0, previous_);
+    footer_->insertWidget(1, next_);
+    layout_->insertWidget(layout_->indexOf(tabs_) + 1, wrapNotice_);
     rebuild();
-    setCopyEnabled(false);
     if (preferredReport_ || detailsPage_->hasPreferredValue()) selectInitialPage();
     connect(tabs_, &QTabWidget::currentChanged, this, [this] {
         if (!rebuilding_) {
@@ -104,30 +78,11 @@ PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent) : QDia
     });
 }
 
-void PropertiesDialog::setCopyEnabled(bool enabled)
+QString PropertiesDialog::copyHeading() const
 {
-    copyTab_->setEnabled(enabled);
-    copyAll_->setEnabled(enabled);
-}
-
-void PropertiesDialog::copyInformation(bool all) const
-{
-    QStringList blocks;
-    // Detached tabs may still contain reports from a previous device.
-    for (int i = 0; i < tabs_->count(); ++i) {
-        if (!all && i != tabs_->currentIndex()) continue;
-        const auto *page = qobject_cast<DocumentPage *>(tabs_->widget(i));
-        if (!page) continue;
-        const QString text = page->copyText();
-        if (text.isEmpty()) continue;
-        blocks.append(all ? "[" + tabs_->tabText(i) + "]\n" + text : text);
-    }
-    if (blocks.isEmpty()) return;
-    if (all) {
-        if (!banner_->isHidden()) blocks.prepend(banner_->text());
-        blocks.prepend(deviceDisplayName(device()));
-    }
-    QApplication::clipboard()->setText(blocks.join("\n\n"));
+    QString heading = deviceDisplayName(device());
+    if (!banner_->isHidden()) heading += "\n\n" + banner_->text();
+    return heading;
 }
 
 void PropertiesDialog::setDevice(const Device &device, const DeviceProperties *cached)
@@ -168,9 +123,10 @@ void PropertiesDialog::flashWrapNotice(bool wrappedToStart)
 }
 void PropertiesDialog::setBusy(bool busy)
 {
+    if (removed_) return;
+    ReportDialog::setBusy(busy);
     setCopyEnabled(!busy);
-    reload_->setEnabled(!busy && !removed_);
-    if (busy && !removed_) {
+    if (busy) {
         banner_->setText(tr("Loading properties…"));
         banner_->show();
     }
@@ -231,7 +187,8 @@ void PropertiesDialog::markRemoved()
     pcieController_->markRemoved();
     eventsPage_->display(eventReport_.markRemoved());
     setCopyEnabled(true);
-    reload_->setEnabled(false);
+    ReportDialog::setBusy(false);
+    refresh_->setEnabled(false);
     banner_->show();
     banner_->setText(tr("Device removed or replaced. This dialog is a read-only snapshot; close it and reopen Properties for the current device."));
     rebuild();
@@ -246,20 +203,6 @@ void PropertiesDialog::rebuild()
     driverPage_->display(std::move(common.driver));
     detailsPage_->display(std::move(common.details));
     tabs_->show();
-}
-// Existing tabs keep their position and selection. A negative index appends.
-void PropertiesDialog::setPageVisible(QWidget *page, bool visible, const QString &title, int index)
-{
-    const int existing = tabs_->indexOf(page);
-    if (visible && existing < 0) {
-        if (index < 0) tabs_->addTab(page, title);
-        else tabs_->insertTab(index, page, title);
-    } else if (visible && existing >= 0) {
-        if (tabs_->tabText(existing) != title) tabs_->setTabText(existing, title);
-    } else if (!visible && existing >= 0) {
-        tabs_->removeTab(existing);
-        page->hide();
-    }
 }
 
 void PropertiesDialog::rebuildReports()

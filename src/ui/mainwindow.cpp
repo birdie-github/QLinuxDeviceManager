@@ -542,7 +542,7 @@ void MainWindow::openProperties()
     auto *dialog = new PropertiesDialog(*record, this);
     propertiesDialog_ = dialog;
     dialog->updateEvents(events_, scanNote_);
-    connect(dialog, &PropertiesDialog::reloadRequested, this, [this] {
+    connect(dialog, &ReportDialog::refreshRequested, this, [this] {
         if (propertiesDialog_) propertiesCache_.remove(propertiesDialog_->device().path);
         requestProperties();
     });
@@ -862,7 +862,7 @@ void MainWindow::openSystemInformation()
         // Retain one window-owned dialog, including while hidden, so worker results
         // cannot target a deleted dialog. Opening it again reuses that same snapshot.
         systemDialog_ = new SystemDialog(this);
-        connect(systemDialog_, &SystemDialog::refreshRequested, this, &MainWindow::requestSystemInformation);
+        connect(systemDialog_, &ReportDialog::refreshRequested, this, &MainWindow::requestSystemInformation);
         requestSystemInformation();
     }
     systemDialog_->show();

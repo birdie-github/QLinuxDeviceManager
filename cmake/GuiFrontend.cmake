@@ -88,6 +88,7 @@ add_executable(qlinuxdevicemanager
     src/ui/propertiesdialog.h src/ui/propertiesdialog.cpp
     src/ui/propertyreport.h src/ui/propertyreport.cpp
     src/ui/documentpage.h src/ui/documentpage.cpp
+    src/ui/reportdialog.h src/ui/reportdialog.cpp
     src/devices/reports/accel.cpp
     src/devices/reports/audio.cpp
     src/devices/reports/bluetooth.cpp
