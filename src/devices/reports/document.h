@@ -31,6 +31,7 @@ struct Row {
     QString hint;
     QString copyText;
     QVector<CellInfo> info = {};
+    QString id = {};
 };
 
 struct Table {
@@ -88,7 +89,7 @@ struct Entry : Body {
 
 // A page with entries uses a fixed selector or a summary table with a details dialog.
 struct Document : Body {
-    enum class Mode { Report, Selector, Summary };
+    enum class Mode { Report, Selector, Summary, Rows };
     Mode mode = Mode::Report;
     QString heading, hint, copyCaption;
     QStringList preamble;
@@ -96,6 +97,9 @@ struct Document : Body {
     QVector<Entry> entries;
     QString preferredId, selectorLabel, emptyText, copySelected;
     QStringList summaryHeaders;
+    QVector<Row> rows;
+    bool inlineDetails = false;
+    QString selectionPrefix;
     QString detailsAction, detailsTitle, detailsCopy, sizeKey;
     QString text() const;
 };

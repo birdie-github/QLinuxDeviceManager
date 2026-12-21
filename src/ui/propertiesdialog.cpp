@@ -6,7 +6,8 @@
 #include "propertypage.h"
 #include "propertyreport.h"
 #include "devicelabel.h"
-#include "devicepages/all.h"
+#include "devicepages/detailspage.h"
+#include "devicepages/propertyfieldspage.h"
 
 #ifdef QLDM_HAVE_EFIVARDECODE
 #include "devicepages/efidecode.h"
@@ -54,8 +55,7 @@ PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent) : QDia
 #endif
     detailsPage_ = new DetailsPage(tabs);
     tabs->addTab(detailsPage_, tr("Details"));
-    resourcesPage_ = new ResourcesPage(tabs);
-    eventsPage_ = new EventsPage(tabs);
+    eventsPage_ = new DocumentPage(tabs);
     tabs->addTab(eventsPage_, tr("Events"));
     auto *bottomRow = new QHBoxLayout();
     previous_ = new QPushButton(tr("&Previous"), this);
@@ -115,7 +115,9 @@ void PropertiesDialog::setDevice(const Device &device, const DeviceProperties *c
     removed_ = false;
     initialSelectionPending_ = true;
     pcieController_->resetForDevice();
-    eventsPage_->resetForDevice();
+    if (supplementalReport_) supplementalReport_->clear();
+    eventReport_ = {};
+    eventsPage_->clear();
     setWindowTitle(tr("%1 — Properties").arg(deviceDisplayName(device)));
     wrapTimer_->stop();
     wrapNotice_->hide();
@@ -205,7 +207,7 @@ void PropertiesDialog::markRemoved()
 {
     removed_ = true;
     pcieController_->markRemoved();
-    eventsPage_->markRemoved();
+    eventsPage_->display(eventReport_.markRemoved());
     reload_->setEnabled(false);
     banner_->show();
     banner_->setText(tr("Device removed or replaced. This dialog is a read-only snapshot; close it and reopen Properties for the current device."));
@@ -214,7 +216,6 @@ void PropertiesDialog::markRemoved()
 void PropertiesDialog::rebuild()
 {
     const QScopedValueRollback<bool> rebuilding(rebuilding_, true);
-    rebuildResources();
     const auto entries = propertyEntries(snapshot_, removed_);
     rebuildPcie();
     rebuildReports();
@@ -251,16 +252,9 @@ void PropertiesDialog::setPageVisible(QWidget *page, bool visible, const QString
     }
 }
 
-void PropertiesDialog::rebuildResources()
-{
-    const DeviceResources &data = snapshot_.resources;
-    setPageVisible(resourcesPage_, data.hasInformation(), tr("Resources"));
-    resourcesPage_->setSnapshot(data);
-}
-
 void PropertiesDialog::rebuildReports()
 {
-    primaryReport_ = relatedReport_ = transportReport_ = nullptr;
+    primaryReport_ = relatedReport_ = transportReport_ = supplementalReport_ = nullptr;
     auto reports = DeviceReport::tabs(snapshot_);
     auto unused = reportPages_;
     for (auto &tab : reports) {
@@ -268,7 +262,10 @@ void PropertiesDialog::rebuildReports()
         auto *&page = reportPages_[tab.id];
         if (!page) page = new DocumentPage(tabs_);
         page->display(std::move(tab.document));
-        if (tab.placement == DeviceReport::Placement::Related) {
+        if (tab.placement == DeviceReport::Placement::Supplemental) {
+            if (!supplementalReport_) supplementalReport_ = page;
+            setPageVisible(page, true, tab.title);
+        } else if (tab.placement == DeviceReport::Placement::Related) {
             if (!relatedReport_) relatedReport_ = page;
             setPageVisible(page, true, tab.title);
         } else if (tab.placement == DeviceReport::Placement::Transport) {
@@ -297,7 +294,8 @@ void PropertiesDialog::rebuildPcie()
 
 void PropertiesDialog::updateEvents(const DeviceEventsSnapshot &history, const QString &monitorNote)
 {
-    eventsPage_->updateEvents(device(), history, monitorNote);
+    Q_ASSERT(QThread::isMainThread());
+    eventsPage_->display(eventReport_.update(device(), history, monitorNote));
 }
 
 void PropertiesDialog::selectInitialPage()
@@ -323,7 +321,7 @@ void PropertiesDialog::selectInitialPage()
                           static_cast<QWidget *>(relatedReport_),
                           static_cast<QWidget *>(transportReport_),
                           static_cast<QWidget *>(pciePage_),
-                          static_cast<QWidget *>(resourcesPage_)}) {
+                          static_cast<QWidget *>(supplementalReport_)}) {
         if (page && tabs_->indexOf(page) >= 0) {
             tabs_->setCurrentWidget(page);
             return;

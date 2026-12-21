@@ -1,8 +1,29 @@
 #include "builders.h"
 #include "powersupplypresentation.h"
+#include "resourceformat.h"
 
 namespace DeviceReport {
 namespace {
+Document resources(const DeviceResources &data)
+{
+    Document doc;
+    doc.mode = Document::Mode::Rows;
+    doc.summaryHeaders = {tr("Resource type"), tr("Setting"), tr("Details")};
+    doc.copySelected = tr("Copy selection");
+    doc.copyCaption = tr("Copy all resources");
+    if (!data.pnpState.isEmpty())
+        doc.preamble.append(tr("PnP device state: %1").arg(data.pnpState == "active" ? tr("Active") : tr("Disabled")));
+    for (const auto &row : resourceRows(data)) {
+        Row entry;
+        entry.id = row.key;
+        entry.cells = {row.type, row.setting, row.details};
+        entry.hint = row.source;
+        entry.copyText = entry.cells.join('\t') + '\n' + tr("Source: %1").arg(row.source);
+        doc.rows.append(std::move(entry));
+    }
+    return doc;
+}
+
 Document power(const DeviceProperties &snapshot)
 {
     const auto &device = snapshot.device;
@@ -79,6 +100,8 @@ QVector<Tab> tabs(const DeviceProperties &snapshot)
         result.append(Tab{"input", tr("Input"), input(snapshot)});
     if (device.subsystem == "power_supply" && snapshot.battery.applicable)
         result.append(Tab{"power", isPowerSupplyBattery(snapshot.battery, device) ? tr("Battery") : tr("Power"), power(snapshot)});
+    if (snapshot.resources.hasInformation())
+        result.append(Tab{"resources", tr("Resources"), resources(snapshot.resources), Placement::Supplemental});
     if (snapshot.storage.applicable) appendStorageTabs(result, snapshot);
     const auto kind = usbPropertyKindFor(device);
     if (kind != UsbPropertyKind::None)

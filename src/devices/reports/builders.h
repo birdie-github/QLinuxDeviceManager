@@ -4,7 +4,7 @@
 #include <QCoreApplication>
 
 namespace DeviceReport {
-enum class Placement { Function, Related, Transport };
+enum class Placement { Function, Related, Transport, Supplemental };
 struct Tab {
     QString id;
     QString title;

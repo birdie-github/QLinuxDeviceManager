@@ -1,14 +1,13 @@
 #pragma once
 
 #include "deviceproperties.h"
+#include "reports/events.h"
 #include <QDialog>
 #include <QHash>
 
 class DocumentPage;
 
 class DetailsPage;
-class ResourcesPage;
-class EventsPage;
 class PcieController;
 class PropertyFieldsPage;
 class QPlainTextEdit;
@@ -44,7 +43,6 @@ private:
     DocumentPage *primaryReport_ = nullptr;
     DocumentPage *relatedReport_ = nullptr;
     DocumentPage *transportReport_ = nullptr;
-    void rebuildResources();
     void rebuildPcie();
     DeviceProperties snapshot_;
 #ifdef QLDM_HAVE_EFIVARDECODE
@@ -52,7 +50,7 @@ private:
 #endif
     QLabel *banner_ = nullptr;
     QTabWidget *tabs_ = nullptr;
-    ResourcesPage *resourcesPage_ = nullptr;
+    DocumentPage *supplementalReport_ = nullptr;
     PropertyFieldsPage *generalPage_ = nullptr;
     PropertyFieldsPage *driverPage_ = nullptr;
     DocumentPage *pciePage_ = nullptr;
@@ -62,7 +60,8 @@ private:
     QLabel *wrapNotice_ = nullptr;
     QTimer *wrapTimer_ = nullptr;
     QPushButton *reload_ = nullptr;
-    EventsPage *eventsPage_ = nullptr;
+    DeviceReport::EventReport eventReport_;
+    DocumentPage *eventsPage_ = nullptr;
     DetailsPage *detailsPage_ = nullptr;
     QWidget *preferredPage_ = nullptr;
     bool removed_ = false;

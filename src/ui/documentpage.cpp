@@ -5,6 +5,11 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
+#include <QItemSelectionModel>
+#include <QPlainTextEdit>
+#include <QSet>
+#include <QSignalBlocker>
+#include <algorithm>
 #include <QDialogButtonBox>
 #include <QMessageBox>
 #include <QScrollArea>
@@ -19,11 +24,9 @@
 namespace {
 using namespace DeviceReport;
 
-ReportTable *makeTable(const Table &table, QWidget *parent)
+void populateTable(ReportTable *view, const Table &table)
 {
-    auto *view = new ReportTable(table.rows.size(), table.headers.size(), parent);
-    view->setHorizontalHeaderLabels(table.headers);
-    if (table.selectRows) view->setSelectionBehavior(QAbstractItemView::SelectRows);
+    view->setRowCount(table.rows.size());
     for (int c = 0; c < table.headers.size(); ++c) {
         const auto headerHint = table.headerHints.value(c);
         if (!headerHint.isEmpty()) view->horizontalHeaderItem(c)->setToolTip(propertyToolTip(headerHint));
@@ -44,6 +47,14 @@ ReportTable *makeTable(const Table &table, QWidget *parent)
             view->setItem(r, c, cell);
         }
     }
+}
+
+ReportTable *makeTable(const Table &table, QWidget *parent)
+{
+    auto *view = new ReportTable(0, table.headers.size(), parent);
+    view->setHorizontalHeaderLabels(table.headers);
+    if (table.selectRows) view->setSelectionBehavior(QAbstractItemView::SelectRows);
+    populateTable(view, table);
     if (!table.noticeTitle.isEmpty()) {
         QObject::connect(view, &QTableWidget::itemClicked, view, [view, title = table.noticeTitle](QTableWidgetItem *item) {
             const auto text = item->data(Qt::UserRole).toString();
@@ -191,6 +202,8 @@ DocumentPage::DocumentPage(QWidget *parent)
 
 void DocumentPage::clear()
 {
+    rows_ = nullptr;
+    inlineDetails_ = nullptr;
     delete selector_;
     selector_ = nullptr;
     delete copySelected_;
@@ -204,6 +217,11 @@ void DocumentPage::clear()
 
 void DocumentPage::display(DeviceReport::Document document)
 {
+    if (document.mode == DeviceReport::Document::Mode::Rows) {
+        displayRows(std::move(document));
+        return;
+    }
+    widgets_.notice->show();
     const QString previous = selected_ >= 0 ? document_.entries.at(selected_).id : QString();
     QStringList selected;
     for (auto *combo : findChildren<QComboBox *>()) selected.append(combo->currentData().toString());
@@ -311,4 +329,93 @@ void DocumentPage::showDetails()
     connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
     layout->addWidget(buttons);
     dialog->open();
+}
+
+void DocumentPage::updateDetails()
+{
+    if (!inlineDetails_ || !rows_) return;
+    const int row = rows_->currentRow();
+    const QString text = row >= 0 && row < document_.rows.size()
+        ? document_.rows.at(row).copyText : QString();
+    if (inlineDetails_->toPlainText() != text) inlineDetails_->setPlainText(text);
+}
+
+void DocumentPage::displayRows(DeviceReport::Document document)
+{
+    const bool reuse = rows_ && document_.summaryHeaders == document.summaryHeaders
+        && document_.inlineDetails == document.inlineDetails;
+    if (!reuse) {
+        clear();
+        rows_ = new ReportTable(0, document.summaryHeaders.size(), widgets_.groups->parentWidget());
+        rows_->setHorizontalHeaderLabels(document.summaryHeaders);
+        rows_->setSelectionBehavior(QAbstractItemView::SelectRows);
+        rows_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+        widgets_.groups->addWidget(rows_);
+        if (document.inlineDetails) {
+            inlineDetails_ = new QPlainTextEdit(widgets_.groups->parentWidget());
+            inlineDetails_->setReadOnly(true);
+            widgets_.groups->addWidget(inlineDetails_, 1);
+            connect(rows_, &QTableWidget::currentCellChanged, this, &DocumentPage::updateDetails);
+        } else widgets_.groups->addStretch();
+
+        copySelected_ = new QPushButton(this);
+        widgets_.actions->insertWidget(0, copySelected_);
+        connect(rows_->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] {
+            if (rows_) copySelected_->setEnabled(rows_->selectionModel()->hasSelection());
+        });
+        connect(copySelected_, &QPushButton::clicked, this, [this] {
+            auto indexes = rows_->selectionModel()->selectedRows();
+            std::sort(indexes.begin(), indexes.end(), [](const QModelIndex &a, const QModelIndex &b) {
+                return a.row() < b.row();
+            });
+            QStringList lines;
+            if (!document_.selectionPrefix.isEmpty()) lines.append(document_.selectionPrefix);
+            for (const auto &index : std::as_const(indexes))
+                lines.append(document_.rows.at(index.row()).copyText);
+            QApplication::clipboard()->setText(lines.join("\n\n"));
+        });
+    }
+    widgets_.notice->setVisible(!document.heading.isEmpty());
+    widgets_.notice->setText(document.heading);
+    widgets_.notice->setToolTip(propertyToolTip(document.hint));
+    widgets_.copyButton->setText(document.copyCaption);
+    widgets_.copyButton->setEnabled(!document.rows.isEmpty() || !document.preamble.isEmpty());
+    copySelected_->setText(document.copySelected);
+
+    // A provider may change the scope note without changing any shared rows.
+    if (reuse && document_.rows.constData() == document.rows.constData()
+        && document_.rows.size() == document.rows.size()) {
+        document_ = std::move(document);
+        return;
+    }
+
+    QSet<QString> selected;
+    for (const auto &index : rows_->selectionModel()->selectedRows())
+        selected.insert(document_.rows.at(index.row()).id);
+    const int current = rows_->currentRow();
+    const QString id = current < 0 ? QString() : document_.rows.at(current).id;
+    document_ = std::move(document);
+    const auto &records = std::as_const(document_).rows;
+    const QSignalBlocker blocker(rows_);
+    rows_->setRowCount(0);
+    Table table(document_.summaryHeaders);
+    table.rows = records;
+    populateTable(rows_, table);
+    int restore = -1;
+    QItemSelection selection;
+    for (int r = 0; r < records.size(); ++r) {
+        const auto &entry = records.at(r);
+        if (entry.id == id) restore = r;
+        if (selected.contains(entry.id))
+            selection.select(rows_->model()->index(r, 0), rows_->model()->index(r, rows_->columnCount() - 1));
+    }
+    if (!selection.isEmpty()) rows_->selectionModel()->select(selection, QItemSelectionModel::Select);
+    if (restore >= 0) rows_->setCurrentCell(restore, 0, QItemSelectionModel::NoUpdate);
+    else if (inlineDetails_ && !records.isEmpty()) {
+        if (selection.isEmpty()) rows_->setCurrentCell(0, 0);
+        else rows_->setCurrentCell(selection.first().top(), 0, QItemSelectionModel::NoUpdate);
+    }
+    copySelected_->setEnabled(rows_->selectionModel()->hasSelection());
+    updateDetails();
+    rows_->fitContents();
 }

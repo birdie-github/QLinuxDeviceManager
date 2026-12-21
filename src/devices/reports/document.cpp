@@ -27,6 +27,11 @@ void appendContent(QStringList &lines, const Content &content)
 QString Document::text() const
 {
     if (!copyOverride.isNull()) return copyOverride;
+    if (mode == Mode::Rows) {
+        QStringList texts = preamble;
+        for (const auto &row : rows) texts.append(row.copyText);
+        return texts.join("\n\n");
+    }
     if (!entries.isEmpty()) {
         QStringList texts;
         for (const auto &entry : entries) texts.append(entry.copyText);
