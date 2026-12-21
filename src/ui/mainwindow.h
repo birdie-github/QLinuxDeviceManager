@@ -40,9 +40,9 @@ private:
     void acceptSearchBatch(const SearchBatch &batch);
     void searchFinished();
     void openProperties();
-    QList<QModelIndex> navigableDevices() const;
+    int propertiesPosition() const;
     void navigateProperties(int delta);
-    void updatePropertiesNavigation();
+    void rebuildPropertiesNavigation();
     void openSystemInformation();
     void requestSystemInformation();
     void acceptSystemInformation();
@@ -76,6 +76,9 @@ private:
     QAction *internalAction_ = nullptr;
     QAction *propertiesAction_ = nullptr;
     QPointer<PropertiesDialog> propertiesDialog_;
+    // Rebuilt after each view/filter change, including incremental search results.
+    QList<QPersistentModelIndex> navigation_;
+    QHash<QString, int> navigationPositions_;
     PropertiesReader propertiesWorker_;
     std::optional<Device> pendingProperties_;
     QList<Device> prefetchQueue_;

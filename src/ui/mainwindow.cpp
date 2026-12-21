@@ -472,7 +472,6 @@ void MainWindow::updateStatus()
     if (closing_) return;
     propertiesAction_->setEnabled(tree_->currentIndex().data(DeviceModel::NodeKeyRole).toString() == "computer"
         || !propertyTarget(tree_->currentIndex()).data(DeviceModel::PathRole).toString().isEmpty());
-    updatePropertiesNavigation();
     if (initializing_ || busy_) {
         statusBar()->showMessage(initializing_ ? tr("Initializing…") : tr("Refreshing devices…"));
         return;
@@ -540,10 +539,12 @@ void MainWindow::openProperties()
     });
     connect(dialog, &PropertiesDialog::previousRequested, this, [this] { navigateProperties(-1); });
     connect(dialog, &PropertiesDialog::nextRequested, this, [this] { navigateProperties(1); });
-    updatePropertiesNavigation();
+    rebuildPropertiesNavigation();
     connect(dialog, &QDialog::finished, this, [this, dialog] {
         if (propertiesDialog_ != dialog) return;
         propertiesDialog_.clear();
+        navigation_.clear();
+        navigationPositions_.clear();
         pendingProperties_.reset();
         prefetchQueue_.clear();
         propertiesCache_.clear();
@@ -555,49 +556,40 @@ void MainWindow::openProperties()
     requestProperties();
 }
 
-QList<QModelIndex> MainWindow::navigableDevices() const
-{
-    QList<QModelIndex> devices;
-    std::function<void(const QModelIndex &)> visit = [&](const QModelIndex &parent) {
-        const int rows = filter_->rowCount(parent);
-        for (int row = 0; row < rows; ++row) {
-            const QModelIndex index = filter_->index(row, 0, parent);
-            if (!index.data(DeviceModel::ResourceRole).toBool()
-                && !index.data(DeviceModel::PathRole).toString().isEmpty()) {
-                devices.append(index);
-            }
-            visit(index);
-        }
-    };
-    visit(QModelIndex());
-    return devices;
-}
-
-void MainWindow::updatePropertiesNavigation()
+void MainWindow::rebuildPropertiesNavigation()
 {
     if (!propertiesDialog_) return;
-    propertiesDialog_->setNavigationEnabled(navigableDevices().size() > 1);
+    navigation_.clear();
+    navigationPositions_.clear();
+    prefetchQueue_.clear();
+    // Resource views may show a device in several groups. Keep its first row.
+    visitTree(*filter_, [this](const QModelIndex &index) {
+        if (index.data(DeviceModel::ResourceRole).toBool()) return;
+        const QString path = index.data(DeviceModel::PathRole).toString();
+        if (path.isEmpty() || navigationPositions_.contains(path)) return;
+        navigationPositions_.insert(path, static_cast<int>(navigation_.size()));
+        navigation_.append(index);
+    });
+    propertiesDialog_->setNavigationEnabled(navigation_.size() > 1
+        || (navigation_.size() == 1 && propertiesPosition() < 0));
+}
+
+int MainWindow::propertiesPosition() const
+{
+    // The modeless dialog can show a different device from the tree selection.
+    const Device &device = propertiesDialog_->device();
+    const int pos = navigationPositions_.value(device.path, -1);
+    if (pos < 0 || navigation_.at(pos).data(DeviceModel::GenerationRole).toULongLong() != device.generation)
+        return -1;
+    return pos;
 }
 
 void MainWindow::navigateProperties(int delta)
 {
     if (closing_ || !propertiesDialog_) return;
-    const QList<QModelIndex> devices = navigableDevices();
-    const int count = devices.size();
-    if (count <= 1) return;
-
-    const QModelIndex currentTarget = propertyTarget(tree_->currentIndex());
-    int pos = devices.indexOf(currentTarget);
-    if (pos < 0) {
-        const Device &current = propertiesDialog_->device();
-        for (int i = 0; i < count; ++i) {
-            if (devices[i].data(DeviceModel::PathRole).toString() == current.path
-                && devices[i].data(DeviceModel::GenerationRole).toULongLong() == current.generation) {
-                pos = i;
-                break;
-            }
-        }
-    }
+    const int count = static_cast<int>(navigation_.size());
+    const int pos = propertiesPosition();
+    if (!count || (count == 1 && pos >= 0)) return;
 
     int nextPos = 0;
     bool wrapped = false;
@@ -608,7 +600,7 @@ void MainWindow::navigateProperties(int delta)
         wrapped = (delta > 0 && nextPos <= pos) || (delta < 0 && nextPos >= pos);
     }
 
-    const QModelIndex target = devices[nextPos];
+    const QModelIndex target = navigation_[nextPos];
     const auto record = model_->device(target.data(DeviceModel::PathRole).toString(),
                                       target.data(DeviceModel::GenerationRole).toULongLong());
     if (!record) return;
@@ -620,6 +612,7 @@ void MainWindow::navigateProperties(int delta)
 
     const DeviceProperties *cached = cachedProperties(*record);
     propertiesDialog_->setDevice(*record, cached);
+    propertiesDialog_->setNavigationEnabled(count > 1);
     propertiesDialog_->updateEvents(events_, scanNote_);
     if (wrapped) propertiesDialog_->flashWrapNotice(delta > 0);
     if (cached) {
@@ -645,26 +638,12 @@ void MainWindow::prefetchAdjacentProperties()
 {
     prefetchQueue_.clear();
     if (closing_ || !propertiesDialog_ || propertiesDialog_->isRemoved()) return;
-    const QList<QModelIndex> devices = navigableDevices();
-    const int count = devices.size();
-    if (count <= 1) return;
-
-    const QModelIndex currentTarget = propertyTarget(tree_->currentIndex());
-    int pos = devices.indexOf(currentTarget);
-    if (pos < 0) {
-        const Device &current = propertiesDialog_->device();
-        for (int i = 0; i < count; ++i) {
-            if (devices[i].data(DeviceModel::PathRole).toString() == current.path
-                && devices[i].data(DeviceModel::GenerationRole).toULongLong() == current.generation) {
-                pos = i;
-                break;
-            }
-        }
-    }
-    if (pos < 0) return;
+    const int count = static_cast<int>(navigation_.size());
+    const int pos = propertiesPosition();
+    if (count <= 1 || pos < 0) return;
 
     for (const int delta : {1, -1}) {
-        const QModelIndex target = devices[(pos + delta + count) % count];
+        const QModelIndex target = navigation_[(pos + delta + count) % count];
         const auto record = model_->device(target.data(DeviceModel::PathRole).toString(),
                                           target.data(DeviceModel::GenerationRole).toULongLong());
         if (record && !cachedProperties(*record)) prefetchQueue_.append(*record);
@@ -771,6 +750,7 @@ void MainWindow::applyFilterToSavedTree()
     const QString query = filterEdit_->text().trimmed();
     const bool leavingSearch = filter_->active() && query.isEmpty();
     filter_->setQuery(query, deepSearch_->isChecked());
+    rebuildPropertiesNavigation();
     searchCollapsed_.clear();
     searchDone_ = searchTotal_ = searchUnavailable_ = 0;
     restoreTree();
@@ -822,6 +802,7 @@ void MainWindow::acceptSearchBatch(const SearchBatch &batch)
         collect({});
 
         filter_->addMatches(batch.matches);
+        rebuildPropertiesNavigation();
 
         for (const QModelIndex &src : newlyMatched) {
             const QModelIndex proxy = filter_->mapFromSource(src);
