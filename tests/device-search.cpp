@@ -638,13 +638,13 @@ int main(int argc, char **argv)
     auto presented = storagePresentation(storage, nativeBlock.id);
     check(presented.volumes.size() == 1 && presented.volumes.front().name == "/dev/sda — data",
           "An exact native/service block mapping produces one recognizable volume");
-    check(storageFieldsText(presented.volumes.front().fields).contains("Conflicting metadata:"),
+    check(storageRowText(presented.volumes.front()).contains("Conflicting metadata:"),
           "Conflicting block content metadata remains explicit with both sources");
     check(presented.health.size() == 1 && presented.health.front().name.contains("/dev/sda")
-          && storageRowsText(presented.health).contains("not a guarantee of health"),
+          && storageRowText(presented.health.front()).contains("not a guarantee of health"),
           "Health is per drive, names its mapped block and preserves cached scope");
-    check(storageFieldsText(presented.overview).contains("Block capacity:")
-          && storageFieldsText(presented.overview).contains("Drive capacity:"),
+    const auto overviewText = storageGroupsText(presented.overviewGroups);
+    check(overviewText.contains("Block capacity:") && overviewText.contains("Drive capacity:"),
           "Physical drive capacity is separate from selected block capacity");
     check(presented.preferredHealthDrive == cachedDrive.id,
           "A unique explicit drive association determines the initial health selection");
@@ -675,7 +675,7 @@ int main(int argc, char **argv)
     storage.entities = {nativeBlock};
     storage.links.clear();
     presented = storagePresentation(storage, nativeBlock.id);
-    check(presented.health.size() == 1 && storageRowsText(presented.health).contains("Unavailable"),
+    check(presented.health.size() == 1 && storageRowText(presented.health.front()).contains("Unavailable"),
           "Native-only snapshots explicitly report unavailable cached health");
     check(presented.preferredHealthDrive.isEmpty(),
           "Unavailable native-only health has no preferred UDisks2 drive");
@@ -698,7 +698,7 @@ int main(int argc, char **argv)
         }};
         health.entities = {drive};
         auto report = storagePresentation(health, drive.id);
-        const QString copied = storageRowsText(report.health);
+        const QString copied = storageRowText(report.health.front());
         check(report.health.front().healthGroups.front().title == "Health and endurance"
               && copied.contains("150%") && copied.contains("Media and data integrity errors: 0"),
               "Grouped NVMe health preserves over-100 endurance estimates and zero error counters");
@@ -716,7 +716,7 @@ int main(int argc, char **argv)
         health.entities = {drive};
         report = storagePresentation(health, drive.id);
         const auto &table = report.health.front().ataAttributes;
-        const QString ataCopy = storageRowsText(report.health);
+        const QString ataCopy = storageRowText(report.health.front());
         check(table.size() == 3 && table[0].id == "5" && table[1].current == "0"
               && table[1].worst == "Unavailable" && table[1].interpreted == "Unavailable"
               && table[2].interpreted == "32.9 °C",

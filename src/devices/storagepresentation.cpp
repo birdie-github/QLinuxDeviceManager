@@ -806,8 +806,6 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
     };
     std::sort(result.volumes.begin(), result.volumes.end(), byName);
     std::sort(result.health.begin(), result.health.end(), byName);
-    for (const StorageDisplayGroup &group : result.overviewGroups)
-        result.overview += group.fields;
     QStringList notes;
     for (const StorageField &note : snapshot.notes) {
         QString text = tr(note.label) + ": " + storageFieldValue(note) + '\n' + note.source;
@@ -818,11 +816,11 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
     result.notes = notes.join("\n\n");
     return result;
 }
-QString storageFieldsText(const QVector<StorageDisplayField> &fields)
+static QString storageFieldsText(const QVector<StorageDisplayField> &fields)
 {
     QStringList text;
     for (const StorageDisplayField &field : fields)
-        text.append(field.label + ": " + field.value + '\n' + QCoreApplication::translate("Storage", "Source: %1").arg(field.source));
+        text.append(field.label + ": " + field.value + '\n' + tr("Source: %1").arg(field.source));
     return text.join("\n\n");
 }
 QString storageGroupsText(const QVector<StorageDisplayGroup> &groups)
@@ -832,25 +830,20 @@ QString storageGroupsText(const QVector<StorageDisplayGroup> &groups)
         sections.append(group.title + '\n' + storageFieldsText(group.fields));
     return sections.join("\n\n");
 }
-QString storageRowsText(const QVector<StorageDisplayRow> &rows)
+QString storageRowText(const StorageDisplayRow &row)
 {
-    QStringList text;
-    for (const StorageDisplayRow &row : rows) {
-        QStringList sections {row.name};
-        if (!row.healthGroups.isEmpty() || !row.ataAttributes.isEmpty()) sections.append(tr("Cached drive health"));
-        if (!row.fields.isEmpty()) sections.append(storageFieldsText(row.fields));
-        for (const StorageDisplayGroup &group : row.healthGroups)
-            sections.append(group.title + '\n' + storageFieldsText(group.fields));
-        if (!row.ataAttributes.isEmpty()) {
-            QStringList attributes {tr("ATA SMART attributes")};
-            for (const StorageDisplayAtaAttribute &attribute : row.ataAttributes)
-                attributes.append(tr("%1 (ID %2)\nNormalized value: %3\nWorst normalized value: %4\nThreshold: %5\nInterpreted value: %6\nFlags: %7\nSource: %8")
-                    .arg(attribute.name, attribute.id, attribute.current, attribute.worst, attribute.threshold,
-                         attribute.interpreted, attribute.flags, attribute.source)
-                    + (attribute.interpretedTooltip.isEmpty() ? QString() : '\n' + attribute.interpretedTooltip));
-            sections.append(attributes.join("\n\n"));
-        }
-        text.append(sections.join("\n\n"));
+    QStringList sections {row.name};
+    if (!row.healthGroups.isEmpty() || !row.ataAttributes.isEmpty()) sections.append(tr("Cached drive health"));
+    if (!row.fields.isEmpty()) sections.append(storageFieldsText(row.fields));
+    if (!row.healthGroups.isEmpty()) sections.append(storageGroupsText(row.healthGroups));
+    if (!row.ataAttributes.isEmpty()) {
+        QStringList attributes {tr("ATA SMART attributes")};
+        for (const StorageDisplayAtaAttribute &attribute : row.ataAttributes)
+            attributes.append(tr("%1 (ID %2)\nNormalized value: %3\nWorst normalized value: %4\nThreshold: %5\nInterpreted value: %6\nFlags: %7\nSource: %8")
+                .arg(attribute.name, attribute.id, attribute.current, attribute.worst, attribute.threshold,
+                     attribute.interpreted, attribute.flags, attribute.source)
+                + (attribute.interpretedTooltip.isEmpty() ? QString() : '\n' + attribute.interpretedTooltip));
+        sections.append(attributes.join("\n\n"));
     }
-    return text.join("\n\n");
+    return sections.join("\n\n");
 }

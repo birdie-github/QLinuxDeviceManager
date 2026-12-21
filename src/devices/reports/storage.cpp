@@ -48,7 +48,7 @@ Entry record(const StorageDisplayRow &row)
     entry.id = row.id;
     entry.title = row.name;
     entry.hint = row.source;
-    entry.copyText = storageRowsText({row});
+    entry.copyText = storageRowText(row);
     return entry;
 }
 }

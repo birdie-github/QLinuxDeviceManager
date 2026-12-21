@@ -19,7 +19,6 @@ struct StorageDisplayRow {
     QVector<StorageDisplayAtaAttribute> ataAttributes;
 };
 struct StoragePresentation {
-    QVector<StorageDisplayField> overview;
     QVector<StorageDisplayGroup> overviewGroups;
     QVector<StorageDisplayRow> volumes;
     QVector<StorageDisplayRow> health;
@@ -27,6 +26,5 @@ struct StoragePresentation {
     QString notes;
 };
 StoragePresentation storagePresentation(const StorageProperties &snapshot, const QString &selectedPath);
-QString storageFieldsText(const QVector<StorageDisplayField> &fields);
 QString storageGroupsText(const QVector<StorageDisplayGroup> &groups);
-QString storageRowsText(const QVector<StorageDisplayRow> &rows);
+QString storageRowText(const StorageDisplayRow &row);
