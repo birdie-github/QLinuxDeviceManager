@@ -220,7 +220,7 @@ QString systemProcessorIdentitySummary(const SystemProperties &snapshot)
     for (const auto &field : cpuIdentityFields) {
         const Attribute attr = snapshot.values.value(QLatin1String(field.key));
         if (attr.state == ReadState::Available) {
-            lines.append(systemFieldCaption(SystemPage::Processor, QLatin1String(field.key)) + ": "
+            lines.append(Text::tr(field.caption) + ": "
                          + systemProcessorValue(snapshot, QLatin1String(field.key), attr));
         }
     }

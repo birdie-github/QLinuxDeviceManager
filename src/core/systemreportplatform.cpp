@@ -10,18 +10,6 @@ namespace {
 struct Text { Q_DECLARE_TR_FUNCTIONS(SystemDialog) };
 }
 
-static SystemFields motherboardFields()
-{
-    return {{"manufacturer", Text::tr("System manufacturer")},
-        {"model", Text::tr("System model")},
-        {"board_vendor", Text::tr("Motherboard manufacturer")},
-        {"board_model", Text::tr("Motherboard model")},
-        {"firmware", Text::tr("Firmware version")},
-        {"firmware_date", Text::tr("Firmware date (reported)")},
-        {"tpm_kernel", Text::tr("TPM detected by Linux")},
-        {"tpm_firmware", Text::tr("TPM reported by firmware")}};
-}
-
 QString systemOsValue(const SystemProperties &snapshot, const QString &key, const Attribute &value)
 {
     if (key == "virtualization" && value.state == ReadState::Unavailable)
@@ -98,46 +86,6 @@ QStringList systemPageTitles()
 {
     return {Text::tr("Operating System"), Text::tr("Motherboard"), Text::tr("Processor"),
             Text::tr("Power and Clocks"), Text::tr("RAM"), Text::tr("DMI")};
-}
-SystemFields systemFields(SystemPage page)
-{
-    switch (page) {
-    case SystemPage::OperatingSystem: return {
-        {"hostname", Text::tr("Hostname")},
-        {"os", Text::tr("Linux distribution")},
-        {"architecture", Text::tr("Kernel architecture")},
-        {"kernel", Text::tr("Kernel version")},
-        {"build", Text::tr("Kernel build")},
-        {"boot", Text::tr("Boot mode")},
-        {"secure_boot", Text::tr("Secure Boot")},
-        {"virtualization", Text::tr("Virtualization environment")},
-        {"uptime", Text::tr("Uptime")},
-        {"gpu_rebar", Text::tr("Resizable BAR (GPU)")}};
-    case SystemPage::Motherboard: return motherboardFields();
-    case SystemPage::Processor: return {
-        {"cpu", Text::tr("CPU model(s)")},
-        {"cpu_family", Text::tr("CPU family")},
-        {"cpu_model_id", Text::tr("Model ID")},
-        {"cpu_stepping", Text::tr("Stepping")},
-        {"cpu_microcode", Text::tr("Loaded microcode revision")},
-        {"sockets", Text::tr("Sockets")},
-        {"cores", Text::tr("Physical cores")},
-        {"logical", Text::tr("Logical CPUs")},
-        {"smt", Text::tr("SMT/HT")},
-        {"instruction_sets", Text::tr("Instruction sets / CPU features")},
-        {"core_groups", Text::tr("Core groups (online CPUs)")},
-        {"cache_topology", Text::tr("Cache hierarchy (online CPUs)")}};
-    case SystemPage::PowerAndClocks: return {};
-    case SystemPage::Ram: return {{"physical_memory", Text::tr("Physical RAM")},
-        {"memory", Text::tr("Usable RAM")}};
-    case SystemPage::Dmi: return {};
-    }
-    return {};
-}
-QString systemFieldCaption(SystemPage page, const QString &key)
-{
-    for (const auto &field : systemFields(page)) if (field.first == key) return field.second;
-    return {};
 }
 
 SystemCertificateReport systemCertificateReport(const MokCertificate &certificate, int index, int count)

@@ -6,8 +6,6 @@
 enum class SystemPage { OperatingSystem, Motherboard, Processor, PowerAndClocks, Ram, Dmi };
 using SystemFields = QVector<QPair<QString, QString>>;
 QStringList systemPageTitles();
-SystemFields systemFields(SystemPage page);
-QString systemFieldCaption(SystemPage page, const QString &key);
 SystemFields systemMemoryFields();
 QString systemMemoryScope();
 QString systemMemoryTitle(int recordIndex);
