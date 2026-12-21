@@ -216,7 +216,6 @@ if(ICONS8_ICONS)
     install(DIRECTORY "resources/external/icon-themes/Icons8 Windows 11 Color"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME}/icons)
 endif()
-set(ACPI_NAME_FILE "${CMAKE_CURRENT_SOURCE_DIR}/resources/external/device-names/acpi-pnp.ids")
 # Keep local builds usable without installation; the data stays outside the binary.
 configure_file("${ACPI_NAME_FILE}" "${CMAKE_CURRENT_BINARY_DIR}/acpi-pnp.ids" COPYONLY)
 install(FILES "${ACPI_NAME_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME})

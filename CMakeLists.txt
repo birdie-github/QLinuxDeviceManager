@@ -43,6 +43,7 @@ if(KMOD)
     endif()
 endif()
 # Shared synchronous discovery and naming; neither frontend toolkit belongs here.
+set(ACPI_NAME_FILE "${CMAKE_CURRENT_SOURCE_DIR}/resources/external/device-names/acpi-pnp.ids")
 qt_add_resources(UEFI_SPELLING_RESOURCES resources/embedded/uefi_spellings.qrc)
 
 add_library(qldm-core STATIC
@@ -234,40 +235,22 @@ if(BUILD_TESTING)
     target_include_directories(monitor-state-test PRIVATE src/devices)
     target_link_libraries(monitor-state-test PRIVATE Qt6::Core)
     add_test(NAME monitor-state COMMAND monitor-state-test)
-    add_executable(device-events-test tests/device-events.cpp
-        src/devices/deviceevents.cpp src/devices/deviceevents.h)
-    target_include_directories(device-events-test PRIVATE src/devices)
-    target_link_libraries(device-events-test PRIVATE Qt6::Core)
+    add_executable(device-events-test tests/device-events.cpp)
+    target_link_libraries(device-events-test PRIVATE qldm-core)
     add_test(NAME device-events COMMAND device-events-test)
-    if(GUI)
-        add_executable(device-rules-test tests/device-rules.cpp
-            ${UEFI_SPELLING_RESOURCES}
-            src/devices/device.cpp src/devices/device.h
-            src/devices/cpumetadata.cpp src/devices/cpumetadata.h
-            src/devices/functionnames.cpp src/devices/functionnames.h
-            src/devices/acpivendors.cpp src/devices/acpivendors.h
-            src/devices/devicelabel.cpp src/devices/devicelabel.h
-            src/devices/efivariables.cpp src/devices/efivariables.h
-            src/devices/devicepresentation.cpp src/devices/devicepresentation.h)
-        target_include_directories(device-rules-test PRIVATE src/devices)
-        target_compile_definitions(device-rules-test PRIVATE QLDM_TEST_ACPI_IDS="${ACPI_NAME_FILE}")
-        target_link_libraries(device-rules-test PRIVATE Qt6::Widgets)
-        add_test(NAME device-rules COMMAND device-rules-test)
-    endif()
-    add_executable(device-resources-test tests/device-resources.cpp
-        src/devices/deviceresources.cpp src/devices/deviceresources.h)
-    target_include_directories(device-resources-test PRIVATE src/devices)
-    target_link_libraries(device-resources-test PRIVATE Qt6::Core)
+    add_executable(device-rules-test tests/device-rules.cpp)
+    target_compile_definitions(device-rules-test PRIVATE QLDM_TEST_ACPI_IDS="${ACPI_NAME_FILE}")
+    target_link_libraries(device-rules-test PRIVATE qldm-core)
+    add_test(NAME device-rules COMMAND device-rules-test)
+    add_executable(device-resources-test tests/device-resources.cpp)
+    target_link_libraries(device-resources-test PRIVATE qldm-core)
     add_test(NAME device-resources COMMAND device-resources-test)
     if(GUI)
         add_executable(device-search-test tests/device-search.cpp
-            ${UEFI_SPELLING_RESOURCES}
             src/devices/devicesearch.cpp src/devices/devicesearch.h
             src/devices/deviceproperties.cpp src/devices/deviceproperties.h
             src/devices/powersupplyproperties.cpp src/devices/powersupplyproperties.h
             src/devices/pcieproperties.cpp src/devices/pcieproperties.h
-            src/devices/usbproperties.h src/devices/usbproperties.cpp src/devices/usbformat.cpp
-            src/devices/efivalue.h src/devices/efivalue.cpp
             src/devices/networkproperties.cpp src/devices/networkproperties.h
             src/devices/ethernetproperties.cpp src/devices/ethernetproperties.h
             src/devices/genericnetlink.h src/devices/wirelessproperties.cpp src/devices/wirelessproperties.h
@@ -289,24 +272,13 @@ if(BUILD_TESTING)
             src/devices/storage/udisks.cpp
             src/devices/storage/health.cpp
             src/devices/storagepresentation.cpp src/devices/storagepresentation.h
-            src/devices/deviceresources.cpp src/devices/deviceresources.h
-            src/devices/device.cpp src/devices/device.h
-            src/devices/devicelabel.cpp src/devices/devicelabel.h
             src/devices/propertytext.cpp src/devices/propertytext.h
-            src/devices/resourceformat.cpp src/devices/resourceformat.h
-            src/devices/efivariables.cpp src/devices/efivariables.h
-            src/devices/functionnames.cpp src/devices/functionnames.h
-            src/devices/acpivendors.cpp src/devices/acpivendors.h
             src/ui/devicemodel.cpp src/ui/devicemodel.h
-            src/core/connectionparents.cpp src/core/inventory.h
-            src/core/typeprojection.h src/core/typeprojection.cpp
-            src/core/commonproperties.h src/core/commonproperties.cpp src/core/commonpropertywording.h
-            src/core/commonpropertyreader.h src/core/commonpropertyreader.cpp src/core/propertyreadhelpers.h
             src/ui/icontheme.cpp src/ui/icontheme.h
             src/ui/devicefilter.cpp src/ui/devicefilter.h)
-        target_include_directories(device-search-test PRIVATE src/core src/devices src/ui
+        target_include_directories(device-search-test PRIVATE src/ui
             ${DISPLAY_X11_INCLUDE_DIRS} ${DISPLAY_WAYLAND_INCLUDE_DIRS})
-        target_link_libraries(device-search-test PRIVATE Qt6::Widgets PkgConfig::UDEV PkgConfig::V4L2 ${CMAKE_DL_LIBS})
+        target_link_libraries(device-search-test PRIVATE qldm-core Qt6::Widgets PkgConfig::UDEV PkgConfig::V4L2 ${CMAKE_DL_LIBS})
         if(DISPLAY_INFO AND TARGET PkgConfig::DISPLAY_INFO)
             target_link_libraries(device-search-test PRIVATE PkgConfig::DISPLAY_INFO)
             target_compile_definitions(device-search-test PRIVATE QLDM_HAVE_DISPLAY_INFO)
@@ -316,10 +288,6 @@ if(BUILD_TESTING)
             if(DISPLAY_INFO_VERSION VERSION_GREATER_EQUAL "0.3.0")
                 target_compile_definitions(device-search-test PRIVATE QLDM_DISPLAY_INFO_0_3)
             endif()
-        endif()
-        if(KMOD AND TARGET PkgConfig::KMOD)
-            target_link_libraries(device-search-test PRIVATE PkgConfig::KMOD)
-            target_compile_definitions(device-search-test PRIVATE QLDM_HAVE_KMOD)
         endif()
         if(BLUETOOTH AND TARGET Qt6::DBus)
             target_link_libraries(device-search-test PRIVATE Qt6::DBus)
@@ -331,18 +299,8 @@ if(BUILD_TESTING)
         endif()
         add_test(NAME device-search COMMAND device-search-test)
     endif()
-    add_executable(system-properties-test tests/system-properties.cpp
-        src/devices/systemproperties.h src/devices/cputopology.h
-        src/devices/system/internal.h
-        src/devices/system/properties.cpp
-        src/devices/system/cpu.cpp
-        src/devices/system/memory.cpp
-        src/devices/system/platform.cpp
-        src/devices/secureboot.cpp src/devices/secureboot.h
-        src/devices/smbios.cpp src/devices/smbios.h
-        src/devices/cpumetadata.cpp src/devices/cpumetadata.h)
-    target_include_directories(system-properties-test PRIVATE src/devices)
-    target_link_libraries(system-properties-test PRIVATE Qt6::Core Qt6::Network PkgConfig::UDEV)
+    add_executable(system-properties-test tests/system-properties.cpp)
+    target_link_libraries(system-properties-test PRIVATE qldm-core)
     add_test(NAME system-properties COMMAND system-properties-test)
     add_executable(type-projection-test tests/type-projection.cpp)
     target_link_libraries(type-projection-test PRIVATE qldm-core)
