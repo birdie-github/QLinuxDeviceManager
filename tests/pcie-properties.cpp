@@ -1,6 +1,11 @@
 #include "pcieproperties.h"
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <fcntl.h>
+#include <unistd.h>
 #include <cerrno>
 #include <cmath>
 #include <cstdio>
@@ -36,6 +41,49 @@ int main(int argc, char **argv)
             ++failures;
         }
     };
+
+    // Exercise the real collector without depending on the host PCI topology.
+    {
+        QTemporaryDir root;
+        check(root.isValid(), "Temporary PCI directory created");
+        if (root.isValid()) {
+            const auto write = [&](const QString &name, const QByteArray &value) {
+                QFile file(root.filePath(name));
+                check(file.open(QIODevice::WriteOnly) && file.write(value) == value.size(),
+                      "PCI fixture attribute written");
+            };
+            check(QDir(root.path()).mkdir("power"), "Created PCI power directory");
+            write("current_link_width", "8\n");
+            write("power/runtime_status", "suspended\n");
+            write("boot_vga", "0\n");
+            write("numa_node", "\n");
+            check(symlink("../../iommu_groups/17", QFile::encodeName(root.filePath("iommu_group")).constData()) == 0,
+                  "Created PCI IOMMU group link");
+            Device device;
+            device.path = root.path();
+            device.subsystem = "pci";
+            const int fd = open(QFile::encodeName(device.path).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+            check(fd >= 0, "Opened PCI fixture");
+            if (fd >= 0) {
+                QHash<QString, Attribute> values;
+                QHash<QString, QString> sources;
+                const auto pci = collectPcieProperties(fd, device, values, sources);
+                close(fd);
+                check(pci.applicable && values.value("sysfs/current_link_width").value == "8",
+                      "Required PCI link fields remain shared");
+                check(pci.values.value("sysfs/power/runtime_status").value == "suspended"
+                      && pci.sources.value("sysfs/power/runtime_status") == root.filePath("power/runtime_status"),
+                      "Nested PCI fields retain their keys and sources");
+                check(pci.values.value("sysfs/iommu_group").value == "17"
+                      && pci.sources.value("sysfs/iommu_group") == root.filePath("iommu_group"),
+                      "IOMMU group uses the link basename");
+                check(pci.values.value("sysfs/boot_vga").value == "0" && !values.contains("sysfs/boot_vga")
+                      && !pci.values.contains("sysfs/numa_node") && !pci.sources.contains("sysfs/numa_node")
+                      && !pci.values.contains("sysfs/reset_method") && !pci.sources.contains("sysfs/reset_method"),
+                      "Optional fields keep zero and omit empty or missing readings");
+            }
+        }
+    }
 
     // Synthetic PCIe Root Port (Cap v2) with Slot, ASPM, MPS/MRRS, LTR, and Extended Capabilities.
     QByteArray config(4096, '\0');

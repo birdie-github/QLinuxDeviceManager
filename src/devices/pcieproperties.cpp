@@ -1,6 +1,5 @@
 #include "pcieproperties.h"
 #include "propertyreadhelpers.h"
-#include <QFileInfo>
 #include <QThread>
 #include <cerrno>
 #include <fcntl.h>
@@ -322,43 +321,15 @@ PcieProperties collectPcieProperties(int directoryFd, const Device &device,
         result.sources.insert(key, source);
     }
 
-    const auto readOpt = [&](const char *key) {
-        if (QThread::currentThread()->isInterruptionRequested()) return;
-        const Attribute value = readText(directoryFd, key);
-        if (value.state == ReadState::Available && !value.value.isEmpty()) {
-            const QString id = QStringLiteral("sysfs/") + QLatin1String(key);
-            result.values.insert(id, value);
-            result.sources.insert(id, device.path + '/' + QLatin1String(key));
-        }
-    };
-    for (const char *key : {"power_state", "d3cold_allowed", "ari_enabled",
-                            "dma_mask_bits", "consistent_dma_mask_bits",
-                            "numa_node", "local_cpulist",
-                            "sriov_totalvfs", "sriov_numvfs",
-                            "reset_method", "boot_vga"})
-        readOpt(key);
-
-    if (!QThread::currentThread()->isInterruptionRequested()) {
-        Descriptor powerDir(openat(directoryFd, "power", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-        if (powerDir.fd >= 0) {
-            const Attribute runtimeStatus = readText(powerDir.fd, "runtime_status");
-            if (runtimeStatus.state == ReadState::Available && !runtimeStatus.value.isEmpty()) {
-                result.values.insert("sysfs/power/runtime_status", runtimeStatus);
-                result.sources.insert("sysfs/power/runtime_status", device.path + "/power/runtime_status");
-            }
-        }
-    }
-
-    if (!QThread::currentThread()->isInterruptionRequested()) {
-        const Attribute groupLink = linkTarget(directoryFd, "iommu_group");
-        if (groupLink.state == ReadState::Available && !groupLink.value.isEmpty()) {
-            const QString groupId = QFileInfo(groupLink.value).fileName();
-            if (!groupId.isEmpty()) {
-                result.values.insert("sysfs/iommu_group", available(groupId));
-                result.sources.insert("sysfs/iommu_group", device.path + "/iommu_group");
-            }
-        }
-    }
+    const OptionalSysfs sys{directoryFd, device.path, result.values, result.sources, QStringLiteral("sysfs/")};
+    sys.read({
+        {"power_state"}, {"d3cold_allowed"}, {"ari_enabled"},
+        {"dma_mask_bits"}, {"consistent_dma_mask_bits"},
+        {"numa_node"}, {"local_cpulist"}, {"sriov_totalvfs"}, {"sriov_numvfs"},
+        {"reset_method"}, {"boot_vga"}
+    });
+    sys.read({{"runtime_status", "power/runtime_status"}}, "power");
+    sys.read({{"iommu_group", nullptr, OptionalSysfs::Kind::LinkName}});
 
     if (!QThread::currentThread()->isInterruptionRequested())
         collectLinkPower(directoryFd, device.path, result.linkPower);

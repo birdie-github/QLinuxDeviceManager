@@ -76,18 +76,12 @@ AccelNodeInfo readAccelNode(int nodeFd, const QString &name, const QString &sysP
 
 void readSysfsHostAttributes(AccelProperties &result, int hostFd, const QString &hostPath)
 {
-    enum class Source { Text, LinkName };
-    struct Field {
-        const char *path;
-        const char *key = nullptr; // Defaults to the sysfs filename.
-        Source source = Source::Text;
-    };
-    static constexpr Field hostFields[] = {
-        {"power_state"},
-        {"power/runtime_status", "runtime_status"},
-        {"power/control", "power_control"},
-        {"iommu_group", nullptr, Source::LinkName},
-        {"iommu", nullptr, Source::LinkName},
+    const OptionalSysfs sys{hostFd, hostPath, result.sysfs, result.sources};
+    sys.read({{"power_state"}});
+    sys.read({{"runtime_status"}, {"control", "power_control"}}, "power");
+    sys.read({
+        {"iommu_group", nullptr, OptionalSysfs::Kind::LinkName},
+        {"iommu", nullptr, OptionalSysfs::Kind::LinkName},
         // Intel NPU (intel_vpu)
         {"sched_mode"},
         {"npu_current_frequency_mhz", "npu_current_freq"},
@@ -97,32 +91,15 @@ void readSysfsHostAttributes(AccelProperties &result, int hostFd, const QString 
         // AMD Ryzen AI (amdxdna)
         {"vbnv"}, {"aie_version"}, {"fw_version"}, {"power_profile"},
         {"npu_clock_mhz"}, {"hclock_mhz"}
-    };
-    static constexpr Field frequencyFields[] = {
+    });
+    sys.read({
         {"current_freq", "freq/current"},
         {"hw_min_freq", "freq/hw_min"},
         {"hw_efficient_freq", "freq/hw_efficient"},
         {"hw_max_freq", "freq/hw_max"},
         {"set_min_freq", "freq/set_min"},
         {"set_max_freq", "freq/set_max"}
-    };
-
-    const auto collect = [&](int fd, const QString &base, const auto &fields) {
-        for (const auto &field : fields) {
-            const bool link = field.source == Source::LinkName;
-            auto attr = link ? linkTarget(fd, field.path) : readText(fd, field.path);
-            if (attr.state != ReadState::Available || attr.value.isEmpty()) continue;
-            if (link) attr.value = QFileInfo(attr.value).fileName();
-            if (attr.value.isEmpty()) continue;
-            const QString key = QString::fromLatin1(field.key ? field.key : field.path);
-            result.sysfs.insert(key, attr);
-            result.sources.insert(key, base + '/' + QLatin1String(field.path));
-        }
-    };
-    collect(hostFd, hostPath, hostFields);
-    Descriptor freqDir(openat(hostFd, "freq", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-    if (freqDir.fd >= 0)
-        collect(freqDir.fd, hostPath + QStringLiteral("/freq"), frequencyFields);
+    }, "freq");
 }
 
 #ifdef QLDM_HAVE_DRM_UAPI

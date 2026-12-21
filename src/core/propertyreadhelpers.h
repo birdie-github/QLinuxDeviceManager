@@ -1,5 +1,6 @@
 #pragma once
 #include "commonproperties.h"
+#include <initializer_list>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -15,5 +16,24 @@ Attribute failure(int error);
 Attribute available(const QString &value);
 Attribute readText(int directory, const char *name);
 Attribute linkTarget(int directory, const char *name);
+
+// Optional metadata only. Required fields must preserve their read states.
+struct OptionalSysfs {
+    enum class Kind { Text, LinkName };
+    struct Field {
+        const char *name;
+        const char *key = nullptr;
+        Kind kind = Kind::Text;
+    };
+
+    int directory;
+    QString path;
+    QHash<QString, Attribute> &values;
+    QHash<QString, QString> &sources;
+    QString prefix = {};
+
+    void read(std::initializer_list<Field> fields, const char *subdir = nullptr) const;
+};
+
 void put(CommonProperties &result, const QString &id, const Attribute &value, const QString &source);
 }

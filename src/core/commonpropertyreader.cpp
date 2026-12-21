@@ -9,6 +9,7 @@
 #include <QFileInfo>
 #include <QThread>
 #include <cstring>
+#include <fcntl.h>
 #include <memory>
 #include <unistd.h>
 
@@ -68,6 +69,28 @@ Attribute linkTarget(int directory, const char *name)
     if (size > textLimit) return failure(EOVERFLOW);
     return available(QString::fromUtf8(buffer, static_cast<int>(size)));
 }
+
+void OptionalSysfs::read(std::initializer_list<Field> fields, const char *subdir) const
+{
+    auto *thread = QThread::currentThread();
+    if (thread->isInterruptionRequested()) return;
+    Descriptor child(subdir ? openat(directory, subdir, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW) : -1);
+    const int fd = subdir ? child.fd : directory;
+    if (fd < 0) return;
+    const QString base = subdir ? path + '/' + QLatin1String(subdir) : path;
+    for (const auto &field : fields) {
+        if (thread->isInterruptionRequested()) return;
+        const bool link = field.kind == Kind::LinkName;
+        auto attr = link ? linkTarget(fd, field.name) : readText(fd, field.name);
+        if (attr.state != ReadState::Available) continue;
+        if (link) attr.value = QFileInfo(attr.value).fileName();
+        if (attr.value.isEmpty()) continue;
+        const QString key = prefix + QLatin1String(field.key ? field.key : field.name);
+        values.insert(key, attr);
+        sources.insert(key, base + '/' + QLatin1String(field.name));
+    }
+}
+
 QString inodeIdentity(const struct stat &info)
 {
     return QStringLiteral("%1:%2").arg(static_cast<qulonglong>(info.st_dev))
