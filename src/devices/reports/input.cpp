@@ -1,14 +1,8 @@
-#include "inputpage.h"
+#include "builders.h"
 #include "inputproperties.h"
-#include "propertypage.h"
-#include "propertyreport.h"
 #include "propertytext.h"
 
-#include <QApplication>
-#include <QClipboard>
 #include <QLocale>
-#include <QPushButton>
-#include <QVBoxLayout>
 
 namespace {
 QString combineSources(const QStringList &sources)
@@ -45,50 +39,26 @@ QString normalizeHex4(const QString &raw)
 }
 } // namespace
 
-InputPage::InputPage(QWidget *parent) : QWidget(parent)
-{
-    const auto widgets = setupPropertyPage(this,
-        tr("ℹ️ Kernel input device identity and capabilities snapshot"),
-        tr("Identity and capability bitmaps are read from the Linux input subsystem in sysfs without opening event nodes. "
-           "Axis min/max ranges and live key or LED states are not queried. Reload properties to refresh."),
-        tr("Copy input properties"));
-    groups_ = widgets.groups;
-    connect(widgets.copyButton, &QPushButton::clicked, this, [this] {
-        QApplication::clipboard()->setText(copyText_);
-    });
-}
+namespace DeviceReport {
 
-void InputPage::clear()
+Document input(const DeviceProperties &snapshot)
 {
-    while (QLayoutItem *item = groups_->takeAt(0)) {
-        delete item->widget();
-        delete item;
-    }
-    copyText_.clear();
-}
-
-void InputPage::setSnapshot(const InputProperties &data, const QString &devicePath)
-{
-    clear();
-    QStringList copy;
-    PropertyReport fieldsReport(groups_, copy);
-    const auto group = [&](const QString &title) { return fieldsReport.group(title); };
-    const auto field = [&](QGridLayout *form, const QString &caption, const QString &text,
-                           const QString &source = QString()) {
-        fieldsReport.field(form, caption, text, source);
-    };
+    Document doc;
+    doc.heading = tr("ℹ️ Kernel input device identity and capabilities snapshot");
+    doc.hint = tr("Identity and capability bitmaps are read from the Linux input subsystem in sysfs without opening event nodes. "
+           "Axis min/max ranges and live key or LED states are not queried. Reload properties to refresh.");
+    doc.copyCaption = tr("Copy input properties");
+    const auto &data = snapshot.input;
+    const auto &devicePath = snapshot.device.path;
     const QLocale locale;
 
-    auto *identity = group(tr("Identity"));
+    auto *identity = doc.group(tr("Identity"));
     if (!data.applicable) {
-        field(identity, tr("Status"), tr("Unavailable"), devicePath);
-        fieldsReport.alignCaptions();
-        groups_->addStretch();
-        copyText_ = copy.join(QLatin1Char('\n'));
-        return;
+        identity->field(tr("Status"), tr("Unavailable"), devicePath);
+        return doc;
     }
 
-    field(identity, tr("Bus"), formatBusType(data.bustype), data.sources.value(QStringLiteral("bustype")));
+    identity->field(tr("Bus"), formatBusType(data.bustype), data.sources.value(QStringLiteral("bustype")));
 
     QString vpText;
     if (data.vendor.state == ReadState::Available && data.product.state == ReadState::Available) {
@@ -100,35 +70,35 @@ void InputPage::setSnapshot(const InputProperties &data, const QString &devicePa
     } else {
         vpText = propertyReadValue(data.vendor);
     }
-    field(identity, tr("Vendor / Product"), vpText,
+    identity->field(tr("Vendor / Product"), vpText,
           combineSources({data.sources.value(QStringLiteral("vendor")),
                           data.sources.value(QStringLiteral("product"))}));
 
     const QString versionText = data.version.state == ReadState::Available
         ? (data.version.value.isEmpty() ? tr("Not reported") : normalizeHex4(data.version.value))
         : propertyReadValue(data.version);
-    field(identity, tr("Version"), versionText, data.sources.value(QStringLiteral("version")));
+    identity->field(tr("Version"), versionText, data.sources.value(QStringLiteral("version")));
 
     const QString physText = data.phys.state == ReadState::Available
         ? (data.phys.value.isEmpty() ? tr("Not reported") : data.phys.value)
         : propertyReadValue(data.phys);
-    field(identity, tr("Physical path"), physText, data.sources.value(QStringLiteral("phys")));
+    identity->field(tr("Physical path"), physText, data.sources.value(QStringLiteral("phys")));
 
     if (data.uniq.state == ReadState::Available && !data.uniq.value.isEmpty()) {
-        field(identity, tr("Unique ID"), data.uniq.value, data.sources.value(QStringLiteral("uniq")));
+        identity->field(tr("Unique ID"), data.uniq.value, data.sources.value(QStringLiteral("uniq")));
     } else if (data.uniq.state == ReadState::PermissionDenied || data.uniq.state == ReadState::Error) {
-        field(identity, tr("Unique ID"), propertyReadValue(data.uniq), data.sources.value(QStringLiteral("uniq")));
+        identity->field(tr("Unique ID"), propertyReadValue(data.uniq), data.sources.value(QStringLiteral("uniq")));
     }
 
     if (!data.handlers.isEmpty()) {
-        field(identity, tr("Kernel handlers"), data.handlers.join(QStringLiteral(", ")),
+        identity->field(tr("Kernel handlers"), data.handlers.join(QStringLiteral(", ")),
               data.sources.value(QStringLiteral("handlers"), devicePath));
     }
 
-    auto *caps = group(tr("Capabilities"));
+    auto *caps = doc.group(tr("Capabilities"));
     int capRows = 0;
     const auto addCapField = [&](const QString &caption, const QString &text, const QString &source) {
-        field(caps, caption, text, source);
+        caps->field(caption, text, source);
         ++capRows;
     };
 
@@ -273,12 +243,10 @@ void InputPage::setSnapshot(const InputProperties &data, const QString &devicePa
     }
 
     if (capRows == 0) {
-        field(caps, tr("Status"),
+        caps->field(tr("Status"),
               evAttr.state == ReadState::Available ? tr("No advertised capabilities") : propertyReadValue(evAttr),
               data.sources.value(QStringLiteral("cap/ev")));
     }
-
-    fieldsReport.alignCaptions();
-    groups_->addStretch();
-    copyText_ = copy.join(QLatin1Char('\n'));
+    return doc;
+}
 }

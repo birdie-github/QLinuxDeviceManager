@@ -1,4 +1,6 @@
 #include "propertiesdialog.h"
+#include "documentpage.h"
+#include "reports/builders.h"
 #include "storagepresentation.h"
 #include "propertytext.h"
 #include "propertypage.h"
@@ -41,16 +43,6 @@ PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent) : QDia
     tabs->addTab(generalPage_, tr("General"));
     driverPage_ = new PropertyFieldsPage(PropertyFieldsPage::Section::Driver, tabs);
     tabs->addTab(driverPage_, tr("Driver"));
-    networkPage_ = new NetworkPage(tabs);
-    bluetoothPage_ = new BluetoothPage(tabs);
-    audioPage_ = new AudioPage(tabs);
-    cameraPage_ = new CameraPage(tabs);
-    displayPage_ = new DisplayPage(tabs);
-    gpuPage_ = new GpuPage(tabs);
-    accelPage_ = new AccelPage(tabs);
-    inputPage_ = new InputPage(tabs);
-    usbPage_ = new UsbPage(tabs);
-    batteryPage_ = new BatteryPage(tabs);
     pciePage_ = new PciePage(tabs);
     storagePage_ = new StoragePage(tabs);
     volumesPage_ = new VolumesPage(tabs);
@@ -228,16 +220,7 @@ void PropertiesDialog::rebuild()
     const auto entries = propertyEntries(snapshot_, removed_);
     rebuildStorage();
     rebuildPcie();
-    rebuildUsb();
-    rebuildBattery();
-    rebuildCamera();
-    rebuildDisplay();
-    rebuildGpu();
-    rebuildAccel();
-    rebuildInput();
-    rebuildAudio();
-    rebuildBluetooth();
-    rebuildNetwork();
+    rebuildReports();
 #ifdef QLDM_HAVE_EFIVARDECODE
     if (efiPage_) {
         const int detailsIndex = tabs_->indexOf(detailsPage_);
@@ -278,83 +261,28 @@ void PropertiesDialog::rebuildResources()
     resourcesPage_->setSnapshot(data);
 }
 
-void PropertiesDialog::rebuildAudio()
+void PropertiesDialog::rebuildReports()
 {
-    const bool applicable = device().category == "audio" || device().subsystem == "sound" || device().subsystem == "hdaudio";
-    setPageVisible(audioPage_, applicable, tr("Audio"), 2);
-    if (applicable) audioPage_->setSnapshot(snapshot_.audio, device().path);
-    else audioPage_->clear();
-}
-
-void PropertiesDialog::rebuildBluetooth()
-{
-    const bool applicable = device().subsystem == "bluetooth" && bluetoothControllerName(device().sysname);
-    setPageVisible(bluetoothPage_, applicable, tr("Bluetooth"), 2);
-    if (applicable) bluetoothPage_->setSnapshot(snapshot_.bluetooth, device().path);
-    else bluetoothPage_->clear();
-}
-
-void PropertiesDialog::rebuildNetwork()
-{
-    const bool applicable = device().subsystem == "net" || device().category == "network";
-    setPageVisible(networkPage_, applicable, tr("Network"), 2);
-    if (applicable) networkPage_->setSnapshot(snapshot_.network, snapshot_.networkState, device().path);
-    else networkPage_->clear();
-}
-
-void PropertiesDialog::rebuildCamera()
-{
-    const CameraProperties &data = snapshot_.camera;
-    setPageVisible(cameraPage_, data.applicable, tr("Camera"), 2);
-    if (data.applicable) cameraPage_->setSnapshot(data, device().path);
-    else cameraPage_->clear();
-}
-
-void PropertiesDialog::rebuildDisplay()
-{
-    const bool applicable = device().subsystem == "drm" && device().sysname.contains('-');
-    setPageVisible(displayPage_, applicable, tr("Display"), 2);
-    if (applicable) displayPage_->setSnapshot(snapshot_.display, snapshot_.monitor, device().path);
-    else displayPage_->clear();
-}
-
-void PropertiesDialog::rebuildGpu()
-{
-    const bool applicable = device().category == "display" && device().subsystem == "pci";
-    setPageVisible(gpuPage_, applicable, tr("GPU"), 2);
-    if (applicable) gpuPage_->setSnapshot(snapshot_.gpu, device().path);
-    else gpuPage_->clear();
-}
-
-void PropertiesDialog::rebuildAccel()
-{
-    const bool applicable = device().category == "accel" || device().subsystem == "accel";
-    setPageVisible(accelPage_, applicable, tr("NPU"), 2);
-    if (applicable) accelPage_->setSnapshot(snapshot_.accel, device());
-    else accelPage_->clear();
-}
-
-void PropertiesDialog::rebuildInput()
-{
-    const bool applicable = device().subsystem == "input" && device().sysname.startsWith(QLatin1String("input"));
-    setPageVisible(inputPage_, applicable, tr("Input"), 2);
-    if (applicable) inputPage_->setSnapshot(snapshot_.input, device().path);
-    else inputPage_->clear();
-}
-
-void PropertiesDialog::rebuildUsb()
-{
-    const UsbPropertyKind kind = usbPropertyKindFor(device());
-    const bool applicable = kind != UsbPropertyKind::None;
-    const int detailsIndex = tabs_->indexOf(detailsPage_);
-    setPageVisible(usbPage_, applicable, usbTabTitle(kind), detailsIndex >= 0 ? detailsIndex : 2);
-    if (applicable) {
-        UsbProperties data = snapshot_.usb;
-        if (data.kind == UsbPropertyKind::None) data.kind = kind;
-        usbPage_->setSnapshot(data, snapshot_.values.value("sysfs/version"),
-                              snapshot_.values.value("sysfs/speed"), device().path);
-    } else {
-        usbPage_->clear();
+    primaryReport_ = transportReport_ = nullptr;
+    const auto reports = DeviceReport::tabs(snapshot_);
+    auto unused = reportPages_;
+    for (const auto &tab : reports) {
+        unused.remove(tab.id);
+        auto *&page = reportPages_[tab.id];
+        if (!page) page = new DocumentPage(tabs_);
+        page->display(tab.build(snapshot_));
+        if (tab.transport) {
+            if (!transportReport_) transportReport_ = page;
+            setPageVisible(page, true, tab.title, tabs_->indexOf(detailsPage_));
+        } else {
+            if (!primaryReport_) primaryReport_ = page;
+            setPageVisible(page, true, tab.title, 2);
+        }
+    }
+    for (auto *page : std::as_const(unused)) {
+        if (tabs_->indexOf(page) < 0) continue;
+        setPageVisible(page, false, {});
+        page->clear();
     }
 }
 
@@ -368,16 +296,6 @@ void PropertiesDialog::rebuildPcie()
     page.pcie = snapshot_.pcie;
     page.pcie.applicable = applicable;
     pciePage_->setSnapshot(page);
-}
-
-void PropertiesDialog::rebuildBattery()
-{
-    const BatteryProperties &data = snapshot_.battery;
-    const bool applicable = device().subsystem == "power_supply" && data.applicable;
-    const bool battery = isPowerSupplyBattery(data, device());
-    setPageVisible(batteryPage_, applicable, battery ? tr("Battery") : tr("Power"), 2);
-    if (applicable) batteryPage_->setSnapshot(data, device().path, battery);
-    else batteryPage_->clear();
 }
 
 void PropertiesDialog::rebuildStorage()
@@ -420,17 +338,9 @@ void PropertiesDialog::selectInitialPage()
         return;
     }
     // Prefer device-function tabs over bus/transport tabs (e.g. Network over PCIe/USB).
-    for (QWidget *page : {static_cast<QWidget *>(networkPage_),
-                          static_cast<QWidget *>(bluetoothPage_),
-                          static_cast<QWidget *>(audioPage_),
-                          static_cast<QWidget *>(cameraPage_),
-                          static_cast<QWidget *>(displayPage_),
-                          static_cast<QWidget *>(gpuPage_),
-                          static_cast<QWidget *>(accelPage_),
-                          static_cast<QWidget *>(inputPage_),
-                          static_cast<QWidget *>(batteryPage_),
+    for (QWidget *page : {static_cast<QWidget *>(primaryReport_),
                           static_cast<QWidget *>(storagePage_),
-                          static_cast<QWidget *>(usbPage_),
+                          static_cast<QWidget *>(transportReport_),
                           static_cast<QWidget *>(pciePage_),
                           static_cast<QWidget *>(resourcesPage_)}) {
         if (page && tabs_->indexOf(page) >= 0) {

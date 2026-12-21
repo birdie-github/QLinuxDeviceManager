@@ -2,6 +2,9 @@
 
 #include "deviceproperties.h"
 #include <QDialog>
+#include <QHash>
+
+class DocumentPage;
 
 class DetailsPage;
 class ResourcesPage;
@@ -10,16 +13,6 @@ class StoragePage;
 class VolumesPage;
 class HealthPage;
 class PciePage;
-class BatteryPage;
-class UsbPage;
-class DisplayPage;
-class GpuPage;
-class AccelPage;
-class InputPage;
-class CameraPage;
-class BluetoothPage;
-class AudioPage;
-class NetworkPage;
 class PropertyFieldsPage;
 class QPlainTextEdit;
 class QLabel;
@@ -49,19 +42,13 @@ private:
     void rebuild();
     void selectInitialPage();
     void setPageVisible(QWidget *page, bool visible, const QString &title, int index = -1);
+    void rebuildReports();
+    QHash<QString, DocumentPage *> reportPages_;
+    DocumentPage *primaryReport_ = nullptr;
+    DocumentPage *transportReport_ = nullptr;
     void rebuildResources();
     void rebuildStorage();
-    void rebuildNetwork();
-    void rebuildBluetooth();
-    void rebuildAudio();
-    void rebuildDisplay();
-    void rebuildGpu();
-    void rebuildAccel();
-    void rebuildInput();
-    void rebuildCamera();
-    void rebuildUsb();
     void rebuildPcie();
-    void rebuildBattery();
     DeviceProperties snapshot_;
 #ifdef QLDM_HAVE_EFIVARDECODE
     QPlainTextEdit *efiPage_ = nullptr;
@@ -74,17 +61,7 @@ private:
     StoragePage *storagePage_ = nullptr;
     VolumesPage *volumesPage_ = nullptr;
     HealthPage *healthPage_ = nullptr;
-    NetworkPage *networkPage_ = nullptr;
-    BluetoothPage *bluetoothPage_ = nullptr;
-    AudioPage *audioPage_ = nullptr;
-    CameraPage *cameraPage_ = nullptr;
-    DisplayPage *displayPage_ = nullptr;
-    GpuPage *gpuPage_ = nullptr;
-    AccelPage *accelPage_ = nullptr;
-    InputPage *inputPage_ = nullptr;
-    UsbPage *usbPage_ = nullptr;
     PciePage *pciePage_ = nullptr;
-    BatteryPage *batteryPage_ = nullptr;
     QPushButton *previous_ = nullptr;
     QPushButton *next_ = nullptr;
     QLabel *wrapNotice_ = nullptr;

@@ -1,53 +1,24 @@
-#include "camerapage.h"
+#include "builders.h"
 #include "cameraproperties.h"
-#include "propertypage.h"
-#include "propertyreport.h"
 #include "propertytext.h"
-#include "reporttable.h"
 
-#include <QApplication>
-#include <QClipboard>
-#include <QGroupBox>
 #include <QJsonArray>
 #include <QLocale>
-#include <QPushButton>
-#include <QVBoxLayout>
 #include <cerrno>
 #include <linux/videodev2.h>
 
-CameraPage::CameraPage(QWidget *parent) : QWidget(parent)
+namespace DeviceReport {
+
+Document camera(const DeviceProperties &snapshot)
 {
-    const auto widgets = setupPropertyPage(this,
-        tr("ℹ️ Driver-reported camera capabilities snapshot"),
-        tr("Queries only: no capture, format changes or measured frame rates. Covers this capture node and "
+    Document doc;
+    doc.heading = tr("ℹ️ Driver-reported camera capabilities snapshot");
+    doc.hint = tr("Queries only: no capture, format changes or measured frame rates. Covers this capture node and "
            "current media pipeline; reported modes do not guarantee throughput or compatibility with simultaneous streams. "
-           "Rows preserve the format, size and frame interval relationship. Reload properties to refresh."),
-        tr("Copy camera properties"));
-    groups_ = widgets.groups;
-    connect(widgets.copyButton, &QPushButton::clicked, this, [this] {
-        QApplication::clipboard()->setText(copyText_);
-    });
-}
-
-void CameraPage::clear()
-{
-    while (QLayoutItem *item = groups_->takeAt(0)) {
-        delete item->widget();
-        delete item;
-    }
-    copyText_.clear();
-}
-
-void CameraPage::setSnapshot(const CameraProperties &data, const QString &devicePath)
-{
-    clear();
-    QStringList copy;
-    PropertyReport fieldsReport(groups_, copy);
-    const auto group = [&](const QString &title) { return fieldsReport.group(title); };
-    const auto field = [&](QGridLayout *form, const QString &caption, const QString &text,
-                           const QString &source = QString()) {
-        fieldsReport.field(form, caption, text, source);
-    };
+           "Rows preserve the format, size and frame interval relationship. Reload properties to refresh.");
+    doc.copyCaption = tr("Copy camera properties");
+    const auto &data = snapshot.camera;
+    const auto &devicePath = snapshot.device.path;
     const auto errorText = [&](int error) {
         if (error == EBUSY) return tr("Device busy");
         if (error == ETIMEDOUT) return tr("Query timed out");
@@ -64,15 +35,15 @@ void CameraPage::setSnapshot(const CameraProperties &data, const QString &device
     const QJsonArray modes = report.value(QStringLiteral("modes")).toArray();
     const QJsonArray controls = report.value(QStringLiteral("controls")).toArray();
 
-    auto *identity = group(tr("Capture device"));
+    auto *identity = doc.group(tr("Capture device"));
     const QString querySource = data.node + QStringLiteral(": VIDIOC_QUERYCAP via libv4l2 native passthrough");
 
     if (report.contains(QStringLiteral("card"))) {
         const QString card = report.value(QStringLiteral("card")).toString().trimmed();
-        field(identity, tr("Device name"), card.isEmpty() ? tr("Unavailable") : card, querySource);
+        identity->field(tr("Device name"), card.isEmpty() ? tr("Unavailable") : card, querySource);
     }
 
-    field(identity, tr("Device node"), data.node.isEmpty() ? tr("Unavailable") : data.node,
+    identity->field(tr("Device node"), data.node.isEmpty() ? tr("Unavailable") : data.node,
           devicePath + QStringLiteral(" / udev devnode; verified sysfs dev and /sys/dev/char binding"));
 
     if (report.contains(QStringLiteral("driver")) || report.contains(QStringLiteral("bus"))) {
@@ -84,7 +55,7 @@ void CameraPage::setSnapshot(const CameraProperties &data, const QString &device
             drvParts.append(ver.isEmpty() ? drv : QStringLiteral("%1 %2").arg(drv, ver));
         if (!bus.isEmpty())
             drvParts.append(bus);
-        field(identity, tr("Driver / Bus"),
+        identity->field(tr("Driver / Bus"),
               drvParts.isEmpty() ? tr("Unavailable") : drvParts.join(QStringLiteral(" · ")), querySource);
     }
 
@@ -97,17 +68,17 @@ void CameraPage::setSnapshot(const CameraProperties &data, const QString &device
         QString capText = nodeCaps.isEmpty() ? tr("None reported") : nodeCaps.join(QStringLiteral(" · "));
         if (!extraCaps.isEmpty())
             capText += tr(" (device also supports: %1)").arg(extraCaps.join(QStringLiteral(", ")));
-        field(identity, tr("Capabilities"), capText, querySource);
+        identity->field(tr("Capabilities"), capText, querySource);
     }
 
     if (data.state.state != ReadState::Available) {
         QString status = data.state.error ? errorText(data.state.error) : propertyReadValue(data.state);
         if (!modes.isEmpty())
             status = tr("Incomplete enumeration: %1").arg(status);
-        field(identity, tr("Query status"), status,
+        identity->field(tr("Query status"), status,
               data.node + QStringLiteral(": read-only capability enumeration; two-second worker wait budget"));
         if (data.state.state == ReadState::PermissionDenied || data.state.error == EACCES || data.state.error == EPERM) {
-            field(identity, tr("Access"),
+            identity->field(tr("Access"),
                   tr("Use a local desktop session with permission to access this camera. "
                      "Check the device node permissions and any sandbox or system policy."));
         }
@@ -162,29 +133,22 @@ void CameraPage::setSnapshot(const CameraProperties &data, const QString &device
             }
         }
         if (anyControls) {
-            auto *ctrlGroup = group(tr("Hardware controls"));
+            auto *ctrlGroup = doc.group(tr("Hardware controls"));
             const QString ctrlSource = data.node + QStringLiteral(": VIDIOC_QUERY_EXT_CTRL / VIDIOC_QUERYMENU (read-only metadata)");
             for (const ControlBucket &bucket : buckets) {
                 if (bucket.items.isEmpty())
                     continue;
-                field(ctrlGroup, bucket.caption, bucket.items.join(QStringLiteral(" · ")),
+                ctrlGroup->field(bucket.caption, bucket.items.join(QStringLiteral(" · ")),
                       ctrlSource + QLatin1Char('\n') + bucket.details.join(QLatin1Char('\n')));
             }
         }
     }
 
-    fieldsReport.alignCaptions();
 
     if (!modes.isEmpty()) {
         const QString title = tr("Format, size and frame rate combinations");
-        auto *box = new QGroupBox(title, groups_->parentWidget());
-        auto *layout = new QVBoxLayout(box);
-        auto *table = new ReportTable(static_cast<int>(modes.size()), 4, box);
         const QStringList headers {tr("Capture queue"), tr("Pixel format"), tr("Resolution / range"), tr("Frame rates / intervals")};
-        table->setHorizontalHeaderLabels(headers);
-        table->setSelectionBehavior(QAbstractItemView::SelectItems);
-        layout->addWidget(table); groups_->addWidget(box);
-        copy.append(QString()); copy.append(title);
+        Table formats(headers);
         const auto fractionText = [](const QJsonArray &f) { return QString::number(f.at(0).toInteger()) + '/' + QString::number(f.at(1).toInteger()); };
         const auto fps = [](const QJsonArray &f) { return static_cast<double>(f.at(1).toInteger()) / static_cast<double>(f.at(0).toInteger()); };
         for (qsizetype index = 0; index < modes.size(); ++index) {
@@ -243,16 +207,13 @@ void CameraPage::setSnapshot(const CameraProperties &data, const QString &device
             copyValues[1] = format;
             const QString source = data.node + ": VIDIOC_ENUM_FMT / VIDIOC_ENUM_FRAMESIZES / VIDIOC_ENUM_FRAMEINTERVALS\n"
                 + tr("Intervals queried only for this pixel format and exact discrete size. Ranges are not expanded.");
-            copy.append(QString()); copy.append(tr("Mode %1").arg(index + 1));
-            for (int column = 0; column < values.size(); ++column) {
-                auto *item = new QTableWidgetItem(values.at(column));
-                item->setToolTip(source); item->setTextAlignment(Qt::AlignLeading | Qt::AlignTop);
-                table->setItem(static_cast<int>(index), column, item);
-                copy.append(headers.at(column) + ": " + copyValues.at(column));
-            }
+            QStringList lines {QString(), tr("Mode %1").arg(index + 1)};
+            for (int column = 0; column < values.size(); ++column)
+                lines.append(headers.at(column) + ": " + copyValues.at(column));
+            formats.rows.append(Row{values, source, lines.join('\n')});
         }
-        table->fitContents();
+        doc.group(title)->table(std::move(formats));
     }
-    groups_->addStretch();
-    copyText_ = copy.join('\n');
+    return doc;
+}
 }

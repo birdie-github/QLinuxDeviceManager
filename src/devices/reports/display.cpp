@@ -1,16 +1,9 @@
-#include "displaypage.h"
+#include "builders.h"
 #include "displayproperties.h"
 #include "monitorproperties.h"
-#include "propertypage.h"
-#include "propertyreport.h"
 #include "propertytext.h"
-#include "reporttable.h"
 
-#include <QApplication>
-#include <QClipboard>
 #include <QLocale>
-#include <QPushButton>
-#include <QVBoxLayout>
 #include <cerrno>
 #include <cmath>
 
@@ -66,50 +59,29 @@ QString formatColorimetry(const QString &raw)
 }
 } // namespace
 
-DisplayPage::DisplayPage(QWidget *parent) : QWidget(parent)
+namespace DeviceReport {
+
+Document display(const DeviceProperties &snapshot)
 {
-    const auto widgets = setupPropertyPage(this,
-        tr("ℹ️ Monitor hardware and display configuration snapshot"),
-        tr("Monitor information is reported by this connector’s cached EDID and kernel mode list; "
+    Document doc;
+    doc.heading = tr("ℹ️ Monitor hardware and display configuration snapshot");
+    doc.hint = tr("Monitor information is reported by this connector’s cached EDID and kernel mode list; "
         "it does not guarantee capabilities. Active settings are shown separately below. Resolution and refresh rate describe the configured physical mode. "
         "Desktop color depth is not the panel or link depth. Scale excludes Qt application scaling. "
         "Wayland scale derived from logical size may include rounding; integer scale is a fallback. "
-        "Reload properties to refresh. Unmatched or ambiguous connector names remain unavailable."),
-        tr("Copy display properties"));
-    groups_ = widgets.groups;
-    connect(widgets.copyButton, &QPushButton::clicked, this, [this] {
-        QApplication::clipboard()->setText(copyText_);
-    });
-}
-
-void DisplayPage::clear()
-{
-    while (QLayoutItem *item = groups_->takeAt(0)) {
-        delete item->widget();
-        delete item;
-    }
-    copyText_.clear();
-}
-
-void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProperties &monitor,
-                              const QString &devicePath)
-{
-    clear();
-    QStringList copy;
-    PropertyReport fieldsReport(groups_, copy);
-    const auto group = [&](const QString &title) { return fieldsReport.group(title); };
-    const auto field = [&](QGridLayout *form, const QString &caption, const QString &text,
-                           const QString &source = QString()) {
-        fieldsReport.field(form, caption, text, source);
-    };
+        "Reload properties to refresh. Unmatched or ambiguous connector names remain unavailable.");
+    doc.copyCaption = tr("Copy display properties");
+    const auto &data = snapshot.display;
+    const auto &monitor = snapshot.monitor;
+    const auto &devicePath = snapshot.device.path;
     const QLocale locale;
 
     if (monitor.applicable) {
         const auto hardwareValue = [&](const QString &key) { return propertyReadValue(monitor.values.value(key)); };
-        const auto hardwareField = [&](QGridLayout *form, const QString &caption, const QString &key) {
-            field(form, caption, hardwareValue(key), monitor.sources.value(key));
+        const auto hardwareField = [&](Section *form, const QString &caption, const QString &key) {
+            form->field(caption, hardwareValue(key), monitor.sources.value(key));
         };
-        auto *identity = group(tr("Panel"));
+        auto *identity = doc.group(tr("Panel"));
         QString descriptorStatus;
         if (monitor.descriptor.state == ReadState::Available) {
             descriptorStatus = monitor.values.contains("warnings") ? tr("Decoded with conformance warnings") : tr("Decoded by libdisplay-info");
@@ -125,10 +97,10 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
         const Attribute edidVersion = monitor.values.value("version");
         if (edidVersion.state == ReadState::Available && monitor.descriptor.state != ReadState::Unsupported)
             descriptorStatus += tr(" (EDID %1)").arg(edidVersion.value);
-        field(identity, tr("Descriptor"), descriptorStatus,
+        identity->field(tr("Descriptor"), descriptorStatus,
               combineSources({monitor.sources.value("descriptor"), monitor.sources.value("version")}));
 
-        const auto addConnectorState = [&](QGridLayout *target) {
+        const auto addConnectorState = [&](Section *target) {
             QStringList connectorParts;
             QStringList connectorSources;
             const Attribute dpmsState = monitor.values.value("dpms");
@@ -150,7 +122,7 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
                 connectorSources.append(monitor.backlight.source);
             }
             if (!connectorParts.isEmpty()) {
-                field(target, tr("Connector state"), connectorParts.join(QStringLiteral(" · ")),
+                target->field(tr("Connector state"), connectorParts.join(QStringLiteral(" · ")),
                       combineSources(connectorSources));
             }
         };
@@ -164,7 +136,7 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
                 makeText = tr("%1 (%2)").arg(make.value, makeCode.value);
             else if (make.state != ReadState::Available && makeCode.state == ReadState::Available)
                 makeText = makeCode.value;
-            field(identity, tr("Manufacturer"), makeText,
+            identity->field(tr("Manufacturer"), makeText,
                   combineSources({monitor.sources.value("manufacturer"), monitor.sources.value("manufacturer_code")}));
 
             const Attribute model = monitor.values.value("model");
@@ -175,7 +147,7 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
                 modelText = tr("%1 (%2)").arg(model.value, product.value);
             else if (model.state != ReadState::Available && product.state == ReadState::Available)
                 modelText = product.value;
-            field(identity, tr("Model"), modelText,
+            identity->field(tr("Model"), modelText,
                   combineSources({monitor.sources.value("model"), monitor.sources.value("product")}));
 
             hardwareField(identity, tr("Serial number"), "serial");
@@ -191,7 +163,7 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
                 else if (parts.size() == 1)
                     dateText = parts[0];
                 if (!dateText.isEmpty())
-                    field(identity, tr("Manufactured"), dateText, monitor.sources.value("manufacture_date"));
+                    identity->field(tr("Manufactured"), dateText, monitor.sources.value("manufacture_date"));
             }
 
             const Attribute size = monitor.values.value("size");
@@ -217,10 +189,10 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
                     sizeText = tr("%1 × %2 cm").arg(dimensions.value(0), dimensions.value(1));
                 }
             }
-            field(identity, tr("Display size"), sizeText, sizeSource);
+            identity->field(tr("Display size"), sizeText, sizeSource);
             if (monitor.values.contains("warnings")) hardwareField(identity, tr("Conformance warnings"), "warnings");
 
-            auto *capabilities = group(tr("Input and capabilities"));
+            auto *capabilities = doc.group(tr("Input and capabilities"));
             const Attribute digital = monitor.values.value("digital");
             const Attribute iface = monitor.values.value("interface");
             const Attribute depth = monitor.values.value("depth");
@@ -235,13 +207,13 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
                 }
                 signalText = signalParts.join(QStringLiteral(" · "));
             }
-            field(capabilities, tr("Signal"), signalText,
+            capabilities->field(tr("Signal"), signalText,
                   combineSources({monitor.sources.value("digital"), monitor.sources.value("interface"),
                                   monitor.sources.value("depth")}));
 
             const Attribute encodings = monitor.values.value("color_encodings");
             if (encodings.state == ReadState::Available) {
-                field(capabilities, tr("Color encodings"),
+                capabilities->field(tr("Color encodings"),
                       encodings.value.split('\n', Qt::SkipEmptyParts).join(QStringLiteral(", ")),
                       monitor.sources.value("color_encodings"));
             }
@@ -269,7 +241,7 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
                 }
             }
             if (!syncParts.isEmpty()) {
-                field(capabilities, tr("Sync and clock"), syncParts.join(QStringLiteral(" · ")),
+                capabilities->field(tr("Sync and clock"), syncParts.join(QStringLiteral(" · ")),
                       combineSources({monitor.sources.value("range_vert"), monitor.sources.value("range_horiz"),
                                       monitor.sources.value("max_pixel_clock")}));
             }
@@ -291,7 +263,7 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
                 }
             }
             if (!featureParts.isEmpty()) {
-                field(capabilities, tr("Features"), featureParts.join(QStringLiteral(" · ")),
+                capabilities->field(tr("Features"), featureParts.join(QStringLiteral(" · ")),
                       combineSources({monitor.sources.value("dpms_caps"), monitor.sources.value("misc_features")}));
             }
 
@@ -317,7 +289,7 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
                         : tr("DSC 1.2a (%1 bpc)").arg(depths.join(QStringLiteral("/"))));
                 }
                 if (!hdmiParts.isEmpty())
-                    field(capabilities, tr("HDMI capabilities"), hdmiParts.join(QStringLiteral(" · ")),
+                    capabilities->field(tr("HDMI capabilities"), hdmiParts.join(QStringLiteral(" · ")),
                           monitor.sources.value("hdmi"));
             }
 
@@ -330,11 +302,11 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
                 || colorimetry.state == ReadState::Available
                 || monitor.hdr.hasStaticMetadata || monitor.hdr.hdr10Plus || monitor.hdr.dolbyVision;
             if (hasColorOrHdr) {
-                auto *colorGroup = group(tr("Color and HDR"));
+                auto *colorGroup = doc.group(tr("Color and HDR"));
                 if (gamma.state == ReadState::Available) {
                     bool ok = false;
                     const double value = gamma.value.toDouble(&ok);
-                    field(colorGroup, tr("Gamma"), ok ? locale.toString(value, 'f', 2) : gamma.value,
+                    colorGroup->field(tr("Gamma"), ok ? locale.toString(value, 'f', 2) : gamma.value,
                           monitor.sources.value("gamma"));
                 }
                 if (monitor.chromaticity.hasPrimaries || monitor.chromaticity.hasWhitePoint) {
@@ -350,7 +322,7 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
                     }
                     if (monitor.chromaticity.hasWhitePoint)
                         coords.append(fmt(QStringLiteral("W"), monitor.chromaticity.whiteX, monitor.chromaticity.whiteY));
-                    field(colorGroup, tr("Chromaticity (CIE 1931)"), coords.join(QStringLiteral(" · ")),
+                    colorGroup->field(tr("Chromaticity (CIE 1931)"), coords.join(QStringLiteral(" · ")),
                           monitor.sources.value("chromaticity"));
 
                     MonitorGamutCoverage gamut;
@@ -360,13 +332,13 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
                                  locale.toString(gamut.dciP3, 'f', 1),
                                  locale.toString(gamut.adobeRgb, 'f', 1),
                                  locale.toString(gamut.bt2020, 'f', 1));
-                        field(colorGroup, tr("Estimated gamut"), gamutText,
+                        colorGroup->field(tr("Estimated gamut"), gamutText,
                               combineSources({monitor.sources.value("chromaticity"),
                                   tr("CIE 1931 xy primary triangle intersection computed from EDID-reported primaries; not a colorimeter measurement.")}));
                     }
                 }
                 if (colorimetry.state == ReadState::Available) {
-                    field(colorGroup, tr("Colorimetry"), formatColorimetry(colorimetry.value),
+                    colorGroup->field(tr("Colorimetry"), formatColorimetry(colorimetry.value),
                           monitor.sources.value("colorimetry"));
                 }
                 QStringList hdrFormats;
@@ -403,15 +375,15 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
                         lumParts.append(tr("%1 cd/m² max frame-avg").arg(formatLuminance(monitor.hdr.maxFrameAvgLuminance)));
                     hdrSections.append(tr("Luminance: %1").arg(lumParts.join(QStringLiteral(", "))));
                 }
-                field(colorGroup, tr("HDR"), hdrSections.join(QStringLiteral(" · ")),
+                colorGroup->field(tr("HDR"), hdrSections.join(QStringLiteral(" · ")),
                       monitor.sources.value("hdr", monitor.sources.value("descriptor")));
             }
 
             if (monitor.audio.basicAudio || !monitor.audio.speakers.isEmpty() || !monitor.audio.formats.isEmpty()) {
-                auto *audioGroup = group(tr("Audio"));
+                auto *audioGroup = doc.group(tr("Audio"));
                 const QString audioSource = monitor.sources.value("audio");
                 if (!monitor.audio.speakers.isEmpty())
-                    field(audioGroup, tr("Speakers"), formatSpeakerLayout(monitor.audio.speakers), audioSource);
+                    audioGroup->field(tr("Speakers"), formatSpeakerLayout(monitor.audio.speakers), audioSource);
                 if (!monitor.audio.formats.isEmpty()) {
                     QStringList lines;
                     for (const MonitorAudioFormat &fmt : monitor.audio.formats) {
@@ -429,9 +401,9 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
                     }
                     if (monitor.audio.truncated)
                         lines.append(tr("Only the first 64 audio descriptors are shown."));
-                    field(audioGroup, tr("Formats"), lines.join('\n'), audioSource);
+                    audioGroup->field(tr("Formats"), lines.join('\n'), audioSource);
                 } else if (monitor.audio.basicAudio) {
-                    field(audioGroup, tr("Formats"), tr("Basic Audio (2-channel L-PCM)"), audioSource);
+                    audioGroup->field(tr("Formats"), tr("Basic Audio (2-channel L-PCM)"), audioSource);
                 }
             }
         } else {
@@ -439,11 +411,9 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
         }
 
         if (!monitor.timings.isEmpty()) {
-            auto *advertised = group(tr("EDID advertised timings"));
+            auto *advertised = doc.group(tr("EDID advertised timings"));
             const QStringList headers {tr("Resolution"), tr("Refresh"), tr("Origin"), tr("Designation")};
-            auto *table = new ReportTable(monitor.timings.size(), headers.size(), advertised->parentWidget());
-            table->setHorizontalHeaderLabels(headers);
-            copy.append(headers.join('\t'));
+            Table timings(headers);
             for (int row = 0; row < monitor.timings.size(); ++row) {
                 const auto &timing = monitor.timings.at(row);
                 QString origin;
@@ -460,29 +430,24 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
                     ? tr("%1 Hz").arg(locale.toString(timing.refreshHz, 'f', 2)) : tr("Unavailable");
                 const QStringList cells {resolution, rate, origin,
                     timing.preferred ? tr("Preferred") : timing.native ? tr("Native") : QString()};
-                for (int column = 0; column < cells.size(); ++column)
-                    table->setItem(row, column, new QTableWidgetItem(cells.at(column)));
-                copy.append(cells.join('\t'));
+                timings.rows.append(Row{cells, {}, {}});
             }
-            advertised->addWidget(table, advertised->rowCount(), 0, 1, 2);
-            field(advertised, tr("Scope"), tr("Detailed timings and CTA video codes from cached EDID. "
+            advertised->table(std::move(timings));
+            advertised->field(tr("Scope"), tr("Detailed timings and CTA video codes from cached EDID. "
                 "CTA video code rates are reference rates. Interlaced entries show field rate. "
                 "Decoding CTA video codes requires libdisplay-info."));
             if (monitor.timingsTruncated)
-                field(advertised, tr("Status"), tr("Only the first 256 advertised timings are shown."));
+                advertised->field(tr("Status"), tr("Only the first 256 advertised timings are shown."));
         }
-        auto *reportedModes = group(tr("Kernel-reported modes"));
+        auto *reportedModes = doc.group(tr("Kernel-reported modes"));
         hardwareField(reportedModes, tr("Mode names"), "modes");
-        field(reportedModes, tr("Scope"), tr("Cached mode names; refresh rates are not exposed here. "
+        reportedModes->field(tr("Scope"), tr("Cached mode names; refresh rates are not exposed here. "
             "The list may include driver additions or restrictions and does not guarantee monitor capabilities."), monitor.sources.value("modes"));
     }
     if (data.status.state == ReadState::Available && data.status.value == "disconnected") {
-        auto *session = group(tr("Desktop session"));
-        field(session, tr("Configuration"), tr("Disconnected"), data.sources.value("configuration"));
-        fieldsReport.alignCaptions();
-        groups_->addStretch();
-        copyText_ = copy.join('\n');
-        return;
+        auto *session = doc.group(tr("Desktop session"));
+        session->field(tr("Configuration"), tr("Disconnected"), data.sources.value("configuration"));
+        return doc;
     }
     const auto raw = [&](const QString &key) {
         return data.status.state == ReadState::Available ? data.values.value(key) : Attribute {data.status.state, {}, data.status.error};
@@ -510,23 +475,22 @@ void DisplayPage::setSnapshot(const DisplayProperties &data, const MonitorProper
         }
         return value.value;
     };
-    auto *session = group(tr("Desktop session"));
-    field(session, tr("Backend"), data.backend.isEmpty() ? tr("Unavailable") : data.backend);
-    field(session, tr("Output"), data.output.isEmpty() ? tr("Unavailable") : data.output,
+    auto *session = doc.group(tr("Desktop session"));
+    session->field(tr("Backend"), data.backend.isEmpty() ? tr("Unavailable") : data.backend);
+    session->field(tr("Output"), data.output.isEmpty() ? tr("Unavailable") : data.output,
         data.sources.value("output", devicePath));
-    field(session, tr("Configuration"), data.status.state == ReadState::Available
+    session->field(tr("Configuration"), data.status.state == ReadState::Available
         ? (data.status.value == "inactive" ? tr("No active mode") : tr("Reported by desktop server"))
         : propertyReadValue(data.status), data.sources.value("configuration", tr("Read-only session query. Unavailable can mean missing runtime libraries, "
             "an output not exposed by this session, or a protocol without usable output names.")));
-    auto *mode = group(tr("Active display mode"));
-    field(mode, tr("Resolution"), formatted("resolution"), data.sources.value("resolution"));
-    field(mode, tr("Desktop color depth"), formatted("depth"), data.sources.value("depth"));
-    field(mode, tr("Refresh rate"), formatted("refresh"), data.sources.value("refresh"));
-    auto *transform = group(tr("Orientation and scale"));
-    field(transform, tr("Rotation"), formatted("rotation"), data.sources.value("rotation"));
-    field(transform, tr("Reflection"), formatted("reflection"), data.sources.value("reflection"));
-    field(transform, tr("Output scale"), formatted("scale"), data.sources.value("scale"));
-    fieldsReport.alignCaptions();
-    groups_->addStretch();
-    copyText_ = copy.join('\n');
+    auto *mode = doc.group(tr("Active display mode"));
+    mode->field(tr("Resolution"), formatted("resolution"), data.sources.value("resolution"));
+    mode->field(tr("Desktop color depth"), formatted("depth"), data.sources.value("depth"));
+    mode->field(tr("Refresh rate"), formatted("refresh"), data.sources.value("refresh"));
+    auto *transform = doc.group(tr("Orientation and scale"));
+    transform->field(tr("Rotation"), formatted("rotation"), data.sources.value("rotation"));
+    transform->field(tr("Reflection"), formatted("reflection"), data.sources.value("reflection"));
+    transform->field(tr("Output scale"), formatted("scale"), data.sources.value("scale"));
+    return doc;
+}
 }

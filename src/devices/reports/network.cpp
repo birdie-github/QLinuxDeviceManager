@@ -1,13 +1,7 @@
-#include "networkpage.h"
-#include "propertypage.h"
-#include "propertyreport.h"
+#include "builders.h"
 #include "propertytext.h"
 
-#include <QApplication>
-#include <QClipboard>
 #include <QLocale>
-#include <QPushButton>
-#include <QVBoxLayout>
 #include <cerrno>
 #include <linux/ethtool.h>
 
@@ -95,40 +89,19 @@ QString assignTypeTag(const Attribute &assignmentType)
 }
 } // namespace
 
-NetworkPage::NetworkPage(QWidget *parent) : QWidget(parent)
+namespace DeviceReport {
+
+Document network(const DeviceProperties &snapshot)
 {
-    const auto widgets = setupPropertyPage(this,
-        tr("ℹ️ Network interface snapshot"),
-        tr("Addresses belong to the application's network namespace. Reload properties to refresh. "
+    Document doc;
+    doc.heading = tr("ℹ️ Network interface snapshot");
+    doc.hint = tr("Addresses belong to the application's network namespace. Reload properties to refresh. "
         "Hardware MAC is the permanent address reported by the driver. When the active MAC differs "
-        "from the hardware MAC, both addresses are shown separately."),
-        tr("Copy network properties"));
-    groups_ = widgets.groups;
-    connect(widgets.copyButton, &QPushButton::clicked, this, [this] {
-        QApplication::clipboard()->setText(copyText_);
-    });
-}
-
-void NetworkPage::clear()
-{
-    while (QLayoutItem *item = groups_->takeAt(0)) {
-        delete item->widget();
-        delete item;
-    }
-    copyText_.clear();
-}
-
-void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
-                              const Attribute &state, const QString &devicePath)
-{
-    clear();
-    QStringList copy;
-    PropertyReport fieldsReport(groups_, copy);
-    const auto group = [&](const QString &title) { return fieldsReport.group(title); };
-    const auto field = [&](QGridLayout *form, const QString &caption, const QString &text,
-                           const QString &source = QString()) {
-        fieldsReport.field(form, caption, text, source);
-    };
+        "from the hardware MAC, both addresses are shown separately.");
+    doc.copyCaption = tr("Copy network properties");
+    const auto &interfaces = snapshot.network;
+    const auto &state = snapshot.networkState;
+    const auto &devicePath = snapshot.device.path;
     const auto ethernetValue = [&](const Attribute &value) {
         if (value.state == ReadState::Unsupported) return tr("Query unsupported by the kernel/device");
         if (value.state == ReadState::Error) {
@@ -140,8 +113,8 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
         return propertyReadValue(value);
     };
     if (interfaces.isEmpty()) {
-        auto *form = group(tr("Network interfaces"));
-        field(form, tr("Interfaces"), state.state == ReadState::Available
+        auto *form = doc.group(tr("Network interfaces"));
+        form->field(tr("Interfaces"), state.state == ReadState::Available
             ? tr("No network interfaces observed") : propertyReadValue(state), devicePath);
     }
     const QLocale locale;
@@ -153,10 +126,10 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
         if (wireless.applicable) {
             const WirelessHardwareInfo &hw = wireless.hardware;
             if (hw.present || !hw.regAlpha2.isEmpty() || hw.rfkillPresent) {
-                auto *hwForm = group(tr("%1 — Wireless hardware").arg(interface.name));
+                auto *hwForm = doc.group(tr("%1 — Wireless hardware").arg(interface.name));
                 const QString standards = wirelessHardwareStandardsText(hw);
                 if (!standards.isEmpty())
-                    field(hwForm, tr("Standards"), standards, hw.source);
+                    hwForm->field(tr("Standards"), standards, hw.source);
                 if (hw.antennasTx > 0 || hw.antennasRx > 0) {
                     const QString mimo = hw.antennasTx > 0 && hw.antennasRx > 0
                         ? tr("%1×%2 MIMO").arg(hw.antennasTx).arg(hw.antennasRx)
@@ -166,18 +139,18 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                             .arg(hw.antennaMaskTx, 0, 16).arg(hw.antennaMaskRx, 0, 16),
                         hw.source
                     });
-                    field(hwForm, tr("Antennas"), mimo, tip);
+                    hwForm->field(tr("Antennas"), mimo, tip);
                 }
                 if (!hw.supportedModes.isEmpty()) {
                     QStringList modeSources;
                     if (!hw.ciphers.isEmpty())
                         modeSources.append(tr("Supported cipher suites: %1").arg(hw.ciphers.join(QStringLiteral(", "))) + QLatin1Char('\n'));
                     modeSources.append(hw.source);
-                    field(hwForm, tr("Modes"), hw.supportedModes.join(QStringLiteral(", ")), combineSources(modeSources));
+                    hwForm->field(tr("Modes"), hw.supportedModes.join(QStringLiteral(", ")), combineSources(modeSources));
                 }
                 const QString reg = wirelessRegulatoryText(hw);
                 if (!reg.isEmpty())
-                    field(hwForm, tr("Regulatory"), reg, hw.regSource);
+                    hwForm->field(tr("Regulatory"), reg, hw.regSource);
                 const QString rfkill = wirelessRfkillText(hw);
                 if (!rfkill.isEmpty()) {
                     const QString rfTip = combineSources({
@@ -187,11 +160,11 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                         hw.rfkillSource + QStringLiteral("/soft"),
                         hw.rfkillSource + QStringLiteral("/hard")
                     });
-                    field(hwForm, tr("RFKill"), rfkill, rfTip);
+                    hwForm->field(tr("RFKill"), rfkill, rfTip);
                 }
             }
 
-            auto *form = group(tr("%1 — Wireless connection").arg(interface.name));
+            auto *form = doc.group(tr("%1 — Wireless connection").arg(interface.name));
             const auto attr = [&](const char *key) { return wireless.values.value(QLatin1String(key)); };
             const auto src = [&](const char *key) {
                 QString s = wireless.sources.value(QLatin1String(key));
@@ -219,7 +192,7 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                 statusParts.append(wirelessPropertyText(QLatin1String(secKey), attr(secKey)));
                 statusSources.append(src(secKey));
             }
-            field(form, tr("Status"),
+            form->field(tr("Status"),
                   statusParts.isEmpty() ? tr("Unavailable") : statusParts.join(QStringLiteral(" · ")),
                   combineSources(statusSources));
 
@@ -234,7 +207,7 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                 netSources.append(src("bssid"));
             }
             if (!netParts.isEmpty()) {
-                field(form, hotspot ? tr("Hotspot") : tr("Network"),
+                form->field(hotspot ? tr("Hotspot") : tr("Network"),
                       netParts.join(QStringLiteral(" · ")), combineSources(netSources));
             }
 
@@ -253,14 +226,14 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                 radioSources.append(src("txpower"));
             }
             if (!radioParts.isEmpty())
-                field(form, tr("Radio"), radioParts.join(QStringLiteral(" · ")), combineSources(radioSources));
+                form->field(tr("Radio"), radioParts.join(QStringLiteral(" · ")), combineSources(radioSources));
 
             // Signal (dBm or quality %) — hidden if unavailable/not applicable.
             if (!hotspot) {
                 if (attr("signal").state == ReadState::Available) {
-                    field(form, tr("Signal"), wirelessPropertyText(QStringLiteral("signal"), attr("signal")), src("signal"));
+                    form->field(tr("Signal"), wirelessPropertyText(QStringLiteral("signal"), attr("signal")), src("signal"));
                 } else if (attr("quality").state == ReadState::Available) {
-                    field(form, tr("Signal"), wirelessPropertyText(QStringLiteral("quality"), attr("quality")), src("quality"));
+                    form->field(tr("Signal"), wirelessPropertyText(QStringLiteral("quality"), attr("quality")), src("quality"));
                 }
 
                 // Link rates: combined 2-line TX / RX field with PHY standard, MCS and spatial streams.
@@ -293,13 +266,13 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                     rateSources.append(src("nmrate"));
                 }
                 if (!rateLines.isEmpty())
-                    field(form, tr("Link rates"), rateLines.join('\n'), combineSources(rateSources));
+                    form->field(tr("Link rates"), rateLines.join('\n'), combineSources(rateSources));
             }
         }
 
         // 2. Ethernet link and hardware capabilities
         if (ethernet.applicable) {
-            auto *form = group(tr("%1 — Ethernet link").arg(interface.name));
+            auto *form = doc.group(tr("%1 — Ethernet link").arg(interface.name));
             const QString source = interface.path + '\n' + ethernet.source;
             const bool disconnected = ethernet.carrier.state == ReadState::Available && ethernet.carrier.value == "0";
 
@@ -327,7 +300,7 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                 if (ethernet.autoneg.value == "1") statusParts.append(tr("Autoneg on"));
                 else if (ethernet.autoneg.value == "0") statusParts.append(tr("Autoneg off"));
             }
-            field(form, tr("Status"), statusParts.join(QStringLiteral(" · ")),
+            form->field(tr("Status"), statusParts.join(QStringLiteral(" · ")),
                   combineSources({source,
                                   tr("Driver-reported operational speed, not measured throughput; it may be forced when autonegotiation is disabled.")}));
 
@@ -348,23 +321,23 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                 QStringList portSources;
                 if (!portTip.isEmpty()) portSources.append(portTip.join('\n') + QLatin1Char('\n'));
                 portSources.append(source + QStringLiteral(" (LINKINFO_GET)"));
-                field(form, tr("Port"), portParts.join(QStringLiteral(" · ")), combineSources(portSources));
+                form->field(tr("Port"), portParts.join(QStringLiteral(" · ")), combineSources(portSources));
             }
 
             // Supported modes (summarized inline, full kernel bitmask in tooltip)
             if (ethernet.supportedModes.state == ReadState::Available) {
                 const QString raw = ethernet.supportedModes.value.split('\n', Qt::SkipEmptyParts).join(QStringLiteral(", "));
-                field(form, tr("Supported"), summarizeEthernetLinkModes(ethernet.supportedModes.value),
+                form->field(tr("Supported"), summarizeEthernetLinkModes(ethernet.supportedModes.value),
                       combineSources({tr("All kernel-reported supported modes: %1").arg(raw) + QLatin1Char('\n'),
                                       source + QStringLiteral(" (LINKMODES_GET)")}));
             } else if (ethernet.supportedModes.state != ReadState::NotApplicable) {
-                field(form, tr("Supported"), ethernetValue(ethernet.supportedModes), source);
+                form->field(tr("Supported"), ethernetValue(ethernet.supportedModes), source);
             }
 
             // Partner advertised modes (shown when connected and available)
             if (!disconnected && ethernet.partnerModes.state == ReadState::Available) {
                 const QString raw = ethernet.partnerModes.value.split('\n', Qt::SkipEmptyParts).join(QStringLiteral(", "));
-                field(form, tr("Partner"), summarizeEthernetLinkModes(ethernet.partnerModes.value),
+                form->field(tr("Partner"), summarizeEthernetLinkModes(ethernet.partnerModes.value),
                       combineSources({tr("All link-partner advertised modes: %1").arg(raw) + QLatin1Char('\n'),
                                       source + QStringLiteral(" (LINKMODES_GET)")}));
             }
@@ -375,7 +348,7 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                 || ethernet.channelsPresent || ethernet.ringsPresent || !offloads.isEmpty()
                 || ethernet.ptpPresent || ethernet.modulePresent;
             if (hasHwCaps) {
-                auto *capForm = group(tr("%1 — Hardware capabilities").arg(interface.name));
+                auto *capForm = doc.group(tr("%1 — Hardware capabilities").arg(interface.name));
                 if (ethernet.wolPresent) {
                     const QStringList enabled = formatWolModes(ethernet.wolEnabled);
                     const QStringList supported = formatWolModes(ethernet.wolSupported);
@@ -386,7 +359,7 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                     if (!supported.isEmpty())
                         wolSources.append(tr("Supported Wake-on-LAN modes: %1").arg(supported.join(QStringLiteral(", "))) + QLatin1Char('\n'));
                     wolSources.append(source + QStringLiteral(" (WOL_GET)"));
-                    field(capForm, tr("Wake-on-LAN"), wolText, combineSources(wolSources));
+                    capForm->field(tr("Wake-on-LAN"), wolText, combineSources(wolSources));
                 }
 
                 if (ethernet.pausePresent || ethernet.eeePresent) {
@@ -413,7 +386,7 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                     QStringList feSources;
                     if (!feTip.isEmpty()) feSources.append(feTip.join('\n') + QLatin1Char('\n'));
                     feSources.append(source + QStringLiteral(" (PAUSE_GET / EEE_GET)"));
-                    field(capForm, tr("Flow and EEE"), feParts.join(QStringLiteral(" · ")), combineSources(feSources));
+                    capForm->field(tr("Flow and EEE"), feParts.join(QStringLiteral(" · ")), combineSources(feSources));
                 }
 
                 if (ethernet.channelsPresent || ethernet.ringsPresent) {
@@ -446,12 +419,12 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                         QStringList qSources;
                         if (!qTip.isEmpty()) qSources.append(qTip.join('\n') + QLatin1Char('\n'));
                         qSources.append(source + QStringLiteral(" (CHANNELS_GET / RINGS_GET)"));
-                        field(capForm, tr("Queues"), qParts.join(QStringLiteral(" · ")), combineSources(qSources));
+                        capForm->field(tr("Queues"), qParts.join(QStringLiteral(" · ")), combineSources(qSources));
                     }
                 }
 
                 if (!offloads.isEmpty()) {
-                    field(capForm, tr("Offloads"), offloads,
+                    capForm->field(tr("Offloads"), offloads,
                           combineSources({tr("All active ethtool features: %1").arg(ethernet.activeFeatures.join(QStringLiteral(", "))) + QLatin1Char('\n'),
                                           source + QStringLiteral(" (FEATURES_GET)")}));
                 }
@@ -469,7 +442,7 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                     QStringList ptpSources;
                     if (!ptpTip.isEmpty()) ptpSources.append(ptpTip.join(QStringLiteral(" · ")) + QLatin1Char('\n'));
                     ptpSources.append(ethernet.ptpSource);
-                    field(capForm, tr("PTP clock"), formatEthernetPtpSummary(ethernet), combineSources(ptpSources));
+                    capForm->field(tr("PTP clock"), formatEthernetPtpSummary(ethernet), combineSources(ptpSources));
                 }
 
                 if (ethernet.modulePresent) {
@@ -484,14 +457,14 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                     if (ethernet.moduleEepromPermissionDenied)
                         modTip.append(tr("Module EEPROM contents require elevated permissions to read."));
                     QStringList modSources {modTip.join(QLatin1Char('\n')) + QLatin1Char('\n'), ethernet.moduleSource};
-                    field(capForm, tr("Transceiver module"), formatEthernetModuleSummary(ethernet),
+                    capForm->field(tr("Transceiver module"), formatEthernetModuleSummary(ethernet),
                           combineSources(modSources));
                 }
             }
         }
 
         // 3. Link and addresses (MAC, MTU, CIDR IPv4/IPv6)
-        auto *link = group(tr("%1 — Link and addresses").arg(interface.name));
+        auto *link = doc.group(tr("%1 — Link and addresses").arg(interface.name));
         const bool noMac = interface.linkType.state == ReadState::Available && interface.linkType.value != "1";
         if (!noMac) {
             const Attribute &current = interface.currentAddress;
@@ -501,30 +474,30 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
 
             if (current.state == ReadState::Available && permanent.state == ReadState::Available) {
                 if (current.value.compare(permanent.value, Qt::CaseInsensitive) == 0) {
-                    field(link, tr("MAC address"), tr("%1 (permanent)").arg(current.value), macSources);
+                    link->field(tr("MAC address"), tr("%1 (permanent)").arg(current.value), macSources);
                 } else {
                     const QString reason = tag.isEmpty() ? tr("overridden") : tag;
-                    field(link, tr("Current MAC address"), tr("%1 (%2)").arg(current.value, reason),
+                    link->field(tr("Current MAC address"), tr("%1 (%2)").arg(current.value, reason),
                           interface.path + "/address; " + interface.path + "/addr_assign_type");
-                    field(link, tr("Hardware MAC address"), permanent.value,
+                    link->field(tr("Hardware MAC address"), permanent.value,
                           tr("Driver permanent address: ETHTOOL_GPERMADDR"));
                 }
             } else if (current.state == ReadState::Available) {
                 const QString text = tag.isEmpty() ? current.value : tr("%1 (%2)").arg(current.value, tag);
-                field(link, tr("MAC address"), text,
+                link->field(tr("MAC address"), text,
                       combineSources({tr("Permanent hardware MAC was not reported by ETHTOOL_GPERMADDR."), macSources}));
             } else {
-                field(link, tr("MAC address"), propertyReadValue(current), macSources);
+                link->field(tr("MAC address"), propertyReadValue(current), macSources);
             }
         }
 
-        field(link, tr("MTU"), propertyReadValue(interface.mtu), interface.path + "/mtu");
+        link->field(tr("MTU"), propertyReadValue(interface.mtu), interface.path + "/mtu");
         if (!ethernet.applicable && ethernet.scope.state != ReadState::NotApplicable)
-            field(link, tr("Ethernet details"), ethernetValue(ethernet.scope), ethernet.source);
+            link->field(tr("Ethernet details"), ethernetValue(ethernet.scope), ethernet.source);
 
         const QString ipSource = tr("getifaddrs: application network namespace");
         if (interface.addresses.isEmpty()) {
-            field(link, tr("IP addresses"), interface.addressState.state == ReadState::Available
+            link->field(tr("IP addresses"), interface.addressState.state == ReadState::Available
                 ? tr("None assigned") : propertyReadValue(interface.addressState), ipSource);
         } else {
             for (const NetworkAddress &address : interface.addresses) {
@@ -532,13 +505,12 @@ void NetworkPage::setSnapshot(const QVector<NetworkProperties> &interfaces,
                 QStringList addrSources {ipSource};
                 if (address.netmask.state == ReadState::Available && !address.netmask.value.isEmpty())
                     addrSources.prepend(tr("Netmask: %1").arg(address.netmask.value));
-                field(link, address.family == "IPv4" ? tr("IPv4 address") : tr("IPv6 address"),
+                link->field(address.family == "IPv4" ? tr("IPv4 address") : tr("IPv6 address"),
                       formatted, combineSources(addrSources));
             }
         }
     }
     // Match System Information: one font-derived caption width across sections.
-    fieldsReport.alignCaptions();
-    groups_->addStretch();
-    copyText_ = copy.join('\n');
+    return doc;
+}
 }

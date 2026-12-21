@@ -1,0 +1,42 @@
+#include "document.h"
+#include <QCoreApplication>
+
+namespace DeviceReport {
+namespace {
+void appendContent(QStringList &lines, const Content &content)
+{
+    for (const auto &item : content.items) {
+        if (const auto *field = std::get_if<Field>(&item)) {
+            lines.append(field->caption.isEmpty() ? field->value : field->caption + ": " + field->value);
+            if (!field->copySource.isEmpty())
+                lines.append(QCoreApplication::translate("PropertiesDialog", "Source: %1").arg(field->copySource));
+        } else {
+            const auto &table = std::get<Table>(item);
+            if (!table.title.isEmpty()) lines.append(table.title);
+            lines.append(table.headers.join('\t'));
+            for (const auto &row : table.rows)
+                lines.append(row.copyText.isEmpty() ? row.cells.join('\t') : row.copyText);
+            if (!table.copySource.isEmpty())
+                lines.append(QCoreApplication::translate("PropertiesDialog", "Source: %1").arg(table.copySource));
+        }
+    }
+}
+}
+
+QString Document::text() const
+{
+    QStringList lines = preamble;
+    for (const auto &section : sections) {
+        if (!lines.isEmpty()) lines.append(QString());
+        lines.append(section.title);
+        appendContent(lines, section);
+        for (const auto &record : section.records) {
+            lines.append('\n' + record.title);
+            appendContent(lines, record.body);
+        }
+        if (!section.footer.isEmpty()) lines.append(section.footer);
+    }
+    if (!copyFooter.isEmpty()) lines.append(copyFooter);
+    return lines.join('\n');
+}
+}

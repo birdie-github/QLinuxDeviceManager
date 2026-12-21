@@ -1,14 +1,8 @@
-#include "accelpage.h"
+#include "builders.h"
 #include "accelproperties.h"
-#include "propertypage.h"
-#include "propertyreport.h"
 #include "propertytext.h"
 
-#include <QApplication>
-#include <QClipboard>
 #include <QLocale>
-#include <QPushButton>
-#include <QVBoxLayout>
 #include <cmath>
 
 namespace {
@@ -40,47 +34,23 @@ QString readString(const QHash<QString, Attribute> &map, const QString &key)
 }
 } // namespace
 
-AccelPage::AccelPage(QWidget *parent) : QWidget(parent)
-{
-    const auto widgets = setupPropertyPage(this,
-        tr("ℹ️ NPU and compute accelerator hardware snapshot"),
-        tr("Hardware metadata is read from kernel sysfs and read-only /dev/accel/accel* ioctls. "
-           "No workloads are submitted and no power or frequency limits are modified. Reload properties to refresh."),
-        tr("Copy NPU properties"));
-    groups_ = widgets.groups;
-    connect(widgets.copyButton, &QPushButton::clicked, this, [this] {
-        QApplication::clipboard()->setText(copyText_);
-    });
-}
+namespace DeviceReport {
 
-void AccelPage::clear()
+Document accel(const DeviceProperties &snapshot)
 {
-    while (QLayoutItem *item = groups_->takeAt(0)) {
-        delete item->widget();
-        delete item;
-    }
-    copyText_.clear();
-}
-
-void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
-{
-    clear();
-    QStringList copy;
-    PropertyReport fieldsReport(groups_, copy);
-    const auto group = [&](const QString &title) { return fieldsReport.group(title); };
-    const auto field = [&](QGridLayout *form, const QString &caption, const QString &text,
-                           const QString &source = QString()) {
-        fieldsReport.field(form, caption, text, source);
-    };
+    Document doc;
+    doc.heading = tr("ℹ️ NPU and compute accelerator hardware snapshot");
+    doc.hint = tr("Hardware metadata is read from kernel sysfs and read-only /dev/accel/accel* ioctls. "
+           "No workloads are submitted and no power or frequency limits are modified. Reload properties to refresh.");
+    doc.copyCaption = tr("Copy NPU properties");
+    const auto &data = snapshot.accel;
+    const auto &device = snapshot.device;
     const QLocale locale;
 
-    auto *overview = group(tr("Accelerator"));
+    auto *overview = doc.group(tr("Accelerator"));
     if (!data.applicable) {
-        field(overview, tr("Status"), tr("Unavailable"), device.path);
-        fieldsReport.alignCaptions();
-        groups_->addStretch();
-        copyText_ = copy.join(QLatin1Char('\n'));
-        return;
+        overview->field(tr("Status"), tr("Unavailable"), device.path);
+        return doc;
     }
 
     // 1. Device node(s)
@@ -93,9 +63,9 @@ void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
                                  : tr("%1 (%2)").arg(node.devNode, node.devNumber));
             nodeSources.append(node.sysPath);
         }
-        field(overview, tr("Device node"), nodeTexts.join(QStringLiteral(", ")), combineSources(nodeSources));
+        overview->field(tr("Device node"), nodeTexts.join(QStringLiteral(", ")), combineSources(nodeSources));
     } else {
-        field(overview, tr("Device node"), tr("Not created (no accel minor bound)"), device.path);
+        overview->field(tr("Device node"), tr("Not created (no accel minor bound)"), device.path);
     }
 
     // 2. Driver + version + scheduling mode
@@ -116,7 +86,7 @@ void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
             else
                 driverParts.append(tr("Scheduling: %1").arg(schedMode));
         }
-        field(overview, tr("Driver"), driverParts.join(QStringLiteral(" · ")),
+        overview->field(tr("Driver"), driverParts.join(QStringLiteral(" · ")),
               combineSources({data.sources.value(QStringLiteral("ioctl")),
                               data.sources.value(QStringLiteral("sched_mode")),
                               device.path + QStringLiteral("/driver")}));
@@ -127,7 +97,7 @@ void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
         ? data.ioctl.firmwareVersion
         : readString(data.sysfs, QStringLiteral("fw_version"));
     if (!amdFw.isEmpty()) {
-        field(overview, tr("Firmware"), amdFw,
+        overview->field(tr("Firmware"), amdFw,
               combineSources({data.sources.value(QStringLiteral("ioctl")),
                               data.sources.value(QStringLiteral("fw_version"))}));
     } else if (!data.ioctl.fwApiVersion.isEmpty() || data.ioctl.hasPlatformType) {
@@ -139,7 +109,7 @@ void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
                                ? tr("Silicon")
                                : tr("Platform %1").arg(data.ioctl.platformType));
         }
-        field(overview, tr("Firmware"), fwParts.join(QStringLiteral(" · ")),
+        overview->field(tr("Firmware"), fwParts.join(QStringLiteral(" · ")),
               data.sources.value(QStringLiteral("ioctl")));
     }
 
@@ -170,7 +140,7 @@ void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
             powerSources.append(data.sources.value(QStringLiteral("power_profile")));
         }
         if (!powerParts.isEmpty())
-            field(overview, tr("Power state"), powerParts.join(QStringLiteral(" · ")), combineSources(powerSources));
+            overview->field(tr("Power state"), powerParts.join(QStringLiteral(" · ")), combineSources(powerSources));
     }
 
     // 5. IOMMU group & controller
@@ -185,7 +155,7 @@ void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
                 text = tr("Group %1").arg(iommuGroup);
             else
                 text = iommuDev;
-            field(overview, tr("IOMMU"), text,
+            overview->field(tr("IOMMU"), text,
                   combineSources({data.sources.value(QStringLiteral("iommu_group")),
                                   data.sources.value(QStringLiteral("iommu"))}));
         }
@@ -197,7 +167,7 @@ void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
         const QString statusText = data.ioctl.status.state == ReadState::PermissionDenied
             ? tr("Permission denied opening %1 (showing sysfs metadata only)").arg(nodePath)
             : propertyReadValue(data.ioctl.status);
-        field(overview, tr("Device query"), statusText, nodePath);
+        overview->field(tr("Device query"), statusText, nodePath);
     }
 
     // --- Architecture and capabilities group ---
@@ -209,7 +179,7 @@ void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
         || !data.ioctl.capabilities.isEmpty();
 
     if (hasArch) {
-        auto *arch = group(tr("Architecture and capabilities"));
+        auto *arch = doc.group(tr("Architecture and capabilities"));
         const QString ioctlSource = data.sources.value(QStringLiteral("ioctl"));
 
         if (data.ioctl.hasAieMetadata || !vbnv.isEmpty() || !sysAieVersion.isEmpty()) {
@@ -232,7 +202,7 @@ void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
             } else if (!sysAieVersion.isEmpty()) {
                 parts.append(QStringLiteral("AIE %1").arg(sysAieVersion));
             }
-            field(arch, tr("Architecture"), parts.join(QStringLiteral(" · ")),
+            arch->field(tr("Architecture"), parts.join(QStringLiteral(" · ")),
                   combineSources({ioctlSource, data.sources.value(QStringLiteral("vbnv")),
                                   data.sources.value(QStringLiteral("aie_version"))}));
         }
@@ -252,7 +222,7 @@ void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
                                      .arg(locale.toString(data.ioctl.npuTaskCurr),
                                           locale.toString(data.ioctl.npuTaskMax)));
             if (!perfParts.isEmpty())
-                field(arch, tr("Peak performance"), perfParts.join(QStringLiteral(" · ")), ioctlSource);
+                arch->field(tr("Peak performance"), perfParts.join(QStringLiteral(" · ")), ioctlSource);
         }
 
         if (data.ioctl.hasTileConfig || data.ioctl.hasSku) {
@@ -261,7 +231,7 @@ void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
                 tileParts.append(tr("Fuse mask 0x%1").arg(QString::number(data.ioctl.tileConfig, 16)));
             if (data.ioctl.hasSku)
                 tileParts.append(tr("SKU 0x%1").arg(QString::number(data.ioctl.sku, 16)));
-            field(arch, tr("Tile configuration"), tileParts.join(QStringLiteral(" · ")), ioctlSource);
+            arch->field(tr("Tile configuration"), tileParts.join(QStringLiteral(" · ")), ioctlSource);
         }
 
         if (data.ioctl.hasNumContexts || data.ioctl.hasPreemptBufferBytes) {
@@ -270,11 +240,11 @@ void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
                 ctxParts.append(tr("Up to %1 concurrent").arg(locale.toString(data.ioctl.numContexts)));
             if (data.ioctl.hasPreemptBufferBytes)
                 ctxParts.append(tr("Preemption buffer %1").arg(formatAccelBytes(data.ioctl.preemptBufferBytes)));
-            field(arch, tr("Contexts"), ctxParts.join(QStringLiteral(" · ")), ioctlSource);
+            arch->field(tr("Contexts"), ctxParts.join(QStringLiteral(" · ")), ioctlSource);
         }
 
         if (!data.ioctl.capabilities.isEmpty()) {
-            field(arch, tr("Capabilities"), data.ioctl.capabilities.join(QStringLiteral(" · ")), ioctlSource);
+            arch->field(tr("Capabilities"), data.ioctl.capabilities.join(QStringLiteral(" · ")), ioctlSource);
         }
     }
 
@@ -313,7 +283,7 @@ void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
         || hasMem || hasBusy || hasSensors;
 
     if (hasClocksOrUsage) {
-        auto *clocks = group(tr("Clocks and utilization"));
+        auto *clocks = doc.group(tr("Clocks and utilization"));
         if (hasCurFreq || hasHwMin || hasHwMax) {
             QStringList clkParts;
             if (hasCurFreq) {
@@ -329,7 +299,7 @@ void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
             } else if (hasHwMax) {
                 clkParts.append(tr("Max %1 MHz").arg(locale.toString(hwMax)));
             }
-            field(clocks, tr("Clock frequency"), clkParts.join(QStringLiteral(" · ")),
+            clocks->field(tr("Clock frequency"), clkParts.join(QStringLiteral(" · ")),
                   combineSources({data.sources.value(QStringLiteral("freq/current")),
                                   data.sources.value(QStringLiteral("freq/hw_min")),
                                   data.sources.value(QStringLiteral("freq/hw_efficient")),
@@ -342,7 +312,7 @@ void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
             if (amdNpuClk > 0) clkParts.append(tr("MP-NPU %1 MHz").arg(locale.toString(amdNpuClk)));
             if (amdHClk > 0) clkParts.append(tr("H-Clock %1 MHz").arg(locale.toString(amdHClk)));
             if (!clkParts.isEmpty()) {
-                field(clocks, tr("Clock frequency"), clkParts.join(QStringLiteral(" · ")),
+                clocks->field(tr("Clock frequency"), clkParts.join(QStringLiteral(" · ")),
                       combineSources({data.sources.value(QStringLiteral("ioctl")),
                                       data.sources.value(QStringLiteral("npu_clock_mhz")),
                                       data.sources.value(QStringLiteral("hclock_mhz"))}));
@@ -350,18 +320,18 @@ void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
         }
 
         if (hasSetMin && hasSetMax && (!hasHwMin || !hasHwMax || setMin != hwMin || setMax != hwMax)) {
-            field(clocks, tr("Configured limits"),
+            clocks->field(tr("Configured limits"),
                   tr("%1–%2 MHz").arg(locale.toString(setMin), locale.toString(setMax)),
                   combineSources({data.sources.value(QStringLiteral("freq/set_min")),
                                   data.sources.value(QStringLiteral("freq/set_max"))}));
         }
 
         if (hasMem) {
-            field(clocks, tr("Allocated memory"), formatAccelBytes(memBytes),
+            clocks->field(tr("Allocated memory"), formatAccelBytes(memBytes),
                   data.sources.value(QStringLiteral("npu_memory_utilization")));
         }
         if (hasBusy) {
-            field(clocks, tr("Cumulative busy"), formatAccelBusyTime(busyUs),
+            clocks->field(tr("Cumulative busy"), formatAccelBusyTime(busyUs),
                   data.sources.value(QStringLiteral("npu_busy_time_us")));
         }
         if (hasSensors) {
@@ -375,13 +345,11 @@ void AccelPage::setSnapshot(const AccelProperties &data, const Device &device)
                 sensorParts.append(item);
             }
             if (!sensorParts.isEmpty()) {
-                field(clocks, tr("Sensors"), sensorParts.join(QStringLiteral(" · ")),
+                clocks->field(tr("Sensors"), sensorParts.join(QStringLiteral(" · ")),
                       data.sources.value(QStringLiteral("ioctl")));
             }
         }
     }
-
-    fieldsReport.alignCaptions();
-    groups_->addStretch();
-    copyText_ = copy.join(QLatin1Char('\n'));
+    return doc;
+}
 }

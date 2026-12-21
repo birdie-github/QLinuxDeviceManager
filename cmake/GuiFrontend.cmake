@@ -87,20 +87,23 @@ add_executable(qlinuxdevicemanager
     src/ui/gpulinktest.h src/ui/gpulinktest.cpp
     src/ui/propertiesdialog.h src/ui/propertiesdialog.cpp
     src/ui/propertyreport.h src/ui/propertyreport.cpp
+    src/ui/documentpage.h src/ui/documentpage.cpp
+    src/devices/reports/accel.cpp
+    src/devices/reports/audio.cpp
+    src/devices/reports/bluetooth.cpp
+    src/devices/reports/builders.cpp
+    src/devices/reports/builders.h
+    src/devices/reports/camera.cpp
+    src/devices/reports/display.cpp
+    src/devices/reports/document.cpp
+    src/devices/reports/document.h
+    src/devices/reports/gpu.cpp
+    src/devices/reports/input.cpp
+    src/devices/reports/network.cpp
     src/ui/devicepages/all.h
     src/ui/devicepages/detailspage.h src/ui/devicepages/detailspage.cpp
     src/ui/devicepages/propertyfieldspage.h src/ui/devicepages/propertyfieldspage.cpp
     src/ui/propertypage.h src/ui/propertypage.cpp
-    src/ui/devicepages/bluetoothpage.h src/ui/devicepages/bluetoothpage.cpp
-    src/ui/devicepages/audiopage.h src/ui/devicepages/audiopage.cpp
-    src/ui/devicepages/networkpage.h src/ui/devicepages/networkpage.cpp
-    src/ui/devicepages/camerapage.h src/ui/devicepages/camerapage.cpp
-    src/ui/devicepages/displaypage.h src/ui/devicepages/displaypage.cpp
-    src/ui/devicepages/gpupage.h src/ui/devicepages/gpupage.cpp
-    src/ui/devicepages/accelpage.h src/ui/devicepages/accelpage.cpp
-    src/ui/devicepages/inputpage.h src/ui/devicepages/inputpage.cpp
-    src/ui/devicepages/usbpage.h src/ui/devicepages/usbpage.cpp
-    src/ui/devicepages/batterypage.h src/ui/devicepages/batterypage.cpp
     src/ui/devicepages/pciepage.h src/ui/devicepages/pciepage.cpp
     src/ui/devicepages/healthpage.h src/ui/devicepages/healthpage.cpp
     src/ui/devicepages/volumespage.h src/ui/devicepages/volumespage.cpp
