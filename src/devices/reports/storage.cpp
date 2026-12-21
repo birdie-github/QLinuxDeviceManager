@@ -90,6 +90,7 @@ void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot)
 
     Document health;
     health.mode = Document::Mode::Selector;
+    health.showHeadingInTab = true;
     health.heading = tr("ℹ️ Cached drive health");
     health.hint = tr("Cached UDisks2 health only, separate from device operational status. "
         "Reload does not request SMART updates or self-tests. Missing evidence is unavailable; "

@@ -225,8 +225,8 @@ void PropertiesDialog::rebuildReports()
             auto *&page = reportPages_[tab.id];
             if (!page) page = new DocumentPage(tabs_);
             if (!firstPage_.contains(placement)) firstPage_.insert(placement, page);
-            page->display(std::move(tab.document));
             setPageVisible(page, true, tab.title, index++);
+            page->display(std::move(tab.document));
         }
     };
     place(Placement::Function);

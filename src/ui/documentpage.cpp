@@ -21,6 +21,7 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QPointer>
+#include <QTabWidget>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -226,8 +227,8 @@ void renderBody(DocumentPage *owner, QVBoxLayout *groups, const Body &body, cons
 }
 }
 
-DocumentPage::DocumentPage(QWidget *parent)
-    : QWidget(parent), widgets_(setupPropertyPage(this))
+DocumentPage::DocumentPage(QTabWidget *tabs)
+    : QWidget(tabs), tabs_(tabs), widgets_(setupPropertyPage(this))
 {
 }
 
@@ -247,6 +248,12 @@ void DocumentPage::alignCaptions(const QVector<DocumentPage *> &pages)
 
 void DocumentPage::clear()
 {
+    clearContents();
+    displayHeader(document_);
+}
+
+void DocumentPage::clearContents()
+{
     forms_.clear();
     rows_ = nullptr;
     inlineDetails_ = nullptr;
@@ -265,22 +272,34 @@ void DocumentPage::clear()
     document_ = {};
 }
 
+void DocumentPage::displayHeader(const DeviceReport::Document &document)
+{
+    const bool visible = document.showHeadingInTab && !document.heading.isEmpty();
+    const QString hint = propertyToolTip(document.hint);
+    const int index = tabs_->indexOf(this);
+    if (index >= 0) tabs_->setTabToolTip(index, hint);
+    widgets_.notice->setText(visible ? document.heading : QString());
+    widgets_.notice->setToolTip(visible ? hint : QString());
+    widgets_.notice->setVisible(visible);
+
+    // The page already supplies the top inset when groups start the report.
+    const bool groupsFirst = document.mode == DeviceReport::Document::Mode::Report && !visible;
+    widgets_.groups->setContentsMargins(-1, groupsFirst ? 0 : -1, -1, -1);
+}
+
 void DocumentPage::display(DeviceReport::Document document)
 {
     using Mode = DeviceReport::Document::Mode;
     const bool form = document.mode == Mode::Form;
     const bool values = document.mode == Mode::Values;
-    // The page already supplies the top inset when groups start the report.
-    const bool groupsFirst = document.mode == Mode::Report && document.heading.isEmpty();
-    widgets_.groups->setContentsMargins(-1, groupsFirst ? 0 : -1, -1, -1);
+    displayHeader(document);
     widgets_.scroll->setVisible(!values);
-    widgets_.notice->setVisible(!document.heading.isEmpty());
     if (values) {
         displayValues(std::move(document));
         return;
     }
     if (form) {
-        clear();
+        clearContents();
         document_ = std::move(document);
         displayForm();
         return;
@@ -292,10 +311,8 @@ void DocumentPage::display(DeviceReport::Document document)
     const QString previous = selected_ >= 0 ? document_.entries.at(selected_).id : QString();
     QStringList selected;
     for (auto *combo : findChildren<QComboBox *>()) selected.append(combo->currentData().toString());
-    clear();
+    clearContents();
     document_ = std::move(document);
-    widgets_.notice->setText(document_.heading);
-    widgets_.notice->setToolTip(propertyToolTip(document_.hint));
     const auto &doc = std::as_const(document_);
     if (doc.mode == DeviceReport::Document::Mode::Report) {
         renderBody(this, widgets_.groups, doc, selected, &forms_);
@@ -409,7 +426,7 @@ void DocumentPage::displayRows(DeviceReport::Document document)
     const bool reuse = rows_ && document_.summaryHeaders == document.summaryHeaders
         && document_.inlineDetails == document.inlineDetails;
     if (!reuse) {
-        clear();
+        clearContents();
         rows_ = new ReportTable(0, document.summaryHeaders.size(), widgets_.groups->parentWidget());
         rows_->setHorizontalHeaderLabels(document.summaryHeaders);
         rows_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -439,8 +456,6 @@ void DocumentPage::displayRows(DeviceReport::Document document)
             QApplication::clipboard()->setText(lines.join("\n\n"));
         });
     }
-    widgets_.notice->setText(document.heading);
-    widgets_.notice->setToolTip(propertyToolTip(document.hint));
     copySelected_->setText(document.copySelected);
 
     // A provider may change the scope note without changing any shared rows.
@@ -511,7 +526,7 @@ void DocumentPage::displayValues(DeviceReport::Document document)
         refreshPicker();
         return;
     }
-    clear();
+    clearContents();
     document_ = std::move(document);
     selector_ = new QWidget(this);
     auto *layout = new QVBoxLayout(selector_);

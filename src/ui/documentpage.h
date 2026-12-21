@@ -3,6 +3,7 @@
 #include "reports/document.h"
 #include <QWidget>
 
+class QTabWidget;
 class QCheckBox;
 class QPushButton;
 class QComboBox;
@@ -13,7 +14,7 @@ class QPlainTextEdit;
 class DocumentPage final : public QWidget {
     Q_OBJECT
 public:
-    explicit DocumentPage(QWidget *parent);
+    explicit DocumentPage(QTabWidget *tabs);
     void display(DeviceReport::Document document);
     void clear();
     QString copyText() const;
@@ -25,6 +26,8 @@ signals:
     void actionRequested(DeviceReport::ActionId id);
 
 private:
+    void clearContents();
+    void displayHeader(const DeviceReport::Document &document);
     void displayForm();
     void displayValues(DeviceReport::Document document);
     void refreshPicker();
@@ -44,6 +47,7 @@ private:
     QPushButton *copySelected_ = nullptr;
     QPushButton *details_ = nullptr;
     QVector<QGridLayout *> forms_;
+    QTabWidget *tabs_;
     PropertyPageWidgets widgets_;
     DeviceReport::Document document_;
 };

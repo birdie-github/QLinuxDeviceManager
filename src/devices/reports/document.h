@@ -113,6 +113,7 @@ struct Document : Body {
     enum class Mode { Report, Selector, Summary, Rows, Form, Values };
     Mode mode = Mode::Report;
     QString heading, hint;
+    bool showHeadingInTab = false; // Keep scope or freshness notices visible beside the tab title.
     QStringList preamble;
     QString copyFooter, copyOverride;
     QVector<Entry> entries;

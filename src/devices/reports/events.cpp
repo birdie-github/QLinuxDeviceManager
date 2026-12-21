@@ -44,6 +44,7 @@ Document EventReport::report() const
 {
     Document doc;
     doc.mode = Document::Mode::Rows;
+    doc.showHeadingInTab = true;
     doc.heading = tr("ℹ️ Live udev events since the application started");
     doc.hint = scope_;
     if (removed_) doc.hint += '\n' + tr("Removed/replaced device: retained events are a read-only instance snapshot.");
