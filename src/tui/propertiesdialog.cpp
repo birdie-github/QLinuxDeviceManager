@@ -1,7 +1,7 @@
 #include "propertiesdialog.h"
-#include "propertypages.h"
-#include "devicepages/resourcespage.h"
-#include "devicepages/usbpage.h"
+#include "reports/inventory.h"
+#include "report.h"
+#include "deviceresources.h"
 #include "commonpropertyreader.h"
 #include "efivalue.h"
 #include <QThread>
@@ -43,14 +43,22 @@ protected:
 class Properties final : public FDialog {
 public:
     Properties(const Device &device, FWidget *parent)
-        : FDialog(parent), device_(device), entries_(commonPropertyEntries(inventoryCommonProperties(device), false, PropertyPresentation::Tui)), reader_(device)
+        : FDialog(parent), device_(device), reader_(device)
     {
         setModal();
+        updateForms(DeviceReport::inventoryCommonProperties(device));
+        documents_[2] = DeviceReport::inventoryDetails(device);
         const bool hasResources = device_.resources && device_.resources->hasInformation();
         const UsbPropertyKind usbKind = usbPropertyKindFor(device_);
         const bool hasUsb = usbKind != UsbPropertyKind::None && device_.usb;
-        if (hasResources) pages_.append(3);
-        if (hasUsb) pages_.append(4);
+        if (hasResources) {
+            documents_[3] = DeviceReport::resources(*device_.resources);
+            pages_.append(3);
+        }
+        if (hasUsb) {
+            documents_[4] = DeviceReport::inventoryUsb(*device_.usb, device_.path);
+            pages_.append(4);
+        }
         usbKind_ = usbKind;
         if (usbKind == UsbPropertyKind::TypeCPort) usb_.setText("&USB Type-C");
         else if (usbKind == UsbPropertyKind::Thunderbolt) usb_.setText("&USB4 / Thunderbolt");
@@ -86,7 +94,7 @@ private:
             if (device_.subsystem == "efivarfs") {
                 efiText_ = reader_.efiText;
             } else if (reader_.common.state == ReadState::Available) {
-                entries_ = commonPropertyEntries(reader_.common, false, PropertyPresentation::Tui);
+                updateForms(reader_.common);
             } else {
                 commonReadError_ = propertyReadValue({reader_.common.state, {}, reader_.common.error});
             }
@@ -115,40 +123,30 @@ private:
         if (isShown()) text_.setFocus();
         redraw();
     }
+    void updateForms(const CommonProperties &snapshot)
+    {
+        const auto entries = commonPropertyEntries(snapshot, false, PropertyPresentation::Tui);
+        documents_[0] = DeviceReport::propertyForm(entries, 0);
+        documents_[1] = DeviceReport::propertyForm(entries, 1);
+    }
     PropertyPage pageContent(std::size_t columns = 0) const
     {
         const int kind = pages_.at(page_);
+        auto page = renderReport(documents_.at(kind), kind == 2 ? 0 : columns);
+        QString prefix;
         if (kind == 2 && device_.subsystem == "efivarfs") {
-            PropertyPage result = !readerTimer_ ? PropertyPage{QStringLiteral("UEFI variable — hex dump\n") + efiText_ + '\n', {}}
-                : PropertyPage{QStringLiteral("Loading UEFI variable hex dump…\n"), {}};
-            result.text += '\n';
-            const int offset = result.text.count('\n');
-            const auto metadata = inventoryDetailsPage(device_);
-            result.text += metadata.text;
-            for (int line : metadata.shadedLines) result.shadedLines.append(offset + line);
-            return result;
+            prefix = readerTimer_ ? QStringLiteral("Loading UEFI variable hex dump…\n\n")
+                                  : QStringLiteral("UEFI variable — hex dump\n") + efiText_ + "\n\n";
+        } else if (kind < 2 && device_.subsystem != "efivarfs" && (readerTimer_ || !commonReadError_.isEmpty())) {
+            prefix = readerTimer_ ? QStringLiteral("Loading properties…\n\n")
+                : QStringLiteral("Current properties unavailable (%1). Showing inventory.\n\n").arg(commonReadError_);
         }
-        if (kind == 4) return usbPropertyPage(*device_.usb, device_.path, columns);
-        if (kind == 3) return resourcesPropertyPage(*device_.resources);
-        if (kind == 2) return inventoryDetailsPage(device_);
-        auto page = commonPropertyPage(entries_, kind, columns);
-        if (device_.subsystem != "efivarfs" && (readerTimer_ || !commonReadError_.isEmpty())) {
-            page.text.prepend(readerTimer_ ? QStringLiteral("Loading properties…\n\n")
-                : QStringLiteral("Current properties unavailable (%1). Showing inventory.\n\n").arg(commonReadError_));
-            for (int &line : page.shadedLines) line += 2;
+        if (!prefix.isEmpty()) {
+            page.text.prepend(prefix);
+            const int offset = prefix.count('\n');
+            for (int &line : page.shadedLines) line += offset;
         }
         return page;
-    }
-    void renderContent(const PropertyPage &content)
-    {
-        text_.setText(display(content.text));
-        if (!FTerm::isMonochron()) {
-            const auto background = text_.getBackgroundColor() == FColor::White
-                ? FColor::LightGray : FColor::White;
-            const FColorPair stripe{FColor::Black, background};
-            for (int line : content.shadedLines)
-                text_.addHighlight(static_cast<std::size_t>(line), FTextView::FTextHighlight{0, stripe});
-        }
     }
     void adjustSize() override
     {
@@ -166,7 +164,7 @@ private:
         const auto content = pageContent(text_.getTextVisibleSize().getWidth());
         const auto preferredHeight = std::clamp<std::size_t>(content.text.count('\n') + 8, 12, 50);
         const auto h = std::min(preferredHeight, availableHeight);
-        renderContent(content);
+        setContent(text_, content, false);
         const int x = desktopWidth > w ? int((desktopWidth - w) / 2) + 1 : 1;
         const int y = desktopHeight > h ? int((desktopHeight - h) / 2) + 1 : 1;
         if (isShown()) {
@@ -198,7 +196,7 @@ private:
         text_.setFocus();
     }
     const Device device_;
-    QVector<PropertyEntry> entries_;
+    std::array<DeviceReport::Document, 5> documents_;
     PropertyReader reader_;
     QString efiText_;
     QString commonReadError_;

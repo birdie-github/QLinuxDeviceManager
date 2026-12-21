@@ -1,8 +1,8 @@
 #include "pages.h"
-#include "propertytext.h"
+#include "commonproperties.h"
 
 namespace DeviceReport::System {
-Document ram(const SystemProperties &snapshot)
+Document ram(const SystemProperties &snapshot, MemoryLayout layout)
 {
     Document doc;
     const bool collected = !snapshot.values.isEmpty();
@@ -59,6 +59,28 @@ Document ram(const SystemProperties &snapshot)
                                           systemMemoryScope()});
     if (!collected) {
         devices->field({}, tr("Not collected"));
+    } else if (layout == MemoryLayout::Records) {
+        const auto &memory = snapshot.memoryDevices;
+        if (memory.status.state != ReadState::Available || memory.devices.isEmpty()) {
+            devices->field({}, systemMemoryStatus(memory));
+            return doc;
+        }
+        devices->selectorLabel = systemMemoryHeading();
+        const auto fields = systemMemoryFields();
+        for (const auto &device : memory.devices) {
+            Record record;
+            record.id = QString::number(device.index);
+            record.title = systemMemoryTitle(device.index);
+            Table table(systemPropertyHeaders());
+            for (const auto &field : fields) {
+                const auto value = device.values.value(field.first);
+                if (field.first != "PRESENT" && field.first != "SIZE" && value.state == ReadState::Unavailable)
+                    continue;
+                table.rows.append(Row{{field.second, systemMemoryValue(field.first, value)}, {}, {}});
+            }
+            record.body.table(std::move(table));
+            devices->records.append(std::move(record));
+        }
     } else {
         const auto data = systemMemoryDeviceTable(snapshot);
         if (data.rows.isEmpty()) devices->field({}, data.status, devices->hint);

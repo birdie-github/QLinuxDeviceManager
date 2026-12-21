@@ -1,5 +1,5 @@
 #include "pages.h"
-#include "propertytext.h"
+#include "commonproperties.h"
 #include <algorithm>
 
 namespace DeviceReport::System {
@@ -53,6 +53,7 @@ Document processor(const SystemProperties &snapshot)
             tr("Kernel-exposed instruction-set and CPU-feature flags from /proc/cpuinfo.")
         }));
         field.action.id = ActionId::CopyValue;
+        field.action.fallback = tr("Run `cat /proc/cpuinfo` to find out");
         field.action.caption = tr("Copy");
         field.action.accessibleName = tr("Copy instruction sets and CPU features");
         field.action.enabled = features.state == ReadState::Available && !features.value.isEmpty();

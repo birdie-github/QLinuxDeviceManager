@@ -97,8 +97,6 @@ add_executable(qlinuxdevicemanager
     src/devices/reports/camera.cpp
     src/devices/reports/display.cpp
     src/devices/reports/common.cpp
-    src/devices/reports/document.cpp
-    src/devices/reports/document.h
     src/devices/reports/events.h src/devices/reports/events.cpp
     src/devices/reports/gpu.cpp
     src/devices/reports/input.cpp
@@ -107,13 +105,6 @@ add_executable(qlinuxdevicemanager
     src/ui/propertypage.h src/ui/propertypage.cpp
     src/devices/reports/pcie.h src/devices/reports/pcie.cpp
     src/ui/pciecontroller.h src/ui/pciecontroller.cpp
-    src/devices/reports/system/dmi.cpp
-    src/devices/reports/system/motherboard.cpp
-    src/devices/reports/system/operatingsystem.cpp
-    src/devices/reports/system/pages.h
-    src/devices/reports/system/powerclocks.cpp
-    src/devices/reports/system/processor.cpp
-    src/devices/reports/system/ram.cpp
     src/ui/systemdialog.h src/ui/systemdialog.cpp)
 if(ENABLE_DONATION_BUTTON)
     target_sources(qlinuxdevicemanager PRIVATE src/ui/donatebutton.h src/ui/donatebutton.cpp)

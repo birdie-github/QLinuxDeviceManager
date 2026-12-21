@@ -169,7 +169,8 @@ The TUI source is separated by responsibility:
 - `treeprojection.cpp`: type/connection construction, ancestor retention and state.
 - `inventoryfilter.cpp`: snapshot-only matching.
 - `devicetree.cpp`: FINAL CUT 0.9.1-compatible selection and scrolling.
-- `propertiesdialog.cpp`: modal General/Driver presentation.
+- `propertiesdialog.cpp`: device tab selection, loading and modal layout.
+- `report.cpp`: shared terminal rendering for both dialogs.
 - `terminaltext.cpp`: conversion and control-character sanitization.
 
 Maintainer checks: type and erase queries while focus stays in the field; verify
@@ -203,9 +204,9 @@ The TUI does not run those additional collectors. Missing module files, versions
 or metadata remain unavailable; an absent module link never proves a built-in
 driver. A description used only as a naming candidate is not promoted to driver
 metadata. Device status identifies snapshot scope. Raw values remain in
-Details, with the shared read-error/permission wording. `propertypages.cpp` owns
-the TUI snapshot adaptation and text rendering; `propertiesdialog.cpp` owns only
-page selection and layout. Long values remain accessible by scrolling.
+Details, with the shared read-error/permission wording. `src/devices/reports/inventory.cpp` adapts inventory
+snapshots for Details and USB. General, Driver, USB fields and Resources use
+the same document builders as the GUI. Long values remain accessible by scrolling.
 
 Maintainer checks: compare General/Driver field names with the GUI, opening a
 USB device, PCI device, unbound record and UEFI variable. Check manufacturer and
@@ -268,9 +269,9 @@ absent and alternating bands still follow the correct logical fields.
 ## System Information
 
 Open System Information with Alt+I or the F9 menu. Its Operating System,
-Motherboard, Processor and RAM pages follow the GUI's order and use the same
+Motherboard, Processor, Power and Clocks, RAM and DMI pages follow the GUI's order and use the same
 field captions, units, interpretation and read-state formatting. F7/F8 cycle
-pages; the four page buttons support mouse activation. Tab/Shift+Tab retain
+pages; the six page buttons support mouse activation. Tab/Shift+Tab retain
 normal focus traversal, including the RAM chip selector and Close. Escape
 closes the dialog. The contextual bottom bar shows Previous/Next while open.
 
@@ -296,11 +297,12 @@ an older collection; only one system worker runs at a time. Closing the dialog
 does not cancel or lose the cache, and application shutdown interrupts and joins
 the worker. No worker accesses widgets or retains a dialog pointer.
 
-`systemdialog.cpp` owns page selection and layout. Each TUI page has its own
-source under `src/tui/systempages/`; `report.cpp` only aligns and shades text.
-`systemsnapshot.cpp` owns collection/cache lifetime. Shared presentation lives in
-`src/core/systemreport{platform,processor,memory}.cpp`, used by both frontends;
-the Qt page widgets retain their layouts, tooltips, copying and refresh behavior.
+Both frontends use the six System Information builders in
+`src/devices/reports/system/`. The TUI requests individual RAM records for
+its native selector. The GUI requests a comparison table. The terminal renderer
+in `src/tui/report.cpp` lays out fields, groups, tables and selected records
+from these documents. `systemdialog.cpp` handles navigation and selector focus.
+`systemsnapshot.cpp` owns collection and cache lifetime.
 The shared collector uses QtNetwork for existing MOK certificate parsing, so the
 TUI now also links QtNetwork through the core. It still uses no Qt Widgets or
 Qt event loop at runtime.

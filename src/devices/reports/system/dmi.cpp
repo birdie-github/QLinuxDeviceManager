@@ -1,5 +1,5 @@
 #include "pages.h"
-#include "propertytext.h"
+#include "commonproperties.h"
 #include <QLocale>
 
 namespace DeviceReport::System {

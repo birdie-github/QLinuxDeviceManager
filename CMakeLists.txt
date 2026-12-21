@@ -73,6 +73,16 @@ add_library(qldm-core STATIC
     src/devices/deviceresources.h src/devices/deviceresources.cpp
     src/devices/usbproperties.h src/devices/usbproperties.cpp src/devices/usbformat.cpp
     src/devices/efivalue.h src/devices/efivalue.cpp
+    src/devices/reports/document.cpp
+    src/devices/reports/document.h
+    src/devices/reports/system/dmi.cpp
+    src/devices/reports/system/motherboard.cpp
+    src/devices/reports/system/operatingsystem.cpp
+    src/devices/reports/system/pages.h
+    src/devices/reports/system/powerclocks.cpp
+    src/devices/reports/system/processor.cpp
+    src/devices/reports/system/ram.cpp
+    src/devices/reports/shared.h src/devices/reports/shared.cpp
     src/devices/resourceformat.h src/devices/resourceformat.cpp
 )
 target_include_directories(qldm-core PUBLIC src/core src/devices)
@@ -101,23 +111,14 @@ if(TUI)
             src/tui/modalcombobox.h src/tui/modalcombobox.cpp
             src/tui/systemdialog.h src/tui/systemdialog.cpp
             src/tui/systemsnapshot.h src/tui/systemsnapshot.cpp
-            src/tui/systempages/pages.h
-            src/tui/systempages/report.h src/tui/systempages/report.cpp
-            src/tui/systempages/operatingsystempage.cpp
-            src/tui/systempages/motherboardpage.cpp
-            src/tui/systempages/processorpage.cpp
-            src/tui/systempages/powerclockspage.cpp
-            src/tui/systempages/rampage.cpp
-            src/tui/systempages/dmipage.cpp
+            src/tui/report.h src/tui/report.cpp
             src/tui/treeprojection.h src/tui/treeprojection.cpp
             src/tui/inventoryfilter.h src/tui/inventoryfilter.cpp
             src/tui/terminaltext.h src/tui/terminaltext.cpp
             src/tui/propertiesdialog.h src/tui/propertiesdialog.cpp
             src/tui/propertypagecontrol.h
             src/tui/propertiesstatus.h src/tui/propertiesstatus.cpp
-            src/tui/propertypages.h src/tui/propertypages.cpp
-            src/tui/devicepages/resourcespage.h src/tui/devicepages/resourcespage.cpp
-            src/tui/devicepages/usbpage.h src/tui/devicepages/usbpage.cpp
+            src/devices/reports/inventory.h src/devices/reports/inventory.cpp
             src/tui/devicetree.h src/tui/devicetree.cpp)
         target_include_directories(qlinuxdevicemanager-tui PRIVATE src/tui)
         target_link_libraries(qlinuxdevicemanager-tui PRIVATE

@@ -1,28 +1,9 @@
 #include "builders.h"
 #include "powersupplypresentation.h"
-#include "resourceformat.h"
+#include "shared.h"
 
 namespace DeviceReport {
 namespace {
-Document resources(const DeviceResources &data)
-{
-    Document doc;
-    doc.mode = Document::Mode::Rows;
-    doc.summaryHeaders = {tr("Resource type"), tr("Setting"), tr("Details")};
-    doc.copySelected = tr("Copy selection");
-    if (!data.pnpState.isEmpty())
-        doc.preamble.append(tr("PnP device state: %1").arg(data.pnpState == "active" ? tr("Active") : tr("Disabled")));
-    for (const auto &row : resourceRows(data)) {
-        Row entry;
-        entry.id = row.key;
-        entry.cells = {row.type, row.setting, row.details};
-        entry.hint = row.source;
-        entry.copyText = entry.cells.join('\t') + '\n' + tr("Source: %1").arg(row.source);
-        doc.rows.append(std::move(entry));
-    }
-    return doc;
-}
-
 Document power(const DeviceProperties &snapshot)
 {
     const auto &device = snapshot.device;
@@ -62,13 +43,8 @@ Document usb(const DeviceProperties &snapshot)
                       "USB version and speed are also available as raw values on Details. Reload properties to refresh.");
         break;
     }
-    const auto groups = usbPropertySections(data, snapshot.values.value("sysfs/version"),
-                                            snapshot.values.value("sysfs/speed"), snapshot.device.path);
-    for (const auto &group : groups) {
-        auto *section = doc.group(group.title);
-        for (const auto &entry : group.fields)
-            section->field(entry.label, entry.value, entry.source);
-    }
+    appendUsbSections(doc, data, snapshot.values.value("sysfs/version"),
+                      snapshot.values.value("sysfs/speed"), snapshot.device.path);
     return doc;
 }
 }

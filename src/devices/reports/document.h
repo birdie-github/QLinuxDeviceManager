@@ -13,6 +13,7 @@ struct Action {
     ActionId id = ActionId::None;
     QString caption, hint, accessibleName;
     bool enabled = false;
+    QString fallback = {}; // Text for frontends without this action.
 };
 
 struct Field {
