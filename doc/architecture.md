@@ -123,6 +123,29 @@ or change permissions concurrently; refresh reconciles the observed metadata.
 The separate properties reader below provides bounded hex inspection
 with renewed permission and identity checks; enumeration remains metadata-only.
 
+## GUI reports
+
+System Information and Device Properties share three layers.
+
+1. Builders under `src/devices/reports/` turn snapshots into widget-free
+   `DeviceReport::Document` values. For a new device report, give the tab a
+   stable unique ID, title and placement in `builders.cpp`. Register new
+   source files in `cmake/GuiFrontend.cmake`. System reports use the
+   `SystemPage` enumeration and builders under `reports/system/`.
+2. `DocumentPage` renders forms, value pickers, sections, tables and record
+   selectors. `Document::text()` serializes the same data. Keep hardware reads
+   out of rendering and clipboard operations. Use stable row and entry IDs
+   to retain selections across updates.
+3. `ReportDialog` manages tabs, session sizing, refresh requests and copying.
+   Properties reuses pages by ID. Within a placement, builder order determines
+   display order and the first candidate for initial selection. Copy All walks
+   attached pages in visual order and skips empty reports.
+
+For live data, feed updated documents to the existing page. The Events
+report keeps its history separately. For an operation, declare an action
+in the document and handle it in a controller. For example, `PcieController`
+owns GPU test state and sends updated results back through the renderer.
+
 ## Device properties
 
 `DeviceModel::device` returns an owned record copy matched by path and generation,
@@ -151,8 +174,8 @@ against every hotplug or driver-rebinding race. Live reconciliation uses removal
 evidence and monitoring-loss invalidation to strengthen instance tracking;
 undetected event loss or indistinguishable path reuse can still limit it.
 
-Collection produces raw `Attribute` values, provenance and bytes. The dialog
-alone translates labels, interprets presence/binding/USB authorization, and
+Collection produces raw `Attribute` values, provenance and bytes. The report layer
+translates labels, interprets presence/binding/USB authorization, and
 formats hex. Sysfs reads use a subsystem-specific allowlist of text metadata;
 there is no recursive scan, BAR-memory/MMIO access, SMART update request or
 firmware method evaluation. Ordinary text values are limited to 4096 bytes;
@@ -160,8 +183,8 @@ specialized collectors have their own bounds documented in the implementation
 reference. PCIe connection-type reads use a bounded config-header walk as root;
 libkmod output is restricted
 to selected fields and at most 4096 metadata entries. Raw values and inventory
-naming provenance are available through advanced Details. The copy-all action
-includes only currently enabled basic/advanced properties and their sources.
+naming provenance are available through advanced Details. Both clipboard actions
+respect the advanced filter for the Details portion of the report.
 
 The Driver tab separates direct binding, owning module, running module version,
 and installed `.modinfo` values. A live/coming/going module initstate establishes

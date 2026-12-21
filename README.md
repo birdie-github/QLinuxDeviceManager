@@ -163,7 +163,12 @@ if installed. The installed command is `qlinuxdevicemanager`.
 The default view hides virtual and internal records to keep the tree easy to
 browse. Devices update automatically when hardware changes; use **F5** if you need
 to refresh manually. Open Properties dialogs retain a snapshot until you reload
-them. System Information has its own **Refresh** and **Copy all** buttons.
+them. Use **Refresh** in System Information to update its snapshot.
+
+Both dialogs offer **Copy Tab** and **Copy All**. In Properties, **Copy All**
+includes the device name and each nonempty tab in display order. On Details,
+**Show advanced properties** controls which fields both buttons include.
+Review copied reports for identifiers and other private data before sharing.
 
 ### Exporting device trees
 

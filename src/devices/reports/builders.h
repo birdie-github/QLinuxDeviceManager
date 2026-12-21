@@ -21,7 +21,7 @@ struct Tab {
     Placement placement = Placement::Function;
 };
 
-// Ordered by initial selection priority. Builders only consume accepted snapshots.
+// Stable IDs identify reusable pages. Declaration order breaks ties within each placement.
 QVector<Tab> tabs(const DeviceProperties &snapshot, const QString &unavailable);
 void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot);
 Document network(const DeviceProperties &);

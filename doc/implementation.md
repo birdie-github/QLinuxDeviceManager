@@ -167,7 +167,7 @@ path, which is not assessed. Reduced current speed/width is not automatically a
 fault: power management and topology can explain it. Four bounded sysfs link
 reads run in the existing properties worker, with cancellation and device-instance
 checks. The kernel may temporarily runtime-resume a device while servicing these
-reads. **Reload properties** refreshes the snapshot; **Copy PCIe properties** keeps
+reads. **Reload properties** refreshes the snapshot; **Copy Tab** keeps
 section headings and field labels. Raw readings also remain in advanced Details.
 
 When running as root (including through `sudo`), the same on-demand worker also
@@ -196,7 +196,7 @@ voltage, current and power, available energy/charge capacities, cycle count,
 chemistry and identity metadata. All values belong to the selected supply.
 Reads are bounded to the fixed attribute list in the properties worker, on demand
 only; there are no subprocesses, polling, setting changes or battery tests.
-**Reload properties** refreshes the snapshot and **Copy battery properties** keeps
+**Reload properties** refreshes the snapshot and **Copy Tab** keeps
 section headings and field labels. Sources are available in field tooltips.
 
 Energy is displayed in Wh and charge in mAh, in separate sections when reported.
@@ -248,7 +248,7 @@ again after settings collection; detected changes or interface replacement disca
 the Ethernet snapshot. A disconnected link has speed/duplex/partner modes marked
 not applicable while supported capabilities and autonegotiation can remain visible.
 Forced links do not claim a partner advertisement, and unknown speed never becomes
-zero Mbps. Use **Reload properties** and the existing network copy button.
+zero Mbps. Use **Reload properties** and **Copy Tab**.
 
 Installed module descriptions, filenames, licenses and versions require optional
 libkmod support. Installed metadata can differ from code already loaded into the
@@ -280,7 +280,7 @@ separate from active desktop depth. EDID can be overridden or supplied by an
 adapter/KVM, so identity and capabilities are reported claims. Kernel mode names
 are deduplicated and may reflect driver additions/restrictions: they are not a
 complete EDID timing catalog, do not distinguish refresh rates, and do not imply
-that a mode is guaranteed to work. The existing display copy button includes
+that a mode is guaranteed to work. **Copy Tab** includes
 hardware headings and labels, and **Reload properties** refreshes both snapshots.
 Native X11/RandR queries run in a private headless child of the same executable,
 requested by the properties worker; Wayland queries run directly in that worker.
@@ -378,11 +378,11 @@ These are driver reports for the current media pipeline, not measured capture
 rates or guarantees of simultaneous-stream throughput. Device-node major/minor,
 connector directory identity and `/sys/dev/char` ownership are checked before
 and after querying; a replaced/removed node discards the report. **Reload properties**
-and **Copy camera properties** use the same owned snapshot, including headings
+and **Copy Tab** use the same owned snapshot, including headings
 and labels for every mode. Capability queries are excluded from deep search.
 
 The **USB** tab appears only on USB device nodes (including hubs), with grouped
-label/value sections and a copy button. Its first **Connection** section shows the
+label/value sections. Its first **Connection** section shows the
 reported USB specification version and kernel-reported connection speed in Mbps
 or Gbps, using the same snapshot as the raw Details fields. Version is the device
 descriptor's specification version, not the port's maximum capability; speed is a
@@ -511,7 +511,7 @@ manufacturer/model, followed by a horizontal separator and the remaining system
 fields. The BIOS/UEFI tab shows firmware version/date, then Secure Boot status
 and MOK certificate groups. Secure Boot status also appears directly below Boot
 mode on System. Both labels use the same snapshot and source tooltip; Refresh
-updates both, and Copy all includes the value once. Refresh and Copy all cover
+updates both, and Copy All includes the value once. Refresh and Copy All cover
 every tab.
 
 The **System** tab includes **Resizable BAR (GPU)** for PCI display controllers.
@@ -564,7 +564,7 @@ Collection supports cancellation and bounds strings to 256 bytes, metadata to
 1 MiB and detailed records to 256; exceeding a bound publishes an explicit error
 instead of a truncated list. Installed-RAM totals retain their existing 4096-record
 limit. Optional metadata failures do not invalidate a collected RAM total.
-**Refresh**, source tooltips and **Copy all** include the memory records and labels.
+**Refresh**, source tooltips and **Copy All** include the memory records and labels.
 
 CPU topology and virtualization information reflect what the running environment
 exposes. A container or virtual machine may report a restricted or virtual system
@@ -572,7 +572,7 @@ view; absent virtualization evidence does not prove physical hardware. CPU cache
 totals cover online processors. The overview collects no machine ID or system
 serial number and does not launch external diagnostic programs.
 
-Use **Refresh** to collect a new system snapshot and **Copy all** to copy its values.
+Use **Refresh** to collect a new system snapshot and **Copy All** to copy its values.
 
 ## Live device events
 
@@ -643,13 +643,13 @@ the Linux kernel, device metadata and optional UDisks2 service.
 If FUSE is unavailable, launch with `--appimage-extract-and-run`. Workflow artifacts
 are retained for 14 days; they are not automatically published as release assets.
 
-## GPU PCIe link activation test
+## GPU shader and PCIe link tests
 
-A PCI display adapter with a conventional PCIe link offers **Test link under
-load…** in Properties → PCIe. The optional Vulkan renderer runs only after that
-explicit action, as an ordinary user. The popup identifies the GPU by its Vulkan
-name and complete PCI address, displays an original procedural wave shader, and
-shows live link speed/width. No Seascape code or other supplied shader is used.
+PCI display adapters offer **Test** or **Retest** on the PCIe tab, or on
+**GPU test** when no PCIe report is available. The optional Vulkan renderer
+runs on explicit request as an ordinary user. The popup identifies the GPU
+by its Vulkan name and PCI address and displays a procedural wave shader.
+When the link can be sampled it also shows live speed and width.
 There is no NVML, CUDA, vendor command, network access, sysfs write, link retraining
 request, or change to driver power settings.
 
@@ -671,14 +671,12 @@ refresh rate; this is diagnostic information rather than a GPU benchmark score.
 The **Current link** table places **Maximum observed link** between Link speed
 and Link width for PCI display adapters. A compact **Test/Retest** button sits
 beside that row's caption only when the current kernel speed and width are readable
-and pass the sampler's validation. Unknown/zero/sentinel readings show an unavailable
-explanation without a test button; they do not establish that the GPU is integrated.
-Known root-complex types continue to show no conventional PCIe link. The helper
-also checks fresh link readings before Vulkan startup or opening the workload window,
-so unavailable readings do not cause a popup to flash and immediately close.
-Its value contains only the observed speed/width pair;
-the timestamp and interpretation are in its tooltip and timestamp is included by
-**Copy PCIe properties**. There is no separate test button or result footer.
+and pass the sampler's validation. The helper checks fresh readings before
+starting a link test. The tooltip and **Copy Tab** include the observation time.
+
+When link sampling is unavailable or the adapter is integrated, **Offscreen
+rendering** offers the shader workload alone. It reports average frames per
+second without inferring PCIe performance or GPU type from missing readings.
 Current and observed links use generation and lane count in their main values,
 for example **PCIe Gen 3 ×16 (16 lanes)**. Advertised maximum speed uses the
 generation alone, with the independently reported maximum width kept in its own

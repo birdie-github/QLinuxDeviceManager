@@ -1,7 +1,6 @@
 #include "propertiesdialog.h"
 #include "documentpage.h"
 #include "pciecontroller.h"
-#include "reports/builders.h"
 #include "propertytext.h"
 #include "propertyreport.h"
 #include "devicelabel.h"
@@ -69,7 +68,7 @@ PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent)
     footer_->insertWidget(1, next_);
     layout_->insertWidget(layout_->indexOf(tabs_) + 1, wrapNotice_);
     rebuild();
-    if (preferredReport_ || detailsPage_->hasPreferredValue()) selectInitialPage();
+    if (firstPage_.contains(DeviceReport::Placement::Preferred) || detailsPage_->hasPreferredValue()) selectInitialPage();
     connect(tabs_, &QTabWidget::currentChanged, this, [this] {
         if (!rebuilding_) {
             initialSelectionPending_ = false;
@@ -90,7 +89,7 @@ void PropertiesDialog::setDevice(const Device &device, const DeviceProperties *c
     removed_ = false;
     initialSelectionPending_ = true;
     pcieController_->resetForDevice();
-    if (supplementalReport_) supplementalReport_->clear();
+    if (auto *page = firstPage_.value(DeviceReport::Placement::Supplemental)) page->clear();
     eventReport_ = {};
     eventsPage_->clear();
     setWindowTitle(tr("%1 — Properties").arg(deviceDisplayName(device)));
@@ -197,7 +196,6 @@ void PropertiesDialog::rebuild()
 {
     const QScopedValueRollback<bool> rebuilding(rebuilding_, true);
     auto common = DeviceReport::commonReports(snapshot_, removed_);
-    rebuildPcie();
     rebuildReports();
     generalPage_->display(std::move(common.general));
     driverPage_->display(std::move(common.driver));
@@ -207,46 +205,41 @@ void PropertiesDialog::rebuild()
 
 void PropertiesDialog::rebuildReports()
 {
-    primaryReport_ = relatedReport_ = transportReport_ = supplementalReport_ = nullptr;
-    preferredReport_ = nullptr;
+    using DeviceReport::Placement;
     auto reports = DeviceReport::tabs(snapshot_, removed_ ? tr("Device removed.") : banner_->text());
+    firstPage_.clear();
     auto unused = reportPages_;
-    for (auto &tab : reports) {
-        unused.remove(tab.id);
-        auto *&page = reportPages_[tab.id];
-        if (!page) page = new DocumentPage(tabs_);
-        page->display(std::move(tab.document));
-        if (tab.placement == DeviceReport::Placement::Preferred) {
-            if (!preferredReport_) preferredReport_ = page;
-            setPageVisible(page, true, tab.title, tabs_->indexOf(detailsPage_));
-        } else if (tab.placement == DeviceReport::Placement::Supplemental) {
-            if (!supplementalReport_) supplementalReport_ = page;
-            setPageVisible(page, true, tab.title);
-        } else if (tab.placement == DeviceReport::Placement::Related) {
-            if (!relatedReport_) relatedReport_ = page;
-            setPageVisible(page, true, tab.title);
-        } else if (tab.placement == DeviceReport::Placement::Transport) {
-            if (!transportReport_) transportReport_ = page;
-            setPageVisible(page, true, tab.title, tabs_->indexOf(detailsPage_));
-        } else {
-            if (!primaryReport_) primaryReport_ = page;
-            setPageVisible(page, true, tab.title, 2);
-        }
-    }
+    for (const auto &tab : std::as_const(reports)) unused.remove(tab.id);
     for (auto *page : std::as_const(unused)) {
         if (tabs_->indexOf(page) < 0) continue;
         setPageVisible(page, false, {});
         page->clear();
     }
-}
 
-void PropertiesDialog::rebuildPcie()
-{
-    const bool applicable = device().subsystem == "pci" && snapshot_.pcie.applicable;
-    const int detailsIndex = tabs_->indexOf(detailsPage_);
-    setPageVisible(pciePage_, applicable || DeviceReport::hasGpuTest(device()),
-                   applicable ? tr("PCIe") : tr("GPU test"), detailsIndex >= 0 ? detailsIndex : 2);
+    // Place retained and new pages alike. Navigation history must not affect
+    // the order seen on screen or copied to the clipboard.
+    int index = tabs_->indexOf(driverPage_) + 1;
+    auto place = [&](Placement placement) {
+        for (auto &tab : reports) {
+            if (tab.placement != placement) continue;
+            auto *&page = reportPages_[tab.id];
+            if (!page) page = new DocumentPage(tabs_);
+            if (!firstPage_.contains(placement)) firstPage_.insert(placement, page);
+            page->display(std::move(tab.document));
+            setPageVisible(page, true, tab.title, index++);
+        }
+    };
+    place(Placement::Function);
+    place(Placement::Preferred);
+    const bool link = device().subsystem == "pci" && snapshot_.pcie.applicable;
+    const bool showPcie = link || DeviceReport::hasGpuTest(device());
+    setPageVisible(pciePage_, showPcie, link ? tr("PCIe") : tr("GPU test"), index);
+    if (showPcie) ++index;
     pcieController_->setSnapshot(device(), snapshot_.pcie);
+    place(Placement::Transport);
+    index = tabs_->indexOf(eventsPage_) + 1;
+    place(Placement::Supplemental);
+    place(Placement::Related);
 }
 
 void PropertiesDialog::updateEvents(const DeviceEventsSnapshot &history, const QString &monitorNote)
@@ -262,8 +255,9 @@ void PropertiesDialog::selectInitialPage()
         tabs_->setCurrentWidget(preferredPage_);
         return;
     }
-    if (preferredReport_) {
-        tabs_->setCurrentWidget(preferredReport_);
+    using DeviceReport::Placement;
+    if (auto *preferred = firstPage_.value(Placement::Preferred)) {
+        tabs_->setCurrentWidget(preferred);
         return;
     }
     if (detailsPage_->hasPreferredValue()) {
@@ -272,11 +266,8 @@ void PropertiesDialog::selectInitialPage()
         return;
     }
     // Prefer device-function tabs over bus/transport tabs (e.g. Network over PCIe/USB).
-    for (QWidget *page : {static_cast<QWidget *>(primaryReport_),
-                          static_cast<QWidget *>(relatedReport_),
-                          static_cast<QWidget *>(transportReport_),
-                          static_cast<QWidget *>(pciePage_),
-                          static_cast<QWidget *>(supplementalReport_)}) {
+    for (auto *page : {firstPage_.value(Placement::Function), firstPage_.value(Placement::Related),
+                       firstPage_.value(Placement::Transport), pciePage_, firstPage_.value(Placement::Supplemental)}) {
         if (page && tabs_->indexOf(page) >= 0) {
             tabs_->setCurrentWidget(page);
             return;

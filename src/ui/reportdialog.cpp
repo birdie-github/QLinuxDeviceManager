@@ -7,6 +7,7 @@
 #include <QDialogButtonBox>
 #include <QPushButton>
 #include <QStringList>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -50,7 +51,7 @@ void ReportDialog::setBusy(bool busy)
     refresh_->setText(busy ? tr("Refreshing…") : refreshLabel_);
 }
 
-// Existing tabs keep their position and selection. A negative index appends.
+// Move existing tabs in place so Qt keeps the selected page and its contents.
 void ReportDialog::setPageVisible(DocumentPage *page, bool visible, const QString &title, int index)
 {
     const int existing = tabs_->indexOf(page);
@@ -59,6 +60,7 @@ void ReportDialog::setPageVisible(DocumentPage *page, bool visible, const QStrin
         else tabs_->insertTab(index, page, title);
     } else if (visible && existing >= 0) {
         if (tabs_->tabText(existing) != title) tabs_->setTabText(existing, title);
+        if (index >= 0 && index != existing) tabs_->tabBar()->moveTab(existing, index);
     } else if (!visible && existing >= 0) {
         tabs_->removeTab(existing);
         page->hide();

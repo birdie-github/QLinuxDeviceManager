@@ -1,6 +1,6 @@
 #pragma once
 
-#include "deviceproperties.h"
+#include "reports/builders.h"
 #include "reports/events.h"
 #include "reportdialog.h"
 #include <QHash>
@@ -35,14 +35,9 @@ private:
     void selectInitialPage();
     void rebuildReports();
     QHash<QString, DocumentPage *> reportPages_;
-    DocumentPage *primaryReport_ = nullptr;
-    DocumentPage *relatedReport_ = nullptr;
-    DocumentPage *transportReport_ = nullptr;
-    void rebuildPcie();
+    QHash<DeviceReport::Placement, DocumentPage *> firstPage_;
     DeviceProperties snapshot_;
-    DocumentPage *preferredReport_ = nullptr;
     QLabel *banner_ = nullptr;
-    DocumentPage *supplementalReport_ = nullptr;
     DocumentPage *generalPage_ = nullptr;
     DocumentPage *driverPage_ = nullptr;
     DocumentPage *pciePage_ = nullptr;
