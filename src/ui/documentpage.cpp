@@ -451,6 +451,7 @@ void DocumentPage::displayForm()
     form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     for (const auto &field : std::as_const(document_).values) {
         auto *caption = plainLabel(field.label, body);
+        caption->setWordWrap(false);
         auto *value = plainLabel(field.text, body);
         const auto hint = propertyToolTip(field.source);
         caption->setToolTip(hint);
