@@ -1,5 +1,6 @@
 #include "usbproperties.h"
 #include "directoryscan.h"
+#include "propertyreadhelpers.h"
 #include <QFileInfo>
 #include <QStringList>
 #include <algorithm>
@@ -9,71 +10,14 @@
 #include <unistd.h>
 
 namespace {
-constexpr int textLimit = 4096;
-struct Descriptor {
-    int fd = -1;
-    explicit Descriptor(int value) : fd(value) {}
-    ~Descriptor() { if (fd >= 0) close(fd); }
-    Descriptor(const Descriptor &) = delete;
-    Descriptor &operator=(const Descriptor &) = delete;
-};
-Attribute failure(int error)
-{
-    Attribute a;
-    a.error = error;
-    a.state = error == EACCES || error == EPERM ? ReadState::PermissionDenied
-        : error == ENODEV ? ReadState::Removed
-        : error == ENOENT || error == ENODATA ? ReadState::Unavailable : ReadState::Error;
-    return a;
-}
-Attribute available(const QString &value) { return {ReadState::Available, value, 0}; }
-QByteArray readBytes(int fd, int limit, int &error)
-{
-    QByteArray bytes;
-    char buffer[4096];
-    error = 0;
-    while (bytes.size() <= limit && !QThread::currentThread()->isInterruptionRequested()) {
-        const int wanted = qMin(static_cast<int>(sizeof(buffer)), limit + 1 - static_cast<int>(bytes.size()));
-        const ssize_t count = read(fd, buffer, wanted);
-        if (count < 0) {
-            if (errno == EINTR) continue;
-            error = errno;
-            return {};
-        }
-        if (count == 0) break;
-        bytes.append(buffer, static_cast<int>(count));
-    }
-    if (QThread::currentThread()->isInterruptionRequested()) { error = ECANCELED; return {}; }
-    return bytes;
-}
-Attribute readText(int directory, const char *name)
-{
-    Descriptor file(openat(directory, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
-    if (file.fd < 0) return failure(errno);
-    int error = 0;
-    const QByteArray bytes = readBytes(file.fd, textLimit, error);
-    if (error) return failure(error);
-    if (bytes.size() > textLimit) return failure(EOVERFLOW);
-    return available(QString::fromUtf8(bytes).trimmed());
-}
+using namespace PropertyRead;
+
 QString readTextValue(int directory, const char *name)
 {
     const Attribute attr = readText(directory, name);
-    return attr.state == ReadState::Available ? attr.value.trimmed() : QString();
+    return attr.state == ReadState::Available ? attr.value : QString();
 }
-Attribute linkTarget(int directory, const char *name)
-{
-    char buffer[textLimit + 1];
-    const ssize_t size = readlinkat(directory, name, buffer, sizeof(buffer));
-    if (size < 0) return failure(errno);
-    if (size > textLimit) return failure(EOVERFLOW);
-    return available(QString::fromUtf8(buffer, static_cast<int>(size)));
-}
-QString inodeIdentity(const struct stat &info)
-{
-    return QStringLiteral("%1:%2").arg(static_cast<qulonglong>(info.st_dev))
-        .arg(static_cast<qulonglong>(info.st_ino));
-}
+
 bool isTypecPortSysname(const QString &name)
 {
     if (!name.startsWith(QLatin1String("port")) || name.size() <= 4) return false;
@@ -408,7 +352,7 @@ UsbProperties collectUsbDeviceProperties(int fd, const Device &device, int openE
                 const int error = errno;
                 interface.values.clear();
                 interface.values.insert("state", failure(error));
-            } else if (inodeIdentity(before) != inodeIdentity(after)
+            } else if (before.st_dev != after.st_dev || before.st_ino != after.st_ino
                 || driver.state != afterDriver.state || driver.value != afterDriver.value || driver.error != afterDriver.error
                 || setting.state != afterSetting.state || setting.value != afterSetting.value || setting.error != afterSetting.error) {
                 interface.values.clear();
