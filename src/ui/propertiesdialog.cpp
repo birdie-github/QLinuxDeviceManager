@@ -127,34 +127,17 @@ void PropertiesDialog::setDevice(const Device &device, const DeviceProperties *c
     pciePage_->resetForDevice();
     eventsPage_->resetForDevice();
     setWindowTitle(tr("%1 — Properties").arg(deviceDisplayName(device)));
-    if (cached && cached->state == ReadState::Available
-        && cached->device.path == device.path && cached->device.generation == device.generation) {
-        setUpdatesEnabled(false);
-        snapshot_ = *cached;
-#ifdef QLDM_HAVE_EFIVARDECODE
-        if (efiPage_ && device.subsystem == "efivarfs") efiPage_->setPlainText(efiDecodedValue(snapshot_));
-#endif
-        banner_->clear();
-        banner_->hide();
-        reload_->setEnabled(true);
-        rebuild();
-        initialSelectionPending_ = false;
-        selectInitialPage();
-        setUpdatesEnabled(true);
-        return;
-    }
+    wrapTimer_->stop();
+    wrapNotice_->hide();
     snapshot_ = DeviceProperties{};
     snapshot_.device = device;
-    // Defer rebuilding tabs until acceptResult() arrives to avoid a double-rebuild flicker.
-    if (device.subsystem == "efivarfs") {
-        setUpdatesEnabled(false);
-#ifdef QLDM_HAVE_EFIVARDECODE
-        if (efiPage_) efiPage_->setPlainText(tr("Loading value…"));
-#endif
-        rebuild();
-        initialSelectionPending_ = false;
-        selectInitialPage();
-        setUpdatesEnabled(true);
+    if (cached && cached->state == ReadState::Available
+        && cached->device.path == device.path && cached->device.generation == device.generation
+        && cached->device.incarnation == device.incarnation) {
+        acceptResult(*cached);
+    } else {
+        // Do not leave the previous device's fields or controls accessible.
+        tabs_->hide();
     }
 }
 
@@ -186,21 +169,29 @@ void PropertiesDialog::acceptResult(DeviceProperties result)
     if (result.state == ReadState::Removed) { markRemoved(); return; }
     if (result.state != ReadState::Available) {
         banner_->show();
-        QString message = tr("Properties could not be refreshed: %1. Showing the previous snapshot.")
-            .arg(propertyReadValue({result.state, {}, result.error}));
+        const bool retain = snapshot_.state == ReadState::Available;
+        const QString reason = propertyReadValue({result.state, {}, result.error});
+        QString message = retain
+            ? tr("Properties could not be refreshed: %1. Showing the previous snapshot.").arg(reason)
+            : tr("Properties could not be loaded: %1.").arg(reason);
+        if (!retain) {
+            snapshot_.state = result.state;
+            snapshot_.error = result.error;
+        }
         if (result.state == ReadState::PermissionDenied) {
             message += ' ' + (device().subsystem == "efivarfs"
                 ? tr("The EFI variable viewer only reads world-readable files, even when run as root.")
                 : tr("Check access to this device's kernel path."));
         }
         banner_->setText(message);
+        if (!retain) {
+            rebuild();
+            if (initialSelectionPending_) selectInitialPage();
+        }
         return;
     }
     setUpdatesEnabled(false);
     snapshot_ = std::move(result);
-#ifdef QLDM_HAVE_EFIVARDECODE
-    if (efiPage_) efiPage_->setPlainText(efiDecodedValue(snapshot_));
-#endif
     banner_->clear();
     banner_->hide();
     rebuild();
@@ -251,13 +242,19 @@ void PropertiesDialog::rebuild()
     if (efiPage_) {
         const int detailsIndex = tabs_->indexOf(detailsPage_);
         const bool isEfi = device().subsystem == "efivarfs";
-        if (isEfi && tabs_->indexOf(efiPage_) < 0) efiPage_->setPlainText(tr("Loading value…"));
+        if (isEfi) {
+            if (snapshot_.state == ReadState::Available)
+                efiPage_->setPlainText(efiDecodedValue(snapshot_));
+            else
+                efiPage_->setPlainText(removed_ ? tr("Device removed.") : banner_->text());
+        }
         setPageVisible(efiPage_, isEfi, tr("Value"), detailsIndex >= 0 ? detailsIndex : 2);
     }
 #endif
     generalPage_->setSnapshot(entries);
     driverPage_->setSnapshot(entries);
     detailsPage_->setSnapshot(entries, device());
+    tabs_->show();
 }
 // Existing tabs keep their position and selection. A negative index appends.
 void PropertiesDialog::setPageVisible(QWidget *page, bool visible, const QString &title, int index)
