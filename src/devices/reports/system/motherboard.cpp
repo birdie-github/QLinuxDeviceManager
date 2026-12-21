@@ -2,13 +2,12 @@
 #include "commonproperties.h"
 
 namespace DeviceReport::System {
-namespace {
-QStringList expansionSlotHeaders()
+static QStringList expansionSlotHeaders()
 {
     return {tr("Designation"), tr("Type"), tr("Length"), tr("Firmware usage"), tr("Width"), tr("PCI address")};
 }
 
-QStringList expansionSlotCells(const ExpansionSlot &slot)
+SlotText expansionSlotText(const ExpansionSlot &slot)
 {
     const QString unknown = tr("Unknown");
     QString type = unknown;
@@ -71,6 +70,7 @@ QStringList expansionSlotCells(const ExpansionSlot &slot)
         widths.isEmpty() ? unknown : widths.join(", "), slot.address.isEmpty() ? unknown : slot.address};
 }
 
+namespace {
 QString expansionSlotStatus(const SystemProperties &snapshot)
 {
     const auto &firmware = snapshot.expansionSlots.firmwareStatus;
@@ -81,10 +81,9 @@ QString expansionSlotStatus(const SystemProperties &snapshot)
 }
 }
 
-Document motherboard(const SystemProperties &snapshot)
+Document boardSummary(const SystemProperties &snapshot, bool collected)
 {
     Document doc;
-    const bool collected = !snapshot.values.isEmpty();
 
     // System and board
     auto *board = doc.group(tr("System and board"));
@@ -163,6 +162,14 @@ Document motherboard(const SystemProperties &snapshot)
         }
     }
 
+    return doc;
+}
+
+Document motherboard(const SystemProperties &snapshot)
+{
+    const bool collected = !snapshot.values.isEmpty();
+    auto doc = boardSummary(snapshot, collected);
+
     // Security and TPM
     auto *sec = doc.group(tr("Security and TPM"));
     if (!collected) {
@@ -225,8 +232,10 @@ Document motherboard(const SystemProperties &snapshot)
         const auto &records = snapshot.expansionSlots.records;
         if (!records.isEmpty()) {
             Table table(expansionSlotHeaders());
-            for (const auto &slot : records)
-                table.rows.append(Row{expansionSlotCells(slot), {}, {}});
+            for (const auto &slot : records) {
+                const auto cell = expansionSlotText(slot);
+                table.rows.append(Row{{cell.name, cell.type, cell.length, cell.usage, cell.width, cell.address}, {}, {}});
+            }
             expansion->table(std::move(table));
         }
         expansion->field({}, expansionSlotStatus(snapshot),

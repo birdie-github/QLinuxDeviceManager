@@ -66,6 +66,14 @@ int main(int argc, char **argv)
         data.system.values.insert(QStringLiteral("physical_memory"), ok(QStringLiteral("34359738368")));
         data.system.values.insert(QStringLiteral("memory"), ok(QStringLiteral("32212254720")));
 
+        ExpansionSlot slot;
+        slot.designation = QStringLiteral("Slot alice-workstation");
+        slot.type = 0xbd; // PCIe Gen 4 x16
+        slot.usage = 4;
+        slot.address = QStringLiteral("0000:03:00.0");
+        slot.currentLinkWidth = ok(QStringLiteral("8"));
+        data.system.expansionSlots.records.append(slot);
+
         MokCertificate fedoraCert;
         fedoraCert.subjectDisplay = QStringLiteral("Fedora Secure Boot CA");
         fedoraCert.issuerDisplay = QStringLiteral("Fedora Secure Boot CA");
@@ -146,7 +154,10 @@ int main(int argc, char **argv)
               "TOC links to included System Information, DMI, and Device Tree sections");
         check(htmlOut.contains("class=\"back-to-top\"") && htmlOut.contains("href=\"#top\""),
               "HTML includes floating Back to Top anchor");
-        check(!htmlOut.contains("alice-workstation"), "Redacted HTML hides hostname in OS and Device Tree");
+        check(!htmlOut.contains("alice-workstation"), "Redacted HTML hides hostname including slot designation");
+        check(htmlOut.contains("8E60") && htmlOut.contains("PCIe Gen 4 x16")
+                  && htmlOut.contains("x8 current at address") && htmlOut.contains("0000:03:00.0"),
+              "HTML retains board identity, slot type, observed width and PCI address");
         check(htmlOut.contains("<summary>This computer</summary>"),
               "Redacted HTML replaces computer root node with This computer");
         check(!htmlOut.contains("5CD60468Z6"), "Redacted HTML strips DMI laptop serial number everywhere");
@@ -166,6 +177,8 @@ int main(int argc, char **argv)
         // 3b. Unredacted plain text report.
         ReportExportOptions txtFull {true, true, false, false};
         const QByteArray txtOut = buildReportText(data, txtFull);
+        check(txtOut.contains("Slot alice-workstation") && txtOut.contains("PCIe Gen 4 x16")
+                  && txtOut.contains("0000:03:00.0"), "Unredacted text preserves expansion slot data");
         check(txtOut.contains("QLinuxDeviceManager 2.0.0"), "Plain text includes application version");
         check(txtOut.contains("alice-workstation") && txtOut.contains("5CD60468Z6")
                   && txtOut.contains("Alice Personal Key") && txtOut.contains("enx001122334455"),

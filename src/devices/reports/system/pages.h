@@ -18,6 +18,13 @@ inline QString combineSources(const QStringList &sources)
 }
 
 Document operatingSystem(const SystemProperties &snapshot);
+// Only these summary groups are shared with export. Security and certificate
+// data have separate disclosure rules.
+Document boardSummary(const SystemProperties &snapshot, bool collected);
+struct SlotText {
+    QString name, type, length, usage, width, address;
+};
+SlotText expansionSlotText(const ExpansionSlot &slot);
 Document motherboard(const SystemProperties &snapshot);
 Document processor(const SystemProperties &snapshot);
 Document powerClocks(const SystemProperties &snapshot);
