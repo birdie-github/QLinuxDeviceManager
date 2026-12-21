@@ -33,6 +33,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPixmap>
 #include <QProgressBar>
 #include <QSettings>
@@ -45,6 +46,20 @@
 #include <unistd.h>
 
 namespace {
+QIcon searchIcon()
+{
+    // Render at a larger size so the fallback stays sharp on HiDPI displays.
+    QPixmap fallback(64, 64);
+    fallback.fill(Qt::transparent);
+    QPainter painter(&fallback);
+    QFont font = painter.font();
+    font.setPixelSize(48);
+    painter.setFont(font);
+    painter.drawText(fallback.rect(), Qt::AlignCenter, QStringLiteral("🔍"));
+    painter.end();
+    return QIcon::fromTheme(QStringLiteral("edit-find"), QIcon(fallback));
+}
+
 template<typename Visitor>
 void visitTree(const QAbstractItemModel &model, const Visitor &visit, const QModelIndex &parent = {})
 {
@@ -201,7 +216,7 @@ MainWindow::MainWindow()
         choice->setChecked(choice->text() == DeviceModel::viewLabel(model_->view()));
     view->addSeparator();
     filterAction_ = view->addAction(tr("&Filter"));
-    filterAction_->setIconText(QStringLiteral("🔍"));
+    filterAction_->setIcon(searchIcon());
     filterAction_->setToolTip(tr("Toggle search bar (Ctrl+F)"));
     filterAction_->setCheckable(true);
     filterAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_F));
