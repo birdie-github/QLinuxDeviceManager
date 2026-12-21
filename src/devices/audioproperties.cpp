@@ -298,7 +298,7 @@ void collectHdaCodecs(const Device &device, AudioProperties &result)
         result.codecStatus = PropertyRead::failure(devices.error);
         return;
     }
-    const QRegularExpression codecName(QStringLiteral("^hdaudioC([0-9]+)D([0-9]+)$"));
+    static const QRegularExpression codecName(QStringLiteral("^hdaudioC([0-9]+)D([0-9]+)$"));
     const auto contains = [](const QString &parent, const QString &path) {
         return path == parent || path.startsWith(parent + '/');
     };
@@ -362,8 +362,8 @@ void collectAlsaCards(const Device &device, AudioProperties &result)
     const auto entries = boundedDirectoryNames(soundClass, 64, {QStringLiteral("card*")});
     if (entries.error || entries.names.isEmpty()) return;
 
-    const QRegularExpression cardRe(QStringLiteral("^card([0-9]+)$"));
-    const QRegularExpression pcmDirRe(QStringLiteral("^pcm([0-9]+)([pc])$"));
+    static const QRegularExpression cardRe(QStringLiteral("^card([0-9]+)$"));
+    static const QRegularExpression pcmDirRe(QStringLiteral("^pcm([0-9]+)([pc])$"));
     const auto contains = [](const QString &parent, const QString &path) {
         return path == parent || path.startsWith(parent + QLatin1Char('/'));
     };
@@ -686,7 +686,8 @@ QVector<AlsaUsbStream> parseAlsaUsbStreamProc(const QString &text)
             if (ok && ch > current->maxChannels && ch <= 64) current->maxChannels = ch;
         } else if (t.startsWith(QLatin1String("Rates:"))) {
             const QString rest = t.mid(6).trimmed();
-            for (const QString &part : rest.split(QRegularExpression(QStringLiteral("[,\\s\\-]+")), Qt::SkipEmptyParts)) {
+            static const QRegularExpression separator(QStringLiteral("[,\\s\\-]+"));
+            for (const QString &part : rest.split(separator, Qt::SkipEmptyParts)) {
                 bool ok = false;
                 const quint32 hz = part.toUInt(&ok, 10);
                 if (ok && hz >= 8000u && hz <= 768000u && !current->rates.contains(hz))

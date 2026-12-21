@@ -12,7 +12,7 @@ AcpiVendorRegistry AcpiVendorRegistry::parse(const QString &text, const QString 
 {
     AcpiVendorRegistry result;
     result.source_ = source;
-    const QRegularExpression match(QStringLiteral("^acpi:([A-Z0-9]{4})\\*:$"));
+    static const QRegularExpression match(QStringLiteral("^acpi:([A-Z0-9]{4})\\*:$"));
     QStringList prefixes;
     QString vendor;
     bool unsupported = false, properties = false;
@@ -50,7 +50,7 @@ AcpiVendor AcpiVendorRegistry::lookup(const QString &subsystem, const QString &m
     if (!modalias.startsWith("acpi:")) return {};
     // Only the primary HID defines the vendor. Compatible IDs may name other vendors.
     const QString id = modalias.mid(5).section(':', 0, 0).toUpper();
-    const QRegularExpression acpiId(QStringLiteral("^[A-Z0-9]{4}[0-9A-F]{4}$"));
+    static const QRegularExpression acpiId(QStringLiteral("^[A-Z0-9]{4}[0-9A-F]{4}$"));
     if (!acpiId.match(id).hasMatch()) return {};
     const QString prefix = id.left(4);
     const auto found = vendors_.constFind(prefix);
