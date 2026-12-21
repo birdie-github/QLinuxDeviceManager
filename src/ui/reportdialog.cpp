@@ -14,6 +14,7 @@
 ReportDialog::ReportDialog(QWidget *parent, const WindowSize &size, const QString &refreshLabel)
     : QDialog(parent), refreshLabel_(refreshLabel)
 {
+    setWindowFlag(Qt::WindowMaximizeButtonHint);
     applySessionDialogSize(this, size.key, size.width, size.height, size.minimum, size.maximum);
     layout_ = new QVBoxLayout(this);
     tabs_ = new QTabWidget(this);
