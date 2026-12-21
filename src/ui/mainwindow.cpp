@@ -74,7 +74,7 @@ QModelIndex propertyTarget(QModelIndex index)
 }
 MainWindow::MainWindow()
 {
-    setWindowTitle(tr("QLinuxDeviceManager"));
+    setWindowTitle(QApplication::applicationName() + ' ' + QApplication::applicationVersion());
     if (geteuid() == 0) setWindowTitle(windowTitle() + tr(" — Administrative mode"));
     resize(screenScaledSize(this, 0.50, 0.65, {900, 650}, {1200, 860}));
     IconTheme::instance().setTheme(QSettings().value("icons/theme").toString());
