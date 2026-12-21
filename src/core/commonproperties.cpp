@@ -7,6 +7,10 @@
 #include <cerrno>
 #include <unistd.h>
 
+namespace {
+struct Text { Q_DECLARE_TR_FUNCTIONS(PropertiesDialog) };
+}
+
 QString formatMemorySize(quint64 bytes)
 {
     constexpr quint64 KiB = 1024, MiB = KiB * 1024, GiB = MiB * 1024;
@@ -34,21 +38,21 @@ QString propertyReadValue(const Attribute &a)
 {
     switch (a.state) {
     case ReadState::Available:
-        return a.value.isEmpty() ? QCoreApplication::translate("PropertiesDialog", "Empty value") : a.value;
-    case ReadState::Unavailable: return QCoreApplication::translate("PropertiesDialog", "Unavailable");
-    case ReadState::PermissionDenied: return QCoreApplication::translate("PropertiesDialog", "Permission denied");
-    case ReadState::Removed: return QCoreApplication::translate("PropertiesDialog", "Device removed");
-    case ReadState::Unsupported: return QCoreApplication::translate("PropertiesDialog", "Unsupported");
-    case ReadState::NotApplicable: return QCoreApplication::translate("PropertiesDialog", "Not applicable");
+        return a.value.isEmpty() ? Text::tr("Empty value") : a.value;
+    case ReadState::Unavailable: return Text::tr("Unavailable");
+    case ReadState::PermissionDenied: return Text::tr("Permission denied");
+    case ReadState::Removed: return Text::tr("Device removed");
+    case ReadState::Unsupported: return Text::tr("Unsupported");
+    case ReadState::NotApplicable: return Text::tr("Not applicable");
     case ReadState::Error:
         switch (a.error) {
-        case ETIMEDOUT: return QCoreApplication::translate("PropertiesDialog", "Query timed out (errno %1)").arg(a.error);
-        case EOVERFLOW: return QCoreApplication::translate("PropertiesDialog", "Data exceeds supported limits (errno %1)").arg(a.error);
-        case EAGAIN: return QCoreApplication::translate("PropertiesDialog", "Temporarily unavailable; retry the query (errno %1)").arg(a.error);
+        case ETIMEDOUT: return Text::tr("Query timed out (errno %1)").arg(a.error);
+        case EOVERFLOW: return Text::tr("Data exceeds supported limits (errno %1)").arg(a.error);
+        case EAGAIN: return Text::tr("Temporarily unavailable; retry the query (errno %1)").arg(a.error);
         case EINVAL:
-        case EPROTO: return QCoreApplication::translate("PropertiesDialog", "Invalid data or query (errno %1)").arg(a.error);
-        case ECANCELED: return QCoreApplication::translate("PropertiesDialog", "Query cancelled (errno %1)").arg(a.error);
-        default: return QCoreApplication::translate("PropertiesDialog", "Read error (errno %1)").arg(a.error);
+        case EPROTO: return Text::tr("Invalid data or query (errno %1)").arg(a.error);
+        case ECANCELED: return Text::tr("Query cancelled (errno %1)").arg(a.error);
+        default: return Text::tr("Read error (errno %1)").arg(a.error);
         }
     }
     return {};
@@ -61,17 +65,17 @@ static bool suggestRootForRead(const Attribute &attribute)
 QString administrativeReadValue(const Attribute &attribute)
 {
     return suggestRootForRead(attribute)
-        ? QCoreApplication::translate("PropertiesDialog", "⚠️ Requires root access")
+        ? Text::tr("⚠️ Requires root access")
         : propertyReadValue(attribute);
 }
 
 QString administrativeReadHint(const Attribute &attribute)
 {
     if (suggestRootForRead(attribute))
-        return QCoreApplication::translate("PropertiesDialog",
+        return Text::tr(
             "To read this property, run the application as root (for example, with sudo).");
     if (attribute.state == ReadState::PermissionDenied)
-        return QCoreApplication::translate("PropertiesDialog",
+        return Text::tr(
             "Access is blocked even as root. Check the system's access policy.");
     return {};
 }
@@ -79,19 +83,20 @@ QString administrativeReadHint(const Attribute &attribute)
 QString propertyGroupTitle(PropertyGroup group)
 {
     switch (group) {
-    case PropertyGroup::KernelDriver: return QCoreApplication::translate("PropertiesDialog", "Kernel driver");
-    case PropertyGroup::InstalledModule: return QCoreApplication::translate("PropertiesDialog", "Installed module");
-    case PropertyGroup::Inventory: return QCoreApplication::translate("PropertiesDialog", "Inventory");
-    case PropertyGroup::Firmware: return QCoreApplication::translate("PropertiesDialog", "Firmware");
+    case PropertyGroup::KernelDriver: return Text::tr("Kernel driver");
+    case PropertyGroup::InstalledModule: return Text::tr("Installed module");
+    case PropertyGroup::Inventory: return Text::tr("Inventory");
+    case PropertyGroup::Firmware: return Text::tr("Firmware");
     default: return {};
     }
 }
 
-QString PropertyEntry::qualifiedLabel() const
+QString PropertyEntry::qualifiedLabel(const QString &separator) const
 {
+    if (group == PropertyGroup::Binding) return propertyGroupTitle(PropertyGroup::KernelDriver);
     if (group == PropertyGroup::Inventory) return label;
     const auto title = propertyGroupTitle(group);
-    return title.isEmpty() ? label : title + " " + label;
+    return title.isEmpty() ? label : title + separator + label;
 }
 
 QVector<PropertyEntry> commonPropertyEntries(const CommonProperties &snapshot, bool removed)
@@ -106,8 +111,8 @@ QVector<PropertyEntry> commonPropertyEntries(const CommonProperties &snapshot, b
                              const QString &source, ReadState state = ReadState::Available, int error = 0) {
         entries.append({id, label, value, source, false, Group::General, state, error});
     };
-    general("name", QCoreApplication::translate("PropertiesDialog", "Device name"), deviceDisplayName(d), d.nameSource);
-    general("category", QCoreApplication::translate("PropertiesDialog", "Category"), categoryLabel(d.category), QCoreApplication::translate("PropertiesDialog", "Application grouping"));
+    general("name", Text::tr("Device name"), deviceDisplayName(d), d.nameSource);
+    general("category", Text::tr("Category"), categoryLabel(d.category), Text::tr("Application grouping"));
     Attribute manufacturer;
     QString manufacturerSource;
     if (efi) manufacturer = notApplicable;
@@ -132,38 +137,39 @@ QVector<PropertyEntry> commonPropertyEntries(const CommonProperties &snapshot, b
             }
         }
     }
-    general("manufacturer", QCoreApplication::translate("PropertiesDialog", "Manufacturer"), propertyReadValue(manufacturer), manufacturerSource, manufacturer.state, manufacturer.error);
+    general("manufacturer", Text::tr("Manufacturer"), propertyReadValue(manufacturer), manufacturerSource, manufacturer.state, manufacturer.error);
     Attribute bus = raw("udev/ID_BUS");
     if (bus.state != ReadState::Available) bus = raw("driver/bus");
     if (efi) bus = notApplicable;
-    general("bus", QCoreApplication::translate("PropertiesDialog", "Bus / subsystem"), efi ? propertyReadValue(bus)
+    general("bus", Text::tr("Bus / subsystem"), efi ? propertyReadValue(bus)
         : bus.state == ReadState::Available ? bus.value + " / " + d.subsystem : d.subsystem,
-        QCoreApplication::translate("PropertiesDialog", "Device udev metadata and direct driver bus"), efi ? ReadState::NotApplicable : ReadState::Available);
-    general("location", QCoreApplication::translate("PropertiesDialog", "Location"), efi ? d.parentPath : d.path, QCoreApplication::translate("PropertiesDialog", "Kernel path"));
+        Text::tr("Device udev metadata and direct driver bus"), efi ? ReadState::NotApplicable : ReadState::Available);
+    general("location", Text::tr("Location"), efi ? d.parentPath : d.path, Text::tr("Kernel path"));
     QString status;
-    if (removed) status = QCoreApplication::translate("PropertiesDialog", "Removed or replaced; showing a snapshot.");
-    else if (snapshot.state != ReadState::Available) status = QCoreApplication::translate("PropertiesDialog", "Inventory snapshot; properties unverified.");
+    if (removed) status = Text::tr("Removed or replaced; showing a snapshot.");
+    else if (snapshot.state != ReadState::Available) status = Text::tr("Inventory snapshot; properties unverified.");
     else {
-        status = QCoreApplication::translate("PropertiesDialog", "Present at last property read.");
+        status = Text::tr("Present at last property read.");
         if (!efi) {
             const Attribute binding = raw("driver/name");
             status += '\n' + (binding.state == ReadState::Available
-                ? binding.value.isEmpty() ? QCoreApplication::translate("PropertiesDialog", "No driver bound; not necessarily a fault.") : QCoreApplication::translate("PropertiesDialog", "Driver bound: %1").arg(binding.value)
-                : QCoreApplication::translate("PropertiesDialog", "Driver binding: %1").arg(propertyReadValue(binding)));
+                ? binding.value.isEmpty() ? Text::tr("No driver bound; not necessarily a fault.") : Text::tr("Driver bound: %1").arg(binding.value)
+                : Text::tr("Driver binding: %1").arg(propertyReadValue(binding)));
             const Attribute authorization = raw("sysfs/authorized");
-            if (authorization.state == ReadState::Available && authorization.value == "0") status += '\n' + QCoreApplication::translate("PropertiesDialog", "USB device/interface is unauthorized.");
-            else if (authorization.state == ReadState::Available && authorization.value == "1") status += '\n' + QCoreApplication::translate("PropertiesDialog", "USB device/interface is authorized.");
+            if (authorization.state == ReadState::Available && authorization.value == "0") status += '\n' + Text::tr("USB device/interface is unauthorized.");
+            else if (authorization.state == ReadState::Available && authorization.value == "1") status += '\n' + Text::tr("USB device/interface is authorized.");
             else if (authorization.state == ReadState::PermissionDenied || authorization.state == ReadState::Error)
-                status += '\n' + QCoreApplication::translate("PropertiesDialog", "USB authorization: %1").arg(propertyReadValue(authorization));
+                status += '\n' + Text::tr("USB authorization: %1").arg(propertyReadValue(authorization));
         }
     }
-    general("status", QCoreApplication::translate("PropertiesDialog", "Device status"), status, QCoreApplication::translate("PropertiesDialog", "Observed presence, binding and USB authorization only"));
+    general("status", Text::tr("Device status"), status, Text::tr("Observed presence, binding and USB authorization only"));
     Attribute binding = snapshot.values.value("driver/name", d.driver.isEmpty() ? Attribute()
         : Attribute{ReadState::Available, d.driver, 0});
     if (efi) binding = notApplicable;
     const QString driverName = !efi && binding.state == ReadState::Available && binding.value.isEmpty()
-        ? QCoreApplication::translate("PropertiesDialog", "No driver bound") : propertyReadValue(binding);
-    general("driver/name", QCoreApplication::translate("PropertiesDialog", "Kernel driver"), driverName, efi ? QString() : d.path + "/driver", binding.state, binding.error);
+        ? Text::tr("No driver bound") : propertyReadValue(binding);
+    entries.append({"driver/name", Text::tr("Driver"), driverName,
+                    efi ? QString() : d.path + "/driver", false, Group::Binding, binding.state, binding.error});
     QStringList identifiers;
     // Keep the raw modalias in advanced Details. Only expose decoded ACPI IDs here.
     if (d.subsystem == "acpi" || d.subsystem == "platform" || d.subsystem == "i2c") {
@@ -173,7 +179,7 @@ QVector<PropertyEntry> commonPropertyEntries(const CommonProperties &snapshot, b
         if (alias.state == ReadState::Available && alias.value.startsWith("acpi:")) {
             const QStringList ids = alias.value.mid(5).split(':', Qt::SkipEmptyParts);
             if (!ids.isEmpty()) identifiers.append(
-                QCoreApplication::translate("PropertiesDialog", "ACPI identifiers: %1").arg(ids.join(", ")));
+                Text::tr("ACPI identifiers: %1").arg(ids.join(", ")));
         }
     }
     for (const QString &key : {QStringLiteral("PCI_ID"), QStringLiteral("PCI_SUBSYS_ID"), QStringLiteral("PRODUCT"),
@@ -188,8 +194,8 @@ QVector<PropertyEntry> commonPropertyEntries(const CommonProperties &snapshot, b
         if (a.state != ReadState::Unavailable && !(a.state == ReadState::Available && a.value.isEmpty()))
             identifiers.append(key + ": " + propertyReadValue(a));
     }
-    general("identifiers", QCoreApplication::translate("PropertiesDialog", "Hardware identifiers"), efi ? propertyReadValue(notApplicable)
-        : identifiers.isEmpty() ? QCoreApplication::translate("PropertiesDialog", "Unavailable") : identifiers.join('\n'), QCoreApplication::translate("PropertiesDialog", "Selected udev and direct sysfs identifiers"),
+    general("identifiers", Text::tr("Hardware identifiers"), efi ? propertyReadValue(notApplicable)
+        : identifiers.isEmpty() ? Text::tr("Unavailable") : identifiers.join('\n'), Text::tr("Selected udev and direct sysfs identifiers"),
         efi ? ReadState::NotApplicable : identifiers.isEmpty() ? ReadState::Unavailable : ReadState::Available);
     const Attribute fallback = efi || (binding.state == ReadState::Available && binding.value.isEmpty())
         ? notApplicable : Attribute();
@@ -198,34 +204,32 @@ QVector<PropertyEntry> commonPropertyEntries(const CommonProperties &snapshot, b
         entries.append({id, label, propertyReadValue(a), snapshot.sources.value(id), false, group, a.state, a.error});
     };
 
-    entries.append({"driver/binding", QCoreApplication::translate("PropertiesDialog", "Driver"), driverName, efi ? QString() : d.path + "/driver",
-                    false, Group::KernelDriver, binding.state, binding.error});
-    field(Group::KernelDriver, "driver/bus", QCoreApplication::translate("PropertiesDialog", "Bus"));
-    field(Group::KernelDriver, "module/name", QCoreApplication::translate("PropertiesDialog", "Module"));
+    field(Group::KernelDriver, "driver/bus", Text::tr("Bus"));
+    field(Group::KernelDriver, "module/name", Text::tr("Module"));
     const auto type = snapshot.values.value("module/type", fallback);
     QString value = propertyReadValue(type);
     QString explanation;
     if (type.state == ReadState::Available) {
-        value = QCoreApplication::translate("PropertiesDialog", "Modular");
-        explanation = QCoreApplication::translate("PropertiesDialog", "The kernel reports a module initialization state.");
+        value = Text::tr("Modular");
+        explanation = Text::tr("The kernel reports a module initialization state.");
     } else if (type.state == ReadState::Unavailable) {
-        value = QCoreApplication::translate("PropertiesDialog", "Undetermined");
-        explanation = QCoreApplication::translate("PropertiesDialog", "A missing module link or version does not prove a built-in driver.");
+        value = Text::tr("Undetermined");
+        explanation = Text::tr("A missing module link or version does not prove a built-in driver.");
     }
-    entries.append({"module/type", QCoreApplication::translate("PropertiesDialog", "Type"), value, snapshot.sources.value("module/type"), false,
+    entries.append({"module/type", Text::tr("Type"), value, snapshot.sources.value("module/type"), false,
                     Group::KernelDriver, type.state, type.error, explanation});
-    field(Group::KernelDriver, "module/runtime_version", QCoreApplication::translate("PropertiesDialog", "Running version"));
+    field(Group::KernelDriver, "module/runtime_version", Text::tr("Running version"));
 
-    field(Group::InstalledModule, "module/filename", QCoreApplication::translate("PropertiesDialog", "Filename"));
-    field(Group::InstalledModule, "module/version", QCoreApplication::translate("PropertiesDialog", "Version"));
-    field(Group::InstalledModule, "module/description", QCoreApplication::translate("PropertiesDialog", "Description"));
-    field(Group::InstalledModule, "module/author", QCoreApplication::translate("PropertiesDialog", "Author"));
-    field(Group::InstalledModule, "module/license", QCoreApplication::translate("PropertiesDialog", "License"));
+    field(Group::InstalledModule, "module/filename", Text::tr("Filename"));
+    field(Group::InstalledModule, "module/version", Text::tr("Version"));
+    field(Group::InstalledModule, "module/description", Text::tr("Description"));
+    field(Group::InstalledModule, "module/author", Text::tr("Author"));
+    field(Group::InstalledModule, "module/license", Text::tr("License"));
 
-    field(Group::Firmware, "module/firmware", QCoreApplication::translate("PropertiesDialog", "Declared files"));
+    field(Group::Firmware, "module/firmware", Text::tr("Declared files"));
     const auto revision = snapshot.values.value("sysfs/firmware_rev",
         d.subsystem == "nvme" ? Attribute() : notApplicable);
-    entries.append({"sysfs/firmware_rev", QCoreApplication::translate("PropertiesDialog", "Device revision"), propertyReadValue(revision),
+    entries.append({"sysfs/firmware_rev", Text::tr("Device revision"), propertyReadValue(revision),
                     snapshot.sources.value("sysfs/firmware_rev"), false, Group::Firmware, revision.state, revision.error});
     return entries;
 }
@@ -237,15 +241,15 @@ void appendIdentity(QVector<PropertyEntry> &entries, const Device &d)
                          const QString &source, bool advanced, ReadState state = ReadState::Available, int error = 0) {
         entries.append({id, label, value, source, advanced, PropertyGroup::Detail, state, error});
     };
-    add("path", QCoreApplication::translate("PropertiesDialog", "Full kernel path"), d.path, {}, true);
-    add("parent", QCoreApplication::translate("PropertiesDialog", "Parent device path"),
-        d.parentPath.isEmpty() ? QCoreApplication::translate("PropertiesDialog", "Unavailable") : d.parentPath,
-        QCoreApplication::translate("PropertiesDialog", "Recorded ancestry"), efi,
+    add("path", Text::tr("Full kernel path"), d.path, {}, true);
+    add("parent", Text::tr("Parent device path"),
+        d.parentPath.isEmpty() ? Text::tr("Unavailable") : d.parentPath,
+        Text::tr("Recorded ancestry"), efi,
         d.parentPath.isEmpty() ? ReadState::Unavailable : ReadState::Available);
-    add("raw_name", QCoreApplication::translate("PropertiesDialog", "Original name"), d.name, d.nameSource, true);
-    add("name_source", QCoreApplication::translate("PropertiesDialog", "Name source"), d.nameSource, {}, true);
-    add("sysname", QCoreApplication::translate("PropertiesDialog", "Kernel name"), d.sysname, {}, true);
-    add("devtype", QCoreApplication::translate("PropertiesDialog", "Device type"), d.devtype, {}, true);
+    add("raw_name", Text::tr("Original name"), d.name, d.nameSource, true);
+    add("name_source", Text::tr("Name source"), d.nameSource, {}, true);
+    add("sysname", Text::tr("Kernel name"), d.sysname, {}, true);
+    add("devtype", Text::tr("Device type"), d.devtype, {}, true);
 }
 
 void appendInventory(QVector<PropertyEntry> &entries, const Device &d, const CommonProperties *current)
@@ -255,7 +259,7 @@ void appendInventory(QVector<PropertyEntry> &entries, const Device &d, const Com
     for (const auto &key : keys) {
         // A fresh read, even a failed one, supersedes inventory metadata.
         if (current && current->values.contains("udev/" + key)) continue;
-        const auto label = current ? QCoreApplication::translate("PropertiesDialog", "Inventory: %1").arg(key) : key;
+        const auto label = current ? Text::tr("Inventory: %1").arg(key) : key;
         entries.append({"inventory/" + key, label, d.properties.value(key),
                         d.propertySources.value(key, QStringLiteral("inventory udev metadata")),
                         true, PropertyGroup::Inventory});
@@ -264,9 +268,9 @@ void appendInventory(QVector<PropertyEntry> &entries, const Device &d, const Com
     keys.sort();
     for (const auto &key : keys) {
         const auto value = d.attributes.value(key);
-        const auto label = current ? QCoreApplication::translate("PropertiesDialog", "Inventory attribute: %1").arg(key) : key;
+        const auto label = current ? Text::tr("Inventory attribute: %1").arg(key) : key;
         entries.append({"inventory/sysfs/" + key, label, propertyReadValue(value),
-                        QCoreApplication::translate("PropertiesDialog", "Last inventory; see name source for derived naming metadata"),
+                        Text::tr("Last inventory; see name source for derived naming metadata"),
                         true, PropertyGroup::Inventory, value.state, value.error});
     }
 }

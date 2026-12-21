@@ -2,7 +2,7 @@
 #include "device.h"
 #include <QVector>
 
-enum class PropertyGroup { General, KernelDriver, InstalledModule, Firmware, Detail, Inventory };
+enum class PropertyGroup { General, Binding, KernelDriver, InstalledModule, Firmware, Detail, Inventory };
 
 // Pure text presentation shared by Properties and deep search; no widgets.
 struct PropertyEntry {
@@ -16,7 +16,13 @@ struct PropertyEntry {
     int error = 0;
     QString explanation = {};
 
-    QString qualifiedLabel() const;
+    bool belongsTo(PropertyGroup section) const
+    {
+        if (group == PropertyGroup::Binding)
+            return section == PropertyGroup::General || section == PropertyGroup::KernelDriver;
+        return group == section;
+    }
+    QString qualifiedLabel(const QString &separator = QStringLiteral(" / ")) const;
 };
 
 // Only common captured fields: independent of hardware-specific collectors.

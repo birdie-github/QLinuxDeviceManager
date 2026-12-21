@@ -213,6 +213,12 @@ int main(int argc, char **argv)
         cpu.values.insert("udev/MODALIAS", {ReadState::Available, "cpu:type:x86,feature:0001", 0});
         const auto entries = commonPropertyEntries(cpu);
         const auto report = DeviceReport::driver(entries);
+        int bindings = 0;
+        for (const auto &entry : entries)
+            if (entry.group == PropertyGroup::Binding) ++bindings;
+        check(bindings == 1 && DeviceReport::general(entries).text().contains("Kernel driver: processor")
+              && report.text().contains("Driver: processor"),
+              "A single binding observation feeds both property pages");
         check(report.sections.size() == 1 && report.text().contains("Type: Undetermined")
               && !report.text().contains("Installed module"),
               "Unknown module type is concise and missing sections stay hidden");

@@ -352,6 +352,13 @@ convert these observations into ordered sections for both frontends and copying.
 Keep explanations separate from values and preserve read states even when a
 human-readable label such as “Undetermined” is more useful than the raw status.
 
+For standalone HTML and text reports, System Information builders opt in
+individual fields with `reportField()` and tables with `reportTitle`. Use
+`Disclosure::Private` for fields requiring masking and `privateColumns`
+for sensitive table columns. Source paths, tooltips, clipboard overrides and
+interactive action text do not flow into these exports. Keep structured
+redaction in place for SMBIOS records and certificate identities.
+
 ### Device property wrapping
 
 General and Driver wrap values to the text viewport using terminal display

@@ -89,7 +89,8 @@ SearchDocument deviceSearchDocument(const SearchRecord &record, const DeviceProp
             add(QCoreApplication::translate("Storage", edge.label), edge.from + "\n→ " + edge.to, edge.source);
     }
     for (const auto &entry : propertyEntries(p)) {
-        const auto label = entry.qualifiedLabel();
+        // Keep phrase searches such as "installed module version" contiguous.
+        const auto label = entry.qualifiedLabel(QStringLiteral(" "));
         add(label, entry.value, entry.source);
         if (!entry.explanation.isEmpty()) add(label, entry.explanation);
     }

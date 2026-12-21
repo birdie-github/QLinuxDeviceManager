@@ -4,6 +4,8 @@
 
 namespace DeviceReport {
 namespace {
+struct Text { Q_DECLARE_TR_FUNCTIONS(PropertiesDialog) };
+
 void appendGroup(Document &doc, const QVector<PropertyEntry> &entries, PropertyGroup group,
                  const QString &hint = {})
 {
@@ -12,8 +14,10 @@ void appendGroup(Document &doc, const QVector<PropertyEntry> &entries, PropertyG
     section.hint = hint;
     bool useful = false;
     for (const auto &entry : entries) {
-        if (entry.group != group || entry.state == ReadState::NotApplicable) continue;
-        section.field(entry.label, entry.value, combineSources({entry.explanation, entry.source}));
+        if (!entry.belongsTo(group) || entry.state == ReadState::NotApplicable) continue;
+        const auto caption = group == PropertyGroup::General ? entry.qualifiedLabel() : entry.label;
+        const auto fieldHint = entry.explanation.isEmpty() ? entry.source : combineSources({entry.explanation, entry.source});
+        section.field(caption, entry.value, fieldHint);
         // Suppress wholly missing groups, never diagnostics or literal status-like values.
         if (entry.state != ReadState::Unavailable) useful = true;
     }
@@ -30,33 +34,31 @@ Document general(const QVector<PropertyEntry> &entries)
 
 Document driver(const QVector<PropertyEntry> &entries)
 {
-    const auto tr = [](const char *text) { return QCoreApplication::translate("PropertiesDialog", text); };
     Document doc;
     appendGroup(doc, entries, PropertyGroup::KernelDriver);
     appendGroup(doc, entries, PropertyGroup::InstalledModule,
-                tr("After an update, the installed module may differ from the one currently loaded."));
+                Text::tr("After an update, the installed module may differ from the one currently loaded."));
     appendGroup(doc, entries, PropertyGroup::Firmware,
-                tr("Declared filenames do not indicate which firmware is loaded or its version."));
+                Text::tr("Declared filenames do not indicate which firmware is loaded or its version."));
     if (doc.sections.empty())
-        doc.group({})->field({}, tr("No driver information available."));
+        doc.group({})->field({}, Text::tr("No driver information available."));
     return doc;
 }
 
 Document resources(const DeviceResources &data)
 {
-    const auto tr = [](const char *text) { return QCoreApplication::translate("PropertiesDialog", text); };
     Document doc;
     doc.mode = Document::Mode::Rows;
-    doc.summaryHeaders = {tr("Resource type"), tr("Setting"), tr("Details")};
-    doc.copySelected = tr("Copy selection");
+    doc.summaryHeaders = {Text::tr("Resource type"), Text::tr("Setting"), Text::tr("Details")};
+    doc.copySelected = Text::tr("Copy selection");
     if (!data.pnpState.isEmpty())
-        doc.notice = tr("PnP device state: %1").arg(data.pnpState == "active" ? tr("Active") : tr("Disabled"));
+        doc.notice = Text::tr("PnP device state: %1").arg(data.pnpState == "active" ? Text::tr("Active") : Text::tr("Disabled"));
     for (const auto &row : resourceRows(data)) {
         Row entry;
         entry.id = row.key;
         entry.cells = {row.type, row.setting, row.details};
         entry.hint = row.source;
-        entry.copyText = entry.cells.join('\t') + '\n' + tr("Source: %1").arg(row.source);
+        entry.copyText = entry.cells.join('\t') + '\n' + Text::tr("Source: %1").arg(row.source);
         doc.rows.append(std::move(entry));
     }
     return doc;
