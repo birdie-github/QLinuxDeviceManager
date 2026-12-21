@@ -160,7 +160,7 @@ void ExportDialog::startExport()
         pendingTree_ = {};
     }
 
-    if (systemCheck_->isChecked() && !systemCollected_) {
+    if (systemCheck_->isChecked() && systemCapturedAt_.isEmpty()) {
         collecting_ = true;
         setControlsEnabled(false);
         statusLabel_->setText(tr("Collecting system information…"));
@@ -178,7 +178,7 @@ void ExportDialog::onSystemCollected()
     if (!isVisible())
         return;
     systemSnapshot_ = systemWorker_.takeResult();
-    systemCollected_ = true;
+    systemCapturedAt_ = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     statusLabel_->hide();
     setControlsEnabled(true);
     finishSave();
@@ -227,7 +227,7 @@ void ExportDialog::finishSave()
     }
 
     ReportExportData data;
-    data.capturedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+    data.capturedAt = opts.includeTree ? pendingTree_.capturedAt : systemCapturedAt_;
     data.appVersion = QCoreApplication::applicationVersion();
     if (opts.includeSystem) data.system = systemSnapshot_;
     if (opts.includeTree) data.tree = pendingTree_;

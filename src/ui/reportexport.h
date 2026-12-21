@@ -65,7 +65,7 @@ private:
 
     SystemPropertiesReader systemWorker_;
     SystemProperties systemSnapshot_;
-    bool systemCollected_ = false;
+    QString systemCapturedAt_;
     bool collecting_ = false;
     TreeExportSnapshot pendingTree_;
 };
