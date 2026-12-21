@@ -12,13 +12,15 @@ class QPushButton;
 class QVBoxLayout;
 class QWidget;
 
+class QScrollArea;
 class QHBoxLayout;
 struct PropertyPageWidgets {
     QVBoxLayout *layout;
     QHBoxLayout *actions;
     QVBoxLayout *groups;
     QPushButton *copyButton;
-    QLabel *notice = nullptr;
+    QLabel *notice;
+    QScrollArea *scroll;
 };
 
 // The caller inserts the initially hidden page and supplies the document.
@@ -30,7 +32,6 @@ struct ReportPageLayout {
 };
 ReportPageLayout reportPageLayout(QWidget *parent);
 
-class QScrollArea;
 // Install plain report content without painting a separate palette background.
 // Call after constructing the content layout. Child controls retain their paint.
 void setReportScrollContent(QScrollArea *scroll, QWidget *content);

@@ -87,9 +87,16 @@ struct Entry : Body {
     QStringList cells;
 };
 
+// Preserve input order for copying. The picker groups unavailable values last.
+struct Value {
+    QString id, label, text, source, status;
+    bool advanced = false;
+    bool preformatted = false;
+};
+
 // A page with entries uses a fixed selector or a summary table with a details dialog.
 struct Document : Body {
-    enum class Mode { Report, Selector, Summary, Rows };
+    enum class Mode { Report, Selector, Summary, Rows, Form, Values };
     Mode mode = Mode::Report;
     QString heading, hint, copyCaption;
     QStringList preamble;
@@ -101,6 +108,9 @@ struct Document : Body {
     bool inlineDetails = false;
     QString selectionPrefix;
     QString detailsAction, detailsTitle, detailsCopy, sizeKey;
+    QVector<Value> values;
+    QString advancedCaption, copyValue;
+    QString valuesText(bool includeAdvanced) const;
     QString text() const;
 };
 }

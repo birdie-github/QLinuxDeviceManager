@@ -6,14 +6,6 @@
 #include "propertypage.h"
 #include "propertyreport.h"
 #include "devicelabel.h"
-#include "devicepages/detailspage.h"
-#include "devicepages/propertyfieldspage.h"
-
-#ifdef QLDM_HAVE_EFIVARDECODE
-#include "devicepages/efidecode.h"
-#include <QFontDatabase>
-#include <QPlainTextEdit>
-#endif
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QKeySequence>
@@ -40,20 +32,13 @@ PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent) : QDia
     tabs_ = new QTabWidget(this);
     auto *tabs = tabs_;
     layout->addWidget(tabs, 1);
-    generalPage_ = new PropertyFieldsPage(PropertyFieldsPage::Section::General, tabs);
+    generalPage_ = new DocumentPage(tabs);
     tabs->addTab(generalPage_, tr("General"));
-    driverPage_ = new PropertyFieldsPage(PropertyFieldsPage::Section::Driver, tabs);
+    driverPage_ = new DocumentPage(tabs);
     tabs->addTab(driverPage_, tr("Driver"));
     pciePage_ = new DocumentPage(tabs);
     pcieController_ = new PcieController(pciePage_);
-#ifdef QLDM_HAVE_EFIVARDECODE
-    efiPage_ = new QPlainTextEdit(tabs);
-    efiPage_->setReadOnly(true);
-    efiPage_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    efiPage_->setLineWrapMode(QPlainTextEdit::NoWrap);
-    efiPage_->hide();
-#endif
-    detailsPage_ = new DetailsPage(tabs);
+    detailsPage_ = new DocumentPage(tabs);
     tabs->addTab(detailsPage_, tr("Details"));
     eventsPage_ = new DocumentPage(tabs);
     tabs->addTab(eventsPage_, tr("Events"));
@@ -101,7 +86,7 @@ PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent) : QDia
     bottomRow->addWidget(buttons);
     layout->addLayout(bottomRow);
     rebuild();
-    if (device.subsystem == "efivarfs") selectInitialPage();
+    if (preferredReport_ || detailsPage_->hasPreferredValue()) selectInitialPage();
     connect(tabs_, &QTabWidget::currentChanged, this, [this] {
         if (!rebuilding_) {
             initialSelectionPending_ = false;
@@ -216,25 +201,12 @@ void PropertiesDialog::markRemoved()
 void PropertiesDialog::rebuild()
 {
     const QScopedValueRollback<bool> rebuilding(rebuilding_, true);
-    const auto entries = propertyEntries(snapshot_, removed_);
+    auto common = DeviceReport::commonReports(snapshot_, removed_);
     rebuildPcie();
     rebuildReports();
-#ifdef QLDM_HAVE_EFIVARDECODE
-    if (efiPage_) {
-        const int detailsIndex = tabs_->indexOf(detailsPage_);
-        const bool isEfi = device().subsystem == "efivarfs";
-        if (isEfi) {
-            if (snapshot_.state == ReadState::Available)
-                efiPage_->setPlainText(efiDecodedValue(snapshot_));
-            else
-                efiPage_->setPlainText(removed_ ? tr("Device removed.") : banner_->text());
-        }
-        setPageVisible(efiPage_, isEfi, tr("Value"), detailsIndex >= 0 ? detailsIndex : 2);
-    }
-#endif
-    generalPage_->setSnapshot(entries);
-    driverPage_->setSnapshot(entries);
-    detailsPage_->setSnapshot(entries, device());
+    generalPage_->display(std::move(common.general));
+    driverPage_->display(std::move(common.driver));
+    detailsPage_->display(std::move(common.details));
     tabs_->show();
 }
 // Existing tabs keep their position and selection. A negative index appends.
@@ -255,14 +227,18 @@ void PropertiesDialog::setPageVisible(QWidget *page, bool visible, const QString
 void PropertiesDialog::rebuildReports()
 {
     primaryReport_ = relatedReport_ = transportReport_ = supplementalReport_ = nullptr;
-    auto reports = DeviceReport::tabs(snapshot_);
+    preferredReport_ = nullptr;
+    auto reports = DeviceReport::tabs(snapshot_, removed_ ? tr("Device removed.") : banner_->text());
     auto unused = reportPages_;
     for (auto &tab : reports) {
         unused.remove(tab.id);
         auto *&page = reportPages_[tab.id];
         if (!page) page = new DocumentPage(tabs_);
         page->display(std::move(tab.document));
-        if (tab.placement == DeviceReport::Placement::Supplemental) {
+        if (tab.placement == DeviceReport::Placement::Preferred) {
+            if (!preferredReport_) preferredReport_ = page;
+            setPageVisible(page, true, tab.title, tabs_->indexOf(detailsPage_));
+        } else if (tab.placement == DeviceReport::Placement::Supplemental) {
             if (!supplementalReport_) supplementalReport_ = page;
             setPageVisible(page, true, tab.title);
         } else if (tab.placement == DeviceReport::Placement::Related) {
@@ -305,15 +281,13 @@ void PropertiesDialog::selectInitialPage()
         tabs_->setCurrentWidget(preferredPage_);
         return;
     }
-    if (device().subsystem == "efivarfs") {
-#ifdef QLDM_HAVE_EFIVARDECODE
-        if (efiPage_) {
-            tabs_->setCurrentWidget(efiPage_);
-            return;
-        }
-#endif
+    if (preferredReport_) {
+        tabs_->setCurrentWidget(preferredReport_);
+        return;
+    }
+    if (detailsPage_->hasPreferredValue()) {
         tabs_->setCurrentWidget(detailsPage_);
-        detailsPage_->selectProperty(QStringLiteral("efi/hex"));
+        detailsPage_->selectPreferredValue();
         return;
     }
     // Prefer device-function tabs over bus/transport tabs (e.g. Network over PCIe/USB).

@@ -4,7 +4,16 @@
 #include <QCoreApplication>
 
 namespace DeviceReport {
-enum class Placement { Function, Related, Transport, Supplemental };
+struct CommonReports {
+    Document general, driver, details;
+};
+CommonReports commonReports(const DeviceProperties &snapshot, bool removed);
+
+#ifdef QLDM_HAVE_EFIVARDECODE
+Document efiReport(const DeviceProperties &snapshot, const QString &unavailable);
+#endif
+
+enum class Placement { Function, Related, Transport, Supplemental, Preferred };
 struct Tab {
     QString id;
     QString title;
@@ -13,7 +22,7 @@ struct Tab {
 };
 
 // Ordered by initial selection priority. Builders only consume accepted snapshots.
-QVector<Tab> tabs(const DeviceProperties &snapshot);
+QVector<Tab> tabs(const DeviceProperties &snapshot, const QString &unavailable);
 void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot);
 Document network(const DeviceProperties &);
 Document bluetooth(const DeviceProperties &);

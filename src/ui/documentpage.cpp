@@ -3,6 +3,9 @@
 #include "reporttable.h"
 #include <QApplication>
 #include <QClipboard>
+#include <QCheckBox>
+#include <QFontDatabase>
+#include <QFormLayout>
 #include <QComboBox>
 #include <QDialog>
 #include <QItemSelectionModel>
@@ -204,6 +207,10 @@ void DocumentPage::clear()
 {
     rows_ = nullptr;
     inlineDetails_ = nullptr;
+    picker_ = nullptr;
+    advanced_ = nullptr;
+    editor_ = nullptr;
+    source_ = nullptr;
     delete selector_;
     selector_ = nullptr;
     delete copySelected_;
@@ -217,11 +224,27 @@ void DocumentPage::clear()
 
 void DocumentPage::display(DeviceReport::Document document)
 {
-    if (document.mode == DeviceReport::Document::Mode::Rows) {
+    using Mode = DeviceReport::Document::Mode;
+    const bool form = document.mode == Mode::Form;
+    const bool values = document.mode == Mode::Values;
+    widgets_.scroll->setFrameShape(form ? QFrame::NoFrame : QFrame::StyledPanel);
+    widgets_.scroll->setVisible(!values);
+    widgets_.copyButton->setVisible(!form && !values);
+    widgets_.notice->setVisible(!document.heading.isEmpty());
+    if (values) {
+        displayValues(std::move(document));
+        return;
+    }
+    if (form) {
+        clear();
+        document_ = std::move(document);
+        displayForm();
+        return;
+    }
+    if (document.mode == Mode::Rows) {
         displayRows(std::move(document));
         return;
     }
-    widgets_.notice->show();
     const QString previous = selected_ >= 0 ? document_.entries.at(selected_).id : QString();
     QStringList selected;
     for (auto *combo : findChildren<QComboBox *>()) selected.append(combo->currentData().toString());
@@ -375,7 +398,6 @@ void DocumentPage::displayRows(DeviceReport::Document document)
             QApplication::clipboard()->setText(lines.join("\n\n"));
         });
     }
-    widgets_.notice->setVisible(!document.heading.isEmpty());
     widgets_.notice->setText(document.heading);
     widgets_.notice->setToolTip(propertyToolTip(document.hint));
     widgets_.copyButton->setText(document.copyCaption);
@@ -418,4 +440,133 @@ void DocumentPage::displayRows(DeviceReport::Document document)
     copySelected_->setEnabled(rows_->selectionModel()->hasSelection());
     updateDetails();
     rows_->fitContents();
+}
+
+void DocumentPage::displayForm()
+{
+    auto *body = new QWidget(widgets_.groups->parentWidget());
+    auto *form = new QFormLayout(body);
+    form->setContentsMargins(0, 0, 0, 0);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    for (const auto &field : std::as_const(document_).values) {
+        auto *caption = plainLabel(field.label, body);
+        auto *value = plainLabel(field.text, body);
+        const auto hint = propertyToolTip(field.source);
+        caption->setToolTip(hint);
+        value->setToolTip(hint);
+        form->addRow(caption, value);
+    }
+    widgets_.groups->addWidget(body);
+    widgets_.groups->addStretch();
+}
+
+void DocumentPage::displayValues(DeviceReport::Document document)
+{
+    // Reuse the editor so reloading an unchanged snapshot preserves the cursor,
+    // text selection, scroll position and advanced filter.
+    const bool picker = !document.selectorLabel.isEmpty();
+    if (editor_ && picker == (picker_ != nullptr)) {
+        document_ = std::move(document);
+        refreshPicker();
+        return;
+    }
+    clear();
+    document_ = std::move(document);
+    selector_ = new QWidget(this);
+    auto *layout = new QVBoxLayout(selector_);
+    layout->setContentsMargins(0, 0, 0, 0);
+    widgets_.layout->insertWidget(1, selector_, 1);
+    if (picker) {
+        auto *label = new QLabel(document_.selectorLabel, selector_);
+        picker_ = new QComboBox(selector_);
+        picker_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        picker_->setMinimumContentsLength(24);
+        label->setBuddy(picker_);
+        layout->addWidget(label);
+        layout->addWidget(picker_);
+        connect(picker_, &QComboBox::currentIndexChanged, this, &DocumentPage::showValue);
+    }
+    editor_ = new QPlainTextEdit(selector_);
+    editor_->setReadOnly(true);
+    layout->addWidget(editor_, 1);
+    if (picker) {
+        source_ = plainLabel({}, selector_);
+        layout->addWidget(source_);
+        advanced_ = new QCheckBox(document_.advancedCaption, selector_);
+        layout->addWidget(advanced_);
+        connect(advanced_, &QCheckBox::toggled, this, &DocumentPage::refreshPicker);
+        auto *actions = new QHBoxLayout;
+        auto *selection = new QPushButton(document_.copySelected, selector_);
+        auto *value = new QPushButton(document_.copyValue, selector_);
+        auto *all = new QPushButton(document_.copyCaption, selector_);
+        selection->setEnabled(false);
+        connect(editor_, &QPlainTextEdit::copyAvailable, selection, &QPushButton::setEnabled);
+        connect(selection, &QPushButton::clicked, editor_, &QPlainTextEdit::copy);
+        connect(value, &QPushButton::clicked, this, [this] {
+            QApplication::clipboard()->setText(editor_->toPlainText());
+        });
+        connect(all, &QPushButton::clicked, this, [this] {
+            QApplication::clipboard()->setText(document_.valuesText(advanced_->isChecked()));
+        });
+        for (auto *button : {selection, value, all}) actions->addWidget(button);
+        actions->addStretch();
+        layout->addLayout(actions);
+    }
+    refreshPicker();
+}
+
+void DocumentPage::refreshPicker()
+{
+    if (picker_) {
+        const QSignalBlocker blocker(picker_);
+        const auto previous = picker_->currentData();
+        picker_->clear();
+        const auto &values = std::as_const(document_).values;
+        for (bool unavailable : {false, true}) {
+            bool separator = unavailable && picker_->count() > 0;
+            for (int i = 0; i < values.size(); ++i) {
+                const auto &value = values.at(i);
+                if (value.advanced && !advanced_->isChecked()) continue;
+                const bool hasStatus = !value.status.isEmpty();
+                if (hasStatus != unavailable) continue;
+                if (separator) {
+                    picker_->insertSeparator(picker_->count());
+                    separator = false;
+                }
+                const auto label = unavailable ? QCoreApplication::translate("PropertiesDialog", "%1 (%2)").arg(value.label, value.status) : value.label;
+                picker_->addItem(label, value.id);
+                picker_->setItemData(picker_->count() - 1, i, Qt::UserRole + 1);
+            }
+        }
+        const int index = previous.isValid() ? picker_->findData(previous) : -1;
+        picker_->setCurrentIndex(index < 0 ? 0 : index);
+    }
+    showValue();
+}
+
+void DocumentPage::selectPreferredValue()
+{
+    if (!picker_ || document_.preferredId.isEmpty()) return;
+    const int index = picker_->findData(document_.preferredId);
+    if (index >= 0) picker_->setCurrentIndex(index);
+}
+
+void DocumentPage::showValue()
+{
+    int index = 0;
+    if (picker_) {
+        const auto selected = picker_->currentData(Qt::UserRole + 1);
+        index = selected.isValid() ? selected.toInt() : -1;
+    }
+    if (index < 0 || index >= document_.values.size()) {
+        editor_->clear();
+        if (source_) source_->clear();
+        return;
+    }
+    const auto &value = document_.values.at(index);
+    editor_->setFont(value.preformatted ? QFontDatabase::systemFont(QFontDatabase::FixedFont) : QApplication::font());
+    editor_->setLineWrapMode(value.preformatted ? QPlainTextEdit::NoWrap : QPlainTextEdit::WidgetWidth);
+    if (editor_->toPlainText() != value.text) editor_->setPlainText(value.text);
+    if (source_) source_->setText(value.source);
 }

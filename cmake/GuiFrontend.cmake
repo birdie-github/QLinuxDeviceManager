@@ -95,6 +95,7 @@ add_executable(qlinuxdevicemanager
     src/devices/reports/builders.h
     src/devices/reports/camera.cpp
     src/devices/reports/display.cpp
+    src/devices/reports/common.cpp
     src/devices/reports/document.cpp
     src/devices/reports/document.h
     src/devices/reports/events.h src/devices/reports/events.cpp
@@ -102,8 +103,6 @@ add_executable(qlinuxdevicemanager
     src/devices/reports/input.cpp
     src/devices/reports/network.cpp
     src/devices/reports/storage.cpp
-    src/ui/devicepages/detailspage.h src/ui/devicepages/detailspage.cpp
-    src/ui/devicepages/propertyfieldspage.h src/ui/devicepages/propertyfieldspage.cpp
     src/ui/propertypage.h src/ui/propertypage.cpp
     src/devices/reports/pcie.h src/devices/reports/pcie.cpp
     src/ui/pciecontroller.h src/ui/pciecontroller.cpp
@@ -142,7 +141,7 @@ target_include_directories(qlinuxdevicemanager PRIVATE
 target_link_libraries(qlinuxdevicemanager PRIVATE Qt6::Widgets Qt6::Network PkgConfig::UDEV PkgConfig::V4L2 ${CMAKE_DL_LIBS})
 pkg_check_modules(EVD QUIET IMPORTED_TARGET libefivardecode)
 if(TARGET PkgConfig::EVD)
-    target_sources(qlinuxdevicemanager PRIVATE src/ui/devicepages/efidecode.cpp)
+    target_sources(qlinuxdevicemanager PRIVATE src/devices/reports/efidecode.cpp)
     target_compile_definitions(qlinuxdevicemanager PRIVATE QLDM_HAVE_EFIVARDECODE)
     target_link_libraries(qlinuxdevicemanager PRIVATE PkgConfig::EVD)
     if("-DEVD_STATIC" IN_LIST EVD_CFLAGS_OTHER)

@@ -7,10 +7,7 @@
 
 class DocumentPage;
 
-class DetailsPage;
 class PcieController;
-class PropertyFieldsPage;
-class QPlainTextEdit;
 class QLabel;
 class QPushButton;
 class QTabWidget;
@@ -45,14 +42,12 @@ private:
     DocumentPage *transportReport_ = nullptr;
     void rebuildPcie();
     DeviceProperties snapshot_;
-#ifdef QLDM_HAVE_EFIVARDECODE
-    QPlainTextEdit *efiPage_ = nullptr;
-#endif
+    DocumentPage *preferredReport_ = nullptr;
     QLabel *banner_ = nullptr;
     QTabWidget *tabs_ = nullptr;
     DocumentPage *supplementalReport_ = nullptr;
-    PropertyFieldsPage *generalPage_ = nullptr;
-    PropertyFieldsPage *driverPage_ = nullptr;
+    DocumentPage *generalPage_ = nullptr;
+    DocumentPage *driverPage_ = nullptr;
     DocumentPage *pciePage_ = nullptr;
     PcieController *pcieController_ = nullptr;
     QPushButton *previous_ = nullptr;
@@ -62,7 +57,7 @@ private:
     QPushButton *reload_ = nullptr;
     DeviceReport::EventReport eventReport_;
     DocumentPage *eventsPage_ = nullptr;
-    DetailsPage *detailsPage_ = nullptr;
+    DocumentPage *detailsPage_ = nullptr;
     QWidget *preferredPage_ = nullptr;
     bool removed_ = false;
     bool initialSelectionPending_ = true;

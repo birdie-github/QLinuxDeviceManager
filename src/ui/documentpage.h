@@ -3,6 +3,8 @@
 #include "reports/document.h"
 #include <QWidget>
 
+class QCheckBox;
+class QComboBox;
 class ReportTable;
 class QPlainTextEdit;
 
@@ -12,11 +14,21 @@ public:
     explicit DocumentPage(QWidget *parent);
     void display(DeviceReport::Document document);
     void clear();
+    bool hasPreferredValue() const { return !document_.preferredId.isEmpty(); }
+    void selectPreferredValue();
 
 signals:
     void actionRequested(DeviceReport::ActionId id);
 
 private:
+    void displayForm();
+    void displayValues(DeviceReport::Document document);
+    void refreshPicker();
+    void showValue();
+    QComboBox *picker_ = nullptr;
+    QCheckBox *advanced_ = nullptr;
+    QPlainTextEdit *editor_ = nullptr;
+    QLabel *source_ = nullptr;
     void displayRows(DeviceReport::Document document);
     void updateDetails();
     void select(int index);

@@ -24,6 +24,18 @@ void appendContent(QStringList &lines, const Content &content)
 }
 }
 
+QString Document::valuesText(bool includeAdvanced) const
+{
+    QStringList lines;
+    for (const auto &value : values) {
+        if (value.advanced && !includeAdvanced) continue;
+        QString text = value.label + ":\n" + value.text;
+        if (!value.source.isEmpty()) text += '\n' + value.source;
+        lines.append(text);
+    }
+    return lines.join("\n\n");
+}
+
 QString Document::text() const
 {
     if (!copyOverride.isNull()) return copyOverride;

@@ -1,4 +1,4 @@
-#include "efidecode.h"
+#include "builders.h"
 #include "commonproperties.h"
 #include "deviceproperties.h"
 #include "efivalue.h"
@@ -56,7 +56,7 @@ struct Registry {
 };
 }
 
-QString efiDecodedValue(const DeviceProperties &snapshot)
+static QString efiDecodedValue(const DeviceProperties &snapshot)
 {
     const auto state = snapshot.values.value("efi/hex");
     if (state.state != ReadState::Available) return propertyReadValue(state);
@@ -92,4 +92,13 @@ QString efiDecodedValue(const DeviceProperties &snapshot)
     const QString meaning = QString::fromUtf8(evd_meaning(result.get()));
     if (!meaning.isEmpty()) lines << QString() << meaning;
     return lines.join('\n');
+}
+
+DeviceReport::Document DeviceReport::efiReport(const DeviceProperties &snapshot, const QString &unavailable)
+{
+    Document doc;
+    doc.mode = Document::Mode::Values;
+    const QString value = snapshot.state == ReadState::Available ? efiDecodedValue(snapshot) : unavailable;
+    doc.values.append(Value{{}, {}, value, {}, {}, false, true});
+    return doc;
 }

@@ -78,10 +78,16 @@ Document usb(const DeviceProperties &snapshot)
 }
 }
 
-QVector<Tab> tabs(const DeviceProperties &snapshot)
+QVector<Tab> tabs(const DeviceProperties &snapshot, const QString &unavailable)
 {
     QVector<Tab> result;
     const auto &device = snapshot.device;
+#ifdef QLDM_HAVE_EFIVARDECODE
+    if (device.subsystem == "efivarfs")
+        result.append(Tab{"efi", tr("Value"), efiReport(snapshot, unavailable), Placement::Preferred});
+#else
+    Q_UNUSED(unavailable);
+#endif
     if (device.subsystem == "net" || device.category == "network")
         result.append(Tab{"network", tr("Network"), network(snapshot)});
     if (device.subsystem == "bluetooth" && bluetoothControllerName(device.sysname))
