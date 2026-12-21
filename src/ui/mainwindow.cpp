@@ -201,6 +201,8 @@ MainWindow::MainWindow()
         choice->setChecked(choice->text() == DeviceModel::viewLabel(model_->view()));
     view->addSeparator();
     filterAction_ = view->addAction(tr("&Filter"));
+    filterAction_->setIconText(QStringLiteral("🔍"));
+    filterAction_->setToolTip(tr("Toggle search bar (Ctrl+F)"));
     filterAction_->setCheckable(true);
     filterAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_F));
     connect(filterAction_, &QAction::toggled, this, [this](bool show) {
@@ -309,6 +311,7 @@ MainWindow::MainWindow()
     toolbar->addAction(systemInfo);
     toolbar->addAction(refreshAction_);
     toolbar->addAction(propertiesAction_);
+    toolbar->addAction(filterAction_);
     view->addAction(toolbar->toggleViewAction());
 #ifdef QLDM_ENABLE_DONATION_BUTTON
     auto *spacer = new QWidget(toolbar);
