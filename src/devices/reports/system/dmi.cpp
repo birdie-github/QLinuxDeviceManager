@@ -1,12 +1,13 @@
 #include "pages.h"
+#include "smbios.h"
 #include "commonproperties.h"
 #include <QLocale>
 
 namespace DeviceReport::System {
-Document dmi(const SystemProperties &snapshot)
+Document dmi(const SystemProperties &snapshot, bool redact)
 {
     Document doc;
-    const bool collected = !snapshot.values.isEmpty() || !snapshot.dmi.source.isEmpty();
+    const bool collected = !snapshot.values.isEmpty() || !snapshot.dmi.source.isEmpty() || snapshot.dmi.status.state == ReadState::Available;
     const SmbiosTable &dmi = snapshot.dmi;
 
     if (!collected) {
@@ -34,11 +35,12 @@ Document dmi(const SystemProperties &snapshot)
         const QStringList headers {tr("Type"), tr("Handle"), tr("Details")};
         Table table(headers);
         table.stretchLast = true;
+        table.reportTitle = tr("SMBIOS / DMI structures");
         for (qsizetype row = 0; row < dmi.records.size(); ++row) {
             const SmbiosRecord &rec = dmi.records.at(row);
             const QString typeCol = QStringLiteral("%1 — %2").arg(rec.type).arg(rec.typeName);
             const QString handleCol = QStringLiteral("0x%1").arg(rec.handle, 4, 16, QLatin1Char('0'));
-            const QString detailsCol = rec.summary;
+            const QString detailsCol = redact ? formatSmbiosSummary(rec, true) : rec.summary;
 
             QStringList tipLines;
             tipLines.append(tr("SMBIOS Type %1 (%2) · Handle %3 · %4 bytes")

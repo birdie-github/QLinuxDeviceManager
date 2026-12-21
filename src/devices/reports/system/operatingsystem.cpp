@@ -15,14 +15,14 @@ Document operatingSystem(const SystemProperties &snapshot)
     } else {
         sys->field(tr("Hostname"),
                  systemOsValue(snapshot, QStringLiteral("hostname"), snapshot.values.value(QStringLiteral("hostname"))),
-                 snapshot.sources.value(QStringLiteral("hostname")));
-        sys->field(tr("Distribution"),
+                 snapshot.sources.value(QStringLiteral("hostname"))).disclosure = Disclosure::Private;
+        sys->reportField(tr("Distribution"),
                  systemOsValue(snapshot, QStringLiteral("os"), snapshot.values.value(QStringLiteral("os"))),
                  snapshot.sources.value(QStringLiteral("os")));
-        sys->field(tr("Virtualization"),
+        sys->reportField(tr("Virtualization"),
                  systemOsValue(snapshot, QStringLiteral("virtualization"), snapshot.values.value(QStringLiteral("virtualization"))),
                  snapshot.sources.value(QStringLiteral("virtualization")));
-        sys->field(tr("Uptime"),
+        sys->reportField(tr("Uptime"),
                  systemOsValue(snapshot, QStringLiteral("uptime"), snapshot.values.value(QStringLiteral("uptime"))),
                  snapshot.sources.value(QStringLiteral("uptime")));
     }
@@ -33,7 +33,7 @@ Document operatingSystem(const SystemProperties &snapshot)
         kernel->field(tr("Kernel"), tr("Not collected"));
         kernel->field(tr("Boot and trust"), tr("Not collected"));
     } else {
-        kernel->field(tr("Kernel"),
+        kernel->reportField(tr("Kernel"),
                  systemKernelSummary(snapshot),
                  combineSources({snapshot.sources.value(QStringLiteral("kernel")),
                                  snapshot.sources.value(QStringLiteral("architecture"))}));
@@ -52,7 +52,7 @@ Document operatingSystem(const SystemProperties &snapshot)
             bootSources.append(administrativeReadHint(sb));
         if (!snapshot.platform.lockdownSource.isEmpty())
             bootSources.append(snapshot.platform.lockdownSource);
-        kernel->field(tr("Boot and trust"),
+        kernel->reportField(tr("Boot and trust"),
                  systemBootTrustSummary(snapshot),
                  combineSources(bootSources));
 
@@ -62,7 +62,7 @@ Document operatingSystem(const SystemProperties &snapshot)
             const QString details = systemClocksourceDetails(snapshot);
             if (!details.isEmpty()) clkSources.append(details + QLatin1Char('\n'));
             clkSources.append(snapshot.platform.clocksourceSource);
-            kernel->field(tr("Clocksource"), clk, combineSources(clkSources));
+            kernel->reportField(tr("Clocksource"), clk, combineSources(clkSources));
         }
     }
 
@@ -79,7 +79,8 @@ Document operatingSystem(const SystemProperties &snapshot)
                "A small BAR is not proof of disabled ReBAR; a large BAR is not proof of driver use. "
                "No portable BIOS Enabled/Disabled value is inferred. Only sysfs metadata is read; BAR memory is never accessed.")
         });
-        rebar->field({}, text, source);
+        rebar->field({}, text, source).disclosure = snapshot.gpuRebarStatus.state == ReadState::Available && !snapshot.gpuRebar.isEmpty()
+            ? Disclosure::Include : Disclosure::Local;
     }
     return doc;
 }

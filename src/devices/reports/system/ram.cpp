@@ -13,7 +13,7 @@ Document ram(const SystemProperties &snapshot, MemoryLayout layout)
         summary->field(tr("Installed"), tr("Not collected"));
         summary->field(tr("Usable"), tr("Not collected"));
     } else {
-        summary->field(tr("Installed"),
+        summary->reportField(tr("Installed"),
                  systemRamInstalledSummary(snapshot),
                  combineSources({snapshot.sources.value(QStringLiteral("physical_memory")),
                                  systemMemoryScope()}));
@@ -26,20 +26,20 @@ Document ram(const SystemProperties &snapshot, MemoryLayout layout)
 
         const QString type = systemRamTypeSummary(snapshot);
         if (!type.isEmpty()) {
-            summary->field(tr("Type"), type,
+            summary->reportField(tr("Type"), type,
                      combineSources({snapshot.sources.value(QStringLiteral("memory_devices")),
                                      systemMemoryScope()}));
         }
         const QString configured = systemRamConfiguredSummary(snapshot);
         if (!configured.isEmpty()) {
-            summary->field(tr("Configured"), configured,
+            summary->reportField(tr("Configured"), configured,
                      combineSources({tr("Negotiated memory transfer rate and configured voltage reported across populated firmware records."),
                                      snapshot.sources.value(QStringLiteral("memory_devices")),
                                      systemMemoryScope()}));
         }
         const QString array = systemRamArraySummary(snapshot);
         if (!array.isEmpty()) {
-            summary->field(tr("Array"), array,
+            summary->reportField(tr("Array"), array,
                      combineSources({QStringLiteral("libudev: dmi/id MEMORY_ARRAY_{MAX_CAPACITY,LOCATION}"),
                                      systemMemoryScope()}));
         }
@@ -49,7 +49,7 @@ Document ram(const SystemProperties &snapshot, MemoryLayout layout)
             eccSources.append(QStringLiteral("libudev: dmi/id MEMORY_ARRAY_ERROR_CORRECTION"));
             if (!snapshot.memoryDevices.edac.source.isEmpty())
                 eccSources.append(snapshot.memoryDevices.edac.source);
-            summary->field(tr("ECC"), ecc, combineSources(eccSources));
+            summary->reportField(tr("ECC"), ecc, combineSources(eccSources));
         }
     }
 
@@ -86,6 +86,9 @@ Document ram(const SystemProperties &snapshot, MemoryLayout layout)
         if (data.rows.isEmpty()) devices->field({}, data.status, devices->hint);
         else {
             Table table(data.headers);
+            table.reportTitle = tr("Memory devices");
+            for (qsizetype column = 0; column < data.columnKeys.size(); ++column)
+                if (data.columnKeys.at(column) == "serial") table.privateColumns.append(column);
             for (int row = 0; row < data.rows.size(); ++row)
                 table.rows.append(Row{data.rows.at(row), data.rowTooltips.value(row), {}});
             devices->table(std::move(table));

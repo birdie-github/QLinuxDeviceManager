@@ -7,7 +7,10 @@ static QStringList expansionSlotHeaders()
     return {tr("Designation"), tr("Type"), tr("Length"), tr("Firmware usage"), tr("Width"), tr("PCI address")};
 }
 
-SlotText expansionSlotText(const ExpansionSlot &slot)
+struct SlotText {
+    QString name, type, length, usage, width, address;
+};
+static SlotText expansionSlotText(const ExpansionSlot &slot)
 {
     const QString unknown = tr("Unknown");
     QString type = unknown;
@@ -81,7 +84,7 @@ QString expansionSlotStatus(const SystemProperties &snapshot)
 }
 }
 
-Document boardSummary(const SystemProperties &snapshot, bool collected)
+static Document boardSummary(const SystemProperties &snapshot, bool collected)
 {
     Document doc;
 
@@ -97,15 +100,15 @@ Document boardSummary(const SystemProperties &snapshot, bool collected)
         systemSources.append(snapshot.sources.value(QStringLiteral("manufacturer")));
         systemSources.append(snapshot.sources.value(QStringLiteral("model")));
         systemSources.append(snapshot.sources.value(QStringLiteral("product_version")));
-        board->field(tr("System"), systemSystemSummary(snapshot), combineSources(systemSources));
+        board->reportField(tr("System"), systemSystemSummary(snapshot), combineSources(systemSources));
 
         const QString chassis = systemChassisSummary(snapshot);
         if (!chassis.isEmpty()) {
-            board->field(tr("Chassis"), chassis,
+            board->reportField(tr("Chassis"), chassis,
                      snapshot.sources.value(QStringLiteral("chassis_type")));
         }
 
-        board->field(tr("Motherboard"), systemBoardSummary(snapshot),
+        board->reportField(tr("Motherboard"), systemBoardSummary(snapshot),
                  combineSources({snapshot.sources.value(QStringLiteral("board_vendor")),
                                  snapshot.sources.value(QStringLiteral("board_model")),
                                  snapshot.sources.value(QStringLiteral("board_version"))}));
@@ -116,14 +119,14 @@ Document boardSummary(const SystemProperties &snapshot, bool collected)
     if (!collected) {
         fw->field(tr("BIOS / UEFI"), tr("Not collected"));
     } else {
-        fw->field(tr("BIOS / UEFI"), systemFirmwareSummary(snapshot),
+        fw->reportField(tr("BIOS / UEFI"), systemFirmwareSummary(snapshot),
                  combineSources({snapshot.sources.value(QStringLiteral("firmware_vendor")),
                                  snapshot.sources.value(QStringLiteral("firmware")),
                                  snapshot.sources.value(QStringLiteral("firmware_release")),
                                  snapshot.sources.value(QStringLiteral("firmware_date"))}));
         const QString platform = systemFirmwarePlatformSummary(snapshot);
         if (!platform.isEmpty()) {
-            fw->field(tr("Platform"), platform,
+            fw->reportField(tr("Platform"), platform,
                      combineSources({snapshot.sources.value(QStringLiteral("boot")),
                                      snapshot.sources.value(QStringLiteral("efi_bits")),
                                      snapshot.sources.value(QStringLiteral("ec_firmware_release")),
@@ -143,26 +146,43 @@ Document boardSummary(const SystemProperties &snapshot, bool collected)
                 const QString details = systemIommuDetails(snapshot);
                 if (!details.isEmpty()) iommuSources.append(details + QLatin1Char('\n'));
                 iommuSources.append(snapshot.platform.iommuSource);
-                cap->field(tr("IOMMU"), iommu, combineSources(iommuSources));
+                cap->reportField(tr("IOMMU"), iommu, combineSources(iommuSources));
             }
             if (!sleep.isEmpty()) {
                 QStringList sleepSources;
                 const QString details = systemSleepStatesDetails(snapshot);
                 if (!details.isEmpty()) sleepSources.append(details + QLatin1Char('\n'));
                 sleepSources.append(snapshot.platform.sleepSource);
-                cap->field(tr("Sleep states"), sleep, combineSources(sleepSources));
+                cap->reportField(tr("Sleep states"), sleep, combineSources(sleepSources));
             }
             if (!profile.isEmpty()) {
                 QStringList profileSources;
                 const QString details = systemPlatformProfileDetails(snapshot);
                 if (!details.isEmpty()) profileSources.append(details + QLatin1Char('\n'));
                 profileSources.append(snapshot.platform.platformProfileSource);
-                cap->field(tr("Power profile"), profile, combineSources(profileSources));
+                cap->reportField(tr("Power profile"), profile, combineSources(profileSources));
             }
         }
     }
 
     return doc;
+}
+
+Table certificateSummary(const MokCertificates &certificates, CertificateFilter visible)
+{
+    Table table({tr("Owner"), tr("Issuer"), tr("Expires")});
+    table.reportTitle = tr("MOK certificates");
+    if (certificates.status.state != ReadState::Available) return table;
+    const auto known = [](const QString &text) { return text.isEmpty() ? tr("Unavailable") : text; };
+    for (const auto &cert : certificates.certificates) {
+        const bool hide = visible && !visible(cert);
+        const QString owner = hide ? QStringLiteral("[redacted]")
+            : known(cert.subjectDisplay.isEmpty() ? cert.subject : cert.subjectDisplay);
+        const QString issuer = hide ? QStringLiteral("[redacted]")
+            : known(cert.issuerDisplay.isEmpty() ? cert.issuer : cert.issuerDisplay);
+        table.rows.append(Row{{owner, issuer, known(cert.expires)}, {}, {}});
+    }
+    return table;
 }
 
 Document motherboard(const SystemProperties &snapshot)
@@ -177,7 +197,7 @@ Document motherboard(const SystemProperties &snapshot)
         sec->field(tr("TPM (SMBIOS)"), tr("Not collected"));
     } else {
         const Attribute tpmKernel = snapshot.values.value(QStringLiteral("tpm_kernel"));
-        sec->field(tr("TPM (Linux)"),
+        sec->reportField(tr("TPM (Linux)"),
                  systemMotherboardValue(QStringLiteral("tpm_kernel"), tpmKernel),
                  snapshot.sources.value(QStringLiteral("tpm_kernel")));
 
@@ -187,7 +207,8 @@ Document motherboard(const SystemProperties &snapshot)
             tpmFwSource = combineSources({tpmFwSource, administrativeReadHint(tpmFirmware)});
         sec->field(tr("TPM (SMBIOS)"),
                  systemMotherboardValue(QStringLiteral("tpm_firmware"), tpmFirmware),
-                 tpmFwSource);
+                 tpmFwSource).disclosure = tpmFirmware.state == ReadState::Available && !tpmFirmware.value.isEmpty()
+                     ? Disclosure::Include : Disclosure::Local;
 
         // MOK certificates
         const MokCertificates &mok = snapshot.mok;
@@ -232,6 +253,7 @@ Document motherboard(const SystemProperties &snapshot)
         const auto &records = snapshot.expansionSlots.records;
         if (!records.isEmpty()) {
             Table table(expansionSlotHeaders());
+            table.reportTitle = expansion->title;
             for (const auto &slot : records) {
                 const auto cell = expansionSlotText(slot);
                 table.rows.append(Row{{cell.name, cell.type, cell.length, cell.usage, cell.width, cell.address}, {}, {}});

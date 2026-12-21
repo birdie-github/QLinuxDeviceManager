@@ -3,6 +3,15 @@
 #include <algorithm>
 
 namespace DeviceReport::System {
+Table vulnerabilitySummary(const SystemProperties &snapshot)
+{
+    Table table({tr("Vulnerability"), tr("Status")});
+    table.reportTitle = tr("CPU vulnerabilities");
+    for (const auto &entry : snapshot.cpuVulnerabilities.entries)
+        table.rows.append(Row{{systemVulnerabilityName(entry.id), entry.status}, {}, {}});
+    return table;
+}
+
 Document processor(const SystemProperties &snapshot)
 {
     Document doc;
@@ -22,14 +31,14 @@ Document processor(const SystemProperties &snapshot)
             snapshot.sources.value("cpu_model_id"), snapshot.sources.value("cpu_stepping"),
             snapshot.sources.value("cpu_microcode")
         });
-        id->field(tr("Identification"), systemProcessorIdentitySummary(snapshot), idSource);
+        id->reportField(tr("Identification"), systemProcessorIdentitySummary(snapshot), idSource);
 
         const QString socketText = systemProcessorSocketSummary(snapshot);
         if (!socketText.isEmpty()) {
             QString socketSource = snapshot.cpuSockets.source;
             if (snapshot.cpuSockets.status.state == ReadState::PermissionDenied)
                 socketSource = combineSources({socketSource, administrativeReadHint(snapshot.cpuSockets.status)});
-            id->field(tr("Socket"), socketText, socketSource);
+            id->reportField(tr("Socket"), socketText, socketSource);
         }
 
         const QString topoSource = combineSources({
@@ -37,11 +46,11 @@ Document processor(const SystemProperties &snapshot)
             snapshot.sources.value("smt"),
             tr("Present and online counts are combined when equal; otherwise both are shown.")
         });
-        id->field(tr("Topology"), systemProcessorTopologySummary(snapshot), topoSource);
+        id->reportField(tr("Topology"), systemProcessorTopologySummary(snapshot), topoSource);
 
         const QString addrText = systemProcessorAddressingSummary(snapshot);
         if (!addrText.isEmpty()) {
-            id->field(tr("Addressing"), addrText,
+            id->reportField(tr("Addressing"), addrText,
                      combineSources({snapshot.sources.value("cpu_address_sizes"),
                                      snapshot.sources.value("cpu_clflush")}));
         }
@@ -57,6 +66,7 @@ Document processor(const SystemProperties &snapshot)
         field.action.caption = tr("Copy");
         field.action.accessibleName = tr("Copy instruction sets and CPU features");
         field.action.enabled = features.state == ReadState::Available && !features.value.isEmpty();
+        if (field.action.enabled) field.disclosure = Disclosure::Include;
         field.action.hint = features.state == ReadState::Available
             ? tr("Copy kernel-reported instruction sets and CPU features to the clipboard.")
             : propertyReadValue(features);
@@ -76,6 +86,7 @@ Document processor(const SystemProperties &snapshot)
         }
         Table table(data.headers);
         table.hint = hint;
+        table.reportTitle = title;
         SystemProcessorTable detailed;
         if (key == QLatin1String("cache_topology"))
             detailed = systemProcessorTable(snapshot, key, false);
@@ -100,7 +111,7 @@ Document processor(const SystemProperties &snapshot)
     const QString numaText = systemNumaSummary(snapshot);
     if (!numaText.isEmpty()) {
         auto *numa = doc.group(tr("NUMA topology"));
-        numa->field(tr("Nodes"), numaText, snapshot.sources.value("numa"));
+        numa->reportField(tr("Nodes"), numaText, snapshot.sources.value("numa"));
     }
 
     // Hardware vulnerability mitigations (compact: Vulnerable & Mitigated in table, Not affected on one line)

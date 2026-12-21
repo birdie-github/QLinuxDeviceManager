@@ -66,6 +66,11 @@ int main(int argc, char **argv)
         data.system.values.insert(QStringLiteral("physical_memory"), ok(QStringLiteral("34359738368")));
         data.system.values.insert(QStringLiteral("memory"), ok(QStringLiteral("32212254720")));
 
+        data.system.values.insert(QStringLiteral("build"), ok(QStringLiteral("LOCAL_KERNEL_BUILD")));
+        data.system.sources.insert(QStringLiteral("os"), QStringLiteral("LOCAL_SOURCE_PATH"));
+        data.system.values.insert(QStringLiteral("instruction_sets"), ok(QStringLiteral("0-3\tflags_fixture")));
+        data.system.cpuPower.scalingDriver = QStringLiteral("test_scaling_driver");
+
         ExpansionSlot slot;
         slot.designation = QStringLiteral("Slot alice-workstation");
         slot.type = 0xbd; // PCIe Gen 4 x16
@@ -183,6 +188,14 @@ int main(int argc, char **argv)
         check(txtOut.contains("alice-workstation") && txtOut.contains("5CD60468Z6")
                   && txtOut.contains("Alice Personal Key") && txtOut.contains("enx001122334455"),
               "Unredacted text preserves hostname, serial, private MOK, and interface name");
+
+        for (const auto &output : {htmlOut, txtOut}) {
+            check(output.contains("Fedora Linux 43") && output.contains("flags_fixture")
+                      && output.contains("test_scaling_driver"),
+                  "Standalone reports consume shared OS, CPU and power fields");
+            check(!output.contains("LOCAL_KERNEL_BUILD") && !output.contains("LOCAL_SOURCE_PATH"),
+                  "Interactive-only fields and provenance stay out of both exports");
+        }
 
         // 3c. Non-root DMI (PermissionDenied) is omitted cleanly from export.
         data.system.dmi.status = {ReadState::PermissionDenied, {}, 13};

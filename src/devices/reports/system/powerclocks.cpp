@@ -12,12 +12,12 @@ Document powerClocks(const SystemProperties &snapshot)
     auto *scaling = doc.group(tr("Frequency scaling (P-states)"));
     if (!collected) {
         scaling->field(tr("Driver"), tr("Not collected"));
-    } else if (power.frequencyGroups.isEmpty()) {
+    } else if (power.frequencyGroups.isEmpty() && power.scalingDriver.isEmpty()) {
         scaling->field(tr("Driver"), tr("Unavailable"), power.scalingSource);
     } else {
         scaling->field(tr("Driver"),
                  power.scalingDriver.isEmpty() ? tr("Unavailable") : power.scalingDriver,
-                 power.scalingSource);
+                 power.scalingSource).disclosure = power.scalingDriver.isEmpty() ? Disclosure::Local : Disclosure::Include;
 
         const Attribute sockets = snapshot.values.value("sockets");
         const bool showPackage = sockets.state != ReadState::Available || sockets.value.toUInt() != 1;
@@ -33,7 +33,7 @@ Document powerClocks(const SystemProperties &snapshot)
                     policySources.prepend(tr("Available governors: %1")
                         .arg(group.availableGovernors.join(QStringLiteral(", "))));
                 }
-                subsection.field(tr("Policy"), policy, combineSources(policySources));
+                subsection.reportField(tr("Policy"), policy, combineSources(policySources));
             }
 
             const QString range = systemFrequencyGroupRange(group);
@@ -43,7 +43,7 @@ Document powerClocks(const SystemProperties &snapshot)
                 if (!details.isEmpty()) rangeSources.append(details + QLatin1Char('\n'));
                 rangeSources.append(tr("Kernel-reported frequency limits (hardware min–max, base, and active scaling policy)."));
                 rangeSources.append(power.scalingSource);
-                subsection.field(tr("Range"), range, combineSources(rangeSources));
+                subsection.reportField(tr("Range"), range, combineSources(rangeSources));
             }
         }
     }
@@ -53,15 +53,15 @@ Document powerClocks(const SystemProperties &snapshot)
         auto *cppc = doc.group(tr("ACPI CPPC"));
         const QString freqs = systemCppcFrequencies(power.cppc);
         if (!freqs.isEmpty())
-            cppc->field(tr("Frequencies"), freqs, power.cppc.source);
+            cppc->reportField(tr("Frequencies"), freqs, power.cppc.source);
         const QString scale = systemCppcPerfScale(power.cppc);
         if (!scale.isEmpty())
-            cppc->field(tr("Performance scale"), scale,
+            cppc->reportField(tr("Performance scale"), scale,
                      combineSources({tr("Abstract ACPI Collaborative Processor Performance Control (CPPC) scale reported by firmware."),
                                      power.cppc.source}));
         const QString ranking = systemCppcRanking(power.cppc);
         if (!ranking.isEmpty())
-            cppc->field(tr("Core ranking"), ranking,
+            cppc->reportField(tr("Core ranking"), ranking,
                      combineSources({tr("Online CPUs grouped by descending CPPC highest_perf (preferred cores appear first)."),
                                      power.cppc.source}));
     }
@@ -76,6 +76,7 @@ Document powerClocks(const SystemProperties &snapshot)
         if (!data.rows.isEmpty()) {
             Table table(data.headers);
             table.hint = power.idle.source;
+            table.reportTitle = power.idle.driver.isEmpty() ? idle->title : tr("Idle states (%1)").arg(power.idle.driver);
             for (const auto &cells : data.rows) table.rows.append(Row{cells, {}, {}});
             idle->table(std::move(table));
         }

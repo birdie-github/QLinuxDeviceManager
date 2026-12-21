@@ -11,19 +11,18 @@ inline QString tr(const char *text)
 }
 
 Document operatingSystem(const SystemProperties &snapshot);
-// Only these summary groups are shared with export. Security and certificate
-// data have separate disclosure rules.
-Document boardSummary(const SystemProperties &snapshot, bool collected);
-struct SlotText {
-    QString name, type, length, usage, width, address;
-};
-SlotText expansionSlotText(const ExpansionSlot &slot);
 Document motherboard(const SystemProperties &snapshot);
 Document processor(const SystemProperties &snapshot);
 Document powerClocks(const SystemProperties &snapshot);
 enum class MemoryLayout { Table, Records };
 Document ram(const SystemProperties &snapshot, MemoryLayout layout = MemoryLayout::Table);
-Document dmi(const SystemProperties &snapshot);
+Document dmi(const SystemProperties &snapshot, bool redact = false);
+
+// Standalone reports retain every vulnerability and summarize certificates.
+// The caller controls which certificate identities can be disclosed.
+using CertificateFilter = bool (*)(const MokCertificate &);
+Table certificateSummary(const MokCertificates &certificates, CertificateFilter visible);
+Table vulnerabilitySummary(const SystemProperties &snapshot);
 
 // The order comes from the shared SystemPage enumeration and systemPageTitles().
 inline Document build(SystemPage page, const SystemProperties &snapshot,

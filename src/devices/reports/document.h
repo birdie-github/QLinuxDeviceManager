@@ -16,12 +16,17 @@ struct Action {
     QString fallback = {}; // Text for frontends without this action.
 };
 
+// A standalone report is an explicit projection. Local hints, clipboard
+// overrides and action payloads are never used as export data.
+enum class Disclosure { Local, Include, Private };
+
 struct Field {
     QString caption, value, source;
     QString copySource;
     Action action = {};
     QString copyNote = {};
     QString copyText = {};
+    Disclosure disclosure = Disclosure::Local;
 };
 
 struct CellInfo {
@@ -47,6 +52,8 @@ struct Table {
     QString noticeTitle, hint;
     bool stretchLast = false;
     bool selectRows = false;
+    QString reportTitle; // Empty tables and unnamed projections stay local.
+    QVector<qsizetype> privateColumns;
 };
 
 struct Content {
@@ -57,6 +64,10 @@ struct Content {
     {
         items.append(Field{caption, value, source, copySource});
         return std::get<Field>(items.last());
+    }
+    void reportField(const QString &caption, const QString &value, const QString &source = {})
+    {
+        field(caption, value, source).disclosure = Disclosure::Include;
     }
     void table(Table value) { items.append(std::move(value)); }
 };

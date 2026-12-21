@@ -35,6 +35,10 @@ QString systemProcessorValue(const SystemProperties &snapshot, const QString &ke
         const QStringList groups = value.value.split('\n');
         QStringList lines;
         for (const QString &group : groups) {
+            if (!identity && !group.contains('\t')) {
+                lines.append(group.trimmed());
+                continue;
+            }
             const QStringList parts = group.split('\t');
             const QString item = parts.value(1).isEmpty() ? Text::tr("Unavailable") : parts.value(1);
             lines.append(groups.size() == 1 ? item
