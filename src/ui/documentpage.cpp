@@ -498,9 +498,8 @@ void DocumentPage::displayRows(DeviceReport::Document document)
 
 void DocumentPage::displayForm()
 {
-    auto *body = new QWidget(widgets_.groups->parentWidget());
+    auto *body = new QGroupBox(widgets_.groups->parentWidget());
     auto *form = new QFormLayout(body);
-    form->setContentsMargins(0, 0, 0, 0);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     for (const auto &field : std::as_const(document_).values) {
