@@ -110,7 +110,7 @@ struct Value {
 
 // A page with entries uses a fixed selector or a summary table with a details dialog.
 struct Document : Body {
-    enum class Mode { Report, Selector, Summary, Rows, Form, Values };
+    enum class Mode { Report, Selector, Summary, Rows, Values };
     Mode mode = Mode::Report;
     QString heading, hint;
     bool showHeadingInTab = false; // Keep scope or freshness notices visible beside the tab title.

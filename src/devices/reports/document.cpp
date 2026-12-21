@@ -28,19 +28,15 @@ void appendContent(QStringList &lines, const Content &content)
 QString Document::text(bool includeAdvanced) const
 {
     if (!copyOverride.isNull()) return copyOverride;
-    if (mode == Mode::Form || mode == Mode::Values) {
+    if (mode == Mode::Values) {
         QStringList lines;
         for (const auto &value : values) {
             if (value.advanced && !includeAdvanced) continue;
-            if (mode == Mode::Form) {
-                lines.append(value.label + ' ' + value.text);
-                continue;
-            }
             QString block = value.label.isEmpty() ? value.text : value.label + ":\n" + value.text;
             if (!value.source.isEmpty()) block += '\n' + value.source;
             lines.append(block);
         }
-        return lines.join(mode == Mode::Form ? "\n" : "\n\n");
+        return lines.join("\n\n");
     }
     if (mode == Mode::Rows) {
         QStringList texts = preamble;
@@ -55,7 +51,7 @@ QString Document::text(bool includeAdvanced) const
     QStringList lines = preamble;
     for (const auto &section : sections) {
         if (!lines.isEmpty()) lines.append(QString());
-        lines.append(section.title);
+        if (!section.title.isEmpty()) lines.append(section.title);
         appendContent(lines, section);
         for (const auto &group : section.subgroups) {
             lines.append('\n' + group.title);

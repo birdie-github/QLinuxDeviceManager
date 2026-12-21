@@ -125,9 +125,9 @@ private:
     }
     void updateForms(const CommonProperties &snapshot)
     {
-        const auto entries = commonPropertyEntries(snapshot, false, PropertyPresentation::Tui);
-        documents_[0] = DeviceReport::propertyForm(entries, 0);
-        documents_[1] = DeviceReport::propertyForm(entries, 1);
+        const auto entries = commonPropertyEntries(snapshot);
+        documents_[0] = DeviceReport::general(entries);
+        documents_[1] = DeviceReport::driver(entries);
     }
     PropertyPage pageContent(std::size_t columns = 0) const
     {

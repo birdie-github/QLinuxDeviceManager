@@ -28,7 +28,6 @@ signals:
 private:
     void clearContents();
     void displayHeader(const DeviceReport::Document &document);
-    void displayForm();
     void displayValues(DeviceReport::Document document);
     void refreshPicker();
     void showValue();

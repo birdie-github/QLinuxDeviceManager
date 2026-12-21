@@ -174,11 +174,11 @@ int main(int argc, char **argv)
         };
         auto shown = identifiers(speaker);
         check(shown.state == ReadState::Available && shown.value.contains("ACPI identifiers: PNP0800")
-              && shown.value.contains("Modalias: acpi:PNP0800:"),
+              && !shown.value.contains("Modalias:"),
               "Collected ACPI aliases identify unbound platform devices");
         speaker.values.insert("udev/MODALIAS", {ReadState::Available, "platform:pcspkr", 0});
         shown = identifiers(speaker);
-        check(shown.value.contains("Modalias: platform:pcspkr") && !shown.value.contains("PNP0800"),
+        check(shown.state == ReadState::Unavailable && !shown.value.contains("PNP0800"),
               "Property snapshots take precedence over inventory aliases without mixing device identities");
         speaker.values.insert("udev/MODALIAS", {ReadState::Unavailable, {}, 0});
         check(identifiers(speaker).state == ReadState::Unavailable,
@@ -201,7 +201,30 @@ int main(int argc, char **argv)
                 check(entry.value == "Direct hardware vendor",
                       "Direct manufacturer metadata retains priority over a registry vendor");
     }
-    PropertyEntry failedProperty {"failed", "Failure", "localized explanation", {}, false, 2, ReadState::Error, 5};
+    {
+        CommonProperties cpu;
+        cpu.values.insert("driver/name", {ReadState::Available, "processor", 0});
+        cpu.values.insert("udev/MODALIAS", {ReadState::Available, "cpu:type:x86,feature:0001", 0});
+        const auto entries = commonPropertyEntries(cpu);
+        const auto report = DeviceReport::driver(entries);
+        check(report.sections.size() == 1 && report.text().contains("Type: Undetermined")
+              && !report.text().contains("Installed module"),
+              "Unknown module type is concise and missing sections stay hidden");
+        check(!DeviceReport::general(entries).text().contains("cpu:type:"),
+              "The General report excludes raw CPU aliases");
+        cpu.values.insert("module/type", {ReadState::Available, "modular", 0});
+        cpu.values.insert("module/license", {ReadState::Available, "Unavailable", 0});
+        cpu.values.insert("module/firmware", {ReadState::PermissionDenied, {}, EACCES});
+        const auto full = DeviceReport::driver(commonPropertyEntries(cpu));
+        check(full.sections.size() == 3 && full.text().contains("Type: Modular")
+              && full.text().contains("License: Unavailable") && full.text().contains("Permission denied")
+              && !full.text().contains("Device revision"),
+              "Group visibility follows read state, including errors and literal status text");
+        cpu.values.insert("module/type", {ReadState::Removed, {}, 0});
+        check(DeviceReport::driver(commonPropertyEntries(cpu)).text().contains("Type: Device removed"),
+              "Removal is not interpreted as unknown module type");
+    }
+    PropertyEntry failedProperty {"failed", "Failure", "localized explanation", {}, false, PropertyGroup::Detail, ReadState::Error, 5};
     check(detailsPropertyStatus(failedProperty) == "read error (errno 5)", "Read error suffix preserves errno");
     DeviceProperties efiStatus = properties;
     efiStatus.device.subsystem = "efivarfs";

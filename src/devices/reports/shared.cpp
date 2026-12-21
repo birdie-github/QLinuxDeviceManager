@@ -3,13 +3,42 @@
 #include <QCoreApplication>
 
 namespace DeviceReport {
-Document propertyForm(const QVector<PropertyEntry> &entries, int tab)
+namespace {
+void appendGroup(Document &doc, const QVector<PropertyEntry> &entries, PropertyGroup group,
+                 const QString &hint = {})
+{
+    Section section;
+    section.title = propertyGroupTitle(group);
+    section.hint = hint;
+    bool useful = false;
+    for (const auto &entry : entries) {
+        if (entry.group != group || entry.state == ReadState::NotApplicable) continue;
+        section.field(entry.label, entry.value, combineSources({entry.explanation, entry.source}));
+        // Suppress wholly missing groups, never diagnostics or literal status-like values.
+        if (entry.state != ReadState::Unavailable) useful = true;
+    }
+    if (useful) doc.sections.push_back(std::move(section));
+}
+}
+
+Document general(const QVector<PropertyEntry> &entries)
 {
     Document doc;
-    doc.mode = Document::Mode::Form;
-    for (const auto &entry : entries)
-        if (entry.tab == tab)
-            doc.values.append(Value{entry.id, entry.label + ':', entry.value, entry.source, {}});
+    appendGroup(doc, entries, PropertyGroup::General);
+    return doc;
+}
+
+Document driver(const QVector<PropertyEntry> &entries)
+{
+    const auto tr = [](const char *text) { return QCoreApplication::translate("PropertiesDialog", text); };
+    Document doc;
+    appendGroup(doc, entries, PropertyGroup::KernelDriver);
+    appendGroup(doc, entries, PropertyGroup::InstalledModule,
+                tr("After an update, the installed module may differ from the one currently loaded."));
+    appendGroup(doc, entries, PropertyGroup::Firmware,
+                tr("Declared filenames do not indicate which firmware is loaded or its version."));
+    if (doc.sections.empty())
+        doc.group({})->field({}, tr("No driver information available."));
     return doc;
 }
 

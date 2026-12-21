@@ -194,11 +194,9 @@ The TUI adapts the captured inventory into `CommonProperties`, a small shared
 record with values, sources and read state. Both frontends use
 `commonPropertyEntries()` for General/Driver labels, manufacturer precedence,
 hardware identifiers, EFI applicability, status wording and module interpretation.
-The GUI's common-field formatter keeps its field order and interpretation.
-Shared captions are shortened for both frontends (for example, Kernel driver,
-Kernel module, Module type and Module file). Status and metadata notes are also
-shortened while retaining their qualifications. GUI on-demand collection
-continues to supply its data.
+Both frontends build the same General and Driver sections from those entries.
+Unavailable groups disappear, while access failures remain visible. The GUI
+can supply additional device-specific data.
 
 The TUI does not run those additional collectors. Missing module files, versions
 or metadata remain unavailable; an absent module link never proves a built-in
@@ -345,14 +343,13 @@ dismissal, scrolling with more than eight records if available, F7/F8 page
 switching, and resizing at 80x25 and 211x60. Confirm the selector replaces the
 static Chip heading, the summary stays visible, and the GUI remains unchanged.
 
-### Frontend wording
+### Shared property documents
 
-`src/core/commonpropertywording.h` keeps the GUI and TUI text pairs together.
-The shared common-property formatter defaults to the original GUI wording; the
-TUI explicitly selects `PropertyPresentation::Tui`. Keep field IDs, collection
-and read-state handling shared. The metadata-scope pair uses `nullptr` for TUI
-to omit that field entirely, including for EFI entries. Both text variants use
-`QT_TRANSLATE_NOOP` with the existing `PropertiesDialog` translation context.
+Add each common field once in `src/core/commonproperties.cpp`. Its group and
+position determine where it appears. The builders in `src/devices/reports/shared.cpp`
+convert these observations into ordered sections for both frontends and copying.
+Keep explanations separate from values and preserve read states even when a
+human-readable label such as “Undetermined” is more useful than the raw status.
 
 ### Device property wrapping
 

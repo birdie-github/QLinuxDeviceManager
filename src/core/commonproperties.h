@@ -1,6 +1,8 @@
 #pragma once
 #include "device.h"
-#include "commonpropertywording.h"
+#include <QVector>
+
+enum class PropertyGroup { General, KernelDriver, InstalledModule, Firmware, Detail };
 
 // Pure text presentation shared by Properties and deep search; no widgets.
 struct PropertyEntry {
@@ -9,9 +11,12 @@ struct PropertyEntry {
     QString value;
     QString source;
     bool advanced = false;
-    int tab = 2;
+    PropertyGroup group = PropertyGroup::Detail;
     ReadState state = ReadState::Available;
     int error = 0;
+    QString explanation = {};
+
+    QString qualifiedLabel() const;
 };
 
 // Only common captured fields: independent of hardware-specific collectors.
@@ -28,5 +33,5 @@ QString propertyReadValue(const Attribute &attribute);
 // Only for sources known to use administrative access.
 QString administrativeReadValue(const Attribute &attribute);
 QString administrativeReadHint(const Attribute &attribute);
-QVector<PropertyEntry> commonPropertyEntries(const CommonProperties &snapshot, bool removed = false,
-                                           PropertyPresentation presentation = PropertyPresentation::Gui);
+QVector<PropertyEntry> commonPropertyEntries(const CommonProperties &snapshot, bool removed = false);
+QString propertyGroupTitle(PropertyGroup group);

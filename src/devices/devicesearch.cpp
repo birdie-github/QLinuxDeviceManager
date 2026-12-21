@@ -88,8 +88,11 @@ SearchDocument deviceSearchDocument(const SearchRecord &record, const DeviceProp
         for (const auto &edge : p.storage.links)
             add(QCoreApplication::translate("Storage", edge.label), edge.from + "\n→ " + edge.to, edge.source);
     }
-    for (const auto &entry : propertyEntries(p))
-        add(entry.label, entry.value, entry.source);
+    for (const auto &entry : propertyEntries(p)) {
+        const auto label = entry.qualifiedLabel();
+        add(label, entry.value, entry.source);
+        if (!entry.explanation.isEmpty()) add(label, entry.explanation);
+    }
     if (p.values.value("efi/hex").state == ReadState::Available)
     add(QCoreApplication::translate("PropertiesDialog", "UEFI variable — hex dump"), QString::fromLatin1(p.efiBytes.toHex()));
     add(QCoreApplication::translate("PropertiesDialog", "PnP device state"), p.resources.pnpState);

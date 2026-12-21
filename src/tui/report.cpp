@@ -139,12 +139,7 @@ PropertyPage renderReport(const DeviceReport::Document &doc, std::size_t columns
 {
     Renderer renderer(columns);
     for (const auto &line : doc.preamble) renderer.line(line);
-    if (doc.mode == DeviceReport::Document::Mode::Form) {
-        QVector<QStringList> rows;
-        for (const auto &value : doc.values)
-            rows.append({value.label, value.text.isEmpty() ? QStringLiteral("Unavailable") : value.text});
-        renderer.fields(rows);
-    } else if (doc.mode == DeviceReport::Document::Mode::Rows) {
+    if (doc.mode == DeviceReport::Document::Mode::Rows) {
         QVector<QStringList> rows {doc.summaryHeaders};
         for (const auto &row : doc.rows) rows.append(row.cells);
         renderer.table({}, rows);

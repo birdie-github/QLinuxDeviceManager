@@ -117,25 +117,25 @@ QVector<PropertyEntry> propertyEntries(const DeviceProperties &snapshot, bool re
     const Device &d = snapshot.device;
     const bool efi = d.subsystem == "efivarfs";
     const auto add = [&](const QString &id, const QString &label, const QString &value,
-                           const QString &source = QString(), bool advanced = false, int tab = 2,
+                           const QString &source = QString(), bool advanced = false,
                            ReadState state = ReadState::Available, int error = 0) {
-        entries.append({id, label, value, source, advanced, tab, state, error});
+        entries.append({id, label, value, source, advanced, PropertyGroup::Detail, state, error});
     };
     const auto raw = [&](const QString &id) { return snapshot.values.value(id); };
     // Interpreted facts plus curated raw values, keeping provenance beside each.
-    add("parent", QCoreApplication::translate("PropertiesDialog", "Parent device path"), d.parentPath.isEmpty() ? QCoreApplication::translate("PropertiesDialog", "Unavailable") : d.parentPath, QCoreApplication::translate("PropertiesDialog", "Recorded ancestry"), efi, 2, d.parentPath.isEmpty() ? ReadState::Unavailable : ReadState::Available);
+    add("parent", QCoreApplication::translate("PropertiesDialog", "Parent device path"), d.parentPath.isEmpty() ? QCoreApplication::translate("PropertiesDialog", "Unavailable") : d.parentPath, QCoreApplication::translate("PropertiesDialog", "Recorded ancestry"), efi, d.parentPath.isEmpty() ? ReadState::Unavailable : ReadState::Available);
     add("raw_name", QCoreApplication::translate("PropertiesDialog", "Original name"), d.name, d.nameSource, true);
     add("name_source", QCoreApplication::translate("PropertiesDialog", "Name source"), d.nameSource, {}, true);
     add("sysname", QCoreApplication::translate("PropertiesDialog", "Kernel name"), d.sysname, {}, true);
     add("path", QCoreApplication::translate("PropertiesDialog", "Full kernel path"), d.path, {}, true);
     if (!efi) add("driver/path", QCoreApplication::translate("PropertiesDialog", "Direct driver path"), propertyReadValue(raw("driver/path")),
-        snapshot.sources.value("driver/path"), true, 2, raw("driver/path").state, raw("driver/path").error);
+        snapshot.sources.value("driver/path"), true, raw("driver/path").state, raw("driver/path").error);
     QStringList keys = snapshot.values.keys();
     keys.sort();
     for (const QString &key : keys) {
         if (!key.startsWith("udev/") && !key.startsWith("sysfs/")) continue;
         if (key == "sysfs/firmware_rev") continue; // Already exposed on the Driver tab.
-        add(key, key, propertyReadValue(raw(key)), snapshot.sources.value(key), true, 2, raw(key).state, raw(key).error);
+        add(key, key, propertyReadValue(raw(key)), snapshot.sources.value(key), true, raw(key).state, raw(key).error);
     }
     keys = d.properties.keys();
     keys.sort();
@@ -147,12 +147,12 @@ QVector<PropertyEntry> propertyEntries(const DeviceProperties &snapshot, bool re
     keys = d.attributes.keys();
     keys.sort();
     for (const QString &key : keys)
-        add("inventory/sysfs/" + key, QCoreApplication::translate("PropertiesDialog", "Inventory attribute: %1").arg(key), propertyReadValue(d.attributes.value(key)), QCoreApplication::translate("PropertiesDialog", "Last inventory; see name source for derived naming metadata"), true, 2, d.attributes.value(key).state, d.attributes.value(key).error);
+        add("inventory/sysfs/" + key, QCoreApplication::translate("PropertiesDialog", "Inventory attribute: %1").arg(key), propertyReadValue(d.attributes.value(key)), QCoreApplication::translate("PropertiesDialog", "Last inventory; see name source for derived naming metadata"), true, d.attributes.value(key).state, d.attributes.value(key).error);
     if (efi) {
         const Attribute hex = raw("efi/hex");
         const QString dump = efiSnapshotText(hex, snapshot.efiBytes, snapshot.efiTruncated);
         add("efi/hex", QCoreApplication::translate("PropertiesDialog", "UEFI variable — hex dump"), dump,
-            QCoreApplication::translate("PropertiesDialog", "Complete efivarfs file bytes, including the attribute prefix; contents are not decoded."), false, 2, hex.state, hex.error);
+            QCoreApplication::translate("PropertiesDialog", "Complete efivarfs file bytes, including the attribute prefix; contents are not decoded."), false, hex.state, hex.error);
     }
     return entries;
 }

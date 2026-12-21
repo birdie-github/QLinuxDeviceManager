@@ -4,7 +4,6 @@
 #include <QClipboard>
 #include <QCheckBox>
 #include <QFontDatabase>
-#include <QFormLayout>
 #include <QComboBox>
 #include <QDialog>
 #include <QItemSelectionModel>
@@ -290,18 +289,11 @@ void DocumentPage::displayHeader(const DeviceReport::Document &document)
 void DocumentPage::display(DeviceReport::Document document)
 {
     using Mode = DeviceReport::Document::Mode;
-    const bool form = document.mode == Mode::Form;
     const bool values = document.mode == Mode::Values;
     displayHeader(document);
     widgets_.scroll->setVisible(!values);
     if (values) {
         displayValues(std::move(document));
-        return;
-    }
-    if (form) {
-        clearContents();
-        document_ = std::move(document);
-        displayForm();
         return;
     }
     if (document.mode == Mode::Rows) {
@@ -494,25 +486,6 @@ void DocumentPage::displayRows(DeviceReport::Document document)
     copySelected_->setEnabled(rows_->selectionModel()->hasSelection());
     updateDetails();
     rows_->fitContents();
-}
-
-void DocumentPage::displayForm()
-{
-    auto *body = new QGroupBox(widgets_.groups->parentWidget());
-    auto *form = new QFormLayout(body);
-    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    for (const auto &field : std::as_const(document_).values) {
-        auto *caption = plainLabel(field.label, body);
-        caption->setWordWrap(false);
-        auto *value = plainLabel(field.text, body);
-        const auto hint = propertyToolTip(field.source);
-        caption->setToolTip(hint);
-        value->setToolTip(hint);
-        form->addRow(caption, value);
-    }
-    widgets_.groups->addWidget(body);
-    widgets_.groups->addStretch();
 }
 
 void DocumentPage::displayValues(DeviceReport::Document document)
