@@ -32,6 +32,8 @@ signals:
     void previousRequested();
     void nextRequested();
 private:
+    void copyInformation(bool all) const;
+    void setCopyEnabled(bool enabled);
     void rebuild();
     void selectInitialPage();
     void setPageVisible(QWidget *page, bool visible, const QString &title, int index = -1);
@@ -54,6 +56,8 @@ private:
     QPushButton *next_ = nullptr;
     QLabel *wrapNotice_ = nullptr;
     QTimer *wrapTimer_ = nullptr;
+    QPushButton *copyTab_ = nullptr;
+    QPushButton *copyAll_ = nullptr;
     QPushButton *reload_ = nullptr;
     DeviceReport::EventReport eventReport_;
     DocumentPage *eventsPage_ = nullptr;

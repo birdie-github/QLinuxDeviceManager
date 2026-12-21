@@ -111,7 +111,7 @@ struct Value {
 struct Document : Body {
     enum class Mode { Report, Selector, Summary, Rows, Form, Values };
     Mode mode = Mode::Report;
-    QString heading, hint, copyCaption;
+    QString heading, hint;
     QStringList preamble;
     QString copyFooter, copyOverride;
     QVector<Entry> entries;
@@ -123,7 +123,6 @@ struct Document : Body {
     QString detailsAction, detailsTitle, detailsCopy, sizeKey;
     QVector<Value> values;
     QString advancedCaption, copyValue;
-    QString valuesText(bool includeAdvanced) const;
-    QString text() const;
+    QString text(bool includeAdvanced = false) const;
 };
 }

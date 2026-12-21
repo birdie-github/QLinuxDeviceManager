@@ -6,7 +6,6 @@
 #include <QGuiApplication>
 #include <QHash>
 #include <QLabel>
-#include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
 #include <QVBoxLayout>
@@ -36,18 +35,16 @@ PropertyPageWidgets setupPropertyPage(QWidget *page)
 
     auto *scroll = new QScrollArea(page);
     scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::StyledPanel);
+    scroll->setFrameShape(QFrame::NoFrame);
     auto *content = new QWidget(scroll);
     auto *groups = new QVBoxLayout(content);
     groups->setSizeConstraint(QLayout::SetMinAndMaxSize);
     setReportScrollContent(scroll, content);
     layout->addWidget(scroll, 1);
 
-    auto *copyButton = new QPushButton(page);
     auto *actions = new QHBoxLayout;
-    actions->addWidget(copyButton);
     layout->addLayout(actions);
-    return {layout, actions, groups, copyButton, notice, scroll};
+    return {layout, actions, groups, notice, scroll};
 }
 
 namespace {

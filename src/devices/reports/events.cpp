@@ -52,7 +52,6 @@ Document EventReport::report() const
     doc.selectionPrefix = doc.hint;
     doc.summaryHeaders = {tr("Observed time"), tr("Event type"), tr("Description")};
     doc.copySelected = tr("Copy selection");
-    doc.copyCaption = tr("Copy all events");
     doc.inlineDetails = true;
     doc.rows = rows_;
     return doc;

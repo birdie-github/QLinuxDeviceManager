@@ -98,7 +98,6 @@ Document network(const DeviceProperties &snapshot)
     doc.hint = tr("Addresses belong to the application's network namespace. Reload properties to refresh. "
         "Hardware MAC is the permanent address reported by the driver. When the active MAC differs "
         "from the hardware MAC, both addresses are shown separately.");
-    doc.copyCaption = tr("Copy network properties");
     const auto &interfaces = snapshot.network;
     const auto &state = snapshot.networkState;
     const auto &devicePath = snapshot.device.path;

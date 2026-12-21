@@ -176,7 +176,6 @@ Document pcieReport(const Device &device, const PcieProperties &pcie, const Link
     doc.hint = tr("Current link readings can reflect power management and topology; a lower speed is not a fault verdict. "
         "Device maxima do not establish the capacity of the upstream path. Reading link attributes may temporarily "
         "runtime-resume the device. Hover over values for term descriptions and sources. Reload properties to refresh.");
-    doc.copyCaption = tr("Copy PCIe properties");
     const auto addTest = [&](Section *section) {
         QString hint = test.shaderOnly
             ? tr("Average completed frames per second for the 640 × 360 offscreen Vulkan waves shader, including preview readback. No PCIe speed is measured.")
@@ -201,7 +200,6 @@ Document pcieReport(const Device &device, const PcieProperties &pcie, const Link
     if (!pcie.applicable) {
         doc.heading = tr("ℹ️ GPU shader test");
         doc.hint = tr("No PCIe link information is available for this GPU.");
-        doc.copyCaption = tr("Copy GPU test result");
         addTest(doc.group(tr("Offscreen rendering")));
         return doc;
     }

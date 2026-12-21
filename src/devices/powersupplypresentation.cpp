@@ -209,13 +209,11 @@ private:
                 "Readings are reported by the kernel and battery firmware. Capacity retention is an estimate from "
                 "compatible full/design values, not a complete health assessment. Energy and charge units remain separate. "
                 "Reload properties to refresh; no background monitoring or battery settings are changed.");
-            result_.copyButtonText = trPower("Copy Battery properties");
         } else {
             result_.notice = trPower("ℹ️ Power supply snapshot for this device");
             result_.noticeTooltip = trPower(
                 "Readings and negotiated power limits are reported by the kernel power supply driver. "
                 "Reload properties to refresh; no background monitoring or power settings are changed.");
-            result_.copyButtonText = trPower("Copy power supply properties");
         }
     }
 

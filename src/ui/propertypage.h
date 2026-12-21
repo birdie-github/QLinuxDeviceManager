@@ -8,7 +8,6 @@
 
 class QDialog;
 class QLabel;
-class QPushButton;
 class QVBoxLayout;
 class QWidget;
 
@@ -18,7 +17,6 @@ struct PropertyPageWidgets {
     QVBoxLayout *layout;
     QHBoxLayout *actions;
     QVBoxLayout *groups;
-    QPushButton *copyButton;
     QLabel *notice;
     QScrollArea *scroll;
 };

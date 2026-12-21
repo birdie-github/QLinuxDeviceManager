@@ -12,7 +12,6 @@ CommonReports commonReports(const DeviceProperties &snapshot, bool removed)
     details.advancedCaption = tr("Show &advanced properties");
     details.copySelected = tr("Copy selection");
     details.copyValue = tr("Copy value");
-    details.copyCaption = tr("Copy all values");
     if (snapshot.device.subsystem == "efivarfs") details.preferredId = QStringLiteral("efi/hex");
 
     for (const auto &entry : propertyEntries(snapshot, removed)) {

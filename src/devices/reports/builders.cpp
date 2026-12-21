@@ -10,7 +10,6 @@ Document resources(const DeviceResources &data)
     doc.mode = Document::Mode::Rows;
     doc.summaryHeaders = {tr("Resource type"), tr("Setting"), tr("Details")};
     doc.copySelected = tr("Copy selection");
-    doc.copyCaption = tr("Copy all resources");
     if (!data.pnpState.isEmpty())
         doc.preamble.append(tr("PnP device state: %1").arg(data.pnpState == "active" ? tr("Active") : tr("Disabled")));
     for (const auto &row : resourceRows(data)) {
@@ -32,7 +31,6 @@ Document power(const DeviceProperties &snapshot)
     Document doc;
     doc.heading = presentation.notice;
     doc.hint = presentation.noticeTooltip;
-    doc.copyCaption = presentation.copyButtonText;
     for (const auto &group : presentation.groups) {
         auto *section = doc.group(group.title);
         for (const auto &field : group.fields)
@@ -51,20 +49,17 @@ Document usb(const DeviceProperties &snapshot)
         doc.heading = tr("ℹ️ USB Type-C port snapshot");
         doc.hint = tr("Port roles, USB Power Delivery capabilities, alternate modes, and cable metadata "
                       "reported by the Linux Type-C subsystem. Reload properties to refresh.");
-        doc.copyCaption = tr("Copy USB Type-C properties");
         break;
     case UsbPropertyKind::Thunderbolt:
         doc.heading = tr("ℹ️ USB4 / Thunderbolt snapshot");
         doc.hint = tr("Router, link speed, security level, and DMA protection metadata "
                       "reported by the Linux Thunderbolt/USB4 subsystem. Reload properties to refresh.");
-        doc.copyCaption = tr("Copy USB4 / Thunderbolt properties");
         break;
     case UsbPropertyKind::UsbDevice:
     case UsbPropertyKind::None:
         doc.heading = tr("ℹ️ USB configuration snapshot");
         doc.hint = tr("Power information is declared by the active USB configuration, not measured consumption. "
                       "USB version and speed are also available as raw values on Details. Reload properties to refresh.");
-        doc.copyCaption = tr("Copy USB properties");
         break;
     }
     const auto groups = usbPropertySections(data, snapshot.values.value("sysfs/version"),

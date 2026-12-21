@@ -16,7 +16,6 @@ Document camera(const DeviceProperties &snapshot)
     doc.hint = tr("Queries only: no capture, format changes or measured frame rates. Covers this capture node and "
            "current media pipeline; reported modes do not guarantee throughput or compatibility with simultaneous streams. "
            "Rows preserve the format, size and frame interval relationship. Reload properties to refresh.");
-    doc.copyCaption = tr("Copy camera properties");
     const auto &data = snapshot.camera;
     const auto &devicePath = snapshot.device.path;
     const auto errorText = [&](int error) {

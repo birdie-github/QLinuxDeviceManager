@@ -27,7 +27,6 @@ Document gpu(const DeviceProperties &snapshot)
     doc.heading = tr("ℹ️ GPU hardware capabilities snapshot (Vulkan & VA-API)");
     doc.hint = tr("Capabilities are queried read-only in a short-lived helper process matched to this exact PCI GPU "
            "(Vulkan via VK_EXT_pci_bus_info and VA-API via its DRM render node). Reload properties to refresh.");
-    doc.copyCaption = tr("Copy GPU properties");
     const auto &data = snapshot.gpu;
     const auto &devicePath = snapshot.device.path;
     const QLocale locale;

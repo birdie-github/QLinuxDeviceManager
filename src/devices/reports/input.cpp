@@ -47,7 +47,6 @@ Document input(const DeviceProperties &snapshot)
     doc.heading = tr("ℹ️ Kernel input device identity and capabilities snapshot");
     doc.hint = tr("Identity and capability bitmaps are read from the Linux input subsystem in sysfs without opening event nodes. "
            "Axis min/max ranges and live key or LED states are not queried. Reload properties to refresh.");
-    doc.copyCaption = tr("Copy input properties");
     const auto &data = snapshot.input;
     const auto &devicePath = snapshot.device.path;
     const QLocale locale;

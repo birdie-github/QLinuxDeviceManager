@@ -63,7 +63,6 @@ void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot)
     Document overview;
     overview.heading = tr("ℹ️ Storage snapshot for this device");
     overview.hint = scope + "\n\n" + data.notes;
-    overview.copyCaption = tr("Copy storage overview");
     groups(overview, data.overviewGroups);
     overview.copyOverride = storageGroupsText(data.overviewGroups);
     if (!data.notes.isEmpty()) overview.copyOverride += "\n\n" + data.notes;
@@ -81,7 +80,6 @@ void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot)
     volumes.detailsCopy = tr("Copy volume details");
     volumes.sizeKey = QStringLiteral("volume_details");
     volumes.copySelected = tr("Copy selected volume");
-    volumes.copyCaption = tr("Copy all volumes");
     for (const auto &row : data.volumes) {
         auto entry = record(row);
         entry.cells = {row.name, row.kind, row.capacity, row.filesystem, row.mounts};
@@ -100,7 +98,6 @@ void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot)
     health.preferredId = data.preferredHealthDrive;
     health.emptyText = tr("Cached health unavailable.");
     health.copySelected = tr("Copy selected drive health");
-    health.copyCaption = tr("Copy all drive health");
     for (const auto &row : data.health) {
         auto entry = record(row);
         if (!row.fields.isEmpty()) fields(*entry.group(tr("Health")), row.fields);

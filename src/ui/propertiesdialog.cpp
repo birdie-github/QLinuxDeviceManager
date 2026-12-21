@@ -6,6 +6,8 @@
 #include "propertypage.h"
 #include "propertyreport.h"
 #include "devicelabel.h"
+#include <QApplication>
+#include <QClipboard>
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QKeySequence>
@@ -76,16 +78,23 @@ PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent) : QDia
     wrapTimer_->setSingleShot(true);
     connect(wrapTimer_, &QTimer::timeout, wrapNotice_, &QWidget::hide);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
+    copyTab_ = buttons->addButton(tr("Copy Tab"), QDialogButtonBox::ActionRole);
+    copyAll_ = buttons->addButton(tr("Copy All"), QDialogButtonBox::ActionRole);
+    copyTab_->setToolTip(tr("Copy all information on the current tab"));
+    copyAll_->setToolTip(tr("Copy all tabs for this device, including device identifiers"));
+    connect(copyTab_, &QPushButton::clicked, this, [this] { copyInformation(false); });
+    connect(copyAll_, &QPushButton::clicked, this, [this] { copyInformation(true); });
     reload_ = buttons->addButton(tr("Reload properties"), QDialogButtonBox::ActionRole);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(reload_, &QPushButton::clicked, this, &PropertiesDialog::reloadRequested);
     bottomRow->addWidget(previous_);
     bottomRow->addWidget(next_);
-    bottomRow->addWidget(wrapNotice_);
+    layout->addWidget(wrapNotice_);
     bottomRow->addStretch(1);
     bottomRow->addWidget(buttons);
     layout->addLayout(bottomRow);
     rebuild();
+    setCopyEnabled(false);
     if (preferredReport_ || detailsPage_->hasPreferredValue()) selectInitialPage();
     connect(tabs_, &QTabWidget::currentChanged, this, [this] {
         if (!rebuilding_) {
@@ -93,6 +102,32 @@ PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent) : QDia
             preferredPage_ = tabs_->currentWidget();
         }
     });
+}
+
+void PropertiesDialog::setCopyEnabled(bool enabled)
+{
+    copyTab_->setEnabled(enabled);
+    copyAll_->setEnabled(enabled);
+}
+
+void PropertiesDialog::copyInformation(bool all) const
+{
+    QStringList blocks;
+    // Detached tabs may still contain reports from a previous device.
+    for (int i = 0; i < tabs_->count(); ++i) {
+        if (!all && i != tabs_->currentIndex()) continue;
+        const auto *page = qobject_cast<DocumentPage *>(tabs_->widget(i));
+        if (!page) continue;
+        const QString text = page->copyText();
+        if (text.isEmpty()) continue;
+        blocks.append(all ? "[" + tabs_->tabText(i) + "]\n" + text : text);
+    }
+    if (blocks.isEmpty()) return;
+    if (all) {
+        if (!banner_->isHidden()) blocks.prepend(banner_->text());
+        blocks.prepend(deviceDisplayName(device()));
+    }
+    QApplication::clipboard()->setText(blocks.join("\n\n"));
 }
 
 void PropertiesDialog::setDevice(const Device &device, const DeviceProperties *cached)
@@ -114,6 +149,7 @@ void PropertiesDialog::setDevice(const Device &device, const DeviceProperties *c
         acceptResult(*cached);
     } else {
         // Do not leave the previous device's fields or controls accessible.
+        setCopyEnabled(false);
         tabs_->hide();
     }
 }
@@ -132,6 +168,7 @@ void PropertiesDialog::flashWrapNotice(bool wrappedToStart)
 }
 void PropertiesDialog::setBusy(bool busy)
 {
+    setCopyEnabled(!busy);
     reload_->setEnabled(!busy && !removed_);
     if (busy && !removed_) {
         banner_->setText(tr("Loading properties…"));
@@ -193,6 +230,7 @@ void PropertiesDialog::markRemoved()
     removed_ = true;
     pcieController_->markRemoved();
     eventsPage_->display(eventReport_.markRemoved());
+    setCopyEnabled(true);
     reload_->setEnabled(false);
     banner_->show();
     banner_->setText(tr("Device removed or replaced. This dialog is a read-only snapshot; close it and reopen Properties for the current device."));

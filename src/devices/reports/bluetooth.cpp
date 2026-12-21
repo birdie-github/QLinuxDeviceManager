@@ -12,7 +12,6 @@ Document bluetooth(const DeviceProperties &snapshot)
     doc.hint = tr("Reload properties to refresh. Known devices are current BlueZ objects, not a pairing history. "
         "Signal and advertising data are last reported values. Services are advertised/supported, not necessarily active. "
         "No scanning, pairing, connection changes or remote characteristic reads are performed.");
-    doc.copyCaption = tr("Copy Bluetooth properties");
     const auto &bt = snapshot.bluetooth;
     const auto &devicePath = snapshot.device.path;
     doc.preamble = {tr("Bluetooth — read-only snapshot"), devicePath};

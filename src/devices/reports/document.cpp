@@ -25,21 +25,23 @@ void appendContent(QStringList &lines, const Content &content)
 }
 }
 
-QString Document::valuesText(bool includeAdvanced) const
-{
-    QStringList lines;
-    for (const auto &value : values) {
-        if (value.advanced && !includeAdvanced) continue;
-        QString text = value.label + ":\n" + value.text;
-        if (!value.source.isEmpty()) text += '\n' + value.source;
-        lines.append(text);
-    }
-    return lines.join("\n\n");
-}
-
-QString Document::text() const
+QString Document::text(bool includeAdvanced) const
 {
     if (!copyOverride.isNull()) return copyOverride;
+    if (mode == Mode::Form || mode == Mode::Values) {
+        QStringList lines;
+        for (const auto &value : values) {
+            if (value.advanced && !includeAdvanced) continue;
+            if (mode == Mode::Form) {
+                lines.append(value.label + ' ' + value.text);
+                continue;
+            }
+            QString block = value.label.isEmpty() ? value.text : value.label + ":\n" + value.text;
+            if (!value.source.isEmpty()) block += '\n' + value.source;
+            lines.append(block);
+        }
+        return lines.join(mode == Mode::Form ? "\n" : "\n\n");
+    }
     if (mode == Mode::Rows) {
         QStringList texts = preamble;
         for (const auto &row : rows) texts.append(row.copyText);

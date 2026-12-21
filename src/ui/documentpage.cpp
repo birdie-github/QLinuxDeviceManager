@@ -230,9 +230,11 @@ void renderBody(DocumentPage *owner, QVBoxLayout *groups, const Body &body, cons
 DocumentPage::DocumentPage(QWidget *parent)
     : QWidget(parent), widgets_(setupPropertyPage(this))
 {
-    connect(widgets_.copyButton, &QPushButton::clicked, this, [this] {
-        QApplication::clipboard()->setText(document_.text());
-    });
+}
+
+QString DocumentPage::copyText() const
+{
+    return document_.text(advanced_ && advanced_->isChecked());
 }
 
 void DocumentPage::alignCaptions(const QVector<DocumentPage *> &pages)
@@ -269,9 +271,7 @@ void DocumentPage::display(DeviceReport::Document document)
     using Mode = DeviceReport::Document::Mode;
     const bool form = document.mode == Mode::Form;
     const bool values = document.mode == Mode::Values;
-    widgets_.scroll->setFrameShape(form || document.copyCaption.isEmpty() ? QFrame::NoFrame : QFrame::StyledPanel);
     widgets_.scroll->setVisible(!values);
-    widgets_.copyButton->setVisible(!form && !values && !document.copyCaption.isEmpty());
     widgets_.notice->setVisible(!document.heading.isEmpty());
     if (values) {
         displayValues(std::move(document));
@@ -294,15 +294,12 @@ void DocumentPage::display(DeviceReport::Document document)
     document_ = std::move(document);
     widgets_.notice->setText(document_.heading);
     widgets_.notice->setToolTip(propertyToolTip(document_.hint));
-    widgets_.copyButton->setText(document_.copyCaption);
     const auto &doc = std::as_const(document_);
     if (doc.mode == DeviceReport::Document::Mode::Report) {
-        widgets_.copyButton->setEnabled(true);
         renderBody(this, widgets_.groups, doc, selected, &forms_);
         return;
     }
 
-    widgets_.copyButton->setEnabled(!doc.entries.isEmpty());
     copySelected_ = new QPushButton(doc.copySelected, this);
     widgets_.actions->insertWidget(0, copySelected_);
     connect(copySelected_, &QPushButton::clicked, this, [this] {
@@ -442,8 +439,6 @@ void DocumentPage::displayRows(DeviceReport::Document document)
     }
     widgets_.notice->setText(document.heading);
     widgets_.notice->setToolTip(propertyToolTip(document.hint));
-    widgets_.copyButton->setText(document.copyCaption);
-    widgets_.copyButton->setEnabled(!document.rows.isEmpty() || !document.preamble.isEmpty());
     copySelected_->setText(document.copySelected);
 
     // A provider may change the scope note without changing any shared rows.
@@ -542,17 +537,13 @@ void DocumentPage::displayValues(DeviceReport::Document document)
         auto *actions = new QHBoxLayout;
         auto *selection = new QPushButton(document_.copySelected, selector_);
         auto *value = new QPushButton(document_.copyValue, selector_);
-        auto *all = new QPushButton(document_.copyCaption, selector_);
         selection->setEnabled(false);
         connect(editor_, &QPlainTextEdit::copyAvailable, selection, &QPushButton::setEnabled);
         connect(selection, &QPushButton::clicked, editor_, &QPlainTextEdit::copy);
         connect(value, &QPushButton::clicked, this, [this] {
             QApplication::clipboard()->setText(editor_->toPlainText());
         });
-        connect(all, &QPushButton::clicked, this, [this] {
-            QApplication::clipboard()->setText(document_.valuesText(advanced_->isChecked()));
-        });
-        for (auto *button : {selection, value, all}) actions->addWidget(button);
+        for (auto *button : {selection, value}) actions->addWidget(button);
         actions->addStretch();
         layout->addLayout(actions);
     }

@@ -28,7 +28,7 @@ SystemDialog::SystemDialog(QWidget *parent) : QDialog(parent)
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     copyTab_ = buttons->addButton(tr("Copy Tab"), QDialogButtonBox::ActionRole);
     copyTab_->setToolTip(tr("Copy information from the current tab"));
-    copy_ = buttons->addButton(tr("Copy all"), QDialogButtonBox::ActionRole);
+    copy_ = buttons->addButton(tr("Copy All"), QDialogButtonBox::ActionRole);
     refresh_ = buttons->addButton(tr("Refresh"), QDialogButtonBox::ActionRole);
     copyTab_->setEnabled(false);
     copy_->setEnabled(false);

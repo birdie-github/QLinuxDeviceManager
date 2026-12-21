@@ -4,6 +4,7 @@
 #include <QWidget>
 
 class QCheckBox;
+class QPushButton;
 class QComboBox;
 class QGridLayout;
 class ReportTable;
@@ -15,7 +16,7 @@ public:
     explicit DocumentPage(QWidget *parent);
     void display(DeviceReport::Document document);
     void clear();
-    QString copyText() const { return document_.text(); }
+    QString copyText() const;
     static void alignCaptions(const QVector<DocumentPage *> &pages);
     bool hasPreferredValue() const { return !document_.preferredId.isEmpty(); }
     void selectPreferredValue();

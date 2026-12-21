@@ -70,7 +70,6 @@ Document display(const DeviceProperties &snapshot)
         "Desktop color depth is not the panel or link depth. Scale excludes Qt application scaling. "
         "Wayland scale derived from logical size may include rounding; integer scale is a fallback. "
         "Reload properties to refresh. Unmatched or ambiguous connector names remain unavailable.");
-    doc.copyCaption = tr("Copy display properties");
     const auto &data = snapshot.display;
     const auto &monitor = snapshot.monitor;
     const auto &devicePath = snapshot.device.path;

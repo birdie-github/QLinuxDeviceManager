@@ -19,7 +19,6 @@ Document audio(const DeviceProperties &snapshot)
     doc.hint = audioTr("Hardware codec capabilities, physical pins, and ALSA PCM devices are read directly from kernel sysfs and /proc/asound "
            "without opening audio streams. Session endpoints are queried read-only from the local PulseAudio or PipeWire-Pulse server. "
            "No playback, recording, profile or volume changes. Reload properties to refresh.");
-    doc.copyCaption = audioTr("Copy audio properties");
     const auto &data = snapshot.audio;
     const auto &devicePath = snapshot.device.path;
     doc.preamble = {audioTr("Audio — read-only snapshot"), devicePath};

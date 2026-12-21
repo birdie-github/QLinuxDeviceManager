@@ -21,7 +21,6 @@ struct PowerSupplyPresentation {
     bool isBattery = true;
     QString notice;
     QString noticeTooltip;
-    QString copyButtonText;
     QVector<PowerSupplyDisplayGroup> groups;
 };
 
