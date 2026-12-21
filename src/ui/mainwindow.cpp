@@ -345,12 +345,6 @@ MainWindow::MainWindow()
 
     QSettings settings;
     restoreGeometry(settings.value("window/geometry").toByteArray());
-    // Start with Devices by type, the default visibility, and only the computer
-    // expanded. Discard legacy view settings; session updates still restore the tree.
-    settings.remove("window/state");
-    settings.remove("view/tree");
-    settings.remove("view/showInternal");
-    settings.remove("tree/expanded");
     connect(tree_->selectionModel(), &QItemSelectionModel::currentChanged, this,
             [this](const QModelIndex &, const QModelIndex &) { updateStatus(); });
     qRegisterMetaType<Inventory>();
