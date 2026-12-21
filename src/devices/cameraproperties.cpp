@@ -209,85 +209,46 @@ QJsonArray enumerateControls(V4l2Query &query)
     __u32 prevId = 0;
     bool useLegacy = false;
 
-    for (unsigned count = 0; count < controlLimit; ++count) {
-        if (!useLegacy) {
+    const auto accept = [&](const auto &control) {
+        const __u32 id = control.id & ~kNextMask;
+        if (id <= prevId) return false;
+        prevId = id;
+        if (isValidDriverText(control.name, sizeof(control.name))) {
+            // Legacy steps are signed, extended steps are unsigned.
+            const quint64 step = control.step > 0 ? static_cast<quint64>(control.step) : 0;
+            appendControlJson(controls, query, id, control.type,
+                              driverText(control.name, sizeof(control.name)).trimmed(),
+                              control.minimum, control.maximum, step, control.default_value, control.flags);
+        }
+        return query.error != ETIMEDOUT && query.error != EOVERFLOW;
+    };
+
+    // Only probe fallback modes before the first control. Retries do not
+    // consume a control slot, but still count against the ioctl budget.
+    for (unsigned count = 0; count < controlLimit;) {
+        if (useLegacy) {
+            v4l2_queryctrl legacy{};
+            legacy.id = prevId | nextFlags;
+            if (!query.readIoctl(VIDIOC_QUERYCTRL, legacy) || !accept(legacy))
+                break;
+        } else {
             v4l2_query_ext_ctrl ext{};
             ext.id = prevId | nextFlags;
             if (!query.readIoctl(VIDIOC_QUERY_EXT_CTRL, ext)) {
-                if (count == 0 && (query.error == EINVAL || query.error == ENOTTY)) {
-                    if (nextFlags == kNextMask) {
-                        nextFlags = V4L2_CTRL_FLAG_NEXT_CTRL;
-                        ext = {};
-                        ext.id = nextFlags;
-                        if (query.readIoctl(VIDIOC_QUERY_EXT_CTRL, ext)) {
-                            const __u32 cleanId = ext.id & ~kNextMask;
-                            if (cleanId == 0)
-                                break;
-                            prevId = cleanId;
-                            if (isValidDriverText(ext.name, sizeof(ext.name))) {
-                                appendControlJson(controls, query, cleanId, ext.type,
-                                                  driverText(ext.name, sizeof(ext.name)).trimmed(),
-                                                  ext.minimum, ext.maximum, ext.step, ext.default_value, ext.flags);
-                            }
-                            if (query.error == ETIMEDOUT || query.error == EOVERFLOW)
-                                break;
-                            continue;
-                        }
-                    }
-                    if (query.error == ENOTTY) {
-                        useLegacy = true;
-                        nextFlags = V4L2_CTRL_FLAG_NEXT_CTRL;
-                        // Retry index 0 via legacy VIDIOC_QUERYCTRL below.
-                        v4l2_queryctrl legacy{};
-                        legacy.id = nextFlags;
-                        if (!query.readIoctl(VIDIOC_QUERYCTRL, legacy))
-                            break;
-                        const __u32 cleanId = legacy.id & ~kNextMask;
-                        if (cleanId == 0)
-                            break;
-                        prevId = cleanId;
-                        if (isValidDriverText(legacy.name, sizeof(legacy.name))) {
-                            appendControlJson(controls, query, cleanId, legacy.type,
-                                              driverText(legacy.name, sizeof(legacy.name)).trimmed(),
-                                              legacy.minimum, legacy.maximum,
-                                              static_cast<quint64>(legacy.step > 0 ? legacy.step : 0),
-                                              legacy.default_value, legacy.flags);
-                        }
-                        if (query.error == ETIMEDOUT || query.error == EOVERFLOW)
-                            break;
-                        continue;
-                    }
+                if (count != 0) break;
+                if (nextFlags == kNextMask && (query.error == EINVAL || query.error == ENOTTY)) {
+                    nextFlags = V4L2_CTRL_FLAG_NEXT_CTRL;
+                    continue;
+                }
+                if (query.error == ENOTTY) {
+                    useLegacy = true;
+                    continue;
                 }
                 break;
             }
-            const __u32 cleanId = ext.id & ~kNextMask;
-            if (cleanId == 0 || cleanId <= prevId)
-                break;
-            prevId = cleanId;
-            if (isValidDriverText(ext.name, sizeof(ext.name))) {
-                appendControlJson(controls, query, cleanId, ext.type,
-                                  driverText(ext.name, sizeof(ext.name)).trimmed(),
-                                  ext.minimum, ext.maximum, ext.step, ext.default_value, ext.flags);
-            }
-        } else {
-            v4l2_queryctrl legacy{};
-            legacy.id = prevId | nextFlags;
-            if (!query.readIoctl(VIDIOC_QUERYCTRL, legacy))
-                break;
-            const __u32 cleanId = legacy.id & ~kNextMask;
-            if (cleanId == 0 || cleanId <= prevId)
-                break;
-            prevId = cleanId;
-            if (isValidDriverText(legacy.name, sizeof(legacy.name))) {
-                appendControlJson(controls, query, cleanId, legacy.type,
-                                  driverText(legacy.name, sizeof(legacy.name)).trimmed(),
-                                  legacy.minimum, legacy.maximum,
-                                  static_cast<quint64>(legacy.step > 0 ? legacy.step : 0),
-                                  legacy.default_value, legacy.flags);
-            }
+            if (!accept(ext)) break;
         }
-        if (query.error == ETIMEDOUT || query.error == EOVERFLOW)
-            break;
+        ++count;
     }
     return controls;
 }
