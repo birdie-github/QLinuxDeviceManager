@@ -12,13 +12,6 @@ class QPushButton;
 class QVBoxLayout;
 class QWidget;
 
-// Preserve each existing page's layout while sharing its construction.
-struct PropertyPageOptions {
-    QFrame::Shape frame = QFrame::StyledPanel;
-    QLayout::SizeConstraint contentConstraint = QLayout::SetMinAndMaxSize;
-    QSizePolicy::Policy headingPolicy = QSizePolicy::Preferred;
-};
-
 class QHBoxLayout;
 struct PropertyPageWidgets {
     QVBoxLayout *layout;
@@ -28,11 +21,8 @@ struct PropertyPageWidgets {
     QLabel *notice = nullptr;
 };
 
-// Call once on a widget without a layout. Children are owned by page.
-// The page starts hidden; the caller controls tab insertion and clipboard content.
-PropertyPageWidgets setupPropertyPage(QWidget *page, const QString &heading,
-    const QString &tooltip, const QString &copyCaption,
-    const PropertyPageOptions &options = {});
+// The caller inserts the initially hidden page and supplies the document.
+PropertyPageWidgets setupPropertyPage(QWidget *page);
 
 struct ReportPageLayout {
     QVBoxLayout *contents;

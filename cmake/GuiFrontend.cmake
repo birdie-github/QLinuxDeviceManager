@@ -105,7 +105,8 @@ add_executable(qlinuxdevicemanager
     src/ui/devicepages/detailspage.h src/ui/devicepages/detailspage.cpp
     src/ui/devicepages/propertyfieldspage.h src/ui/devicepages/propertyfieldspage.cpp
     src/ui/propertypage.h src/ui/propertypage.cpp
-    src/ui/devicepages/pciepage.h src/ui/devicepages/pciepage.cpp
+    src/devices/reports/pcie.h src/devices/reports/pcie.cpp
+    src/ui/pciecontroller.h src/ui/pciecontroller.cpp
     src/ui/devicepages/eventspage.h src/ui/devicepages/eventspage.cpp
     src/ui/devicepages/resourcespage.h src/ui/devicepages/resourcespage.cpp
     src/ui/systempages/rampage.h src/ui/systempages/rampage.cpp

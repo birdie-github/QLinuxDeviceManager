@@ -23,29 +23,27 @@ void setReportScrollContent(QScrollArea *scroll, QWidget *content)
     content->setAutoFillBackground(false);
 }
 
-PropertyPageWidgets setupPropertyPage(QWidget *page, const QString &heading,
-    const QString &tooltip, const QString &copyCaption, const PropertyPageOptions &options)
+PropertyPageWidgets setupPropertyPage(QWidget *page)
 {
     page->hide();
     auto *layout = new QVBoxLayout(page);
-    auto *notice = plainLabel(heading, page);
+    auto *notice = plainLabel({}, page);
     // Preserve QLabel's height-for-width flag when changing vertical sizing.
     auto policy = notice->sizePolicy();
-    policy.setVerticalPolicy(options.headingPolicy);
+    policy.setVerticalPolicy(QSizePolicy::Maximum);
     notice->setSizePolicy(policy);
-    notice->setToolTip(tooltip);
     layout->addWidget(notice);
 
     auto *scroll = new QScrollArea(page);
     scroll->setWidgetResizable(true);
-    scroll->setFrameShape(options.frame);
+    scroll->setFrameShape(QFrame::StyledPanel);
     auto *content = new QWidget(scroll);
     auto *groups = new QVBoxLayout(content);
-    groups->setSizeConstraint(options.contentConstraint);
+    groups->setSizeConstraint(QLayout::SetMinAndMaxSize);
     setReportScrollContent(scroll, content);
     layout->addWidget(scroll, 1);
 
-    auto *copyButton = new QPushButton(copyCaption, page);
+    auto *copyButton = new QPushButton(page);
     auto *actions = new QHBoxLayout;
     actions->addWidget(copyButton);
     layout->addLayout(actions);

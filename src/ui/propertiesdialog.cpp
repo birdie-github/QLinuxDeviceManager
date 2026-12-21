@@ -1,5 +1,6 @@
 #include "propertiesdialog.h"
 #include "documentpage.h"
+#include "pciecontroller.h"
 #include "reports/builders.h"
 #include "propertytext.h"
 #include "propertypage.h"
@@ -42,7 +43,8 @@ PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent) : QDia
     tabs->addTab(generalPage_, tr("General"));
     driverPage_ = new PropertyFieldsPage(PropertyFieldsPage::Section::Driver, tabs);
     tabs->addTab(driverPage_, tr("Driver"));
-    pciePage_ = new PciePage(tabs);
+    pciePage_ = new DocumentPage(tabs);
+    pcieController_ = new PcieController(pciePage_);
 #ifdef QLDM_HAVE_EFIVARDECODE
     efiPage_ = new QPlainTextEdit(tabs);
     efiPage_->setReadOnly(true);
@@ -112,7 +114,7 @@ void PropertiesDialog::setDevice(const Device &device, const DeviceProperties *c
 {
     removed_ = false;
     initialSelectionPending_ = true;
-    pciePage_->resetForDevice();
+    pcieController_->resetForDevice();
     eventsPage_->resetForDevice();
     setWindowTitle(tr("%1 — Properties").arg(deviceDisplayName(device)));
     wrapTimer_->stop();
@@ -202,7 +204,7 @@ void PropertiesDialog::reconcileInstance(const Device *current)
 void PropertiesDialog::markRemoved()
 {
     removed_ = true;
-    pciePage_->markRemoved();
+    pcieController_->markRemoved();
     eventsPage_->markRemoved();
     reload_->setEnabled(false);
     banner_->show();
@@ -289,11 +291,7 @@ void PropertiesDialog::rebuildPcie()
     const bool applicable = device().subsystem == "pci" && snapshot_.pcie.applicable;
     const int detailsIndex = tabs_->indexOf(detailsPage_);
     setPageVisible(pciePage_, applicable, tr("PCIe"), detailsIndex >= 0 ? detailsIndex : 2);
-    PciePageSnapshot page;
-    page.device = device();
-    page.pcie = snapshot_.pcie;
-    page.pcie.applicable = applicable;
-    pciePage_->setSnapshot(page);
+    pcieController_->setSnapshot(device(), snapshot_.pcie);
 }
 
 void PropertiesDialog::updateEvents(const DeviceEventsSnapshot &history, const QString &monitorNote)

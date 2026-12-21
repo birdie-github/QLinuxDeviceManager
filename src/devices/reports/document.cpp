@@ -10,6 +10,7 @@ void appendContent(QStringList &lines, const Content &content)
             lines.append(field->caption.isEmpty() ? field->value : field->caption + ": " + field->value);
             if (!field->copySource.isEmpty())
                 lines.append(QCoreApplication::translate("PropertiesDialog", "Source: %1").arg(field->copySource));
+            if (!field->copyNote.isEmpty()) lines.append(field->copyNote);
         } else {
             const auto &table = std::get<Table>(item);
             if (!table.title.isEmpty()) lines.append(table.title);

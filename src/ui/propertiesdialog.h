@@ -9,7 +9,7 @@ class DocumentPage;
 class DetailsPage;
 class ResourcesPage;
 class EventsPage;
-class PciePage;
+class PcieController;
 class PropertyFieldsPage;
 class QPlainTextEdit;
 class QLabel;
@@ -55,7 +55,8 @@ private:
     ResourcesPage *resourcesPage_ = nullptr;
     PropertyFieldsPage *generalPage_ = nullptr;
     PropertyFieldsPage *driverPage_ = nullptr;
-    PciePage *pciePage_ = nullptr;
+    DocumentPage *pciePage_ = nullptr;
+    PcieController *pcieController_ = nullptr;
     QPushButton *previous_ = nullptr;
     QPushButton *next_ = nullptr;
     QLabel *wrapNotice_ = nullptr;

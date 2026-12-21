@@ -4,10 +4,14 @@
 #include <QWidget>
 
 class DocumentPage final : public QWidget {
+    Q_OBJECT
 public:
     explicit DocumentPage(QWidget *parent);
     void display(DeviceReport::Document document);
     void clear();
+
+signals:
+    void actionRequested(DeviceReport::ActionId id);
 
 private:
     void select(int index);

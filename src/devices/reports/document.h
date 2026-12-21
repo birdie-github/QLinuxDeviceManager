@@ -7,9 +7,19 @@
 #include <variant>
 
 namespace DeviceReport {
+enum class ActionId { None, TestGpuLink };
+
+struct Action {
+    ActionId id = ActionId::None;
+    QString caption, hint;
+    bool enabled = false;
+};
+
 struct Field {
     QString caption, value, source;
     QString copySource;
+    Action action = {};
+    QString copyNote = {};
 };
 
 struct CellInfo {
@@ -38,10 +48,11 @@ struct Table {
 struct Content {
     QVector<std::variant<Field, Table>> items;
 
-    void field(const QString &caption, const QString &value, const QString &source = {},
+    Field &field(const QString &caption, const QString &value, const QString &source = {},
                const QString &copySource = {})
     {
         items.append(Field{caption, value, source, copySource});
+        return std::get<Field>(items.last());
     }
     void table(Table value) { items.append(std::move(value)); }
 };

@@ -12,6 +12,8 @@
 #include <QGroupBox>
 #include <QLabel>
 #include <QPushButton>
+#include <QPointer>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace {
@@ -66,25 +68,47 @@ void emptyLayout(QVBoxLayout *layout)
 }
 
 struct Grid {
+    DocumentPage *owner;
     QGridLayout *layout;
     int row = 0;
     int captionWidth = 0;
 
-    explicit Grid(QWidget *parent) : layout(new QGridLayout(parent))
+    Grid(DocumentPage *page, QWidget *parent) : owner(page), layout(new QGridLayout(parent))
     {
         layout->setColumnStretch(1, 1);
     }
 
     void span(QWidget *widget) { layout->addWidget(widget, row++, 0, 1, 2); }
 
-    void pair(const QString &caption, QWidget *widget, const QString &hint = {})
+    void pair(const QString &caption, QWidget *widget, const QString &hint = {}, const Action &action = {})
     {
         auto *label = new QLabel(layout->parentWidget());
         label->setTextFormat(Qt::PlainText);
         label->setText(caption);
         label->setToolTip(hint);
-        captionWidth = qMax(captionWidth, label->sizeHint().width());
-        layout->addWidget(label, row, 0, Qt::AlignLeading | Qt::AlignTop);
+        QWidget *heading = label;
+        if (action.id != ActionId::None) {
+            heading = new QWidget(layout->parentWidget());
+            auto *line = new QHBoxLayout(heading);
+            line->setContentsMargins(0, 0, 0, 0);
+            line->addWidget(label);
+            auto *button = new QPushButton(action.caption, heading);
+            button->setAutoDefault(false);
+            button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+            button->setToolTip(propertyToolTip(action.hint));
+            button->setEnabled(action.enabled);
+            line->addWidget(button);
+            // Dispatch after the input event. A rebuild destroys this button,
+            // invalidating any action queued for the previous snapshot.
+            QObject::connect(button, &QPushButton::clicked, owner,
+                [page = owner, id = action.id, guard = QPointer<QPushButton>(button)] {
+                    QTimer::singleShot(0, page, [page, id, guard] {
+                        if (guard && guard->isEnabled()) emit page->actionRequested(id);
+                    });
+                });
+        }
+        captionWidth = qMax(captionWidth, heading->sizeHint().width());
+        layout->addWidget(heading, row, 0, Qt::AlignLeading | Qt::AlignTop);
         layout->addWidget(widget, row++, 1);
     }
 
@@ -97,7 +121,10 @@ struct Grid {
                 value->setFocusPolicy(Qt::StrongFocus);
                 value->setToolTip(propertyToolTip(field->source));
                 if (field->caption.isEmpty()) span(value);
-                else pair(field->caption, value, value->toolTip());
+                else {
+                    if (field->action.id != ActionId::None) value->setAlignment(Qt::AlignLeading | Qt::AlignVCenter);
+                    pair(field->caption, value, value->toolTip(), field->action);
+                }
                 continue;
             }
             const auto &table = std::get<Table>(item);
@@ -120,14 +147,14 @@ struct Grid {
         auto *body = new QVBoxLayout;
         layout->addLayout(body, row++, 0, 1, 2);
         // Only the selected record owns widgets. The captured vector shares its data.
-        const auto show = [body, records = section.records](int index) {
+        const auto show = [page = owner, body, records = section.records](int index) {
             if (auto *old = body->takeAt(0)) {
                 delete old->widget();
                 delete old;
             }
             if (index < 0 || index >= records.size()) return;
             auto *pane = new QWidget(body->parentWidget());
-            Grid(pane).render(records.at(index).body);
+            Grid(page, pane).render(records.at(index).body);
             body->addWidget(pane);
         };
         QObject::connect(combo, &QComboBox::currentIndexChanged, combo, show);
@@ -135,13 +162,13 @@ struct Grid {
     }
 };
 
-void renderBody(QVBoxLayout *groups, const Body &body, const QStringList &selected = {})
+void renderBody(DocumentPage *owner, QVBoxLayout *groups, const Body &body, const QStringList &selected = {})
 {
     QVector<QGridLayout *> forms;
     int width = 0, selector = 0;
     for (const auto &section : body.sections) {
         auto *box = new QGroupBox(QString(section.title).replace("&", "&&"), groups->parentWidget());
-        Grid grid(box);
+        Grid grid(owner, box);
         grid.render(section);
         if (!section.records.isEmpty()) grid.selector(section, selected.value(selector++));
         if (!section.footer.isEmpty()) grid.span(plainLabel(section.footer, box));
@@ -155,11 +182,7 @@ void renderBody(QVBoxLayout *groups, const Body &body, const QStringList &select
 }
 
 DocumentPage::DocumentPage(QWidget *parent)
-    : QWidget(parent), widgets_(setupPropertyPage(this, {}, {}, {}, [] {
-        PropertyPageOptions options;
-        options.headingPolicy = QSizePolicy::Maximum;
-        return options;
-    }()))
+    : QWidget(parent), widgets_(setupPropertyPage(this))
 {
     connect(widgets_.copyButton, &QPushButton::clicked, this, [this] {
         QApplication::clipboard()->setText(document_.text());
@@ -192,7 +215,7 @@ void DocumentPage::display(DeviceReport::Document document)
     const auto &doc = std::as_const(document_);
     if (doc.mode == DeviceReport::Document::Mode::Report) {
         widgets_.copyButton->setEnabled(true);
-        renderBody(widgets_.groups, doc, selected);
+        renderBody(this, widgets_.groups, doc, selected);
         return;
     }
 
@@ -256,7 +279,7 @@ void DocumentPage::select(int index)
         return;
     }
     emptyLayout(widgets_.groups);
-    if (selected_ >= 0) renderBody(widgets_.groups, document_.entries.at(selected_));
+    if (selected_ >= 0) renderBody(this, widgets_.groups, document_.entries.at(selected_));
     else {
         widgets_.groups->addWidget(plainLabel(document_.emptyText, widgets_.groups->parentWidget()));
         widgets_.groups->addStretch();
@@ -276,7 +299,7 @@ void DocumentPage::showDetails()
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     auto *page = new QWidget(scroll);
-    renderBody(new QVBoxLayout(page), entry);
+    renderBody(this, new QVBoxLayout(page), entry);
     setReportScrollContent(scroll, page);
     layout->addWidget(scroll, 1);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
