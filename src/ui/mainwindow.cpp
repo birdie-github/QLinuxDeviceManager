@@ -45,6 +45,16 @@
 #include <unistd.h>
 
 namespace {
+template<typename Visitor>
+void visitTree(const QAbstractItemModel &model, const Visitor &visit, const QModelIndex &parent = {})
+{
+    for (int row = 0; row < model.rowCount(parent); ++row) {
+        const QModelIndex index = model.index(row, 0, parent);
+        visit(index);
+        visitTree(model, visit, index);
+    }
+}
+
 QModelIndex propertyTarget(QModelIndex index)
 {
     if (index.data(DeviceModel::ResourceRole).toBool()) index = index.parent();
@@ -173,8 +183,7 @@ MainWindow::MainWindow()
             cancelSearch();
             model_->setView(mode);
             ++searchRevision_;
-            restoreTree();
-            applyFilter();
+            applyFilterToSavedTree();
         });
     }
     for (QAction *choice : views->actions())
@@ -203,8 +212,7 @@ MainWindow::MainWindow()
         cancelSearch();
         model_->setShowInternal(show);
         ++searchRevision_;
-        restoreTree();
-        applyFilter();
+        applyFilterToSavedTree();
     });
     view->addSeparator();
     auto *expand = view->addAction(tr("Expand all"));
@@ -411,8 +419,7 @@ void MainWindow::acceptInventory(const Inventory &inventory)
         scanNote_ += tr("%1 records unavailable or removed during enumeration").arg(inventory.skipped);
     }
     if (changed || manualRefresh) {
-        restoreTree();
-        applyFilter();
+        applyFilterToSavedTree();
     } else {
         if (searchPending_ && !searchBusy_ && !busy_) startSearch();
         updateStatus();
@@ -423,16 +430,11 @@ void MainWindow::rememberTree()
     // Search expansion is temporary; selection made in search results is not.
     if (!filter_->active()) {
         const QString prefix = DeviceModel::viewId(model_->view()) + ':';
-        std::function<void(const QModelIndex &)> visit = [&](const QModelIndex &parent) {
-            for (int row = 0; row < model_->rowCount(parent); ++row) {
-                const QModelIndex i = model_->index(row, 0, parent);
-                const QString id = prefix + i.data(DeviceModel::NodeKeyRole).toString();
-                if (tree_->isExpanded(filter_->mapFromSource(i))) expanded_.insert(id);
-                else expanded_.remove(id);
-                visit(i);
-            }
-        };
-        visit({});
+        visitTree(*model_, [&](const QModelIndex &i) {
+            const QString id = prefix + i.data(DeviceModel::NodeKeyRole).toString();
+            if (tree_->isExpanded(filter_->mapFromSource(i))) expanded_.insert(id);
+            else expanded_.remove(id);
+        });
     }
     const QModelIndex current = tree_->currentIndex();
     if (!current.isValid()) return; // Keep the last selection if the query has no current result.
@@ -444,18 +446,13 @@ void MainWindow::rememberTree()
 void MainWindow::restoreTree()
 {
     const QString prefix = DeviceModel::viewId(model_->view()) + ':';
-    std::function<void(const QModelIndex &)> visit = [&](const QModelIndex &parent) {
-        for (int row = 0; row < model_->rowCount(parent); ++row) {
-            const QModelIndex i = model_->index(row, 0, parent);
-            const QString key = i.data(DeviceModel::NodeKeyRole).toString();
-            const bool open = filter_->active()
-                ? !searchCollapsed_.contains(key)
-                : expanded_.contains(prefix + key);
-            tree_->setExpanded(filter_->mapFromSource(i), open);
-            visit(i);
-        }
-    };
-    visit({});
+    visitTree(*model_, [&](const QModelIndex &i) {
+        const QString key = i.data(DeviceModel::NodeKeyRole).toString();
+        const bool open = filter_->active()
+            ? !searchCollapsed_.contains(key)
+            : expanded_.contains(prefix + key);
+        tree_->setExpanded(filter_->mapFromSource(i), open);
+    });
     QModelIndex source = model_->findNode(selectedNodeKey_, selectedPath_, selectedGeneration_);
     if (!source.isValid()) source = model_->findDevice(selectedPath_, selectedGeneration_);
     const QModelIndex selected = filter_->mapFromSource(source);
@@ -760,12 +757,19 @@ void MainWindow::cancelSearch()
 }
 void MainWindow::applyFilter()
 {
+    if (closing_) return;
+    rememberTree();
+    applyFilterToSavedTree();
+}
+
+// Model changes already saved the selection and expansion before resetting the tree.
+void MainWindow::applyFilterToSavedTree()
+{
     filterTimer_.stop();
     cancelSearch();
     if (closing_) return;
     const QString query = filterEdit_->text().trimmed();
     const bool leavingSearch = filter_->active() && query.isEmpty();
-    rememberTree(); // Capture the current result before changing the proxy filter.
     filter_->setQuery(query, deepSearch_->isChecked());
     searchCollapsed_.clear();
     searchDone_ = searchTotal_ = searchUnavailable_ = 0;

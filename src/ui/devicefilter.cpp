@@ -12,36 +12,36 @@ DeviceFilter::DeviceFilter(QObject *parent) : QSortFilterProxyModel(parent)
     connect(this, &QAbstractItemModel::layoutChanged, this, invalidate);
     connect(this, &QAbstractProxyModel::sourceModelChanged, this, invalidate);
 }
-void DeviceFilter::setQuery(const QString &query, bool deep)
+template<typename Update>
+void DeviceFilter::updateRows(Update update)
 {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     beginFilterChange();
 #endif
-    query_ = query;
-    deep_ = deep;
-    matches_.clear();
+    update();
     cachedVisibleCount_ = -1;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     endFilterChange(Direction::Rows);
 #else
     invalidateFilter();
 #endif
+    // Model signals may have populated the cache during the change.
     cachedVisibleCount_ = -1;
+}
+void DeviceFilter::setQuery(const QString &query, bool deep)
+{
+    updateRows([&] {
+        query_ = query;
+        deep_ = deep;
+        matches_.clear();
+    });
 }
 void DeviceFilter::addMatches(const QVector<SearchMatch> &matches)
 {
     if (matches.isEmpty()) return;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
-    beginFilterChange();
-#endif
-    for (const SearchMatch &match : matches) matches_.insert(match.path, match);
-    cachedVisibleCount_ = -1;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
-    endFilterChange(Direction::Rows);
-#else
-    invalidateFilter();
-#endif
-    cachedVisibleCount_ = -1;
+    updateRows([&] {
+        for (const SearchMatch &match : matches) matches_.insert(match.path, match);
+    });
 }
 bool DeviceFilter::filterAcceptsRow(int row, const QModelIndex &parent) const
 {
@@ -50,23 +50,23 @@ bool DeviceFilter::filterAcceptsRow(int row, const QModelIndex &parent) const
     if (index.data(DeviceModel::NodeKeyRole).toString() == "computer") return true;
     if (index.data(DeviceModel::ResourceRole).toBool()
         && index.data(Qt::DisplayRole).toString().contains(query_, Qt::CaseInsensitive)) return true;
-    const QString path = index.data(DeviceModel::PathRole).toString();
-    if (path.isEmpty()) {
-        // Keep driver/module/resource children when their reporting device matches.
-        for (QModelIndex owner = parent; owner.isValid(); owner = owner.parent()) {
-            const QString ownerPath = owner.data(DeviceModel::PathRole).toString();
-            if (ownerPath.isEmpty()) continue;
-            if (owner.data(Qt::DisplayRole).toString().contains(query_, Qt::CaseInsensitive)) return true;
-            const auto match = matches_.constFind(ownerPath);
-            return deep_ && match != matches_.cend()
-                && match->generation == owner.data(DeviceModel::GenerationRole).toULongLong();
-        }
-        return false; // Recursive filtering retains matching ancestor groups.
+    // Driver/module/resource children inherit the nearest device's match.
+    for (QModelIndex owner = index; owner.isValid(); owner = owner.parent()) {
+        const QString path = owner.data(DeviceModel::PathRole).toString();
+        if (path.isEmpty()) continue;
+        return owner.data(Qt::DisplayRole).toString().contains(query_, Qt::CaseInsensitive)
+            || deepMatch(owner, path);
     }
-    if (index.data(Qt::DisplayRole).toString().contains(query_, Qt::CaseInsensitive)) return true;
+    return false; // Recursive filtering retains matching ancestor groups.
+}
+const SearchMatch *DeviceFilter::deepMatch(const QModelIndex &index, const QString &path) const
+{
+    if (!deep_) return nullptr;
     const auto match = matches_.constFind(path);
-    return deep_ && match != matches_.cend()
-        && match->generation == index.data(DeviceModel::GenerationRole).toULongLong();
+    if (match == matches_.cend()
+        || match->generation != index.data(DeviceModel::GenerationRole).toULongLong())
+        return nullptr;
+    return &match.value();
 }
 int DeviceFilter::visibleCount() const
 {
@@ -92,7 +92,6 @@ int DeviceFilter::visibleCount() const
 QString DeviceFilter::matchReason(const QModelIndex &index) const
 {
     if (!active() || !deep_ || index.data(Qt::DisplayRole).toString().contains(query_, Qt::CaseInsensitive)) return {};
-    const auto match = matches_.constFind(index.data(DeviceModel::PathRole).toString());
-    return match != matches_.cend() && match->generation == index.data(DeviceModel::GenerationRole).toULongLong()
-        ? match->field : QString();
+    const auto *match = deepMatch(index, index.data(DeviceModel::PathRole).toString());
+    return match ? match->field : QString();
 }

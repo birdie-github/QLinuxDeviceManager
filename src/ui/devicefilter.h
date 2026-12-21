@@ -13,6 +13,8 @@ public:
 protected:
     bool filterAcceptsRow(int row, const QModelIndex &parent) const override;
 private:
+    template<typename Update> void updateRows(Update update);
+    const SearchMatch *deepMatch(const QModelIndex &index, const QString &path) const;
     QString query_;
     bool deep_ = false;
     QHash<QString, SearchMatch> matches_;

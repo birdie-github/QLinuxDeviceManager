@@ -34,6 +34,7 @@ protected:
 private:
     void refresh();
     void applyFilter();
+    void applyFilterToSavedTree();
     void cancelSearch();
     void startSearch();
     void acceptSearchBatch(const SearchBatch &batch);
