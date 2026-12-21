@@ -290,7 +290,8 @@ void PropertiesDialog::rebuildPcie()
 {
     const bool applicable = device().subsystem == "pci" && snapshot_.pcie.applicable;
     const int detailsIndex = tabs_->indexOf(detailsPage_);
-    setPageVisible(pciePage_, applicable, tr("PCIe"), detailsIndex >= 0 ? detailsIndex : 2);
+    setPageVisible(pciePage_, applicable || DeviceReport::hasGpuTest(device()),
+                   applicable ? tr("PCIe") : tr("GPU test"), detailsIndex >= 0 ? detailsIndex : 2);
     pcieController_->setSnapshot(device(), snapshot_.pcie);
 }
 

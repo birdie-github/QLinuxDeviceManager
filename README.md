@@ -77,7 +77,9 @@ around CLI tools. QLinuxDeviceManager stands out with:
 - **Built-in GPU PCIe link activation test:** Runs a short, isolated offscreen
   Vulkan workload on a selected PCI GPU to wake power-saving links and record
   the highest observed PCIe generation and lane width (similar to GPU-Z's render
-  test on Windows).
+  test on Windows). GPUs without readable link data can run the same shader
+  on its own. A completed run reports average FPS for the 640 × 360 offscreen
+  workload, including preview readback. This is specific to the bundled shader.
 - **Modern hardware subsystems in one place:** Dedicated views for AI
   accelerators/NPUs, USB Type-C PD and USB4/Thunderbolt (roles, alt modes,
   security, DMA protection), non-battery AC/USB-C chargers, GPU Vulkan + VA-API

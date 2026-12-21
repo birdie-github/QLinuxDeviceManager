@@ -153,9 +153,14 @@ QString formatAerBucket(const QString &label, const PcieAerBucket &bucket, const
 } // namespace
 
 namespace DeviceReport {
+bool hasGpuTest(const Device &device)
+{
+    return device.subsystem == "pci" && device.category == "display";
+}
+
 bool canSampleLink(const Device &device, const PcieProperties &pcie)
 {
-    if (!pcie.applicable || device.subsystem != "pci" || device.category != "display") return false;
+    if (!pcie.applicable || !hasGpuTest(device)) return false;
     if (isIntegrated(pcie.config)) return false;
     const auto speed = pcie.values.value("sysfs/current_link_speed");
     const auto width = pcie.values.value("sysfs/current_link_width");
@@ -172,6 +177,34 @@ Document pcieReport(const Device &device, const PcieProperties &pcie, const Link
         "Device maxima do not establish the capacity of the upstream path. Reading link attributes may temporarily "
         "runtime-resume the device. Hover over values for term descriptions and sources. Reload properties to refresh.");
     doc.copyCaption = tr("Copy PCIe properties");
+    const auto addTest = [&](Section *section) {
+        QString hint = test.shaderOnly
+            ? tr("Average completed frames per second for the 640 × 360 offscreen Vulkan waves shader, including preview readback. No PCIe speed is measured.")
+            : tr("Highest link speed and width observed together during graphics load; not a guaranteed maximum or the device's advertised capability.");
+        if (!test.rate.isEmpty()) hint += '\n' + test.rate;
+        if (!test.time.isEmpty()) hint += '\n' + tr("Observed: %1").arg(test.time);
+        auto &observed = section->field(test.shaderOnly ? tr("Vulkan shader test") : tr("Maximum observed link"),
+                                        test.text.isEmpty() ? tr("Not tested") : test.text, hint);
+        if (!test.time.isEmpty()) observed.copyNote = tr("Observed: %1").arg(test.time);
+        auto &action = observed.action;
+        action.id = ActionId::TestGpuLink;
+        action.caption = test.text.isEmpty() ? tr("Test") : tr("Retest");
+        action.enabled = test.built && !test.privileged && !test.busy && !test.removed;
+        action.hint = tr("Run a 15-second Vulkan graphics load on this GPU. Power use and fan noise may increase.");
+        if (!test.built)
+            action.hint = tr("This build has no GPU test. Build with Vulkan headers, glslangValidator and Qt Vulkan support.");
+        else if (test.privileged)
+            action.hint = tr("Run the application as an ordinary user to test the GPU.");
+        if (!test.shaderOnly && !test.fps.isEmpty())
+            section->field(tr("Vulkan shader test"), test.fps, tr("Average offscreen rendering rate at 640 × 360, including preview readback."));
+    };
+    if (!pcie.applicable) {
+        doc.heading = tr("ℹ️ GPU shader test");
+        doc.hint = tr("No PCIe link information is available for this GPU.");
+        doc.copyCaption = tr("Copy GPU test result");
+        addTest(doc.group(tr("Offscreen rendering")));
+        return doc;
+    }
     const QLocale locale;
     const auto linkValue = [&](const QString &key, bool speed) {
         const Attribute value = pcie.values.value("sysfs/" + key);
@@ -283,30 +316,11 @@ Document pcieReport(const Device &device, const PcieProperties &pcie, const Link
         const QString currentScope = tr("Current link reported for this device; an on-demand reading, not measured throughput or a fault verdict.");
         auto *current = doc.group(tr("Current link"));
         entry(current, "current_link_speed", tr("Link speed"), true, currentScope);
-        if (device.category == "display") {
-            QString source = tr("Highest link speed and width observed together during graphics load; not a guaranteed maximum or the device's advertised capability.");
-            if (!test.rate.isEmpty()) source += '\n' + test.rate;
-            if (!test.time.isEmpty()) source += '\n' + tr("Observed: %1").arg(test.time);
-            const bool readableLink = canSampleLink(device, pcie);
-            const QString observation = readableLink
-                ? (test.text.isEmpty() ? tr("Not tested") : test.text)
-                : tr("Unavailable — no readable PCIe link speed and width for this device.");
-            auto &observed = current->field(tr("Maximum observed link"), observation, source);
-            if (!test.time.isEmpty()) observed.copyNote = tr("Observed: %1").arg(test.time);
-            if (readableLink) {
-                auto &action = observed.action;
-                action.id = ActionId::TestGpuLink;
-                action.caption = test.text.isEmpty() ? tr("Test") : tr("Retest");
-                action.enabled = test.built && !test.privileged && !test.busy && !test.removed;
-                action.hint = tr("Apply a short graphics load to this GPU and observe its PCIe link. Power use and fan noise may increase.");
-                if (!test.built)
-                    action.hint = tr("This build has no GPU link test. Build with Vulkan headers, glslangValidator and Qt Vulkan support.");
-                else if (test.privileged)
-                    action.hint = tr("Run the application as an ordinary user to test the GPU link.");
-            }
-        }
+        if (hasGpuTest(device) && !test.shaderOnly) addTest(current);
         entry(current, "current_link_width", tr("Link width"), false, currentScope);
     }
+
+    if (hasGpuTest(device) && test.shaderOnly) addTest(doc.group(tr("Offscreen rendering")));
 
     const bool hasPayload = validType && cfg.hasDevCap
         && (cfg.maxPayloadConfigured > 0 || cfg.maxPayloadSupported > 0 || cfg.maxReadRequest > 0);

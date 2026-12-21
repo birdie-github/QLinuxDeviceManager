@@ -47,9 +47,17 @@ void PcieController::resetForDevice()
 
 void PcieController::rebuild()
 {
-    if (device_.subsystem != "pci" || !pcie_.applicable) {
+    if (device_.subsystem != "pci" || (!pcie_.applicable && !DeviceReport::hasGpuTest(device_))) {
         page_->clear();
         return;
+    }
+    // Keep the running mode stable across reloads. Never label FPS as a link speed.
+    const bool shaderOnly = !DeviceReport::canSampleLink(device_, pcie_);
+    if (!gpuTest_ && shaderOnly != test_.shaderOnly) {
+        const bool removed = test_.removed;
+        test_ = {};
+        test_.removed = removed;
+        test_.shaderOnly = shaderOnly;
     }
     test_.built = gpuLinkTestBuilt();
     test_.privileged = geteuid() == 0;
@@ -60,12 +68,13 @@ void PcieController::rebuild()
 void PcieController::testGpuLink()
 {
     if (test_.removed || gpuTest_ || !gpuLinkTestBuilt() || geteuid() == 0
-        || !DeviceReport::canSampleLink(device_, pcie_)) return;
+        || !DeviceReport::hasGpuTest(device_)) return;
     test_.time.clear();
     test_.rate.clear();
-    auto *process = startGpuLinkTest(device_, this);
+    test_.fps.clear();
+    auto *process = startGpuLinkTest(device_, this, test_.shaderOnly);
     if (!process) {
-        test_.text = tr("Another GPU link test is already running.");
+        test_.text = tr("Another GPU test is already running.");
         rebuild();
         return;
     }
@@ -89,14 +98,14 @@ void PcieController::testGpuLink()
     connect(process, &QProcess::errorOccurred, this, [this, failed](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart) return;
         *failed = true;
-        test_.text = tr("Could not start the GPU link test.");
+        test_.text = tr("Could not start the GPU test.");
         gpuTest_.clear();
         rebuild();
     });
     connect(process, &QProcess::finished, this, [this, process, output, failed](int exitCode, QProcess::ExitStatus status) {
         output->append(process->readAllStandardOutput());
         if (test_.removed) {
-            test_.text = tr("GPU link test cancelled: device removed or replaced.");
+            test_.text = tr("GPU test cancelled: device removed or replaced.");
         } else if (!*failed) {
             const auto report = QJsonDocument::fromJson(*output).object();
             const QString summary = report.value("summary").toString();
@@ -107,14 +116,24 @@ void PcieController::testGpuLink()
                 const double speed = report.value("speed_gt_s").toDouble(-1);
                 const double width = report.value("width").toDouble(-1);
                 const QString stamp = report.value("observed_at").toString();
-                if (std::isfinite(speed) && speed > 0 && speed <= 1024
+                const double fps = report.value("average_fps").toDouble(-1);
+                const bool validTime = stamp.size() <= 64 && QDateTime::fromString(stamp, Qt::ISODate).isValid();
+                if (std::isfinite(fps) && fps > 0 && fps < 1.0e9 && validTime)
+                    test_.fps = tr("%1 frames/s average").arg(QLocale().toString(fps, 'f', 1));
+                if (test_.shaderOnly) {
+                    if (test_.fps.isEmpty()) test_.text = tr("The GPU test returned an invalid rendering rate.");
+                    else {
+                        test_.text = test_.fps;
+                        test_.time = stamp;
+                    }
+                } else if (std::isfinite(speed) && speed > 0 && speed <= 1024
                     && std::isfinite(width) && width >= 1 && width <= 64 && std::floor(width) == width
-                    && stamp.size() <= 64 && QDateTime::fromString(stamp, Qt::ISODate).isValid()) {
+                    && validTime) {
                     test_.text = pcieLinkText(speed, static_cast<int>(width));
                     test_.rate = tr("Signalling rate: %1 GT/s per lane").arg(QLocale().toString(speed, 'g', 5));
                     test_.time = stamp;
                 } else test_.text = tr("The GPU test returned an invalid observation.");
-            } else test_.text = valid ? summary : tr("GPU link test failed or did not return a valid observation.");
+            } else test_.text = valid ? summary : tr("GPU test failed or did not return a valid observation.");
         }
         gpuTest_.clear();
         rebuild();
@@ -124,7 +143,7 @@ void PcieController::testGpuLink()
     QTimer::singleShot(25000, this, [this, process = QPointer<QProcess>(process), failed] {
         if (!process || process != gpuTest_ || process->state() == QProcess::NotRunning) return;
         *failed = true;
-        test_.text = tr("GPU link test timed out; no result was retained.");
+        test_.text = tr("GPU test timed out; no result was retained.");
         rebuild();
         process->kill();
     });

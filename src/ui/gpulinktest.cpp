@@ -15,7 +15,7 @@ bool gpuLinkTestBuilt()
 #endif
 }
 
-QProcess *startGpuLinkTest(const Device &device, QObject *owner)
+QProcess *startGpuLinkTest(const Device &device, QObject *owner, bool shaderOnly)
 {
     static QPointer<QProcess> active;
     if (active && active->state() != QProcess::NotRunning) return nullptr;
@@ -27,7 +27,7 @@ QProcess *startGpuLinkTest(const Device &device, QObject *owner)
         if (error == QProcess::FailedToStart) process->deleteLater();
     });
     process->setProgram(QCoreApplication::applicationFilePath());
-    process->setArguments({QStringLiteral("--gpu-link-test"), device.path, device.incarnation});
+    process->setArguments({shaderOnly ? QStringLiteral("--gpu-shader-test") : QStringLiteral("--gpu-link-test"), device.path, device.incarnation});
     process->setProcessChannelMode(QProcess::SeparateChannels);
     const pid_t parentPid = getpid();
     process->setChildProcessModifier([parentPid] {
@@ -40,5 +40,5 @@ QProcess *startGpuLinkTest(const Device &device, QObject *owner)
 }
 
 #ifndef QLDM_HAVE_GPU_LINK_TEST
-int runGpuLinkTest(const QString &, const QString &) { return 1; }
+int runGpuLinkTest(const QString &, const QString &, bool) { return 1; }
 #endif

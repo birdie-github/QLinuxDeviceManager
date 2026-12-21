@@ -6,5 +6,5 @@ class QProcess;
 
 // No renderer or driver is loaded in the device manager process.
 bool gpuLinkTestBuilt();
-QProcess *startGpuLinkTest(const Device &device, QObject *owner);
-int runGpuLinkTest(const QString &path, const QString &incarnation);
+QProcess *startGpuLinkTest(const Device &device, QObject *owner, bool shaderOnly);
+int runGpuLinkTest(const QString &path, const QString &incarnation, bool shaderOnly);
