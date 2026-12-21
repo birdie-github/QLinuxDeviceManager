@@ -80,8 +80,6 @@ struct ThunderboltInfo {
     QString authorized;
     QString boot;
     QString uniqueId;
-    QString vendorName;
-    QString deviceName;
     QString domainPath;
     QString domainSecurity;
     QString domainDmaProtection;

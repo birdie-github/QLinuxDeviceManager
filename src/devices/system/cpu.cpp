@@ -303,7 +303,6 @@ void collectCpuPower(SystemProperties &result)
         power.frequencyGroups.append(std::move(g));
     }
     power.scalingDriver = drivers.join(QStringLiteral(", "));
-    power.scalingStatus = !power.frequencyGroups.isEmpty() ? available(QStringLiteral("reported")) : Attribute {};
 
     // ACPI CPPC metadata across online CPUs.
     QMap<qulonglong, QSet<int>> perfTiers;
@@ -591,7 +590,6 @@ bool parseCpuSmbiosSocket(const QByteArray &raw, CpuSmbiosSocket &socket)
     }
     socket.externalClockMhz = static_cast<int>(byte(0x12) | (byte(0x13) << 8));
     socket.maxSpeedMhz = static_cast<int>(byte(0x14) | (byte(0x15) << 8));
-    socket.currentSpeedMhz = static_cast<int>(byte(0x16) | (byte(0x17) << 8));
     return !socket.designation.isEmpty() || socket.externalClockMhz > 0
         || socket.maxSpeedMhz > 0 || socket.voltage > 0.0;
 }

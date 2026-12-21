@@ -328,20 +328,17 @@ void collectHardwareCapabilities(Query &query, __u16 id, unsigned int index, Eth
         if (query.request(id, ETHTOOL_MSG_CHANNELS_GET, ETHTOOL_MSG_CHANNELS_GET_REPLY,
                           headerRequest(ETHTOOL_A_CHANNELS_HEADER, index), reply)
             && matchesDevice(reply, ETHTOOL_A_CHANNELS_HEADER, index)) {
-            __u32 rx = 0, rxMax = 0, tx = 0, txMax = 0, other = 0, otherMax = 0, comb = 0, combMax = 0;
+            __u32 rx = 0, rxMax = 0, tx = 0, txMax = 0, comb = 0, combMax = 0;
             const bool any = readOptionalU32(reply, ETHTOOL_A_CHANNELS_RX_COUNT, rx)
                 | readOptionalU32(reply, ETHTOOL_A_CHANNELS_RX_MAX, rxMax)
                 | readOptionalU32(reply, ETHTOOL_A_CHANNELS_TX_COUNT, tx)
                 | readOptionalU32(reply, ETHTOOL_A_CHANNELS_TX_MAX, txMax)
-                | readOptionalU32(reply, ETHTOOL_A_CHANNELS_OTHER_COUNT, other)
-                | readOptionalU32(reply, ETHTOOL_A_CHANNELS_OTHER_MAX, otherMax)
                 | readOptionalU32(reply, ETHTOOL_A_CHANNELS_COMBINED_COUNT, comb)
                 | readOptionalU32(reply, ETHTOOL_A_CHANNELS_COMBINED_MAX, combMax);
             if (any && (rx || tx || comb || rxMax || txMax || combMax)) {
                 result.channelsPresent = true;
                 result.channelsRx = rx; result.channelsRxMax = rxMax;
                 result.channelsTx = tx; result.channelsTxMax = txMax;
-                result.channelsOther = other; result.channelsOtherMax = otherMax;
                 result.channelsCombined = comb; result.channelsCombinedMax = combMax;
             }
         }

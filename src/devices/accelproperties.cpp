@@ -145,14 +145,10 @@ bool queryDrmVersion(int fd, AccelIoctlInfo &info)
     if (ioctl(fd, DRM_IOCTL_VERSION, &ver) != 0) return false;
     const auto clamped = [](std::size_t len) -> std::size_t { return std::min<std::size_t>(len, 256); };
     QByteArray nameBuf(static_cast<qsizetype>(clamped(ver.name_len) + 1), '\0');
-    QByteArray dateBuf(static_cast<qsizetype>(clamped(ver.date_len) + 1), '\0');
-    QByteArray descBuf(static_cast<qsizetype>(clamped(ver.desc_len) + 1), '\0');
     ver.name_len = clamped(ver.name_len);
-    ver.date_len = clamped(ver.date_len);
-    ver.desc_len = clamped(ver.desc_len);
+    ver.date_len = 0;
+    ver.desc_len = 0;
     ver.name = ver.name_len ? nameBuf.data() : nullptr;
-    ver.date = ver.date_len ? dateBuf.data() : nullptr;
-    ver.desc = ver.desc_len ? descBuf.data() : nullptr;
     if (ioctl(fd, DRM_IOCTL_VERSION, &ver) != 0) return false;
 
     if (ver.name && ver.name_len)
@@ -161,8 +157,6 @@ bool queryDrmVersion(int fd, AccelIoctlInfo &info)
                              .arg(ver.version_major)
                              .arg(ver.version_minor)
                              .arg(ver.version_patchlevel);
-    if (ver.desc && ver.desc_len)
-        info.driverDescription = QString::fromUtf8(descBuf.constData(), static_cast<int>(strnlen(descBuf.constData(), ver.desc_len))).trimmed();
     return true;
 }
 #endif

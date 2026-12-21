@@ -38,7 +38,6 @@ struct EthernetProperties {
     bool channelsPresent = false;
     quint32 channelsRx = 0, channelsRxMax = 0;
     quint32 channelsTx = 0, channelsTxMax = 0;
-    quint32 channelsOther = 0, channelsOtherMax = 0;
     quint32 channelsCombined = 0, channelsCombinedMax = 0;
 
     bool ringsPresent = false;

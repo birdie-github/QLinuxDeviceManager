@@ -294,8 +294,6 @@ UsbProperties collectThunderboltProperties(int fd, const Device &device, int ope
     tb.authorized = readTextValue(fd, "authorized");
     tb.boot = readTextValue(fd, "boot");
     tb.uniqueId = readTextValue(fd, "unique_id");
-    tb.vendorName = readTextValue(fd, "vendor_name");
-    tb.deviceName = readTextValue(fd, "device_name");
 
     const QString uevent = readTextValue(fd, "uevent");
     for (const QString &line : uevent.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {

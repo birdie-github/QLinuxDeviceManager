@@ -112,7 +112,6 @@ struct CpuIdleInfo {
 };
 
 struct CpuPowerInfo {
-    Attribute scalingStatus;
     QString scalingDriver;
     QVector<CpuFrequencyGroup> frequencyGroups;
     QString scalingSource;
@@ -143,7 +142,6 @@ struct CpuSmbiosSocket {
     QString designation;
     int externalClockMhz = 0;
     int maxSpeedMhz = 0;
-    int currentSpeedMhz = 0;
     double voltage = 0.0;
 };
 

@@ -24,7 +24,6 @@ struct AccelIoctlInfo {
     Attribute status; // Available if device node was opened and queried
     QString driverName;
     QString driverVersion;
-    QString driverDescription;
 
     // Intel NPU (intel_vpu)
     bool hasCoreClockHz = false;
