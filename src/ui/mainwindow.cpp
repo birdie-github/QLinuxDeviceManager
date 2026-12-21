@@ -383,6 +383,7 @@ void MainWindow::acceptInventory(const Inventory &inventory)
     busy_ = inventory.request < requested_;
     if (!inventory.error.isEmpty()) {
         if (inventory.identityLost || !inventory.removedPaths.isEmpty()) {
+            invalidatePropertiesCache();
             model_->setInventory({}, {}, true);
             if (propertiesDialog_) propertiesDialog_->reconcileInstance(nullptr);
             pendingProperties_.reset();
@@ -396,10 +397,7 @@ void MainWindow::acceptInventory(const Inventory &inventory)
     rememberTree();
     const bool changed = model_->setInventory(inventory.devices, inventory.removedPaths, inventory.identityLost);
     if (changed || manualRefresh) {
-        propertiesCache_.clear();
-        prefetchQueue_.clear();
-    }
-    if (changed || manualRefresh) {
+        invalidatePropertiesCache();
         cancelSearch();
         ++searchRevision_;
     }
@@ -546,9 +544,7 @@ void MainWindow::openProperties()
         navigation_.clear();
         navigationPositions_.clear();
         pendingProperties_.reset();
-        prefetchQueue_.clear();
-        propertiesCache_.clear();
-        propertiesPrefetching_ = false;
+        invalidatePropertiesCache();
         ++propertiesRequest_;
         propertiesWorker_.requestInterruption();
     });
@@ -616,6 +612,10 @@ void MainWindow::navigateProperties(int delta)
     propertiesDialog_->updateEvents(events_, scanNote_);
     if (wrapped) propertiesDialog_->flashWrapNotice(delta > 0);
     if (cached) {
+        // A cache hit supersedes any queued foreground navigation, too.
+        ++propertiesRequest_;
+        pendingProperties_.reset();
+        if (propertiesBusy_) propertiesWorker_.requestInterruption();
         prefetchAdjacentProperties();
     } else {
         requestProperties();
@@ -624,14 +624,26 @@ void MainWindow::navigateProperties(int delta)
 
 const DeviceProperties *MainWindow::cachedProperties(const Device &device) const
 {
-    const auto it = propertiesCache_.constFind(device.path);
-    if (it == propertiesCache_.constEnd()) return nullptr;
-    if (it->state != ReadState::Available
-        || it->device.generation != device.generation
-        || it->device.incarnation != device.incarnation) {
-        return nullptr;
-    }
-    return &*it;
+    const auto *snapshot = propertiesCache_.object(device.path);
+    if (!snapshot || snapshot->device.generation != device.generation
+        || snapshot->device.incarnation != device.incarnation) return nullptr;
+    return snapshot;
+}
+
+void MainWindow::invalidatePropertiesCache()
+{
+    propertiesCache_.clear();
+    prefetchQueue_.clear();
+    // A finished signal may already be queued. Only the next read can refill the cache.
+    cacheCurrentRead_ = false;
+}
+
+void MainWindow::startPropertiesRead(const Device &device, quint64 request)
+{
+    propertiesWorker_.setRequest(device, request);
+    propertiesBusy_ = true;
+    cacheCurrentRead_ = true;
+    propertiesWorker_.start();
 }
 
 void MainWindow::prefetchAdjacentProperties()
@@ -657,10 +669,7 @@ void MainWindow::startNextPrefetch()
     while (!prefetchQueue_.isEmpty()) {
         const Device next = prefetchQueue_.takeFirst();
         if (cachedProperties(next)) continue;
-        propertiesPrefetching_ = true;
-        propertiesWorker_.setRequest(next, 0);
-        propertiesBusy_ = true;
-        propertiesWorker_.start();
+        startPropertiesRead(next, 0); // Request zero is reserved for prefetch.
         return;
     }
 }
@@ -676,38 +685,35 @@ void MainWindow::requestProperties()
         propertiesWorker_.requestInterruption();
         return; // Only the latest pending request survives.
     }
-    propertiesPrefetching_ = false;
-    propertiesWorker_.setRequest(*pendingProperties_, propertiesRequest_);
+    startPropertiesRead(*pendingProperties_, propertiesRequest_);
     pendingProperties_.reset();
-    propertiesBusy_ = true;
-    propertiesWorker_.start();
 }
 void MainWindow::acceptProperties()
 {
     Q_ASSERT(QThread::isMainThread());
     propertiesWorker_.wait(); // Join final thread-local cleanup before reusing it.
     DeviceProperties result = propertiesWorker_.takeResult();
-    const bool wasPrefetch = propertiesPrefetching_;
-    propertiesPrefetching_ = false;
+    const bool wasPrefetch = result.request == 0;
     propertiesBusy_ = false;
     if (closing_) { close(); return; }
-    if (result.state == ReadState::Available) {
-        propertiesCache_.insert(result.device.path, result);
-    }
-    if (pendingProperties_ && propertiesDialog_ && !propertiesDialog_->isRemoved()) {
-        propertiesWorker_.setRequest(*pendingProperties_, propertiesRequest_);
+    if (!propertiesDialog_ || propertiesDialog_->isRemoved()) {
         pendingProperties_.reset();
-        propertiesBusy_ = true;
-        propertiesWorker_.start();
         return;
     }
-    pendingProperties_.reset();
-    if (!wasPrefetch && propertiesDialog_ && result.request == propertiesRequest_) {
+    if (pendingProperties_) {
+        startPropertiesRead(*pendingProperties_, propertiesRequest_);
+        pendingProperties_.reset();
+        return;
+    }
+    const bool current = result.request == propertiesRequest_;
+    if (cacheCurrentRead_ && (wasPrefetch || current) && result.state == ReadState::Available)
+        propertiesCache_.insert(result.device.path, new DeviceProperties(result));
+    if (!wasPrefetch && current) {
         propertiesDialog_->acceptResult(std::move(result));
         prefetchAdjacentProperties();
         return;
     }
-    if (wasPrefetch) startNextPrefetch();
+    startNextPrefetch();
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)

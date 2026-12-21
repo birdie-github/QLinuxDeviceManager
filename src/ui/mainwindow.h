@@ -4,6 +4,7 @@
 #include "systemproperties.h"
 #include <QPointer>
 #include <optional>
+#include <QCache>
 #include <QHash>
 #include <QList>
 #include <QMainWindow>
@@ -48,6 +49,8 @@ private:
     void acceptSystemInformation();
     void requestProperties();
     void acceptProperties();
+    void startPropertiesRead(const Device &device, quint64 request);
+    void invalidatePropertiesCache();
     void prefetchAdjacentProperties();
     void startNextPrefetch();
     const DeviceProperties *cachedProperties(const Device &device) const;
@@ -82,10 +85,10 @@ private:
     PropertiesReader propertiesWorker_;
     std::optional<Device> pendingProperties_;
     QList<Device> prefetchQueue_;
-    QHash<QString, DeviceProperties> propertiesCache_;
+    QCache<QString, DeviceProperties> propertiesCache_{8};
     quint64 propertiesRequest_ = 0;
     bool propertiesBusy_ = false;
-    bool propertiesPrefetching_ = false;
+    bool cacheCurrentRead_ = false;
     SystemDialog *systemDialog_ = nullptr;
     SystemPropertiesReader systemWorker_;
     bool systemBusy_ = false;
