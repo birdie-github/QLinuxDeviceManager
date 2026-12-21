@@ -191,7 +191,15 @@ void PciePage::markRemoved()
 void PciePage::resetForDevice()
 {
     removed_ = false;
-    if (gpuTest_) gpuTest_->kill();
+    if (gpuTest_) {
+        // The process owns its cleanup. Only detach callbacks targeting this page.
+        disconnect(gpuTest_.data(), nullptr, this, nullptr);
+        gpuTest_->kill();
+        gpuTest_.clear();
+    }
+    gpuTestText_.clear();
+    gpuTestRate_.clear();
+    gpuTestTime_.clear();
 }
 
 void PciePage::rebuild()
@@ -726,7 +734,7 @@ void PciePage::testGpuLink()
     // Includes startup and teardown. SIGKILL ends the child without waiting on
     // Vulkan cleanup; no rendering-library call is made in this process.
     QTimer::singleShot(25000, this, [this, process = QPointer<QProcess>(process), failed] {
-        if (!process || process->state() == QProcess::NotRunning) return;
+        if (!process || process != gpuTest_ || process->state() == QProcess::NotRunning) return;
         *failed = true;
         gpuTestText_ = tr("GPU link test timed out; no result was retained.");
         rebuild();
