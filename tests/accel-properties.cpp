@@ -110,6 +110,11 @@ int main(int argc, char **argv)
         writeTextFile(root + QStringLiteral("/npu_memory_utilization"), "68714496\n");
         writeTextFile(root + QStringLiteral("/npu_busy_time_us"), "0\n");
 
+        writeTextFile(root + QStringLiteral("/npu_current_frequency_mhz"), "810\n");
+        writeTextFile(root + QStringLiteral("/fw_version"), "\n");
+        check(symlink("../../iommu_groups/17", QFile::encodeName(root + "/iommu_group").constData()) == 0,
+              "Created synthetic IOMMU group link");
+
         Device d;
         d.path = root;
         d.subsystem = QStringLiteral("pci");
@@ -136,6 +141,19 @@ int main(int argc, char **argv)
                   "Collected NPU frequency table");
             check(props.sysfs.value(QStringLiteral("npu_memory_utilization")).value == QStringLiteral("68714496"),
                   "Collected NPU memory utilization");
+            check(props.sysfs.value("iommu_group").value == "17"
+                      && props.sources.value("iommu_group") == root + "/iommu_group",
+                  "Keep the link basename and the original sysfs source");
+            check(props.sysfs.value("npu_current_freq").value == "810"
+                      && props.sources.value("npu_current_freq") == root + "/npu_current_frequency_mhz"
+                      && props.sources.value("runtime_status") == root + "/power/runtime_status",
+                  "Aliases preserve the exact source paths");
+            check(props.sysfs.value("freq/current").value == "0"
+                      && props.sources.value("freq/current") == root + "/freq/current_freq",
+                  "A zero reading is valid in a nested frequency directory");
+            check(!props.sysfs.contains("fw_version") && !props.sources.contains("fw_version")
+                      && !props.sysfs.contains("vbnv") && !props.sources.contains("vbnv"),
+                  "Empty and absent optional attributes leave no orphan sources");
         }
     }
 

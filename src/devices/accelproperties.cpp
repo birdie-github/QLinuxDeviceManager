@@ -76,66 +76,53 @@ AccelNodeInfo readAccelNode(int nodeFd, const QString &name, const QString &sysP
 
 void readSysfsHostAttributes(AccelProperties &result, int hostFd, const QString &hostPath)
 {
-    const auto putSys = [&](const QString &key, const char *relPath) {
-        const Attribute attr = readText(hostFd, relPath);
-        if (attr.state == ReadState::Available && !attr.value.isEmpty()) {
-            result.sysfs.insert(key, attr);
-            result.sources.insert(key, hostPath + QLatin1Char('/') + QLatin1String(relPath));
-        }
+    enum class Source { Text, LinkName };
+    struct Field {
+        const char *path;
+        const char *key = nullptr; // Defaults to the sysfs filename.
+        Source source = Source::Text;
+    };
+    static constexpr Field hostFields[] = {
+        {"power_state"},
+        {"power/runtime_status", "runtime_status"},
+        {"power/control", "power_control"},
+        {"iommu_group", nullptr, Source::LinkName},
+        {"iommu", nullptr, Source::LinkName},
+        // Intel NPU (intel_vpu)
+        {"sched_mode"},
+        {"npu_current_frequency_mhz", "npu_current_freq"},
+        {"npu_max_frequency_mhz", "npu_max_freq"},
+        {"npu_memory_utilization"},
+        {"npu_busy_time_us"},
+        // AMD Ryzen AI (amdxdna)
+        {"vbnv"}, {"aie_version"}, {"fw_version"}, {"power_profile"},
+        {"npu_clock_mhz"}, {"hclock_mhz"}
+    };
+    static constexpr Field frequencyFields[] = {
+        {"current_freq", "freq/current"},
+        {"hw_min_freq", "freq/hw_min"},
+        {"hw_efficient_freq", "freq/hw_efficient"},
+        {"hw_max_freq", "freq/hw_max"},
+        {"set_min_freq", "freq/set_min"},
+        {"set_max_freq", "freq/set_max"}
     };
 
-    putSys(QStringLiteral("power_state"), "power_state");
-    putSys(QStringLiteral("runtime_status"), "power/runtime_status");
-    putSys(QStringLiteral("power_control"), "power/control");
-
-    const Attribute iommuGroup = linkTarget(hostFd, "iommu_group");
-    if (iommuGroup.state == ReadState::Available && !iommuGroup.value.isEmpty()) {
-        const QString groupName = QFileInfo(iommuGroup.value).fileName();
-        if (!groupName.isEmpty()) {
-            result.sysfs.insert(QStringLiteral("iommu_group"), available(groupName));
-            result.sources.insert(QStringLiteral("iommu_group"), hostPath + QStringLiteral("/iommu_group"));
+    const auto collect = [&](int fd, const QString &base, const auto &fields) {
+        for (const auto &field : fields) {
+            const bool link = field.source == Source::LinkName;
+            auto attr = link ? linkTarget(fd, field.path) : readText(fd, field.path);
+            if (attr.state != ReadState::Available || attr.value.isEmpty()) continue;
+            if (link) attr.value = QFileInfo(attr.value).fileName();
+            if (attr.value.isEmpty()) continue;
+            const QString key = QString::fromLatin1(field.key ? field.key : field.path);
+            result.sysfs.insert(key, attr);
+            result.sources.insert(key, base + '/' + QLatin1String(field.path));
         }
-    }
-    const Attribute iommuDev = linkTarget(hostFd, "iommu");
-    if (iommuDev.state == ReadState::Available && !iommuDev.value.isEmpty()) {
-        const QString iommuName = QFileInfo(iommuDev.value).fileName();
-        if (!iommuName.isEmpty()) {
-            result.sysfs.insert(QStringLiteral("iommu"), available(iommuName));
-            result.sources.insert(QStringLiteral("iommu"), hostPath + QStringLiteral("/iommu"));
-        }
-    }
-
-    // Optional Intel NPU (intel_vpu) sysfs attributes.
-    putSys(QStringLiteral("sched_mode"), "sched_mode");
-    putSys(QStringLiteral("npu_current_freq"), "npu_current_frequency_mhz");
-    putSys(QStringLiteral("npu_max_freq"), "npu_max_frequency_mhz");
-    putSys(QStringLiteral("npu_memory_utilization"), "npu_memory_utilization");
-    putSys(QStringLiteral("npu_busy_time_us"), "npu_busy_time_us");
-
+    };
+    collect(hostFd, hostPath, hostFields);
     Descriptor freqDir(openat(hostFd, "freq", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-    if (freqDir.fd >= 0) {
-        const auto putFreq = [&](const QString &key, const char *name) {
-            const Attribute attr = readText(freqDir.fd, name);
-            if (attr.state == ReadState::Available && !attr.value.isEmpty()) {
-                result.sysfs.insert(key, attr);
-                result.sources.insert(key, hostPath + QStringLiteral("/freq/") + QLatin1String(name));
-            }
-        };
-        putFreq(QStringLiteral("freq/current"), "current_freq");
-        putFreq(QStringLiteral("freq/hw_min"), "hw_min_freq");
-        putFreq(QStringLiteral("freq/hw_efficient"), "hw_efficient_freq");
-        putFreq(QStringLiteral("freq/hw_max"), "hw_max_freq");
-        putFreq(QStringLiteral("freq/set_min"), "set_min_freq");
-        putFreq(QStringLiteral("freq/set_max"), "set_max_freq");
-    }
-
-    // Optional AMD Ryzen AI (amdxdna) sysfs attributes.
-    putSys(QStringLiteral("vbnv"), "vbnv");
-    putSys(QStringLiteral("aie_version"), "aie_version");
-    putSys(QStringLiteral("fw_version"), "fw_version");
-    putSys(QStringLiteral("power_profile"), "power_profile");
-    putSys(QStringLiteral("npu_clock_mhz"), "npu_clock_mhz");
-    putSys(QStringLiteral("hclock_mhz"), "hclock_mhz");
+    if (freqDir.fd >= 0)
+        collect(freqDir.fd, hostPath + QStringLiteral("/freq"), frequencyFields);
 }
 
 #ifdef QLDM_HAVE_DRM_UAPI
