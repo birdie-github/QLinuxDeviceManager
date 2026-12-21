@@ -1,4 +1,4 @@
-#include "powersupplypresentation.h"
+#include "reports/builders.h"
 #include "powersupplyproperties.h"
 
 #include <QCoreApplication>
@@ -10,6 +10,18 @@
 #include <unistd.h>
 
 namespace {
+QString findField(const DeviceReport::Document &doc, const QString &title, const QString &caption)
+{
+    for (const auto &section : doc.sections) {
+        if (section.title != title) continue;
+        for (const auto &item : section.items) {
+            const auto *field = std::get_if<DeviceReport::Field>(&item);
+            if (field && field->caption == caption) return field->value;
+        }
+    }
+    return {};
+}
+
 bool writeTextFile(const QString &path, const char *content)
 {
     QFile file(path);
@@ -151,23 +163,15 @@ int main(int argc, char **argv)
                       && props.values.value(QStringLiteral("current_max")).value == QStringLiteral("5000000"),
                   "USB-C PD negotiated voltage/current limits collected");
 
-            const PowerSupplyPresentation pres = powerSupplyPresentation(props, root, false, QLocale::c());
-            const auto findField = [&](const QString &groupTitle, const QString &caption) -> QString {
-                for (const PowerSupplyDisplayGroup &g : pres.groups) {
-                    if (g.title != groupTitle) continue;
-                    for (const PowerSupplyDisplayField &f : g.fields)
-                        if (f.caption == caption) return f.value;
-                }
-                return {};
-            };
-            check(!pres.isBattery
-                      && findField(QStringLiteral("Power supply"), QStringLiteral("Status"))
+            const auto tab = DeviceReport::powerTab(props, d, QLocale::c());
+            check(tab.title == "Power"
+                      && findField(tab.document, QStringLiteral("Power supply"), QStringLiteral("Status"))
                           == QStringLiteral("Online · Charging (Standard)")
-                      && findField(QStringLiteral("Power supply"), QStringLiteral("Supply type"))
+                      && findField(tab.document, QStringLiteral("Power supply"), QStringLiteral("Supply type"))
                           == QStringLiteral("USB · System")
-                      && findField(QStringLiteral("Electrical ratings"), QStringLiteral("Voltage"))
+                      && findField(tab.document, QStringLiteral("Electrical ratings"), QStringLiteral("Voltage"))
                           == QStringLiteral("20 V (range 5–20 V)")
-                      && findField(QStringLiteral("Electrical ratings"), QStringLiteral("Current"))
+                      && findField(tab.document, QStringLiteral("Electrical ratings"), QStringLiteral("Current"))
                           == QStringLiteral("5 A (max 5 A)"),
                   "Widget-free USB-C PD presentation formats status, supply type, and electrical ratings");
         }
@@ -215,27 +219,19 @@ int main(int argc, char **argv)
                           == QStringLiteral("[auto] inhibit-charge force-discharge"),
                   "Battery charge thresholds and charge behaviour collected");
 
-            const PowerSupplyPresentation pres = powerSupplyPresentation(props, root, true, QLocale::c());
-            const auto findField = [&](const QString &groupTitle, const QString &caption) -> QString {
-                for (const PowerSupplyDisplayGroup &g : pres.groups) {
-                    if (g.title != groupTitle) continue;
-                    for (const PowerSupplyDisplayField &f : g.fields)
-                        if (f.caption == caption) return f.value;
-                }
-                return {};
-            };
-            check(pres.isBattery
-                      && findField(QStringLiteral("Current state"), QStringLiteral("Status"))
+            const auto tab = DeviceReport::powerTab(props, d, QLocale::c());
+            check(tab.title == "Battery"
+                      && findField(tab.document, QStringLiteral("Current state"), QStringLiteral("Status"))
                           == QStringLiteral("Present · Not charging")
-                      && findField(QStringLiteral("Current state"), QStringLiteral("Charge"))
+                      && findField(tab.document, QStringLiteral("Current state"), QStringLiteral("Charge"))
                           == QStringLiteral("80% · Normal")
-                      && findField(QStringLiteral("Current state"), QStringLiteral("Voltage"))
+                      && findField(tab.document, QStringLiteral("Current state"), QStringLiteral("Voltage"))
                           == QStringLiteral("16.372 V (design 15.4 V)")
-                      && findField(QStringLiteral("Capacity"), QStringLiteral("Full / Design"))
+                      && findField(tab.document, QStringLiteral("Capacity"), QStringLiteral("Full / Design"))
                           == QStringLiteral("69.854 Wh / 70.07 Wh · 99.7% retention (estimate)")
-                      && findField(QStringLiteral("Capacity"), QStringLiteral("Cycle count"))
+                      && findField(tab.document, QStringLiteral("Capacity"), QStringLiteral("Cycle count"))
                           == QStringLiteral("9")
-                      && findField(QStringLiteral("Charging control"), QStringLiteral("Charge thresholds"))
+                      && findField(tab.document, QStringLiteral("Charging control"), QStringLiteral("Charge thresholds"))
                           == QStringLiteral("Start at 75% · Stop at 80%"),
                   "Widget-free battery presentation computes retention, voltage, and charging controls");
         }
@@ -264,11 +260,11 @@ int main(int argc, char **argv)
                       && props.values.value(QStringLiteral("voltage_min_design")).state == ReadState::NotApplicable,
                   "Absent battery dynamic attributes marked NotApplicable");
 
-            const PowerSupplyPresentation pres = powerSupplyPresentation(props, root, true, QLocale::c());
-            check(pres.groups.size() == 1
-                      && pres.groups.first().title == QStringLiteral("Current state")
-                      && pres.groups.first().fields.size() == 1
-                      && pres.groups.first().fields.first().value == QStringLiteral("Absent"),
+            const auto tab = DeviceReport::powerTab(props, d, QLocale::c());
+            check(tab.document.sections.size() == 1
+                      && tab.document.sections.front().title == QStringLiteral("Current state")
+                      && tab.document.sections.front().items.size() == 1
+                      && findField(tab.document, "Current state", "Status") == QStringLiteral("Absent"),
                   "Widget-free absent battery presentation omits capacity and charging control sections");
         }
     }

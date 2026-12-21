@@ -2,6 +2,7 @@
 #include "document.h"
 #include "deviceproperties.h"
 #include <QCoreApplication>
+#include <QLocale>
 
 namespace DeviceReport {
 struct CommonReports {
@@ -24,6 +25,7 @@ struct Tab {
 // Stable IDs identify reusable pages. Declaration order breaks ties within each placement.
 QVector<Tab> tabs(const DeviceProperties &snapshot, const QString &unavailable);
 void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot);
+Tab powerTab(const BatteryProperties &data, const Device &device, const QLocale &locale = QLocale());
 Document network(const DeviceProperties &);
 Document bluetooth(const DeviceProperties &);
 Document audio(const DeviceProperties &);

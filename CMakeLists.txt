@@ -179,7 +179,7 @@ if(BUILD_TESTING)
     add_test(NAME audio-properties COMMAND audio-properties-test)
     add_executable(power-supply-properties-test tests/power-supply-properties.cpp
         src/devices/powersupplyproperties.cpp src/devices/powersupplyproperties.h
-        src/devices/powersupplypresentation.cpp src/devices/powersupplypresentation.h)
+        src/devices/reports/power.cpp)
     target_link_libraries(power-supply-properties-test PRIVATE qldm-core)
     add_test(NAME power-supply-properties COMMAND power-supply-properties-test)
     add_executable(storage-media-test tests/storage-media.cpp

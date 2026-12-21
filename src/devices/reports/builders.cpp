@@ -1,25 +1,8 @@
 #include "builders.h"
-#include "powersupplypresentation.h"
 #include "shared.h"
 
 namespace DeviceReport {
 namespace {
-Document power(const DeviceProperties &snapshot)
-{
-    const auto &device = snapshot.device;
-    const auto &data = snapshot.battery;
-    const auto presentation = powerSupplyPresentation(data, device.path, isPowerSupplyBattery(data, device));
-    Document doc;
-    doc.heading = presentation.notice;
-    doc.hint = presentation.noticeTooltip;
-    for (const auto &group : presentation.groups) {
-        auto *section = doc.group(group.title);
-        for (const auto &field : group.fields)
-            section->field(field.caption, field.value, field.source);
-    }
-    return doc;
-}
-
 Document usb(const DeviceProperties &snapshot)
 {
     Document doc;
@@ -76,7 +59,7 @@ QVector<Tab> tabs(const DeviceProperties &snapshot, const QString &unavailable)
     if (device.subsystem == "input" && device.sysname.startsWith(QLatin1String("input")))
         result.append(Tab{"input", tr("Input"), input(snapshot)});
     if (device.subsystem == "power_supply" && snapshot.battery.applicable)
-        result.append(Tab{"power", isPowerSupplyBattery(snapshot.battery, device) ? tr("Battery") : tr("Power"), power(snapshot)});
+        result.append(powerTab(snapshot.battery, device));
     if (snapshot.resources.hasInformation())
         result.append(Tab{"resources", tr("Resources"), resources(snapshot.resources), Placement::Supplemental});
     if (snapshot.storage.applicable) appendStorageTabs(result, snapshot);
