@@ -5,6 +5,7 @@
 
 class QCheckBox;
 class QComboBox;
+class QGridLayout;
 class ReportTable;
 class QPlainTextEdit;
 
@@ -14,6 +15,8 @@ public:
     explicit DocumentPage(QWidget *parent);
     void display(DeviceReport::Document document);
     void clear();
+    QString copyText() const { return document_.text(); }
+    static void alignCaptions(const QVector<DocumentPage *> &pages);
     bool hasPreferredValue() const { return !document_.preferredId.isEmpty(); }
     void selectPreferredValue();
 
@@ -39,6 +42,7 @@ private:
     QWidget *selector_ = nullptr;
     QPushButton *copySelected_ = nullptr;
     QPushButton *details_ = nullptr;
+    QVector<QGridLayout *> forms_;
     PropertyPageWidgets widgets_;
     DeviceReport::Document document_;
 };

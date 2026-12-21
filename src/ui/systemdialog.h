@@ -1,12 +1,8 @@
 #pragma once
 #include "systemproperties.h"
 #include <QDialog>
-class SystemRamPage;
-class SystemMotherboardPage;
-class SystemOperatingSystemPage;
-class SystemProcessorPage;
-class SystemPowerClocksPage;
-class SystemDmiPage;
+#include <QVector>
+class DocumentPage;
 class QTabWidget;
 class QPushButton;
 
@@ -21,12 +17,8 @@ signals:
 private:
     void copyAll();
     void copyInformation(int tab);
-    SystemOperatingSystemPage *osPage_ = nullptr;
-    SystemRamPage *ramPage_ = nullptr;
-    SystemMotherboardPage *motherboardPage_ = nullptr;
-    SystemProcessorPage *processorPage_ = nullptr;
-    SystemPowerClocksPage *powerClocksPage_ = nullptr;
-    SystemDmiPage *dmiPage_ = nullptr;
+    void displayReports(const SystemProperties &snapshot);
+    QVector<DocumentPage *> pages_;
     QTabWidget *tabs_ = nullptr;
     QPushButton *refresh_ = nullptr;
     QPushButton *copy_ = nullptr;

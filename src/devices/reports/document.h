@@ -7,11 +7,11 @@
 #include <variant>
 
 namespace DeviceReport {
-enum class ActionId { None, TestGpuLink };
+enum class ActionId { None, TestGpuLink, CopyValue };
 
 struct Action {
     ActionId id = ActionId::None;
-    QString caption, hint;
+    QString caption, hint, accessibleName;
     bool enabled = false;
 };
 
@@ -20,6 +20,7 @@ struct Field {
     QString copySource;
     Action action = {};
     QString copyNote = {};
+    QString copyText = {};
 };
 
 struct CellInfo {
@@ -42,7 +43,8 @@ struct Table {
     QString copySource;
     QStringList headerHints;
     QVector<int> numericColumns;
-    QString noticeTitle;
+    QString noticeTitle, hint;
+    bool stretchLast = false;
     bool selectRows = false;
 };
 
@@ -63,11 +65,22 @@ struct Record {
     Content body;
 };
 
-struct Section : Content {
+struct Subgroup : Content {
     QString title;
+};
+
+struct Section : Content {
+    QString title, hint;
+    QVector<Subgroup> subgroups;
+    Subgroup &subgroup(const QString &name)
+    {
+        subgroups.append(Subgroup{});
+        subgroups.last().title = name;
+        return subgroups.last();
+    }
     QString selectorLabel;
     QVector<Record> records;
-    QString footer;
+    QString footer, footerHint;
 };
 
 struct Body {

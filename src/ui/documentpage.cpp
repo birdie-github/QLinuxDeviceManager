@@ -17,6 +17,7 @@
 #include <QMessageBox>
 #include <QScrollArea>
 #include <QGridLayout>
+#include <QHeaderView>
 #include <QGroupBox>
 #include <QLabel>
 #include <QPushButton>
@@ -56,6 +57,8 @@ ReportTable *makeTable(const Table &table, QWidget *parent)
 {
     auto *view = new ReportTable(0, table.headers.size(), parent);
     view->setHorizontalHeaderLabels(table.headers);
+    if (table.stretchLast) view->horizontalHeader()->setStretchLastSection(true);
+    if (!table.hint.isEmpty()) view->setToolTip(propertyToolTip(table.hint));
     if (table.selectRows) view->setSelectionBehavior(QAbstractItemView::SelectRows);
     populateTable(view, table);
     if (!table.noticeTitle.isEmpty()) {
@@ -131,6 +134,20 @@ struct Grid {
         auto *parent = layout->parentWidget();
         for (const auto &item : content.items) {
             if (const auto *field = std::get_if<Field>(&item)) {
+                if (field->action.id == ActionId::CopyValue) {
+                    const auto &action = field->action;
+                    auto *button = new QPushButton(action.caption, parent);
+                    button->setAccessibleName(action.accessibleName);
+                    button->setEnabled(action.enabled);
+                    button->setAutoDefault(false);
+                    button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+                    button->setToolTip(propertyToolTip(action.hint));
+                    QObject::connect(button, &QPushButton::clicked, button, [text = field->value] {
+                        QApplication::clipboard()->setText(text);
+                    });
+                    pair(field->caption, button, propertyToolTip(field->source));
+                    continue;
+                }
                 auto *value = propertyValueLabel(field->value, parent);
                 value->setFocusPolicy(Qt::StrongFocus);
                 value->setToolTip(propertyToolTip(field->source));
@@ -176,21 +193,36 @@ struct Grid {
     }
 };
 
-void renderBody(DocumentPage *owner, QVBoxLayout *groups, const Body &body, const QStringList &selected = {})
+void renderBody(DocumentPage *owner, QVBoxLayout *groups, const Body &body, const QStringList &selected = {},
+                QVector<QGridLayout *> *renderedForms = nullptr)
 {
     QVector<QGridLayout *> forms;
     int width = 0, selector = 0;
     for (const auto &section : body.sections) {
         auto *box = new QGroupBox(QString(section.title).replace("&", "&&"), groups->parentWidget());
+        if (!section.hint.isEmpty()) box->setToolTip(propertyToolTip(section.hint));
         Grid grid(owner, box);
         grid.render(section);
+        for (const auto &group : section.subgroups) {
+            auto *nested = new QGroupBox(QString(group.title).replace("&", "&&"), box);
+            Grid child(owner, nested);
+            child.render(group);
+            width = qMax(width, child.captionWidth);
+            forms.append(child.layout);
+            grid.span(nested);
+        }
         if (!section.records.isEmpty()) grid.selector(section, selected.value(selector++));
-        if (!section.footer.isEmpty()) grid.span(plainLabel(section.footer, box));
+        if (!section.footer.isEmpty()) {
+            auto *footer = plainLabel(section.footer, box);
+            footer->setToolTip(propertyToolTip(section.footerHint));
+            grid.span(footer);
+        }
         width = qMax(width, grid.captionWidth);
         forms.append(grid.layout);
         groups->addWidget(box);
     }
     for (auto *form : forms) form->setColumnMinimumWidth(0, width);
+    if (renderedForms) *renderedForms = std::move(forms);
     groups->addStretch();
 }
 }
@@ -203,8 +235,18 @@ DocumentPage::DocumentPage(QWidget *parent)
     });
 }
 
+void DocumentPage::alignCaptions(const QVector<DocumentPage *> &pages)
+{
+    int width = 0;
+    for (const auto *page : pages)
+        for (const auto *form : page->forms_) width = qMax(width, form->columnMinimumWidth(0));
+    for (const auto *page : pages)
+        for (auto *form : page->forms_) form->setColumnMinimumWidth(0, width);
+}
+
 void DocumentPage::clear()
 {
+    forms_.clear();
     rows_ = nullptr;
     inlineDetails_ = nullptr;
     picker_ = nullptr;
@@ -227,9 +269,9 @@ void DocumentPage::display(DeviceReport::Document document)
     using Mode = DeviceReport::Document::Mode;
     const bool form = document.mode == Mode::Form;
     const bool values = document.mode == Mode::Values;
-    widgets_.scroll->setFrameShape(form ? QFrame::NoFrame : QFrame::StyledPanel);
+    widgets_.scroll->setFrameShape(form || document.copyCaption.isEmpty() ? QFrame::NoFrame : QFrame::StyledPanel);
     widgets_.scroll->setVisible(!values);
-    widgets_.copyButton->setVisible(!form && !values);
+    widgets_.copyButton->setVisible(!form && !values && !document.copyCaption.isEmpty());
     widgets_.notice->setVisible(!document.heading.isEmpty());
     if (values) {
         displayValues(std::move(document));
@@ -256,7 +298,7 @@ void DocumentPage::display(DeviceReport::Document document)
     const auto &doc = std::as_const(document_);
     if (doc.mode == DeviceReport::Document::Mode::Report) {
         widgets_.copyButton->setEnabled(true);
-        renderBody(this, widgets_.groups, doc, selected);
+        renderBody(this, widgets_.groups, doc, selected, &forms_);
         return;
     }
 

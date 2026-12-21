@@ -26,12 +26,6 @@ struct PropertyPageWidgets {
 // The caller inserts the initially hidden page and supplies the document.
 PropertyPageWidgets setupPropertyPage(QWidget *page);
 
-struct ReportPageLayout {
-    QVBoxLayout *contents;
-    QHBoxLayout *actions;
-};
-ReportPageLayout reportPageLayout(QWidget *parent);
-
 // Install plain report content without painting a separate palette background.
 // Call after constructing the content layout. Child controls retain their paint.
 void setReportScrollContent(QScrollArea *scroll, QWidget *content);

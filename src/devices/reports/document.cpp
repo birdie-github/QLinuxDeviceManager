@@ -7,7 +7,8 @@ void appendContent(QStringList &lines, const Content &content)
 {
     for (const auto &item : content.items) {
         if (const auto *field = std::get_if<Field>(&item)) {
-            lines.append(field->caption.isEmpty() ? field->value : field->caption + ": " + field->value);
+            if (!field->copyText.isNull()) lines.append(field->copyText);
+            else lines.append(field->caption.isEmpty() ? field->value : field->caption + ": " + field->value);
             if (!field->copySource.isEmpty())
                 lines.append(QCoreApplication::translate("PropertiesDialog", "Source: %1").arg(field->copySource));
             if (!field->copyNote.isEmpty()) lines.append(field->copyNote);
@@ -54,6 +55,10 @@ QString Document::text() const
         if (!lines.isEmpty()) lines.append(QString());
         lines.append(section.title);
         appendContent(lines, section);
+        for (const auto &group : section.subgroups) {
+            lines.append('\n' + group.title);
+            appendContent(lines, group);
+        }
         for (const auto &record : section.records) {
             lines.append('\n' + record.title);
             appendContent(lines, record.body);
