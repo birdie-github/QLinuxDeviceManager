@@ -86,7 +86,6 @@ add_executable(qlinuxdevicemanager
     src/devices/pcielinktext.h
     src/ui/gpulinktest.h src/ui/gpulinktest.cpp
     src/ui/propertiesdialog.h src/ui/propertiesdialog.cpp
-    src/ui/propertyreport.h src/ui/propertyreport.cpp
     src/ui/documentpage.h src/ui/documentpage.cpp
     src/ui/reportdialog.h src/ui/reportdialog.cpp
     src/devices/reports/accel.cpp
@@ -102,7 +101,7 @@ add_executable(qlinuxdevicemanager
     src/devices/reports/input.cpp
     src/devices/reports/network.cpp
     src/devices/reports/storage.cpp
-    src/ui/propertypage.h src/ui/propertypage.cpp
+    src/ui/reportwidgets.h src/ui/reportwidgets.cpp
     src/devices/reports/pcie.h src/devices/reports/pcie.cpp
     src/ui/pciecontroller.h src/ui/pciecontroller.cpp
     src/ui/systemdialog.h src/ui/systemdialog.cpp)

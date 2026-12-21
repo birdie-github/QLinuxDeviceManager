@@ -1,5 +1,4 @@
 #include "documentpage.h"
-#include "propertyreport.h"
 #include "reporttable.h"
 #include <QApplication>
 #include <QClipboard>

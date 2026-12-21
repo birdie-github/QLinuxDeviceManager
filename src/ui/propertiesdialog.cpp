@@ -2,7 +2,7 @@
 #include "documentpage.h"
 #include "pciecontroller.h"
 #include "propertytext.h"
-#include "propertyreport.h"
+#include "reportwidgets.h"
 #include "devicelabel.h"
 #include <QHBoxLayout>
 #include <QKeySequence>

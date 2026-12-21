@@ -1,5 +1,5 @@
 #pragma once
-#include "propertypage.h"
+#include "reportwidgets.h"
 #include "reports/document.h"
 #include <QWidget>
 

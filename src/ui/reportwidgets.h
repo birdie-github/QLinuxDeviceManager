@@ -1,18 +1,19 @@
 #pragma once
 
-#include <QFrame>
-#include <QLayout>
 #include <QSize>
-#include <QSizePolicy>
 #include <QString>
 
 class QDialog;
+class QHBoxLayout;
 class QLabel;
+class QScrollArea;
 class QVBoxLayout;
 class QWidget;
 
-class QScrollArea;
-class QHBoxLayout;
+QLabel *plainLabel(const QString &text, QWidget *parent);
+QLabel *propertyValueLabel(const QString &text, QWidget *parent);
+QString propertyToolTip(const QString &source);
+
 struct PropertyPageWidgets {
     QVBoxLayout *layout;
     QHBoxLayout *actions;

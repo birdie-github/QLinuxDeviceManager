@@ -1,6 +1,6 @@
 #include "reportdialog.h"
 #include "documentpage.h"
-#include "propertypage.h"
+#include "reportwidgets.h"
 
 #include <QApplication>
 #include <QClipboard>

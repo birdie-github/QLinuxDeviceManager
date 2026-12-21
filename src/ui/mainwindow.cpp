@@ -1,5 +1,5 @@
 #include "mainwindow.h"
-#include "propertypage.h"
+#include "reportwidgets.h"
 #include "aboutdialog.h"
 #include "reportexport.h"
 #ifdef QLDM_ENABLE_DONATION_BUTTON
