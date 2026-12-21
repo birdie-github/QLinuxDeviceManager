@@ -234,6 +234,14 @@ int main(int argc, char **argv)
                       && findField(tab.document, QStringLiteral("Charging control"), QStringLiteral("Charge thresholds"))
                           == QStringLiteral("Start at 75% · Stop at 80%"),
                   "Widget-free battery presentation computes retention, voltage, and charging controls");
+
+            auto custom = props;
+            custom.values.insert("charge_type", {ReadState::Available, "Unknown", 0});
+            custom.values.insert("health", {ReadState::Available, "Vendor-Health", 0});
+            const auto customTab = DeviceReport::powerTab(custom, d, QLocale::c());
+            check(findField(customTab.document, "Current state", "Status")
+                      == "Present · Not charging · Health: Vendor-Health",
+                  "Omit unknown charge types while preserving vendor health strings");
         }
     }
 

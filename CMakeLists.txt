@@ -76,6 +76,7 @@ add_library(qldm-core STATIC
     src/devices/efivalue.h src/devices/efivalue.cpp
     src/devices/reports/document.cpp
     src/devices/reports/document.h
+    src/devices/reports/tokenlabels.h
     src/devices/reports/system/dmi.cpp
     src/devices/reports/system/motherboard.cpp
     src/devices/reports/system/operatingsystem.cpp

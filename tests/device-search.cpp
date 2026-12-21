@@ -1020,6 +1020,12 @@ int main(int argc, char **argv)
               && tcTooltips.contains("Source PDO 4: 20 V / 5 A (100 W) [Fixed]"),
               "Type-C port sections summarize roles, alt modes, partner PD profiles, and cable");
 
+        auto mixedCable = tcData;
+        mixedCable.typec.cableType = "PaSsIvE";
+        mixedCable.typec.cablePlugType = "Vendor-Plug";
+        check(usbReportText(mixedCable, {}, {}, tcPort.path).contains("Cable/Cable: Passive · Vendor-Plug"),
+              "USB labels ignore case and preserve unknown kernel tokens verbatim");
+
         UsbProperties emptyPort;
         emptyPort.kind = UsbPropertyKind::TypeCPort;
         emptyPort.typec.state = av(QString());

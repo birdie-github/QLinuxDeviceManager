@@ -1,4 +1,5 @@
 #include "reports/shared.h"
+#include "reports/tokenlabels.h"
 #include <QCoreApplication>
 #include <QLocale>
 #include <QStringList>
@@ -6,6 +7,13 @@
 #include <cmath>
 
 namespace {
+using DeviceReport::TokenLabel;
+template<std::size_t N>
+QString usbLabel(const TokenLabel (&labels)[N], const QString &value)
+{
+    return DeviceReport::tokenLabel(labels, value, Qt::CaseInsensitive);
+}
+
 QString tr(const char *text)
 {
     return QCoreApplication::translate("PropertiesDialog", text);
@@ -86,34 +94,25 @@ QString formatCleanDecimal(double value, int maxDecimals = 2)
     return text;
 }
 
-QString formatUsbCapabilityToken(const QString &token)
-{
-    const QString lower = token.toLower();
-    if (lower == QLatin1String("usb2")) return tr("USB 2");
-    if (lower == QLatin1String("usb3")) return tr("USB 3");
-    if (lower == QLatin1String("usb4")) return tr("USB4");
-    return token;
-}
+constexpr TokenLabel kUsbCapabilityTokenLabels[] = {
+    {"usb2", QT_TRANSLATE_NOOP("PropertiesDialog", "USB 2")},
+    {"usb3", QT_TRANSLATE_NOOP("PropertiesDialog", "USB 3")},
+    {"usb4", QT_TRANSLATE_NOOP("PropertiesDialog", "USB4")},
+};
 
-QString formatRoleToken(const QString &token)
-{
-    const QString lower = token.toLower();
-    if (lower == QLatin1String("source")) return tr("Source");
-    if (lower == QLatin1String("sink")) return tr("Sink");
-    if (lower == QLatin1String("host")) return tr("Host");
-    if (lower == QLatin1String("device")) return tr("Device");
-    return token;
-}
+constexpr TokenLabel kRoleTokenLabels[] = {
+    {"source", QT_TRANSLATE_NOOP("PropertiesDialog", "Source")},
+    {"sink", QT_TRANSLATE_NOOP("PropertiesDialog", "Sink")},
+    {"host", QT_TRANSLATE_NOOP("PropertiesDialog", "Host")},
+    {"device", QT_TRANSLATE_NOOP("PropertiesDialog", "Device")},
+};
 
-QString formatPowerOpMode(const QString &mode)
-{
-    const QString lower = mode.toLower();
-    if (lower == QLatin1String("usb_power_delivery")) return tr("USB Power Delivery");
-    if (lower == QLatin1String("3.0a")) return tr("3.0 A (15 W)");
-    if (lower == QLatin1String("1.5a")) return tr("1.5 A (7.5 W)");
-    if (lower == QLatin1String("default")) return tr("Default USB power");
-    return mode;
-}
+constexpr TokenLabel kPowerOpModeLabels[] = {
+    {"usb_power_delivery", QT_TRANSLATE_NOOP("PropertiesDialog", "USB Power Delivery")},
+    {"3.0a", QT_TRANSLATE_NOOP("PropertiesDialog", "3.0 A (15 W)")},
+    {"1.5a", QT_TRANSLATE_NOOP("PropertiesDialog", "1.5 A (7.5 W)")},
+    {"default", QT_TRANSLATE_NOOP("PropertiesDialog", "Default USB power")},
+};
 
 QString formatAltMode(const UsbTypeCAltMode &mode)
 {
@@ -133,15 +132,12 @@ QString formatAltMode(const UsbTypeCAltMode &mode)
     return mode.active ? tr("%1 (active)").arg(svidHex) : svidHex;
 }
 
-QString formatPdoKind(const QString &kind)
-{
-    const QString lower = kind.toLower();
-    if (lower == QLatin1String("fixed_supply")) return tr("Fixed");
-    if (lower == QLatin1String("programmable_supply")) return tr("PPS");
-    if (lower == QLatin1String("variable_supply")) return tr("Variable");
-    if (lower == QLatin1String("battery")) return tr("Battery");
-    return kind;
-}
+constexpr TokenLabel kPdoKindLabels[] = {
+    {"fixed_supply", QT_TRANSLATE_NOOP("PropertiesDialog", "Fixed")},
+    {"programmable_supply", QT_TRANSLATE_NOOP("PropertiesDialog", "PPS")},
+    {"variable_supply", QT_TRANSLATE_NOOP("PropertiesDialog", "Variable")},
+    {"battery", QT_TRANSLATE_NOOP("PropertiesDialog", "Battery")},
+};
 
 uint pdoPeakPowerMw(const UsbTypeCPdo &pdo)
 {
@@ -179,29 +175,23 @@ QString formatPdoSummary(const UsbTypeCPdo &pdo)
 QString formatPdoLine(const QString &direction, const UsbTypeCPdo &pdo)
 {
     const QString summary = formatPdoSummary(pdo);
-    const QString kind = formatPdoKind(pdo.kind);
+    const QString kind = usbLabel(kPdoKindLabels, pdo.kind);
     return kind.isEmpty()
         ? tr("%1 PDO %2: %3").arg(direction).arg(pdo.position).arg(summary)
         : tr("%1 PDO %2: %3 [%4]").arg(direction).arg(pdo.position).arg(summary, kind);
 }
 
-QString formatCableType(const QString &type)
-{
-    const QString lower = type.toLower();
-    if (lower == QLatin1String("passive")) return tr("Passive");
-    if (lower == QLatin1String("active")) return tr("Active");
-    return type;
-}
+constexpr TokenLabel kCableTypeLabels[] = {
+    {"passive", QT_TRANSLATE_NOOP("PropertiesDialog", "Passive")},
+    {"active", QT_TRANSLATE_NOOP("PropertiesDialog", "Active")},
+};
 
-QString formatCablePlugType(const QString &plug)
-{
-    const QString lower = plug.toLower();
-    if (lower == QLatin1String("type-c")) return tr("Type-C");
-    if (lower == QLatin1String("type-a")) return tr("Type-A");
-    if (lower == QLatin1String("type-b")) return tr("Type-B");
-    if (lower == QLatin1String("captive")) return tr("Captive");
-    return plug;
-}
+constexpr TokenLabel kCablePlugTypeLabels[] = {
+    {"type-c", QT_TRANSLATE_NOOP("PropertiesDialog", "Type-C")},
+    {"type-a", QT_TRANSLATE_NOOP("PropertiesDialog", "Type-A")},
+    {"type-b", QT_TRANSLATE_NOOP("PropertiesDialog", "Type-B")},
+    {"captive", QT_TRANSLATE_NOOP("PropertiesDialog", "Captive")},
+};
 
 QString formatThunderboltSpeed(const QString &speedStr, const QString &lanesStr)
 {
@@ -229,26 +219,21 @@ QString formatThunderboltSpeed(const QString &speedStr, const QString &lanesStr)
     return trimmed;
 }
 
-QString formatThunderboltSecurity(const QString &sec)
-{
-    const QString lower = sec.toLower();
-    if (lower == QLatin1String("none")) return tr("None (no security)");
-    if (lower == QLatin1String("user")) return tr("User approval");
-    if (lower == QLatin1String("secure")) return tr("Secure Connect");
-    if (lower == QLatin1String("dponly")) return tr("DisplayPort only");
-    if (lower == QLatin1String("usbonly")) return tr("USB and DisplayPort only");
-    if (lower == QLatin1String("nopcie")) return tr("No PCIe tunneling");
-    return sec;
-}
+constexpr TokenLabel kThunderboltSecurityLabels[] = {
+    {"none", QT_TRANSLATE_NOOP("PropertiesDialog", "None (no security)")},
+    {"user", QT_TRANSLATE_NOOP("PropertiesDialog", "User approval")},
+    {"secure", QT_TRANSLATE_NOOP("PropertiesDialog", "Secure Connect")},
+    {"dponly", QT_TRANSLATE_NOOP("PropertiesDialog", "DisplayPort only")},
+    {"usbonly", QT_TRANSLATE_NOOP("PropertiesDialog", "USB and DisplayPort only")},
+    {"nopcie", QT_TRANSLATE_NOOP("PropertiesDialog", "No PCIe tunneling")},
+};
 
-QString formatUsb4PortLink(const QString &link)
-{
-    const QString lower = link.toLower();
-    if (lower == QLatin1String("usb4")) return tr("USB4");
-    if (lower == QLatin1String("tbt")) return tr("Thunderbolt");
-    if (lower == QLatin1String("none") || lower.isEmpty()) return tr("No link");
-    return link;
-}
+constexpr TokenLabel kUsb4PortLinkLabels[] = {
+    {"usb4", QT_TRANSLATE_NOOP("PropertiesDialog", "USB4")},
+    {"tbt", QT_TRANSLATE_NOOP("PropertiesDialog", "Thunderbolt")},
+    {"none", QT_TRANSLATE_NOOP("PropertiesDialog", "No link")},
+    {"", QT_TRANSLATE_NOOP("PropertiesDialog", "No link")},
+};
 
 void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, const QString &devicePath)
 {
@@ -282,12 +267,12 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
         if (!tc.usbCapability.isEmpty()) {
             const BracketedSelection cap = parseBracketedList(tc.usbCapability);
             const QString active = !cap.active.isEmpty()
-                ? formatUsbCapabilityToken(cap.active)
-                : (!cap.supported.isEmpty() ? formatUsbCapabilityToken(cap.supported.last()) : tc.usbCapability);
+                ? usbLabel(kUsbCapabilityTokenLabels, cap.active)
+                : (!cap.supported.isEmpty() ? usbLabel(kUsbCapabilityTokenLabels, cap.supported.last()) : tc.usbCapability);
             parts.append(active);
             if (cap.supported.size() > 1) {
                 QStringList pretty;
-                for (const QString &t : cap.supported) pretty.append(formatUsbCapabilityToken(t));
+                for (const QString &t : cap.supported) pretty.append(usbLabel(kUsbCapabilityTokenLabels, t));
                 sources.append(tr("Supported USB signaling: %1").arg(pretty.join(QStringLiteral(", "))));
             }
             sources.append(source(QStringLiteral("usb_capability")));
@@ -304,7 +289,7 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
         QStringList parts, sources;
         if (!tc.powerRole.isEmpty()) {
             const BracketedSelection roles = parseBracketedList(tc.powerRole);
-            const QString active = !roles.active.isEmpty() ? formatRoleToken(roles.active) : tc.powerRole;
+            const QString active = !roles.active.isEmpty() ? usbLabel(kRoleTokenLabels, roles.active) : tc.powerRole;
             parts.append(active);
             if (roles.supported.size() > 1)
                 sources.append(tr("Supported power roles: %1").arg(roles.supported.join(QStringLiteral(", "))));
@@ -315,7 +300,7 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
             sources.append(source(QStringLiteral("preferred_role")));
         }
         if (!tc.powerOperationMode.isEmpty()) {
-            parts.append(formatPowerOpMode(tc.powerOperationMode));
+            parts.append(usbLabel(kPowerOpModeLabels, tc.powerOperationMode));
             sources.append(source(QStringLiteral("power_operation_mode")));
         }
         if (!tc.vconnSource.isEmpty()) {
@@ -329,7 +314,7 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
         QStringList parts, sources;
         if (!tc.dataRole.isEmpty()) {
             const BracketedSelection roles = parseBracketedList(tc.dataRole);
-            const QString active = !roles.active.isEmpty() ? formatRoleToken(roles.active) : tc.dataRole;
+            const QString active = !roles.active.isEmpty() ? usbLabel(kRoleTokenLabels, roles.active) : tc.dataRole;
             parts.append(active);
             if (roles.supported.size() > 1)
                 sources.append(tr("Supported data roles: %1").arg(roles.supported.join(QStringLiteral(", "))));
@@ -411,11 +396,11 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
         const auto cSource = [&](const QString &key) { return cBase + QLatin1Char('/') + key; };
         QStringList parts, sources;
         if (!tc.cableType.isEmpty()) {
-            parts.append(formatCableType(tc.cableType));
+            parts.append(usbLabel(kCableTypeLabels, tc.cableType));
             sources.append(cSource(QStringLiteral("type")));
         }
         if (!tc.cablePlugType.isEmpty() && tc.cablePlugType.compare(QLatin1String("unknown"), Qt::CaseInsensitive) != 0) {
-            parts.append(formatCablePlugType(tc.cablePlugType));
+            parts.append(usbLabel(kCablePlugTypeLabels, tc.cablePlugType));
             sources.append(cSource(QStringLiteral("plug_type")));
         }
         if (!tc.cablePdRevision.isEmpty()) {
@@ -486,7 +471,7 @@ void appendThunderboltSections(DeviceReport::Document &doc, const ThunderboltInf
         QStringList portItems, sources;
         for (const ThunderboltPortInfo &p : tb.usb4Ports) {
             const QString num = p.name.startsWith(QLatin1String("usb4_port")) ? p.name.mid(9) : p.name;
-            portItems.append(tr("Port %1: %2").arg(num, formatUsb4PortLink(p.link)));
+            portItems.append(tr("Port %1: %2").arg(num, usbLabel(kUsb4PortLinkLabels, p.link)));
             sources.append(source(p.name + QLatin1String("/link")));
         }
         const QString count = tb.usb4Ports.size() == 1
@@ -512,7 +497,7 @@ void appendThunderboltSections(DeviceReport::Document &doc, const ThunderboltInf
         if (!tb.domainSecurity.isEmpty() || !tb.domainDmaProtection.isEmpty()) {
             QStringList parts, sources;
             if (!tb.domainSecurity.isEmpty()) {
-                parts.append(tr("Security: %1").arg(formatThunderboltSecurity(tb.domainSecurity)));
+                parts.append(tr("Security: %1").arg(usbLabel(kThunderboltSecurityLabels, tb.domainSecurity)));
                 sources.append(dBase + QLatin1String("/security"));
             }
             if (tb.domainDmaProtection == QLatin1String("1")) {

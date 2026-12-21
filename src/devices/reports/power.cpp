@@ -1,4 +1,5 @@
 #include "builders.h"
+#include "reports/tokenlabels.h"
 
 #include <cerrno>
 #include <utility>
@@ -42,68 +43,58 @@ QString readValue(const Attribute &value)
         : propertyReadValue(value);
 }
 
-QString translateStatus(const QString &val)
-{
-    if (val == QLatin1String("Charging")) return tr("Charging");
-    if (val == QLatin1String("Discharging")) return tr("Discharging");
-    if (val == QLatin1String("Not charging")) return tr("Not charging");
-    if (val == QLatin1String("Full")) return tr("Full");
-    if (val == QLatin1String("Unknown")) return tr("Unknown (reported)");
-    return val;
-}
+constexpr TokenLabel kStatusLabels[] = {
+    {"Charging", QT_TRANSLATE_NOOP("PropertiesDialog", "Charging")},
+    {"Discharging", QT_TRANSLATE_NOOP("PropertiesDialog", "Discharging")},
+    {"Not charging", QT_TRANSLATE_NOOP("PropertiesDialog", "Not charging")},
+    {"Full", QT_TRANSLATE_NOOP("PropertiesDialog", "Full")},
+    {"Unknown", QT_TRANSLATE_NOOP("PropertiesDialog", "Unknown (reported)")},
+};
 
-QString translateCapacityLevel(const QString &val)
-{
-    if (val == QLatin1String("Full")) return tr("Full");
-    if (val == QLatin1String("High")) return tr("High");
-    if (val == QLatin1String("Normal")) return tr("Normal");
-    if (val == QLatin1String("Low")) return tr("Low");
-    if (val == QLatin1String("Critical")) return tr("Critical");
-    if (val == QLatin1String("Unknown")) return tr("Unknown (reported)");
-    return val;
-}
+constexpr TokenLabel kCapacityLevelLabels[] = {
+    {"Full", QT_TRANSLATE_NOOP("PropertiesDialog", "Full")},
+    {"High", QT_TRANSLATE_NOOP("PropertiesDialog", "High")},
+    {"Normal", QT_TRANSLATE_NOOP("PropertiesDialog", "Normal")},
+    {"Low", QT_TRANSLATE_NOOP("PropertiesDialog", "Low")},
+    {"Critical", QT_TRANSLATE_NOOP("PropertiesDialog", "Critical")},
+    {"Unknown", QT_TRANSLATE_NOOP("PropertiesDialog", "Unknown (reported)")},
+};
 
-QString translateScope(const QString &val)
-{
-    if (val == QLatin1String("System")) return tr("System");
-    if (val == QLatin1String("Device")) return tr("Device");
-    if (val == QLatin1String("Unknown")) return tr("Unknown (reported)");
-    return val;
-}
+constexpr TokenLabel kScopeLabels[] = {
+    {"System", QT_TRANSLATE_NOOP("PropertiesDialog", "System")},
+    {"Device", QT_TRANSLATE_NOOP("PropertiesDialog", "Device")},
+    {"Unknown", QT_TRANSLATE_NOOP("PropertiesDialog", "Unknown (reported)")},
+};
 
-QString translateChargeType(const QString &val)
-{
-    if (val.isEmpty() || val == QLatin1String("N/A") || val == QLatin1String("Unknown"))
-        return {};
-    if (val == QLatin1String("Standard")) return tr("Standard");
-    if (val == QLatin1String("Fast")) return tr("Fast");
-    if (val == QLatin1String("Trickle")) return tr("Trickle");
-    if (val == QLatin1String("Adaptive")) return tr("Adaptive");
-    if (val == QLatin1String("Long Life")) return tr("Long Life");
-    if (val == QLatin1String("Bypass")) return tr("Bypass");
-    if (val == QLatin1String("Custom")) return tr("Custom");
-    return val;
-}
+constexpr TokenLabel kChargeTypeLabels[] = {
+    {"Standard", QT_TRANSLATE_NOOP("PropertiesDialog", "Standard")},
+    {"Fast", QT_TRANSLATE_NOOP("PropertiesDialog", "Fast")},
+    {"Trickle", QT_TRANSLATE_NOOP("PropertiesDialog", "Trickle")},
+    {"Adaptive", QT_TRANSLATE_NOOP("PropertiesDialog", "Adaptive")},
+    {"Long Life", QT_TRANSLATE_NOOP("PropertiesDialog", "Long Life")},
+    {"Bypass", QT_TRANSLATE_NOOP("PropertiesDialog", "Bypass")},
+    {"Custom", QT_TRANSLATE_NOOP("PropertiesDialog", "Custom")},
+    {"Unknown", nullptr},
+    {"N/A", nullptr},
+};
 
-QString translateHealth(const QString &val)
-{
-    if (val == QLatin1String("Good")) return tr("Good");
-    if (val == QLatin1String("Overheat")) return tr("Overheat");
-    if (val == QLatin1String("Dead")) return tr("Dead");
-    if (val == QLatin1String("Over voltage")) return tr("Over voltage");
-    if (val == QLatin1String("Unspecified failure")) return tr("Unspecified failure");
-    if (val == QLatin1String("Cold")) return tr("Cold");
-    if (val == QLatin1String("Watchdog timer expire")) return tr("Watchdog timer expired");
-    if (val == QLatin1String("Safety timer expire")) return tr("Safety timer expired");
-    if (val == QLatin1String("Over current")) return tr("Over current");
-    if (val == QLatin1String("Calibration required")) return tr("Calibration required");
-    if (val == QLatin1String("Warm")) return tr("Warm");
-    if (val == QLatin1String("Cool")) return tr("Cool");
-    if (val == QLatin1String("Hot")) return tr("Hot");
-    if (val == QLatin1String("No battery")) return tr("No battery");
-    if (val == QLatin1String("Unknown")) return tr("Unknown (reported)");
-    return val;
-}
+constexpr TokenLabel kHealthLabels[] = {
+    {"Good", QT_TRANSLATE_NOOP("PropertiesDialog", "Good")},
+    {"Overheat", QT_TRANSLATE_NOOP("PropertiesDialog", "Overheat")},
+    {"Dead", QT_TRANSLATE_NOOP("PropertiesDialog", "Dead")},
+    {"Over voltage", QT_TRANSLATE_NOOP("PropertiesDialog", "Over voltage")},
+    {"Unspecified failure", QT_TRANSLATE_NOOP("PropertiesDialog", "Unspecified failure")},
+    {"Cold", QT_TRANSLATE_NOOP("PropertiesDialog", "Cold")},
+    {"Watchdog timer expire", QT_TRANSLATE_NOOP("PropertiesDialog", "Watchdog timer expired")},
+    {"Safety timer expire", QT_TRANSLATE_NOOP("PropertiesDialog", "Safety timer expired")},
+    {"Over current", QT_TRANSLATE_NOOP("PropertiesDialog", "Over current")},
+    {"Calibration required", QT_TRANSLATE_NOOP("PropertiesDialog", "Calibration required")},
+    {"Warm", QT_TRANSLATE_NOOP("PropertiesDialog", "Warm")},
+    {"Cool", QT_TRANSLATE_NOOP("PropertiesDialog", "Cool")},
+    {"Hot", QT_TRANSLATE_NOOP("PropertiesDialog", "Hot")},
+    {"No battery", QT_TRANSLATE_NOOP("PropertiesDialog", "No battery")},
+    {"Unknown", QT_TRANSLATE_NOOP("PropertiesDialog", "Unknown (reported)")},
+};
 
 class PowerBuilder {
 public:
@@ -145,7 +136,7 @@ private:
         if (value.state != ReadState::Available) return readValue(value);
         if (value.value.isEmpty()) return tr("Not reported");
         if (value.value == QLatin1String("Unknown")) return tr("Unknown (reported)");
-        if (key == QLatin1String("status")) return translateStatus(value.value);
+        if (key == QLatin1String("status")) return tokenLabel(kStatusLabels, value.value);
         if (key == QLatin1String("type")) return formatPowerSupplyType(value.value);
         return value.value;
     }
@@ -198,6 +189,38 @@ private:
             current.field(tr("Supply type"), textValue(QStringLiteral("type")), source(QStringLiteral("type")));
     }
 
+    void appendChargeStatus(QStringList &statusParts, QStringList &statusSources) const
+    {
+        const Attribute status = data_.values.value(QStringLiteral("status"));
+        const Attribute chargeType = data_.values.value(QStringLiteral("charge_type"));
+        const QString ctLabel = chargeType.state == ReadState::Available
+            ? tokenLabel(kChargeTypeLabels, chargeType.value.trimmed()) : QString();
+
+        if (status.state == ReadState::Available && !status.value.trimmed().isEmpty()
+            && (battery_ || status.value.trimmed() != QLatin1String("Unknown"))) {
+            QString st = tokenLabel(kStatusLabels, status.value.trimmed());
+            if (!ctLabel.isEmpty()) {
+                st = tr("%1 (%2)").arg(st, ctLabel);
+                statusSources.append(source(QStringLiteral("charge_type")));
+            }
+            statusParts.append(st);
+            statusSources.append(source(QStringLiteral("status")));
+        } else if (battery_ && !isOmissibleOptional(status)) {
+            statusParts.append(readValue(status));
+            statusSources.append(source(QStringLiteral("status")));
+        } else if (!ctLabel.isEmpty()) {
+            statusParts.append(ctLabel);
+            statusSources.append(source(QStringLiteral("charge_type")));
+        }
+
+        const Attribute health = data_.values.value(QStringLiteral("health"));
+        if (health.state == ReadState::Available && !health.value.trimmed().isEmpty()
+            && health.value.trimmed() != QLatin1String("Unknown")) {
+            statusParts.append(tr("Health: %1").arg(tokenLabel(kHealthLabels, health.value.trimmed())));
+            statusSources.append(source(QStringLiteral("health")));
+        }
+    }
+
     void addBatteryState(bool absent)
     {
         auto &current = *result_.group(tr("Current state"));
@@ -217,34 +240,7 @@ private:
             statusSources.append(source(QStringLiteral("present")));
         }
 
-        const Attribute status = data_.values.value(QStringLiteral("status"));
-        const Attribute chargeType = data_.values.value(QStringLiteral("charge_type"));
-        const QString ctLabel = chargeType.state == ReadState::Available
-            ? translateChargeType(chargeType.value.trimmed()) : QString();
-
-        if (status.state == ReadState::Available && !status.value.trimmed().isEmpty()) {
-            QString st = translateStatus(status.value.trimmed());
-            if (!ctLabel.isEmpty()) {
-                st = tr("%1 (%2)").arg(st, ctLabel);
-                statusSources.append(source(QStringLiteral("charge_type")));
-            }
-            statusParts.append(st);
-            statusSources.append(source(QStringLiteral("status")));
-        } else if (!isOmissibleOptional(status)) {
-            statusParts.append(readValue(status));
-            statusSources.append(source(QStringLiteral("status")));
-        } else if (!ctLabel.isEmpty()) {
-            statusParts.append(ctLabel);
-            statusSources.append(source(QStringLiteral("charge_type")));
-        }
-
-        const Attribute health = data_.values.value(QStringLiteral("health"));
-        if (health.state == ReadState::Available && !health.value.trimmed().isEmpty()
-            && health.value.trimmed() != QLatin1String("Unknown")) {
-            statusParts.append(tr("Health: %1").arg(translateHealth(health.value.trimmed())));
-            statusSources.append(source(QStringLiteral("health")));
-        }
-
+        appendChargeStatus(statusParts, statusSources);
         current.field(tr("Status"),
                  statusParts.isEmpty() ? tr("Not reported") : statusParts.join(QStringLiteral(" · ")),
                  combineSources(statusSources));
@@ -275,7 +271,7 @@ private:
         if (capLevel.state == ReadState::Available && !capLevel.value.trimmed().isEmpty()) {
             const QString levelRaw = capLevel.value.trimmed();
             if (levelRaw != QLatin1String("Unknown") || chargeParts.isEmpty()) {
-                chargeParts.append(translateCapacityLevel(levelRaw));
+                chargeParts.append(tokenLabel(kCapacityLevelLabels, levelRaw));
                 chargeSources.append(source(QStringLiteral("capacity_level")));
             }
         } else if (!isOmissibleOptional(capLevel)) {
@@ -495,31 +491,7 @@ private:
             statusSources.append(source(QStringLiteral("online")));
         }
 
-        const Attribute status = data_.values.value(QStringLiteral("status"));
-        const Attribute chargeType = data_.values.value(QStringLiteral("charge_type"));
-        const QString ctLabel = chargeType.state == ReadState::Available
-            ? translateChargeType(chargeType.value.trimmed()) : QString();
-        if (status.state == ReadState::Available && !status.value.trimmed().isEmpty()
-            && status.value.trimmed() != QLatin1String("Unknown")) {
-            QString st = translateStatus(status.value.trimmed());
-            if (!ctLabel.isEmpty()) {
-                st = tr("%1 (%2)").arg(st, ctLabel);
-                statusSources.append(source(QStringLiteral("charge_type")));
-            }
-            statusParts.append(st);
-            statusSources.append(source(QStringLiteral("status")));
-        } else if (!ctLabel.isEmpty()) {
-            statusParts.append(ctLabel);
-            statusSources.append(source(QStringLiteral("charge_type")));
-        }
-
-        const Attribute health = data_.values.value(QStringLiteral("health"));
-        if (health.state == ReadState::Available && !health.value.trimmed().isEmpty()
-            && health.value.trimmed() != QLatin1String("Unknown")) {
-            statusParts.append(tr("Health: %1").arg(translateHealth(health.value.trimmed())));
-            statusSources.append(source(QStringLiteral("health")));
-        }
-
+        appendChargeStatus(statusParts, statusSources);
         supplyGroup.field(tr("Status"),
                  statusParts.isEmpty() ? tr("Not reported") : statusParts.join(QStringLiteral(" · ")),
                  combineSources(statusSources));
@@ -530,7 +502,7 @@ private:
         const Attribute scope = data_.values.value(QStringLiteral("scope"));
         if (scope.state == ReadState::Available && !scope.value.trimmed().isEmpty()
             && scope.value.trimmed() != QLatin1String("Unknown")) {
-            typeText = QStringLiteral("%1 · %2").arg(typeText, translateScope(scope.value.trimmed()));
+            typeText = QStringLiteral("%1 · %2").arg(typeText, tokenLabel(kScopeLabels, scope.value.trimmed()));
             typeSources.append(source(QStringLiteral("scope")));
         }
         supplyGroup.field(tr("Supply type"), typeText, combineSources(typeSources));
@@ -737,7 +709,7 @@ private:
             }
             if (scope.state == ReadState::Available && !scope.value.trimmed().isEmpty()
                 && scope.value.trimmed() != QLatin1String("Unknown")) {
-                identity.field(tr("Scope"), translateScope(scope.value.trimmed()),
+                identity.field(tr("Scope"), tokenLabel(kScopeLabels, scope.value.trimmed()),
                              source(QStringLiteral("scope")));
             }
         }
