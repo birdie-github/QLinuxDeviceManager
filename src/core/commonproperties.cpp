@@ -81,6 +81,7 @@ QString propertyGroupTitle(PropertyGroup group)
     switch (group) {
     case PropertyGroup::KernelDriver: return QCoreApplication::translate("PropertiesDialog", "Kernel driver");
     case PropertyGroup::InstalledModule: return QCoreApplication::translate("PropertiesDialog", "Installed module");
+    case PropertyGroup::Inventory: return QCoreApplication::translate("PropertiesDialog", "Inventory");
     case PropertyGroup::Firmware: return QCoreApplication::translate("PropertiesDialog", "Firmware");
     default: return {};
     }
@@ -88,6 +89,7 @@ QString propertyGroupTitle(PropertyGroup group)
 
 QString PropertyEntry::qualifiedLabel() const
 {
+    if (group == PropertyGroup::Inventory) return label;
     const auto title = propertyGroupTitle(group);
     return title.isEmpty() ? label : title + " " + label;
 }
@@ -226,4 +228,45 @@ QVector<PropertyEntry> commonPropertyEntries(const CommonProperties &snapshot, b
     entries.append({"sysfs/firmware_rev", QCoreApplication::translate("PropertiesDialog", "Device revision"), propertyReadValue(revision),
                     snapshot.sources.value("sysfs/firmware_rev"), false, Group::Firmware, revision.state, revision.error});
     return entries;
+}
+
+void appendIdentity(QVector<PropertyEntry> &entries, const Device &d)
+{
+    const bool efi = d.subsystem == "efivarfs";
+    const auto add = [&](const QString &id, const QString &label, const QString &value,
+                         const QString &source, bool advanced, ReadState state = ReadState::Available, int error = 0) {
+        entries.append({id, label, value, source, advanced, PropertyGroup::Detail, state, error});
+    };
+    add("path", QCoreApplication::translate("PropertiesDialog", "Full kernel path"), d.path, {}, true);
+    add("parent", QCoreApplication::translate("PropertiesDialog", "Parent device path"),
+        d.parentPath.isEmpty() ? QCoreApplication::translate("PropertiesDialog", "Unavailable") : d.parentPath,
+        QCoreApplication::translate("PropertiesDialog", "Recorded ancestry"), efi,
+        d.parentPath.isEmpty() ? ReadState::Unavailable : ReadState::Available);
+    add("raw_name", QCoreApplication::translate("PropertiesDialog", "Original name"), d.name, d.nameSource, true);
+    add("name_source", QCoreApplication::translate("PropertiesDialog", "Name source"), d.nameSource, {}, true);
+    add("sysname", QCoreApplication::translate("PropertiesDialog", "Kernel name"), d.sysname, {}, true);
+    add("devtype", QCoreApplication::translate("PropertiesDialog", "Device type"), d.devtype, {}, true);
+}
+
+void appendInventory(QVector<PropertyEntry> &entries, const Device &d, const CommonProperties *current)
+{
+    QStringList keys = d.properties.keys();
+    keys.sort();
+    for (const auto &key : keys) {
+        // A fresh read, even a failed one, supersedes inventory metadata.
+        if (current && current->values.contains("udev/" + key)) continue;
+        const auto label = current ? QCoreApplication::translate("PropertiesDialog", "Inventory: %1").arg(key) : key;
+        entries.append({"inventory/" + key, label, d.properties.value(key),
+                        d.propertySources.value(key, QStringLiteral("inventory udev metadata")),
+                        true, PropertyGroup::Inventory});
+    }
+    keys = d.attributes.keys();
+    keys.sort();
+    for (const auto &key : keys) {
+        const auto value = d.attributes.value(key);
+        const auto label = current ? QCoreApplication::translate("PropertiesDialog", "Inventory attribute: %1").arg(key) : key;
+        entries.append({"inventory/sysfs/" + key, label, propertyReadValue(value),
+                        QCoreApplication::translate("PropertiesDialog", "Last inventory; see name source for derived naming metadata"),
+                        true, PropertyGroup::Inventory, value.state, value.error});
+    }
 }

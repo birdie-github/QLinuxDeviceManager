@@ -2,7 +2,7 @@
 #include "device.h"
 #include <QVector>
 
-enum class PropertyGroup { General, KernelDriver, InstalledModule, Firmware, Detail };
+enum class PropertyGroup { General, KernelDriver, InstalledModule, Firmware, Detail, Inventory };
 
 // Pure text presentation shared by Properties and deep search; no widgets.
 struct PropertyEntry {
@@ -33,5 +33,8 @@ QString propertyReadValue(const Attribute &attribute);
 // Only for sources known to use administrative access.
 QString administrativeReadValue(const Attribute &attribute);
 QString administrativeReadHint(const Attribute &attribute);
+void appendIdentity(QVector<PropertyEntry> &entries, const Device &device);
+void appendInventory(QVector<PropertyEntry> &entries, const Device &device,
+                     const CommonProperties *current = nullptr);
 QVector<PropertyEntry> commonPropertyEntries(const CommonProperties &snapshot, bool removed = false);
 QString propertyGroupTitle(PropertyGroup group);

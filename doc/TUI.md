@@ -202,8 +202,9 @@ The TUI does not run those additional collectors. Missing module files, versions
 or metadata remain unavailable; an absent module link never proves a built-in
 driver. A description used only as a naming candidate is not promoted to driver
 metadata. Device status identifies snapshot scope. Raw values remain in
-Details, with the shared read-error/permission wording. `src/devices/reports/inventory.cpp` adapts inventory
-snapshots for Details and USB. General, Driver, USB fields and Resources use
+Details, with the shared read-error/permission wording. The common identity and inventory helpers supply the identity and raw
+fields for both Details views. The TUI shows the inventory directly. The GUI
+merges it with fresh reads, keeping their provenance and advanced filters. General, Driver, USB fields and Resources use
 the same document builders as the GUI. Long values remain accessible by scrolling.
 
 Maintainer checks: compare General/Driver field names with the GUI, opening a

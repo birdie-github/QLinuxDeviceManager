@@ -1,6 +1,5 @@
 #include "reports/inventory.h"
-#include <QStringList>
-#include <algorithm>
+#include <utility>
 
 namespace DeviceReport {
 CommonProperties inventoryCommonProperties(const Device &device)
@@ -35,19 +34,14 @@ Document inventoryDetails(const Device &device)
 {
     Document doc;
     auto *identity = doc.group({});
-    identity->field("Full kernel path", device.path);
-    identity->field("Parent device path", device.parentPath);
-    identity->field("Original name", device.name);
-    identity->field("Name source", device.nameSource);
-    identity->field("Kernel name", device.sysname);
-    identity->field("Device type", device.devtype);
-    auto *properties = doc.group("Udev properties");
-    auto keys = device.properties.keys();
-    std::sort(keys.begin(), keys.end());
-    for (const auto &key : keys) properties->field(key, device.properties.value(key));
-    keys = device.attributes.keys();
-    std::sort(keys.begin(), keys.end());
-    for (const auto &key : keys) properties->field(key, propertyReadValue(device.attributes.value(key)));
+    auto *properties = doc.group(propertyGroupTitle(PropertyGroup::Inventory));
+    QVector<PropertyEntry> entries;
+    appendIdentity(entries, device);
+    appendInventory(entries, device);
+    for (const auto &entry : std::as_const(entries)) {
+        auto *section = entry.group == PropertyGroup::Inventory ? properties : identity;
+        section->field(entry.label, entry.value, entry.source);
+    }
     return doc;
 }
 }

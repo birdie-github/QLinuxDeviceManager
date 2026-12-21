@@ -176,11 +176,18 @@ int main(int argc, char **argv)
               && !shown.value.contains("Modalias:"),
               "Collected ACPI aliases identify unbound platform devices");
         speaker.values.insert("udev/MODALIAS", {ReadState::Available, "platform:pcspkr", 0});
+        const auto rawAlias = [](const DeviceProperties &snapshot) {
+            for (const auto &entry : propertyEntries(snapshot))
+                if (entry.id == "udev/MODALIAS" || entry.id == "inventory/MODALIAS")
+                    return entry.value;
+            return QString();
+        };
+        check(rawAlias(speaker) == "platform:pcspkr", "Details keeps the current raw alias");
         shown = identifiers(speaker);
         check(shown.state == ReadState::Unavailable && !shown.value.contains("PNP0800"),
               "Property snapshots take precedence over inventory aliases without mixing device identities");
         speaker.values.insert("udev/MODALIAS", {ReadState::Unavailable, {}, 0});
-        check(identifiers(speaker).state == ReadState::Unavailable,
+        check(identifiers(speaker).state == ReadState::Unavailable && rawAlias(speaker) == "Unavailable",
               "An unavailable snapshot alias does not resurrect a stale inventory identifier");
     }
     {
