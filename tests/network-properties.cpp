@@ -1,3 +1,4 @@
+#include <QLocale>
 #include "ethernetproperties.h"
 #include "wirelessproperties.h"
 
@@ -37,6 +38,18 @@ int main(int argc, char **argv)
             ++failures;
         }
     };
+
+    {
+        const auto wifi = [](const QString &key, const QString &text) {
+            return wirelessPropertyText(key, {ReadState::Available, text});
+        };
+        check(wifi("width", "bad") == "bad" && wifi("frequency", "+1") == "+1"
+              && wifi("mode", "4294967296") == "4294967296" && wifi("txrate", "bad") == "bad",
+              "Invalid wireless metadata never becomes a zero reading or mode");
+        check(wifi("width", "0") == "20 MHz (non-HT)" && wifi("frequency", "2484").endsWith("channel 14")
+              && wifi("txpower", "-125") == QLocale().toString(-1.25, 'f', 2) + " dBm"
+              && wifi("txrate", "125") == wifi("nmrate", "12500"), "Wireless units, signed power and valid zero");
+    }
 
     // 1. Wi-Fi RFKill collection and formatting.
     {

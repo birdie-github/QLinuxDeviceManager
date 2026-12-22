@@ -1,3 +1,4 @@
+#include "measurement.h"
 #include "wirelessproperties.h"
 #include "propertyreadhelpers.h"
 #include "genericnetlink.h"
@@ -570,7 +571,30 @@ QString wirelessPropertyText(const QString &key, const Attribute &value)
         if (value.state == ReadState::Error && value.error == EAGAIN) return tr("Connection changed; reload properties");
         return propertyReadValue(value);
     }
-    const uint number = value.value.toUInt();
+    if (key == "security") {
+        if (value.value == "SAE" || value.value == "FT-SAE") return tr("WPA3-Personal (%1)").arg(value.value);
+        if (value.value == "WPA2-PSK") return tr("WPA2-Personal (PSK)");
+        if (value.value == "WPA-PSK") return tr("WPA-Personal (PSK)");
+        if (value.value == "WPA2-EAP") return tr("WPA2-Enterprise (EAP)");
+        if (value.value == "NONE") return tr("No WPA authentication (open or legacy security)");
+    }
+    if (key == "securityconfig") {
+        if (value.value == "sae") return tr("WPA3-Personal (SAE)");
+        if (value.value == "wpa-psk") return tr("WPA/WPA2-Personal (PSK)");
+        if (value.value == "wpa-eap") return tr("WPA/WPA2-Enterprise (EAP)");
+        if (value.value == "owe") return tr("Enhanced Open (OWE)");
+    }
+    if (key == "signal") return tr("%1 dBm").arg(value.value);
+    if (key == "txpower") {
+        const auto power = Measurement::decimal(value);
+        return power ? tr("%1 dBm").arg(QLocale().toString(*power / 100.0, 'f', 2)) : propertyReadValue(value);
+    }
+    const auto parsed = Measurement::decimal<uint>(value);
+    if (!parsed) return propertyReadValue(value);
+    const uint number = *parsed;
+    if (key == "quality") return number <= 100 ? tr("%1%").arg(value.value) : value.value;
+    if (key == "txrate" || key == "rxrate" || key == "nmrate")
+        return tr("%1 Mb/s").arg(QLocale().toString(number / (key == "nmrate" ? 1000.0 : 10.0), 'f', 1));
     if (key == "connection") {
         if (number == 100) return tr("Active");
         if (number == 30) return tr("Disconnected");
@@ -593,24 +617,6 @@ QString wirelessPropertyText(const QString &key, const Attribute &value)
         default: return tr("Other mode (%1)").arg(number);
         }
     }
-    if (key == "security") {
-        if (value.value == "SAE" || value.value == "FT-SAE") return tr("WPA3-Personal (%1)").arg(value.value);
-        if (value.value == "WPA2-PSK") return tr("WPA2-Personal (PSK)");
-        if (value.value == "WPA-PSK") return tr("WPA-Personal (PSK)");
-        if (value.value == "WPA2-EAP") return tr("WPA2-Enterprise (EAP)");
-        if (value.value == "NONE") return tr("No WPA authentication (open or legacy security)");
-    }
-    if (key == "securityconfig") {
-        if (value.value == "sae") return tr("WPA3-Personal (SAE)");
-        if (value.value == "wpa-psk") return tr("WPA/WPA2-Personal (PSK)");
-        if (value.value == "wpa-eap") return tr("WPA/WPA2-Enterprise (EAP)");
-        if (value.value == "owe") return tr("Enhanced Open (OWE)");
-    }
-    if (key == "quality") return tr("%1%").arg(value.value);
-    if (key == "txrate" || key == "rxrate" || key == "nmrate")
-        return tr("%1 Mb/s").arg(QLocale().toString(value.value.toDouble() / (key == "nmrate" ? 1000 : 10), 'f', 1));
-    if (key == "signal") return tr("%1 dBm").arg(value.value);
-    if (key == "txpower") return tr("%1 dBm").arg(QLocale().toString(value.value.toDouble() / 100, 'f', 2));
     if (key == "width") {
         switch (number) {
         case NL80211_CHAN_WIDTH_20_NOHT: return tr("20 MHz (non-HT)");

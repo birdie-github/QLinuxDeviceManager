@@ -78,6 +78,15 @@ int main(int argc, char **argv)
         check(driver.value == "Max " + QLocale().toString(43) + " MHz" && driver.source == "driver", "Rounded ioctl clock has its own source");
     }
     {
+        PcieProperties pcie;
+        pcie.applicable = true;
+        pcie.values["sysfs/current_link_width"] = {ReadState::Available, "+4"};
+        pcie.values["sysfs/max_link_width"] = {ReadState::Available, "255"};
+        const auto link = DeviceReport::pcieReport({}, pcie, {}).text();
+        check(link.contains("Malformed reported value: +4") && link.contains("kernel reports unknown width: 255"),
+              "PCIe distinguishes invalid syntax from unknown maximum width");
+    }
+    {
         using DeviceReport::Placement;
         DeviceProperties s;
         auto &d = s.device;
@@ -160,6 +169,13 @@ int main(int argc, char **argv)
         s.network.resize(2);
         s.network[0].name = "fixture-a";
         s.network[1].name = "fixture-b";
+        auto &ethernet = s.network[0].ethernet;
+        ethernet.applicable = true;
+        ethernet.carrier = {ReadState::Available, "bad"};
+        ethernet.speed = {ReadState::Available, "4294967295"};
+        const auto linkText = DeviceReport::network(s).text();
+        check(linkText.contains("Malformed ethtool reply") && !linkText.contains("Gbps"),
+              "Invalid carrier and unknown speed do not imply a working link");
         s.resources.issues.append(ResourceIssue{"resource", {ReadState::PermissionDenied, {}, EACCES}});
         s.storage.applicable = true;
         const auto pages = tabs();
@@ -221,6 +237,11 @@ int main(int argc, char **argv)
                       && interfaces.first().wireless.applicable == (purpose == CollectionPurpose::Properties),
                       "Only explicit properties attempt Wi-Fi details on a direct wireless interface");
             }
+            writeAttribute("ifindex", "+42");
+            QVector<NetworkProperties> invalid;
+            collectNetworkInterfaces(netFd, device, CollectionPurpose::Properties, invalid);
+            check(invalid.size() == 1 && invalid.first().addressState.error == EINVAL
+                  && !invalid.first().wireless.applicable, "Invalid index prevents wireless queries");
             Attribute cancelled;
             QVector<NetworkProperties> partial;
             std::unique_ptr<QThread> worker(QThread::create([&] {

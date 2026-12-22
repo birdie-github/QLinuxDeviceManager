@@ -1,3 +1,5 @@
+#include "measurement.h"
+#include <limits>
 #include "pcie.h"
 #include "devicematch.h"
 #include "fileread.h"
@@ -186,6 +188,7 @@ Document pcieReport(const Device &device, const PcieProperties &pcie, const Link
         return doc;
     }
     const QLocale locale;
+    const auto currentWidth = Measurement::decimal<uint>(pcie.values.value("sysfs/current_link_width"));
     const auto linkValue = [&](const QString &key, bool speed) {
         const Attribute value = pcie.values.value("sysfs/" + key);
         if (value.state == ReadState::Unsupported) return tr("Query unsupported by the kernel/device");
@@ -204,24 +207,17 @@ Document pcieReport(const Device &device, const PcieProperties &pcie, const Link
             bool valid = false;
             const double rate = rateText.toDouble(&valid);
             if (!valid || !std::isfinite(rate) || rate <= 0) return malformed();
-            int lanes = 0;
-            if (key == "current_link_speed") {
-                const Attribute width = pcie.values.value("sysfs/current_link_width");
-                bool widthValid = false;
-                const uint number = width.value.toUInt(&widthValid);
-                if (width.state == ReadState::Available && widthValid && number > 0 && number <= 63)
-                    lanes = static_cast<int>(number);
-            }
+            const int lanes = key == "current_link_speed" && currentWidth && *currentWidth <= 63
+                ? static_cast<int>(*currentWidth) : 0;
             return pcieLinkText(rate, lanes);
         }
-        bool valid = false;
-        const qulonglong lanes = raw.toULongLong(&valid);
-        if (!valid || raw.startsWith('-')) return malformed();
-        if (key == "max_link_width" && lanes == 255)
+        const auto lanes = key == "current_link_width" ? currentWidth : Measurement::decimal<uint>(value);
+        if (!lanes) return malformed();
+        if (key == "max_link_width" && *lanes == 255)
             return tr("Unavailable (kernel reports unknown width: %1)").arg(raw);
-        if (lanes > 63) return malformed();
-        if (!lanes) return tr("Unavailable (reported width: %1)").arg(raw);
-        return tr("x%1 (%2 lanes)").arg(QString::number(lanes), locale.toString(lanes));
+        if (*lanes > 63) return malformed();
+        if (!*lanes) return tr("Unavailable (reported width: %1)").arg(raw);
+        return tr("x%1 (%2 lanes)").arg(QString::number(*lanes), locale.toString(*lanes));
     };
     const auto entry = [&](Section *form, const QString &key, const QString &caption, bool speed, const QString &scope) {
         QString source = pcie.sources.value("sysfs/" + key) + '\n' + scope;
@@ -444,14 +440,10 @@ Document pcieReport(const Device &device, const PcieProperties &pcie, const Link
         topologySources.append(pcie.sources.value("sysfs/iommu_group"));
     }
     const Attribute numa = pcie.values.value("sysfs/numa_node");
-    if (numa.state == ReadState::Available) {
-        bool ok = false;
-        const int node = numa.value.toInt(&ok);
-        if (ok && node >= 0) {
-            topologyParts.append(tr("NUMA node %1").arg(node));
-            appendTermNote(topologyNotes, QStringLiteral("term/NUMA"));
-            topologySources.append(pcie.sources.value("sysfs/numa_node"));
-        }
+    if (const auto node = Measurement::decimal<uint>(numa, 0, std::numeric_limits<int>::max())) {
+        topologyParts.append(tr("NUMA node %1").arg(*node));
+        appendTermNote(topologyNotes, QStringLiteral("term/NUMA"));
+        topologySources.append(pcie.sources.value("sysfs/numa_node"));
     }
     const Attribute localCpus = pcie.values.value("sysfs/local_cpulist");
     if (localCpus.state == ReadState::Available) {
@@ -474,19 +466,15 @@ Document pcieReport(const Device &device, const PcieProperties &pcie, const Link
         featureSources.append(pcie.sources.value("sysfs/ari_enabled"));
     }
     const Attribute totalVfs = pcie.values.value("sysfs/sriov_totalvfs");
-    if (totalVfs.state == ReadState::Available) {
-        bool ok = false;
-        const int maxVf = totalVfs.value.toInt(&ok);
-        if (ok && maxVf > 0) {
-            const Attribute numVfs = pcie.values.value("sysfs/sriov_numvfs");
-            featureParts.append(numVfs.state == ReadState::Available
-                ? tr("SR-IOV (%1/%2 VFs)").arg(numVfs.value, totalVfs.value)
-                : tr("SR-IOV (up to %1 VFs)").arg(totalVfs.value));
-            appendTermNote(featureNotes, QStringLiteral("term/SR-IOV"));
-            featureSources.append(pcie.sources.value("sysfs/sriov_totalvfs"));
-            if (numVfs.state == ReadState::Available)
-                featureSources.append(pcie.sources.value("sysfs/sriov_numvfs"));
-        }
+    if (Measurement::decimal<uint>(totalVfs, 1, std::numeric_limits<int>::max())) {
+        const Attribute numVfs = pcie.values.value("sysfs/sriov_numvfs");
+        featureParts.append(numVfs.state == ReadState::Available
+            ? tr("SR-IOV (%1/%2 VFs)").arg(numVfs.value, totalVfs.value)
+            : tr("SR-IOV (up to %1 VFs)").arg(totalVfs.value));
+        appendTermNote(featureNotes, QStringLiteral("term/SR-IOV"));
+        featureSources.append(pcie.sources.value("sysfs/sriov_totalvfs"));
+        if (numVfs.state == ReadState::Available)
+            featureSources.append(pcie.sources.value("sysfs/sriov_numvfs"));
     }
     if (validType && cfg.hasDevCap) {
         if (cfg.extTagEnabled) {

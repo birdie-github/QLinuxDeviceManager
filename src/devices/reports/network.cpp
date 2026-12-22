@@ -1,3 +1,4 @@
+#include "measurement.h"
 #include "builders.h"
 #include "propertytext.h"
 
@@ -8,11 +9,9 @@
 namespace {
 QString formatPortType(const Attribute &port)
 {
-    if (port.state != ReadState::Available) return {};
-    bool ok = false;
-    const uint code = port.value.toUInt(&ok);
-    if (!ok) return {};
-    switch (code) {
+    const auto code = Measurement::decimal<uint>(port);
+    if (!code) return {};
+    switch (*code) {
     case PORT_TP: return QCoreApplication::translate("PropertiesDialog", "Twisted pair (RJ-45)");
     case PORT_AUI: return QStringLiteral("AUI");
     case PORT_MII: return QStringLiteral("MII");
@@ -26,11 +25,9 @@ QString formatPortType(const Attribute &port)
 
 QString formatMdix(const Attribute &mdix)
 {
-    if (mdix.state != ReadState::Available) return {};
-    bool ok = false;
-    const uint code = mdix.value.toUInt(&ok);
-    if (!ok) return {};
-    switch (code) {
+    const auto code = Measurement::decimal<uint>(mdix);
+    if (!code) return {};
+    switch (*code) {
     case ETH_TP_MDI: return QStringLiteral("MDI");
     case ETH_TP_MDI_X: return QStringLiteral("MDI-X");
     case ETH_TP_MDI_AUTO: return QCoreApplication::translate("PropertiesDialog", "Auto");
@@ -238,9 +235,9 @@ Document network(const DeviceProperties &snapshot)
                         meta.append(attr(phyKey).value);
                         sources.append(src(phyKey));
                     }
-                    if (attr(streamsKey).state == ReadState::Available && !attr(streamsKey).value.isEmpty()) {
-                        const uint n = attr(streamsKey).value.toUInt();
-                        meta.append(n == 1 ? tr("1 stream") : tr("%1 streams").arg(attr(streamsKey).value));
+                    const auto streams = attr(streamsKey);
+                    if (const auto n = Measurement::decimal<uint>(streams)) {
+                        meta.append(*n == 1 ? tr("1 stream") : tr("%1 streams").arg(streams.value));
                         sources.append(src(streamsKey));
                     }
                     if (!meta.isEmpty()) text += QStringLiteral(" (%1)").arg(meta.join(QStringLiteral(" · ")));
@@ -268,18 +265,18 @@ Document network(const DeviceProperties &snapshot)
 
             // Status: Connected · Speed · Duplex · Autoneg
             QStringList statusParts;
-            if (ethernet.carrier.state == ReadState::Available)
+            if (ethernet.carrier.state != ReadState::Available)
+                statusParts.append(ethernetValue(ethernet.carrier));
+            else if (disconnected || ethernet.carrier.value == "1")
                 statusParts.append(disconnected ? tr("Disconnected") : tr("Connected"));
             else
-                statusParts.append(ethernetValue(ethernet.carrier));
+                statusParts.append(tr("Malformed ethtool reply"));
 
-            if (!disconnected && ethernet.speed.state == ReadState::Available) {
-                bool valid = false;
-                const qulonglong mbps = ethernet.speed.value.toULongLong(&valid);
-                if (valid && mbps > 0 && mbps != 0xffffffffULL) {
-                    statusParts.append(mbps >= 1000
-                        ? tr("%1 Gbps").arg(locale.toString(static_cast<double>(mbps) / 1000, 'g', 6))
-                        : tr("%1 Mbps").arg(locale.toString(mbps)));
+            if (!disconnected) {
+                if (const auto mbps = Measurement::decimal<uint>(ethernet.speed, 1, 0xfffffffeU)) {
+                    statusParts.append(*mbps >= 1000
+                        ? tr("%1 Gbps").arg(locale.toString(*mbps / 1000.0, 'g', 6))
+                        : tr("%1 Mbps").arg(locale.toString(*mbps)));
                 }
             }
             if (!disconnected && ethernet.duplex.state == ReadState::Available) {
@@ -300,10 +297,9 @@ Document network(const DeviceProperties &snapshot)
             if (!portName.isEmpty()) portParts.append(portName);
             const QString mdixName = formatMdix(ethernet.mdix);
             if (!mdixName.isEmpty()) portParts.append(tr("MDI-X: %1").arg(mdixName));
-            if (ethernet.transceiver.state == ReadState::Available) {
-                const uint xcvr = ethernet.transceiver.value.toUInt();
-                if (xcvr == XCVR_INTERNAL) portTip.append(tr("Transceiver: Internal"));
-                else if (xcvr == XCVR_EXTERNAL) portTip.append(tr("Transceiver: External"));
+            if (const auto xcvr = Measurement::decimal<uint>(ethernet.transceiver)) {
+                if (*xcvr == XCVR_INTERNAL) portTip.append(tr("Transceiver: Internal"));
+                else if (*xcvr == XCVR_EXTERNAL) portTip.append(tr("Transceiver: External"));
             }
             if (ethernet.phyAddress.state == ReadState::Available)
                 portTip.append(tr("PHY address: %1").arg(ethernet.phyAddress.value));

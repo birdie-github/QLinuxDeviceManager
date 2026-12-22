@@ -1,3 +1,4 @@
+#include "measurement.h"
 #include "networkproperties.h"
 #include "devicematch.h"
 #include "directoryscan.h"
@@ -162,11 +163,10 @@ NetworkProperties networkInterface(int fd, const QString &path, const QString &n
 {
     const Attribute index = PropertyRead::readText(fd, "ifindex");
     const Attribute type = PropertyRead::readText(fd, "type");
-    bool valid = false;
-    const unsigned int number = index.value.toUInt(&valid);
+    const auto number = Measurement::decimal<uint>(index, 1);
     NetworkProperties result;
-    if (index.state == ReadState::Available && valid && number)
-        result = interfaceAddresses(name, number, type.state == ReadState::Available && type.value == "1");
+    if (number)
+        result = interfaceAddresses(name, *number, type.state == ReadState::Available && type.value == "1");
     else result.addressState = result.permanentAddress = index.state == ReadState::Available ? PropertyRead::failure(EINVAL) : index;
     result.name = name;
     result.path = path;
@@ -184,15 +184,15 @@ NetworkProperties networkInterface(int fd, const QString &path, const QString &n
             if (fstatat(fd, marker, &entry, AT_SYMLINK_NOFOLLOW) == 0) wireless = true;
             else if (errno != ENOENT) scopeError = errno;
         }
-        if (wireless && index.state == ReadState::Available && valid && number
+        if (wireless && number
             && !QThread::currentThread()->isInterruptionRequested()) {
-            result.wireless = collectWirelessProperties(name, number, path);
+            result.wireless = collectWirelessProperties(name, *number, path);
         } else if (!wireless && scopeError) {
             result.ethernet.scope = PropertyRead::failure(scopeError);
             result.ethernet.source = path + "/phy80211; " + path + "/wireless";
-        } else if (!wireless && index.state == ReadState::Available && valid && number
+        } else if (!wireless && number
             && !QThread::currentThread()->isInterruptionRequested()) {
-            result.ethernet = collectEthernetProperties(name, number, path);
+            result.ethernet = collectEthernetProperties(name, *number, path);
         }
     }
     const Attribute afterIndex = PropertyRead::readText(fd, "ifindex");
