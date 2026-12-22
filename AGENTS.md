@@ -9,4 +9,8 @@ in the same change whenever APIs or their contracts change.
 Preserve device identity, cancellation, localization and disclosure rules.
 Check every affected target, including standalone tests. See the
 [architecture](doc/architecture.md) and [build reference](doc/implementation.md).
-For migration work follow [the task tracker](doc/TASKS.md) one task at a time.
+
+The guide governs new work. Follow sections 6 and 7 for registration and
+receivers, then review section 16. Keep search costs and standalone disclosure
+explicit. Add focused synthetic regression coverage for changed behavior.
+The [completed migration](doc/TASKS.md) is historical context only.

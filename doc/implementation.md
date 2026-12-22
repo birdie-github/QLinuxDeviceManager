@@ -47,7 +47,7 @@ Deep search collects device identifiers, generic properties, resources and nativ
 storage metadata in the background. Specialized hardware-tab information is not
 fully indexed; camera capabilities, desktop display configuration and UDisks2
 health are excluded. Its cache is refreshed after inventory changes or an F5
-refresh. Storage deep search does not query UDisks2 for every device.
+refresh. Deep search skips UDisks2, smartctl and optical device opens.
 
 Generic unsupported fields are labelled **Unsupported** without inferring a build
 limitation. Storage reporting distinguishes missing build support, an unavailable
@@ -426,7 +426,9 @@ the kernel's removable-media flag.
 UDisks2 health information is **cached evidence**, with the last update timestamp where
 available. ATA failure prediction, NVMe critical warnings, cached temperature and
 available ATA bad-sector/failing-attribute counts are shown separately. Missing
-interfaces or never-updated caches are unavailable; an absence of reported warnings
+interfaces and never-updated caches are unavailable. The update time must be a
+nonzero unsigned 64-bit D-Bus timestamp within the millisecond conversion range.
+Malformed failure flags and warning lists are errors. An absence of reported warnings
 is not a guarantee of health. Opening or reloading Properties never requests SMART
 updates, background polling or self-tests. UDisks2 may update its own cache
 independently.
@@ -830,7 +832,7 @@ the backend is enabled. No native PipeWire development package is required.
 Collection runs in the properties worker with a shared two-second reply-wait
 budget and bounded card, endpoint, profile, port and string counts. The connection
 uses `PA_CONTEXT_NOAUTOSPAWN`; callbacks copy data before returning, and incomplete
-reports are discarded. Deep-search targets use the disabled-backend stub.
+reports are discarded. Deep search skips audio collection. The device-search fixture builds the audio stub.
 Use `-DBLUETOOTH=OFF` to omit the optional BlueZ D-Bus backend. Native controller
 association, rfkill reads and the permission-dependent read-only management query
 remain available. No libbluetooth development package is required; the optional

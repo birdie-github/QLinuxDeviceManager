@@ -1,7 +1,14 @@
 # Collector and receiver API
 
-This guide tracks the current implementation. The [migration plan](TASKS.md)
-contains proposals. Section 6 describes registration and tab eligibility.
+Use this guide for new collectors and receivers. The [completed migration](TASKS.md)
+records the rationale and baseline. Start with [collector registration](#6-add-a-conventional-collector)
+or [receiver implementation](#7-implement-a-receiver), then check section 16.
+
+An ordinary tab gets rendering, selection handling and clipboard integration
+from the document model and GUI. A developer still chooses the matching rule,
+typed snapshot, query budget, report order, stable IDs and build targets.
+Search, standalone publication and terminal support each require a deliberate
+decision. Adding a tab alone changes none of them.
 
 See [architecture](architecture.md) for refresh and identity, [implementation](implementation.md)
 for protocol limits and builds, [Bluetooth](bluetooth.md) for controller details
@@ -130,7 +137,7 @@ optional.read({{"control"}}, "power");
    under DeviceMatch. Use stable category, subsystem, devtype and sysname,
    never translated labels. Reuse an existing classifier such as
    usbPropertyKindFor when more than a yes/no result is needed.
-3. Add devices/<family>properties.h and .cpp with an owned snapshot,
+3. Add `devices/<family>properties.h` and its .cpp with an owned snapshot,
    status and collector. Include the header and store the typed result in
    devices/deviceproperties.h. Reuse common values when valid. Guard direct
    entry points with the same predicate if they can receive unrelated devices.
@@ -140,14 +147,14 @@ optional.read({{"control"}}, "power");
    invalidate sensitive results when necessary (section 12). Search needs a
    separate cost decision and projection.
 5. Declare the builder in devices/reports/builders.h and implement it in
-   devices/reports/<family>.cpp. In devices/reports/builders.cpp append a
+   `devices/reports/<family>.cpp`. In devices/reports/builders.cpp append a
    Tab with a stable ID, translated title, document and placement. Use the
    same DeviceMatch predicate to retain a page during loading and failures.
    Only gate on snapshot evidence if it determines applicability.
 6. Add collector and builder once to DEVICE_PROPERTY_SOURCES in
    cmake/GuiFrontend.cmake. Both the GUI and device-search-test use it.
    Check optional dependencies on both targets. Extend tests/device-search.cpp
-   for tab selection. Add tests/<family>-properties.cpp and a root CMakeLists.txt
+   for tab selection. Add `tests/<family>-properties.cpp` and a root CMakeLists.txt
    target for independent family tests.
 
 ### Selection policy
@@ -172,9 +179,8 @@ optional.read({{"control"}}, "power");
   removal handling. DeviceReport::hasGpuTest uses DeviceMatch::gpu even
   without PCIe data. canSampleLink separately excludes integrated devices.
 
-Compared with Task 001 a conventional family adds one shared predicate
-header edit and still needs explicit typed storage, a worker call and a
-report append. The second dispatch source list is gone. The root build edit
+A conventional family needs one predicate, typed storage, a worker call and
+a report append. GUI and search fixtures share one dispatch source list. The root build edit
 is only for an independent fixture. A catalogue would require adapters for
 different inputs, result types, query budgets and tab counts. Keep these
 choices visible at the two call sites. Rendering and copying remain automatic.
@@ -213,6 +219,13 @@ choices visible at the two call sites. Rendering and copying remain automatic.
    output and the same redactor and treeRowLabel from ui/report/internal.h.
    Escape values for the target format. Keep the tree query private when
    redacting. Check both privacy settings in tests/report-export.cpp.
+6. Put a new adapter beside its consumer. Link qldm-core for document
+   operations. Full device acquisition belongs to the GUI source list.
+   For a new standalone format, add the writer to both the GUI and
+   report-export-test, reuse the existing section projection and test the
+   resulting bytes with a synthetic private value. Check empty sections,
+   order and escaping as well as redaction. A local copy adapter can use
+   the complete example in section 14.
 
 ### Receiver boundaries
 
@@ -416,11 +429,18 @@ driver binding where applicable and compares the final path identity. Binding
 churn can yield EAGAIN. Cancellation yields ECANCELED and failed final
 validation clears common maps. Family snapshots need their own invalidation
 where consumers could still use them. See audio and Bluetooth in dispatch.
+Treat the outer state as authoritative even when a nested result looks valid.
+PropertiesDialog rejects mismatched generations and retains the previous
+snapshot with a banner on refresh failure. Search returns inventory and status
+only when the outer read fails. Never merge partial results into a good sample.
 
 Check QThread interruption between queries and during long loops. Return
 owned snapshots, never borrowed descriptors or widgets. Preserve request IDs.
 DeepSearchWorker owns a bounded cache keyed by path with generation checks,
-cleared on revision changes. Cache search documents, not live device handles.
+cleared on revision changes. Its 64 MiB estimate covers fields and strings,
+excluding allocator and container overhead. Over-budget documents are still
+searched. F5 refreshes the inventory revision. Reloading one properties dialog
+does not invalidate search. Interruption checks cannot abort a blocked syscall.
 
 ### Collection purposes
 
@@ -445,6 +465,10 @@ entry points (section 1). The TUI uses the common reader directly.
   counters. See the [storage reference](implementation.md) for budgets and
   identity checks. Without QtDBus both paths retain the unsupported service note.
   Storage rechecks related identities after enrichment.
+  In devices/storage/health.cpp validate SmartUpdated before interpreting cached
+  evidence. In devices/storage/udisks.cpp preserve the D-Bus types of Boolean flags
+  and NVMe string lists. A typed false or empty list is meaningful. A failed
+  conversion cannot establish a healthy result.
 
 ## 13. Synthetic fixtures
 
@@ -457,6 +481,11 @@ QLocale::c() for deterministic expectations and test another decimal separator.
 See tests/property-read.cpp, tests/directory-scan.cpp, device-search.cpp, storage-media.cpp,
 system-properties.cpp, system-report.cpp and report-export.cpp under tests/.
 Check fixture source lists even when a feature is disabled in the GUI build.
+Use a GUI build with BUILD_TESTING=ON and run `ctest --test-dir build --output-on-failure`.
+The device-search test covers tab registration and storage projection. Its
+synthetic service maps also require UDISKS2 and Qt DBus. Repeat with UDISKS2
+disabled to check the native path. Verify Qt 6 lupdate contexts as well as
+source text when moving labels between files.
 
 ## 14. Working paths to follow
 
@@ -479,6 +508,7 @@ Never call this a second time to render a page.
 ```cpp
 #include "reports/builders.h"
 #include "powerfields.h"
+#include "reports/measurementfield.h"
 
 BatteryProperties capturePower(int fd, const Device &device,
                                const QHash<QString, Attribute> &common)
@@ -517,6 +547,31 @@ for local translation so lupdate uses the same context as runtime.
 The [power fixture](../tests/power-supply-properties.cpp) exercises temporary
 sysfs directories, injected failures, source paths and clipboard output.
 
+### Local text receiver
+
+This is the local, all-records projection used by
+[Document::text](../src/devices/reports/document.cpp). It works on a finished
+document and needs no device, worker or widget. For a selected GUI record,
+use DocumentPage::copyText() instead. Local text may include private values
+and paths. Never feed it to a public report writer.
+
+```cpp
+#include "reports/document.h"
+
+QString localText(const DeviceReport::Document &document, bool includeAdvanced)
+{
+    return document.text(includeAdvanced);
+}
+```
+
+For a complete publication receiver follow
+[buildSystemSections](../src/ui/report/sections.cpp) from
+[standalone page selection](../src/devices/reports/system/standalone.h)
+through appendDisclosedContent. Compare both output formats in
+[report-export](../tests/report-export.cpp). The
+[search worker](../src/devices/devicesearch.cpp) illustrates a receiver
+that needs raw aliases and match reasons instead of document text.
+
 ### Other examples
 
 - [Network dispatch](../src/devices/networkproperties.cpp) feeds the
@@ -535,6 +590,10 @@ Do not add a bespoke widget for an ordinary field, duplicate a mapping in
 search, or equate applicability with successful acquisition. Avoid retaining
 references into growing Qt vectors. Do not reuse a path alone as identity,
 default to expensive collection or parse already localized text.
+Pass CollectionPurpose explicitly instead of a service-cache Boolean.
+Avoid parallel lists of keys and conversions, per-family descriptor wrappers,
+and a second display model solely to copy rows into a document. Keep a
+separate projection when it enforces a different cost or disclosure policy.
 
 ## 16. Review checklist
 

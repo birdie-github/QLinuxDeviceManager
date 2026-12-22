@@ -5,11 +5,10 @@ to collect and how to interpret it. A receiver should consume existing facts
 or reports without having to understand the hardware protocol. Both developers
 should be able to find the right API in one implementation guide.
 
-This file contains the full plan and the handoff between chats. Keep the
-permanent API reference in `doc/collector-and-receiver-api.md` from Task 001
-onward. Use this file as the only migration tracker. The baseline for comparisons
+**Completed migration.** The [collector and receiver guide](collector-and-receiver-api.md)
+governs future development. The instructions, acceptance criteria and handoffs
+below are retained as historical records. The baseline for comparisons
 is [ad9b8b3](https://github.com/birdie-github/QLinuxDeviceManager/tree/ad9b8b3136cbfc89613fbd37b5d88d6f3342c936).
-Always work from the latest `main`.
 
 ## Progress
 
@@ -24,9 +23,9 @@ Always work from the latest `main`.
 | [007 — Applicability and dispatch](#task-007) | 006 | Complete | 02ee754 · see notes |
 | [008 — Broader migration](#task-008) | 007 | Complete | 51b0433 through e16673a · see notes |
 | [009 — Receiver integration](#task-009) | 008 | Complete | b44a034 · see notes |
-| [010 — Final audit and specification](#task-010) | 009 | Pending | |
+| [010 — Final audit and specification](#task-010) | 009 | Complete | 964fe6d · see notes |
 
-## How to run one task
+## Original execution instructions
 
 1. Read this entire plan, the repository's `AGENTS.md` and the API guide
    when present. Inspect the current implementation and relevant Git history.
@@ -455,3 +454,25 @@ extraction. No local build or runtime tests. Run device-search, storage-media,
 device-resources, system-report and report-export. Check volume aliases,
 selected drive, SMART hints and copy sources, deep search after refresh
 and HTML/TXT with privacy on and off. Smoke-test PCIe/GPU and Events.
+
+**010** — Reviewed 001–009 against ad9b8b3 through ee7067c. Checked purpose
+guards, bounded reads and instance validation, typed quantities, power
+fallbacks, family exceptions, tab dispatch, copy and search projections,
+standalone disclosure, fixtures and source lists. 964fe6d shares the EFI
+predicate and prevents malformed service values from implying good health.
+It rejects invalid timestamp types and overflow before assessment and handles
+unprintable dates and non-finite temperatures. No new queries or dependencies.
+
+GitHub comparison through 964fe6d gives 78 production files (+2,087/−2,206),
+11 test files (+791/−73) and two build files (+62/−65). Documentation excluded.
+Shared rules replace repeated conversions and intermediate rows. Typed
+dispatch, protocol logic, selection and privacy policy remain explicit.
+No timing or allocation benchmarks. The guide records the remaining manual
+steps, cancellation limits, search cache scope and experimental TUI subset.
+
+Checked diffs, guide links, signatures and build membership. Focused lupdate
+5.15.15 retained 113 source/context pairs across four production files.
+Recheck with Qt 6. No local compilation or runtime tests. Run CTest with
+UDisks2 enabled and disabled. Prioritize ATA/NVMe Health, Volumes and copy,
+reload and replacement during search, HTML/TXT privacy, battery and USB-C
+readings, overlapping tabs, integrated GPU actions and Events.

@@ -301,7 +301,8 @@ desktop display configuration and UDisks2 health are excluded. Search results ar
 observations, not live device state.
 
 A single additional serial QThread collects metadata using the same pinned,
-instance-checked collector as Properties, even for unopened dialogs. A 150 ms
+instance-checked collector as Properties, even for unopened dialogs.
+`CollectionPurpose::DeepSearch` limits the callback to the [search budget](collector-and-receiver-api.md#12-workers-cancellation-and-caches). A 150 ms
 input debounce coalesces typing. Owned batches report matches and progress;
 request IDs reject obsolete batches, and each match must still have the source
 model's generation. Edits, visibility changes, refresh and close interrupt old
