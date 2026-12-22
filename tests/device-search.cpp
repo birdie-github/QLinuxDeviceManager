@@ -803,8 +803,9 @@ int main(int argc, char **argv)
         const QString attributes = nvme + "SmartGetAttributes/";
         StorageEntity drive {"/org/freedesktop/UDisks2/drives/nvme_fixture", {
             sf("org.freedesktop.UDisks2.Drive/Model", "NVMe fixture"),
-            sf(nvme + "SmartUpdated", "1720000000", StorageField::Format::Epoch),
             sf(nvme + "SmartCriticalWarning", "readonly\nfuture_warning", StorageField::Format::NvmeHealth),
+            sf(nvme + "SmartUpdated", "1720000000", StorageField::Format::Epoch),
+            sf(attributes + "power_cycles", "14", StorageField::Format::Count),
             sf(attributes + "percent_used", "150", StorageField::Format::Percent),
             sf(attributes + "media_errors", "0", StorageField::Format::Count),
             sf(attributes + "temp_sensors/1", "306", StorageField::Format::Kelvin),
@@ -815,6 +816,12 @@ int main(int argc, char **argv)
         health.entities = {drive};
         auto report = storagePresentation(health, drive.id);
         const QString copied = storageRowText(report.health.front());
+        const auto &groups = report.health.front().healthGroups;
+        check(groups.size() == 4 && groups[0].fields.front().label == "Last health update"
+              && groups[1].title == "Usage" && groups[1].fields.front().label == "Power cycles"
+              && groups[2].title == "Errors" && groups[2].fields.front().label == "Media and data integrity errors"
+              && groups[3].title == "Temperatures" && groups[3].fields.size() == 2,
+              "NVMe health prioritizes the update time and groups counters and sensors in report order");
         check(report.health.front().healthGroups.front().title == "Health and endurance"
               && copied.contains("150%") && copied.contains("Media and data integrity errors: 0"),
               "Grouped NVMe health preserves over-100 endurance estimates and zero error counters");
@@ -825,12 +832,19 @@ int main(int argc, char **argv)
               "Known critical warnings are explained and unknown warning tokens remain visible");
         drive.id = "/org/freedesktop/UDisks2/drives/ata_fixture";
         drive.fields = {sf("org.freedesktop.UDisks2.Drive/Model", "ATA fixture"),
+            sf("org.freedesktop.UDisks2.Drive.Ata/SmartPowerOnSeconds", "3600"),
+            sf("org.freedesktop.UDisks2.Drive.Ata/SmartNumBadSectors", "0"),
             sf("org.freedesktop.UDisks2.Drive.Ata/SmartFailing", "0", StorageField::Format::AtaHealth)};
         drive.ataAttributes = {{194, "temperature-celsius", 0, 100, 95, 0, 306000, {}, {}, 4},
             {9, "power-on-hours", 0, 0, -1, 0, 1234567, {}, {}, 0},
             {5, "reallocated-sector-count", 3, 100, 100, 36, 0, {}, {}, 3}};
         health.entities = {drive};
         report = storagePresentation(health, drive.id);
+        const auto &ataGroups = report.health.front().healthGroups;
+        check(ataGroups.size() == 3 && ataGroups[0].title == "Health"
+              && ataGroups[1].fields.front().label == "Power-on time"
+              && ataGroups[2].fields.front().label == "Bad sectors",
+              "ATA health separates usage and error counters from the summary");
         const auto &table = report.health.front().ataAttributes;
         const QString ataCopy = storageRowText(report.health.front());
         check(table.size() == 3 && table[0].id == "5" && table[1].current == "0"

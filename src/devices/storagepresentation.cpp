@@ -157,33 +157,35 @@ StorageDisplayAtaAttribute ataAttribute(const AtaSmartAttribute &attribute, cons
 void healthGroups(StorageDisplayRow &row, const StorageEntity &entity)
 {
     QVector<StorageDisplayField> summary, usage, errors, temperatures;
-    static const QMap<QString, const char *> captions {
-        {"health", QT_TRANSLATE_NOOP("Storage", "Health reporting")},
-        {"SmartUpdated", QT_TRANSLATE_NOOP("Storage", "Last health update")},
-        {"SmartSupported", QT_TRANSLATE_NOOP("Storage", "ATA SMART supported")},
-        {"SmartEnabled", QT_TRANSLATE_NOOP("Storage", "ATA SMART enabled")},
-        {"SmartFailing", QT_TRANSLATE_NOOP("Storage", "Drive failure prediction")},
-        {"SmartCriticalWarning", QT_TRANSLATE_NOOP("Storage", "Critical warnings")},
-        {"SmartPowerOnSeconds", QT_TRANSLATE_NOOP("Storage", "Power-on time")},
-        {"SmartPowerOnHours", QT_TRANSLATE_NOOP("Storage", "Power-on time")},
-        {"SmartTemperature", QT_TRANSLATE_NOOP("Storage", "Temperature")},
-        {"SmartNumBadSectors", QT_TRANSLATE_NOOP("Storage", "Bad sectors")},
-        {"SmartNumAttributesFailing", QT_TRANSLATE_NOOP("Storage", "Failing attributes")},
-        {"SmartNumAttributesFailedInThePast", QT_TRANSLATE_NOOP("Storage", "Attributes failed in the past")},
-        {"avail_spare", QT_TRANSLATE_NOOP("Storage", "Available spare")},
-        {"spare_thresh", QT_TRANSLATE_NOOP("Storage", "Spare threshold")},
-        {"percent_used", QT_TRANSLATE_NOOP("Storage", "Estimated endurance used")},
-        {"total_data_read", QT_TRANSLATE_NOOP("Storage", "Total data read")},
-        {"total_data_written", QT_TRANSLATE_NOOP("Storage", "Total data written")},
-        {"ctrl_busy_time", QT_TRANSLATE_NOOP("Storage", "Controller busy time")},
-        {"power_cycles", QT_TRANSLATE_NOOP("Storage", "Power cycles")},
-        {"unsafe_shutdowns", QT_TRANSLATE_NOOP("Storage", "Unsafe shutdowns")},
-        {"media_errors", QT_TRANSLATE_NOOP("Storage", "Media and data integrity errors")},
-        {"num_err_log_entries", QT_TRANSLATE_NOOP("Storage", "Error information log entries")},
-        {"wctemp", QT_TRANSLATE_NOOP("Storage", "Warning temperature threshold")},
-        {"cctemp", QT_TRANSLATE_NOOP("Storage", "Critical temperature threshold")},
-        {"warning_temp_time", QT_TRANSLATE_NOOP("Storage", "Time above warning temperature")},
-        {"critical_temp_time", QT_TRANSLATE_NOOP("Storage", "Time above critical temperature")}
+    enum class Section { Summary, Updated, Usage, Errors, Temperatures };
+    struct HealthField { const char *caption; Section section; };
+    static const QMap<QString, HealthField> fields {
+        {"health", {QT_TRANSLATE_NOOP("Storage", "Health reporting"), Section::Summary}},
+        {"SmartUpdated", {QT_TRANSLATE_NOOP("Storage", "Last health update"), Section::Updated}},
+        {"SmartSupported", {QT_TRANSLATE_NOOP("Storage", "ATA SMART supported"), Section::Summary}},
+        {"SmartEnabled", {QT_TRANSLATE_NOOP("Storage", "ATA SMART enabled"), Section::Summary}},
+        {"SmartFailing", {QT_TRANSLATE_NOOP("Storage", "Drive failure prediction"), Section::Summary}},
+        {"SmartCriticalWarning", {QT_TRANSLATE_NOOP("Storage", "Critical warnings"), Section::Summary}},
+        {"SmartPowerOnSeconds", {QT_TRANSLATE_NOOP("Storage", "Power-on time"), Section::Usage}},
+        {"SmartPowerOnHours", {QT_TRANSLATE_NOOP("Storage", "Power-on time"), Section::Usage}},
+        {"SmartTemperature", {QT_TRANSLATE_NOOP("Storage", "Temperature"), Section::Temperatures}},
+        {"SmartNumBadSectors", {QT_TRANSLATE_NOOP("Storage", "Bad sectors"), Section::Errors}},
+        {"SmartNumAttributesFailing", {QT_TRANSLATE_NOOP("Storage", "Failing attributes"), Section::Errors}},
+        {"SmartNumAttributesFailedInThePast", {QT_TRANSLATE_NOOP("Storage", "Attributes failed in the past"), Section::Errors}},
+        {"avail_spare", {QT_TRANSLATE_NOOP("Storage", "Available spare"), Section::Summary}},
+        {"spare_thresh", {QT_TRANSLATE_NOOP("Storage", "Spare threshold"), Section::Summary}},
+        {"percent_used", {QT_TRANSLATE_NOOP("Storage", "Estimated endurance used"), Section::Summary}},
+        {"total_data_read", {QT_TRANSLATE_NOOP("Storage", "Total data read"), Section::Usage}},
+        {"total_data_written", {QT_TRANSLATE_NOOP("Storage", "Total data written"), Section::Usage}},
+        {"ctrl_busy_time", {QT_TRANSLATE_NOOP("Storage", "Controller busy time"), Section::Usage}},
+        {"power_cycles", {QT_TRANSLATE_NOOP("Storage", "Power cycles"), Section::Usage}},
+        {"unsafe_shutdowns", {QT_TRANSLATE_NOOP("Storage", "Unsafe shutdowns"), Section::Usage}},
+        {"media_errors", {QT_TRANSLATE_NOOP("Storage", "Media and data integrity errors"), Section::Errors}},
+        {"num_err_log_entries", {QT_TRANSLATE_NOOP("Storage", "Error information log entries"), Section::Errors}},
+        {"wctemp", {QT_TRANSLATE_NOOP("Storage", "Warning temperature threshold"), Section::Temperatures}},
+        {"cctemp", {QT_TRANSLATE_NOOP("Storage", "Critical temperature threshold"), Section::Temperatures}},
+        {"warning_temp_time", {QT_TRANSLATE_NOOP("Storage", "Time above warning temperature"), Section::Temperatures}},
+        {"critical_temp_time", {QT_TRANSLATE_NOOP("Storage", "Time above critical temperature"), Section::Temperatures}}
     };
     bool nvme = false, sensorErrorShown = false;
     for (const StorageField &field : entity.fields) {
@@ -199,7 +201,8 @@ void healthGroups(StorageDisplayRow &row, const StorageEntity &entity)
                    && field.value.state == ReadState::Available && field.value.value.isEmpty()) {
             shown.tooltip = tr("No critical warnings reported (not a guarantee of health)");
         }
-        if (const char *caption = captions.value(key, nullptr)) shown.label = tr(caption);
+        const auto rule = fields.value(key, HealthField{nullptr, Section::Summary});
+        if (rule.caption) shown.label = tr(rule.caption);
         if (key == "SmartGetAttributes") shown.label = field.id.contains(".Drive.Ata/")
             ? tr("ATA SMART attributes") : tr("NVMe health details");
         if (field.id.contains("/temp_sensors/")) {
@@ -211,16 +214,18 @@ void healthGroups(StorageDisplayRow &row, const StorageEntity &entity)
                 shown.label = tr("Temperature sensors");
             } else shown.label = tr("Temperature sensor %1").arg(key);
             temperatures.append(shown);
-        } else if (field.format == StorageField::Format::Kelvin || key.endsWith("temp_time"))
-            temperatures.append(shown);
-        else if (key == "SmartPowerOnSeconds" || key == "SmartPowerOnHours" || key == "total_data_read"
-            || key == "total_data_written" || key == "ctrl_busy_time" || key == "power_cycles" || key == "unsafe_shutdowns")
-            usage.append(shown);
-        else if (key == "SmartNumBadSectors" || key == "SmartNumAttributesFailing"
-            || key == "SmartNumAttributesFailedInThePast" || key == "media_errors" || key == "num_err_log_entries")
-            errors.append(shown);
-        else if (key == "SmartUpdated") summary.prepend(shown);
-        else summary.append(shown);
+            continue;
+        }
+        // Preserve temperature grouping for unrecognized sensor fields.
+        const auto section = !rule.caption && (field.format == StorageField::Format::Kelvin || key.endsWith("temp_time"))
+            ? Section::Temperatures : rule.section;
+        switch (section) {
+        case Section::Updated: summary.prepend(shown); break;
+        case Section::Summary: summary.append(shown); break;
+        case Section::Usage: usage.append(shown); break;
+        case Section::Errors: errors.append(shown); break;
+        case Section::Temperatures: temperatures.append(shown); break;
+        }
     }
     if (!summary.isEmpty()) row.healthGroups.append({nvme ? tr("Health and endurance") : tr("Health"), summary});
     if (!usage.isEmpty()) row.healthGroups.append({tr("Usage"), usage});
