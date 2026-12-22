@@ -14,6 +14,9 @@ and [TUI](TUI.md) for the experimental frontend.
    model calls `reconcile(next, previous, generation)` from `devices/device.h`.
    A path can be reused. Carry the generation through asynchronous requests.
    `connectionParents(devices)` projects ancestry without changing inventory.
+   Enumeration already captures PCI/PnP resources and applicable USB data
+   as immutable snapshots on Device. It rechecks device and inode numbers before
+   accepting each udev record. Properties refreshes these reads independently.
 2. PropertiesReader calls `collectDeviceProperties(device, CollectionPurpose::Properties)`. Its common reader
    validates the instance and lends a directory descriptor to a callback.
    Family collectors return owned data in DeviceProperties. EFI instead uses
@@ -80,6 +83,20 @@ optional.read({{"control"}}, "power");
 - devices/sysfsselection.h · `SysfsSelection::parse("USB [PD]")` returns
   active PD and both supported tokens. Last marked wins by default. Pass
   SysfsSelection::Marker::First for first wins. No marker leaves active empty.
+- devices/systemproperties.h · `parseBracketedToken(raw, &tokens)` keeps the
+  first marked token and removes duplicates from the output list.
+  SysfsSelection retains duplicates even with Marker::First.
+- devices/drmnode.h · `DrmNodeInfo::read(fd, name, path, kind)` reads dev and
+  uevent. First filter with `DrmNodeInfo::acceptsName(name, kind)`. The returned
+  node path can be a fallback. Verify device numbers before trusting a node.
+- devices/deviceresources.h · `collectDeviceResources(fd, device)` retains issues
+  alongside items. Use `resourceRows(resources)` from devices/resourceformat.h
+  for display rows including errors, or `formatDeviceResource(item, pnpState)`
+  for one item. Keep the untranslated group ID for comparisons.
+- devices/efivalue.h · `auto efi = readEfiSnapshot(device);` requires a
+  world-readable regular file even as root. Check instanceValidated and
+  status separately. Bytes include the four-byte attribute prefix and stop
+  at 64 KiB. Pass truncated to `efiSnapshotText(efi.status, efi.bytes, efi.truncated)`.
 - devices/inputproperties.h · `parseInputBitmask(raw, words, 32)` decodes
   kernel words. Only after success call `inputBitSet(words, bit, 32)` with
   the same width. The default is native unsigned long width.
@@ -89,7 +106,10 @@ optional.read({{"control"}}, "power");
 - devices/networkproperties.h · collectNetworkInterfaces handles direct net
   devices and related interfaces. networkInterface validates nonzero ifindex,
   reads type and checks phy80211 and wireless before Ethernet-specific queries.
-  Type 1 alone does not distinguish Ethernet from Wi-Fi.
+  Type 1 alone does not distinguish Ethernet from Wi-Fi. Pass an empty
+  vector to `collectNetworkInterfaces(fd, device, purpose, interfaces)`.
+  Cancellation returns ECANCELED without publishing partial results.
+  Successful discovery can still contain per-interface errors.
 
 ## 6. Add a conventional collector
 
@@ -131,7 +151,9 @@ Storage can contribute multiple tabs and USB can supplement another function.
    Route actionRequested to the owner. Preserve PCIe testing on integrated
    GPUs. For plain copy use `doc.text(false)` or the page's copyText() for
    current UI state. A non-null Field::copyText replaces the caption/value
-   line. An empty Row::copyText falls back to tab-separated cells. Check
+   line. An empty Row::copyText falls back to tab-separated cells inside
+   tables only. For Document::text in Rows mode populate each row's copyText.
+   Selector and Summary entries also need their own copyText. Check
    copySource, copyNote and advanced visibility separately.
 4. For search use devices/devicesearch.h · `searchDocumentMatch(deviceSearchDocument(record, snapshot), query)`.
    devicesearch.cpp separately projects storage relationships, EFI, resources
@@ -192,7 +214,7 @@ live type is unavailable.
 | --- | --- |
 | devices/system/internal.h · SystemInternal | `number(attr, n)` requires available, convertible, nonnegative signed input. `unsignedDecimal(text, u)` accepts 1–20 ASCII digits and checks conversion overflow. Ignore outputs on failure. |
 | core/commonproperties.h | `formatMemorySize(1536)` displays 1.5 KiB in the C locale. Binary units, localized rounding and one decimal for GiB. Retain raw bytes for arithmetic. |
-| devices/pcielinktext.h | `pcieLinkText(16.0, 8)` formats GT/s and lanes. `pcieGenerationLabel(16.0)` identifies Gen 4. Unknown rates have no generation label. Signalling rate is not throughput. |
+| devices/pcielinktext.h | `pcieLinkText(16.0, 8)` shows PCIe Gen 4 and lane count. Only unknown positive finite rates display GT/s. `pcieGenerationLabel(16.0)` identifies Gen 4. Unknown rates have no generation label. Signalling rate is not throughput. |
 | devices/powersupplyproperties.h | `formatPowerSupplyDecimal(4200000, 1000000.0, 3, "V", locale)` scales microvolts and trims fractional zeros. Validate first. `formatUsbPowerType(raw)` and `formatChargeBehaviour(raw)` interpret selections. |
 | devices/reports/power.cpp · local | parseSigned accepts signed decimal readings, parseNonNegative rejects negatives. Validate percentages and zero policy per field before scaling. |
 | devices/reports/accel.cpp and network.cpp · local | Preserve MHz and Mbps respectively, e.g. `tr("%1 MHz").arg(locale.toString(curFreq))`. A zero clock can mean idle. No general frequency converter exists here. |
@@ -229,16 +251,19 @@ entry points (section 1). The TUI uses the common reader directly.
 - `collectDeviceProperties(device, CollectionPurpose::DeepSearch)` collects
   common data, resources, native storage topology, mounts and metadata, plus
   interface discovery, addresses and the existing permanent MAC lookup for
-  type 1. EFI uses its separate validated snapshot for both purposes.
+  type 1. The search document indexes common net attributes, not the
+  separate Network report or its address list. EFI uses its separate validated snapshot for both purposes.
 - `CollectionPurpose::Properties` also permits PCIe, USB, power, camera,
   DRM monitor and desktop display queries, Bluetooth, audio, input, accelerator
   and GPU collection. Only this path requests Ethernet or Wi-Fi details.
   Keep additional expensive calls below the early return in the callback.
 - Forward purpose unchanged to collectNetworkInterfaces (fresh output vector,
   separate discovery status) and collectStorageProperties in devices/storageproperties.h.
-  Only Properties allows verified optical node opens and UDisks2 enrichment
-  with QtDBus. SMART reads use cached service data without requesting updates
-  or tests. Without QtDBus both paths retain the unsupported service note.
+  Only Properties allows verified optical node opens, even without QtDBus.
+  With QtDBus it also permits cached UDisks2 SMART reads without updates or tests.
+  Explicit properties may additionally run smartctl for matching ATA LBA
+  counters. See the [storage reference](implementation.md) for budgets and
+  identity checks. Without QtDBus both paths retain the unsupported service note.
   Storage rechecks related identities after enrichment.
 
 ## 13. Synthetic fixtures
@@ -262,8 +287,8 @@ Check fixture source lists even when a feature is disabled in the GUI build.
   an offline supply can still report limits. The collector rechecks state.
   The builder chooses energy or charge evidence and groups formatted values.
 - [Network dispatch](../src/devices/networkproperties.cpp) feeds the
-  [network report](../src/devices/reports/network.cpp) and the separate
-  [search projection](../src/devices/devicesearch.cpp). Compare a net device
+  [network report](../src/devices/reports/network.cpp). Trace common net
+  attributes separately through [search](../src/devices/devicesearch.cpp). Compare a net device
   with a parent exposing several interfaces.
 - [System pages](../src/devices/reports/system/pages.h) expose
   `DeviceReport::System::build(SystemPage::Ram, snapshot)` with table layout

@@ -139,7 +139,7 @@ The modeless Properties dialog provides these tabs when applicable:
 | Resources | Directly reported hardware resource assignments and read/parse errors |
 | Storage | Selected storage device identity, capacity, transport, sector sizes and flags |
 | Volumes | Related storage layers, content, mount points, identifiers and backing relationships |
-| Health | Each related drive's available cached ATA SMART or NVMe health evidence |
+| Health | Cached ATA SMART or NVMe health and optional raw ATA counters |
 | Events | Live udev observations associated with the exact device instance |
 
 Storage-specific information stays in its dedicated tabs, including when advanced
@@ -423,7 +423,7 @@ running and accessible. Missing services, denied access and builds without QtDBu
 retain native storage viewing. The UDisks2 removable-drive hint is distinct from
 the kernel's removable-media flag.
 
-Health information is **cached evidence**, with the last update timestamp where
+UDisks2 health information is **cached evidence**, with the last update timestamp where
 available. ATA failure prediction, NVMe critical warnings, cached temperature and
 available ATA bad-sector/failing-attribute counts are shown separately. Missing
 interfaces or never-updated caches are unavailable; an absence of reported warnings
@@ -491,6 +491,16 @@ Unit 0 means no interpreted value. Known interpreted units are dimensionless,
 milliseconds, sectors and millikelvin; unknown units are not guessed. These are
 interpreted values, not raw smartctl counters. Attribute IDs alone are not used
 to infer SSD endurance or assign vendor-specific meanings.
+
+For explicit properties, the worker can supplement two cached ATA attributes
+with a direct read from a verified block device. ID 241 must be named
+`total-lbas-written` and ID 242 must be named `total-lbas-read`. Either match
+allows one `smartctl -j -a -n standby` invocation for the drive. Related drives
+share a separate five-second budget. The worker checks device identity before
+and after the command and accepts at most 1 MiB of JSON. Valid unsigned
+48-bit counters use an assumed 512 bytes per LBA for decimal MB display.
+The tooltip identifies that assumption. Missing or rejected counters leave
+the UDisks2 interpretation in place. Deep search skips both sources.
 
 ATA replies must match `a(ysqiiixia{sv})`, with at most 256 unique attributes,
 128 UTF-8 bytes per name and 64 expansion entries per record. Oversized or

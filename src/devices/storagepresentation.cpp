@@ -133,7 +133,11 @@ StorageDisplayAtaAttribute ataAttribute(const AtaSmartAttribute &attribute, cons
     QString source = drive + " : org.freedesktop.UDisks2.Drive.Ata.SmartGetAttributes : ID "
         + QString::number(attribute.id) + " (" + attribute.name + ")";
     if (attribute.name == "total-lbas-written" || attribute.name == "total-lbas-read") {
-        if (!attribute.rawCounter.isEmpty()) {
+        if (!attribute.supportsRawLbaCounter()) {
+            // The drive uses a different attribute mapping. Keep its interpreted value.
+            counterNotice = tr("The UDisks2 counter scale may be unreliable. No raw counter mapping exists for this attribute ID and name.");
+            tooltip = counterNotice;
+        } else if (!attribute.rawCounter.isEmpty()) {
             // The collector validates raw counters as unsigned 48-bit integers,
             // so multiplying by the conventional 512 bytes per LBA fits quint64.
             const quint64 raw = attribute.rawCounter.toULongLong();

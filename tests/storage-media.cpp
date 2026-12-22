@@ -37,6 +37,19 @@ int main(int argc, char **argv)
         }
     };
 
+    {
+        AtaSmartAttribute counter;
+        counter.id = 241;
+        counter.name = "total-lbas-read";
+        check(!counter.supportsRawLbaCounter(), "A known name with the wrong ID cannot use smartctl");
+        counter.name = "total-lbas-written";
+        check(counter.supportsRawLbaCounter(), "ATA 241 supports a matching write counter");
+        counter.id = 242;
+        check(!counter.supportsRawLbaCounter(), "ATA 242 cannot use a write counter");
+        counter.name = "total-lbas-read";
+        check(counter.supportsRawLbaCounter(), "ATA 242 supports a matching read counter");
+    }
+
     // 1. eMMC life_time and pre_eol_info decoders (JEDEC JESD84-B51).
     {
         check(formatMmcLifeTime(QStringLiteral("0x01 0x02"))

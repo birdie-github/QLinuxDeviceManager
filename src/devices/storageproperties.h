@@ -22,6 +22,12 @@ struct AtaSmartAttribute {
     QString rawCounter = {}; // Validated smartctl raw counter; no assumed byte unit.
     QString rawSource = {};
     qint32 unit = 0; // UDisks2 unit; zero means no interpreted value.
+
+    bool supportsRawLbaCounter() const
+    {
+        return (id == 241 && name == "total-lbas-written")
+            || (id == 242 && name == "total-lbas-read");
+    }
 };
 struct StorageEntity {
     QString id; // Canonical sysfs path or UDisks object path, snapshot-local.

@@ -87,9 +87,9 @@ void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot)
     Document health;
     health.mode = Document::Mode::Selector;
     health.notice = tr("Cached drive health");
-    health.hint = tr("Cached UDisks2 health only, separate from device operational status. "
-        "Reload does not request SMART updates or self-tests. Missing evidence is unavailable; "
-        "no reported warning does not guarantee health. Related drives are shown separately.") + "\n\n" + data.notes;
+    health.hint = tr("UDisks2 supplies cached health data. Properties may also read raw ATA counters with smartctl. "
+        "Reload does not request SMART updates or self-tests. Missing evidence is unavailable. "
+        "A drive can fail without reporting a warning. Related drives are shown separately.") + "\n\n" + data.notes;
     health.selectorLabel = tr("&Drive:");
     health.preferredId = data.preferredHealthDrive;
     health.emptyText = tr("Cached health unavailable.");

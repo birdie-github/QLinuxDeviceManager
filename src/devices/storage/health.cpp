@@ -350,7 +350,7 @@ void smartctlCounters(StorageEntity &entity, const StorageObjects &objects,
     const auto tr = [](const char *text) { return QCoreApplication::translate("Storage", text); };
     bool needed = false;
     for (const AtaSmartAttribute &attribute : entity.ataAttributes)
-        needed = needed || attribute.name == "total-lbas-written" || attribute.name == "total-lbas-read";
+        needed = needed || attribute.supportsRawLbaCounter();
     if (!needed) return;
     entity.ataCounterStatus = tr("No usable raw counters returned by smartctl.");
     const QString executable = QStandardPaths::findExecutable(QStringLiteral("smartctl"),
@@ -436,8 +436,7 @@ void smartctlCounters(StorageEntity &entity, const StorageObjects &objects,
         counters.insert(id, QString::number(integer));
     }
     for (AtaSmartAttribute &attribute : entity.ataAttributes) {
-        if (!((attribute.id == 241 && attribute.name == "total-lbas-written")
-            || (attribute.id == 242 && attribute.name == "total-lbas-read"))) continue;
+        if (!attribute.supportsRawLbaCounter()) continue;
         if (!counters.contains(attribute.id)) continue;
         attribute.rawCounter = counters.value(attribute.id);
         attribute.rawSource = executable + " -j -a -n standby " + device

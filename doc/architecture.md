@@ -516,8 +516,9 @@ validation should be reported separately for each change.
 The properties worker also collects network, Ethernet, display/monitor, PCIe,
 battery, USB, camera and storage snapshots. These use explicit applicability
 checks and preserve unsupported, permission-denied, removed and malformed states.
-Ethernet and desktop-session queries, camera capability enumeration and cached
-UDisks2 access are excluded from deep search. Camera queries run in a bounded
+Deep search retains basic network discovery including the permanent address
+lookup. It skips detailed Ethernet and Wi-Fi queries, desktop-session queries,
+camera capability enumeration, optical node opens, UDisks2 and smartctl. Camera queries run in a bounded
 headless helper process; the other collectors remain in the existing workers.
 See the [device-property reference](implementation.md#device-properties) for
 collection budgets, interpretation rules and platform-specific behavior.
