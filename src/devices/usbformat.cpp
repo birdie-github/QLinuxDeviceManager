@@ -81,6 +81,15 @@ constexpr TokenLabel kUsbCapabilityTokenLabels[] = {
     {"usb4", QT_TRANSLATE_NOOP("PropertiesDialog", "USB4")},
 };
 
+enum class TypeCFlag { Yes, No, Unknown };
+
+TypeCFlag typeCFlag(const QString &raw)
+{
+    if (raw.compare(QLatin1String("yes"), Qt::CaseInsensitive) == 0) return TypeCFlag::Yes;
+    if (raw.compare(QLatin1String("no"), Qt::CaseInsensitive) == 0) return TypeCFlag::No;
+    return TypeCFlag::Unknown;
+}
+
 constexpr TokenLabel kRoleTokenLabels[] = {
     {"source", QT_TRANSLATE_NOOP("PropertiesDialog", "Source")},
     {"sink", QT_TRANSLATE_NOOP("PropertiesDialog", "Sink")},
@@ -266,16 +275,20 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
         }
         port->field(tr("Capabilities"), parts.join(QStringLiteral(" · ")), combineSources(sources));
     }
+    const auto appendRole = [&](const QString &raw, const QString &key, const QString &supported,
+                                QStringList &parts, QStringList &sources) {
+        if (raw.isEmpty()) return;
+        const auto roles = SysfsSelection::parse(raw);
+        if (!roles.active.isEmpty()) parts.append(usbLabel(kRoleTokenLabels, roles.active));
+        else if (roles.supported.size() == 1) parts.append(usbLabel(kRoleTokenLabels, roles.supported.first()));
+        else parts.append(raw);
+        if (roles.supported.size() > 1)
+            sources.append(supported.arg(roles.supported.join(QStringLiteral(", "))));
+        sources.append(source(key));
+    };
     if (!tc.powerRole.isEmpty() || !tc.powerOperationMode.isEmpty() || !tc.vconnSource.isEmpty()) {
         QStringList parts, sources;
-        if (!tc.powerRole.isEmpty()) {
-            const auto roles = SysfsSelection::parse(tc.powerRole);
-            const QString active = !roles.active.isEmpty() ? usbLabel(kRoleTokenLabels, roles.active) : tc.powerRole;
-            parts.append(active);
-            if (roles.supported.size() > 1)
-                sources.append(tr("Supported power roles: %1").arg(roles.supported.join(QStringLiteral(", "))));
-            sources.append(source(QStringLiteral("power_role")));
-        }
+        appendRole(tc.powerRole, QStringLiteral("power_role"), tr("Supported power roles: %1"), parts, sources);
         if (!tc.preferredRole.isEmpty() && tc.preferredRole != QLatin1String("none")) {
             sources.append(tr("Preferred power role: %1").arg(tc.preferredRole));
             sources.append(source(QStringLiteral("preferred_role")));
@@ -285,22 +298,16 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
             sources.append(source(QStringLiteral("power_operation_mode")));
         }
         if (!tc.vconnSource.isEmpty()) {
-            const bool on = tc.vconnSource.compare(QLatin1String("yes"), Qt::CaseInsensitive) == 0;
-            parts.append(on ? tr("VCONN on") : tr("VCONN off"));
+            const auto vconn = typeCFlag(tc.vconnSource);
+            parts.append(vconn == TypeCFlag::Yes ? tr("VCONN on")
+                         : vconn == TypeCFlag::No ? tr("VCONN off") : tr("VCONN: %1").arg(tc.vconnSource));
             sources.append(source(QStringLiteral("vconn_source")));
         }
         port->field(tr("Power role"), parts.join(QStringLiteral(" · ")), combineSources(sources));
     }
     if (!tc.dataRole.isEmpty() || !tc.orientation.isEmpty()) {
         QStringList parts, sources;
-        if (!tc.dataRole.isEmpty()) {
-            const auto roles = SysfsSelection::parse(tc.dataRole);
-            const QString active = !roles.active.isEmpty() ? usbLabel(kRoleTokenLabels, roles.active) : tc.dataRole;
-            parts.append(active);
-            if (roles.supported.size() > 1)
-                sources.append(tr("Supported data roles: %1").arg(roles.supported.join(QStringLiteral(", "))));
-            sources.append(source(QStringLiteral("data_role")));
-        }
+        appendRole(tc.dataRole, QStringLiteral("data_role"), tr("Supported data roles: %1"), parts, sources);
         if (!tc.orientation.isEmpty() && tc.orientation != QLatin1String("unknown")) {
             parts.append(tr("Orientation: %1").arg(tc.orientation));
             sources.append(source(QStringLiteral("orientation")));
@@ -323,7 +330,8 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
         auto *partner = doc.group(tr("Connected partner"));
         const QString pBase = tc.partnerPath.isEmpty() ? devicePath : tc.partnerPath;
         const auto pSource = [&](const QString &key) { return pBase + QLatin1Char('/') + key; };
-        const bool hasPd = tc.partnerPdSupported.compare(QLatin1String("yes"), Qt::CaseInsensitive) == 0
+        const auto pdSupport = typeCFlag(tc.partnerPdSupported);
+        const bool hasPd = pdSupport == TypeCFlag::Yes
             || !tc.partnerPdRevision.isEmpty()
             || !tc.partnerSourcePdos.isEmpty()
             || !tc.partnerSinkPdos.isEmpty();
@@ -352,7 +360,7 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
                 if (!tc.partnerPdSupported.isEmpty()) sources.append(pSource(QStringLiteral("supports_usb_power_delivery")));
                 if (!tc.partnerPdRevision.isEmpty()) sources.append(pSource(QStringLiteral("usb_power_delivery")));
             } else {
-                parts.append(tr("Not supported"));
+                parts.append(pdSupport == TypeCFlag::No ? tr("Not supported") : tc.partnerPdSupported);
                 sources.append(pSource(QStringLiteral("supports_usb_power_delivery")));
             }
             partner->field(tr("Power Delivery"), parts.join(QStringLiteral(" · ")), combineSources(sources));

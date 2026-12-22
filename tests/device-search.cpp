@@ -1303,6 +1303,23 @@ int main(int argc, char **argv)
               && tcTooltips.contains("Source PDO 4: 20 V / 5 A (100 W) [Fixed]"),
               "Type-C port sections summarize roles, alt modes, partner PD profiles, and cable");
 
+        check(tcTooltips.contains("Supported power roles: source, sink")
+              && tcTooltips.contains("Supported data roles: host, device")
+              && tcTooltips.contains(tcPort.path + "/power_role") && tcTooltips.contains(tcPort.path + "/data_role"),
+              "Both USB-C roles retain supported options and source paths");
+        auto unknownFlags = tcData;
+        unknownFlags.typec.powerRole = "source";
+        unknownFlags.typec.dataRole = "host";
+        unknownFlags.typec.vconnSource = "unknown";
+        unknownFlags.typec.partnerPdSupported = "indeterminate";
+        unknownFlags.typec.partnerPdRevision.clear();
+        unknownFlags.typec.partnerSourcePdos.clear();
+        const auto unknownText = usbReportText(unknownFlags, {}, {}, tcPort.path);
+        check(unknownText.contains("Power role: Source · USB Power Delivery · VCONN: unknown")
+              && unknownText.contains("Data role: Host")
+              && unknownText.contains("Power Delivery: indeterminate"),
+              "Single roles use display labels and unfamiliar flags are not reported as negative");
+
         auto mixedCable = tcData;
         mixedCable.typec.cableType = "PaSsIvE";
         mixedCable.typec.cablePlugType = "Vendor-Plug";
