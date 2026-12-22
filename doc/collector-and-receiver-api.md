@@ -1,6 +1,6 @@
 # Collector and receiver API
 
-Use this guide for new collectors and receivers. The [completed migration](TASKS.md)
+Use this guide for new collectors and receivers. The [completed migration](https://github.com/birdie-github/QLinuxDeviceManager/blob/07cfbbae0ded58c2ce5639780fe65722ff2ee5d0/doc/TASKS.md)
 records the rationale and baseline. Start with [collector registration](#6-add-a-conventional-collector)
 or [receiver implementation](#7-implement-a-receiver), then check section 16.
 

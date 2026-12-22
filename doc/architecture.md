@@ -7,6 +7,66 @@ projections. See the [README](../README.md) for everyday use and the
 [implementation and build reference](implementation.md) for current property
 collectors, limits, dependencies and installation instructions.
 
+## Source organization
+
+These are destination paths under `src/`. During the reorganization use the
+[API source map](collector-and-receiver-api.md#3-source-map) for current paths
+and the [migration plan](TASKS.md#baseline-and-move-map) for the correspondence.
+Choose the owner by what a function knows and produces. The static library
+`qldm-core` is a build target shared by frontends. It spans several owners.
+
+| Owner | Contract and permitted project dependencies |
+| --- | --- |
+| `core/` | Read states, attributes, bounded I/O, parsing, ordering and measurements. Depends only on other primitives. No Device, report or family headers. |
+| `inventory/` | Device and Inventory, discovery, names, classification, grouping, event history, reconciliation and tree relationships. Record definitions depend on core and local value types. Discovery may call the specific readers described below. |
+| `devices/` | Common validated read, purpose, eligibility, family snapshots, protocol readers and typed dispatch. Uses core and inventory records or identity helpers. Family readers never call enumeration, full dispatch or a receiver. |
+| `system/` | SystemProperties, CPU topology, memory, firmware and platform readers. Use core and narrowly scoped hardware parsers. Keep machine snapshots independent of tree records and selected-device dispatch. |
+| `reports/` | Document, text serialization and pure formatting. Keep the model independent of snapshots. Builders in `reports/devices/` and `reports/system/` depend on the model, relevant snapshots and pure interpretation. No reads, search, export writers or frontend state. |
+| `search/` | Search fields, aliases, matching, worker and revision cache. The worker requests DeepSearch. Projections consume owned facts and may reuse pure report text. |
+| `export/` | Owned capture data, disclosure, redaction and writers. May consume system snapshots and standalone report projections. No live views, dialogs or search workers. |
+| `ui/`, `tui/` | Each adapts the supported subset of these APIs, owns interaction and lifecycle, and stays independent of the other frontend. Live model capture and interactive GPU tests belong in the GUI. |
+
+### Shared types and dependency direction
+
+Keep a value with the code that defines its meaning. A second consumer is
+reason to expose a narrow interface, not to move hardware knowledge into core.
+For example, inventory needs CPU model parsing from `system/` for names.
+Expose that parser without the full system worker. Discovery also captures
+USB and resource facts. Forward-declare their snapshot types in the record
+header and retain immutable shared ownership. Only implementations needing
+the complete types include them. A family may inspect Device without depending
+on the discovery worker. This is a dependency on the record, never a request
+to enumerate again.
+
+Keep common captured maps separate from translated PropertyEntry values.
+Builders and search can share a pure storage field formatter. Only the search
+adapter knows SearchDocument. Likewise a standalone system page can declare
+fields eligible for publication, but only the export projection applies the
+disclosure policy before writing. Neither copying nor rendering triggers I/O.
+
+### Files, includes and examples
+
+- Use lowercase descriptive stems consistent with adjacent files. Name the
+  subject and role where ambiguous, e.g. `hotplugstate` versus monitor EDID.
+  Pair public declarations with their implementation. Keep private helpers in
+  the implementation or a family-private header when several files need them.
+- Split at independent dependencies, lifetimes or consumers. Several coordinated
+  protocol files justify a family directory, as with storage. Keep a single
+  coherent reader such as input in one pair. Keep token tables, units and
+  special cases beside their owner. Avoid generic shared or utility buckets.
+- Use one project include root, `src/`. Quote qualified paths across directories
+  and from tests, e.g. `#include "core/measurement.h"`. A sibling may use its
+  basename. Include direct dependencies, avoid parent traversal and never
+  export private directories to resolve ambiguous basenames. Keep generated
+  headers on the producing target's generated path and external headers on
+  their dependency paths. Check standalone fixtures as well as linked targets.
+- For a new battery measurement, keep the key and range with power definitions,
+  read it within the existing purpose and identity checks, and add its field
+  in `reports/devices/power.cpp`. For a CPU cache caption, start in
+  `reports/system/processor.cpp`. Change `system/cpu.cpp` only for new evidence.
+  Review search and publication separately. Register files with the targets
+  that actually use them, including fixtures and optional builds.
+
 ## Architecture and refresh semantics
 
 - `Device`: owned raw metadata, source attribution, canonical path, actual
@@ -131,8 +191,9 @@ System Information and Device Properties share three layers.
 
 1. Builders under `src/devices/reports/` turn snapshots into widget-free
    `DeviceReport::Document` values. For a new device report, give the tab a
-   stable unique ID, title and placement in `builders.cpp`. Register new
-   source files in `cmake/GuiFrontend.cmake`. System reports use the
+   stable unique ID, title and placement in `builders.cpp`. Register full device
+   builders in `cmake/GuiFrontend.cmake` and shared builders in the root
+   `CMakeLists.txt`. System reports use the
    `SystemPage` enumeration and builders under `reports/system/`.
 2. `DocumentPage` renders forms, value pickers, sections, tables and record
    selectors. `Document::text()` serializes the same data. Keep hardware reads

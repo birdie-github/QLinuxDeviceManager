@@ -108,6 +108,98 @@ old completed-migration link using the historical URL above.
 and target constraints, later tasks reflect the design and the baseline is
 recorded. Documentation only. No source moves, build edits or compilation.
 
+### Baseline and move map
+
+At `07cfbbae0ded58c2ce5639780fe65722ff2ee5d0`, 221 tracked files under
+`src/` comprise 118 implementations and 103 headers. Counts by subtree
+include descendants. There are 19 in core, 135 in devices (35 reports,
+6 storage, 5 system and 89 directly in devices), 40 in ui, 26 in tui
+and one GUI main. All 25 test files are C++ fixtures.
+
+Reproduce from the repository root, then repeat with `rev=HEAD` in 008.
+
+```sh
+rev=07cfbbae0ded58c2ce5639780fe65722ff2ee5d0
+git ls-tree -r --name-only "$rev" src tests | awk -F/ '{print $1, $2, $NF}' |
+  awk '{sub(/^.*\./,"",$3); print $1, ($1=="tests" ? "-" : $2), $3}' | sort | uniq -c
+git ls-tree -r --name-only "$rev" src | awk -F/ '{print $NF}' | sort | uniq -d
+git grep -h '^#include "' "$rev" -- src tests | wc -l
+git grep -h 'add_test(' "$rev" -- CMakeLists.txt cmake | wc -l
+```
+
+There are 557 quoted includes (493 source, 64 fixtures). Resolve each
+occurrence locally first, then against the target roots. Three references
+use generated projectmetadata.h or iconpaths.h. Of 554 tracked references,
+18 go from core into devices and 63 back, counting reports under devices.
+This measures coupling, not circular inclusion. Nine repeated basenames are
+inventory.cpp/.h, internal.h, properties.cpp, main.cpp, propertiesdialog.cpp/.h
+and systemdialog.cpp/.h. Local lookup and qualified paths currently distinguish
+them. In particular, inventory discovery and the TUI inventory report differ.
+
+**Build checkpoints for 002 and 008.** Count literal .cpp entries inside
+each named CMake list before variable expansion, excluding generated sources.
+
+- Root qldm-core has 40, including USB reports and system pages. Preserve
+  Qt Core, private Network, udev, optional kmod and UEFI spelling resources.
+  The TUI executable has 14 including the inventory report. Keep Final Cut
+  conditional and GUI dependencies out of TUI-only builds.
+- GuiFrontend.cmake has 38 in DEVICE_PROPERTY_SOURCES (also device-search)
+  and 23 directly in the GUI executable. EFI decode, donation button and
+  Vulkan renderer add one each conditionally. Keep the static decoder link
+  settings, shader generation, V4L2, XCB/Wayland includes, display-info,
+  independent BlueZ/UDisks2 switches and GUI-only PulseAudio. Device-search
+  uses the audio stub. Keep Q_OBJECT headers visible to automoc.
+- Of 25 CTest registrations, report-export, camera-properties and device-search
+  require GUI. Five fixtures bypass qldm-core and need their own src root
+  (pcie-link-text, gpu-link-sample, display-identity, directory-scan and
+  monitor-state). Compare the storage-media subset and report-export sources
+  with the GUI before factoring lists. drmnode.h is included by GPU and
+  accelerator headers but absent from literal CMake lists. It is live.
+- Keep generated paths private, report assets available to both HTML targets
+  and translation contexts intact. tools/device-name-data.py scans src via
+  lupdate. AppImage CI disables BUILD_TESTING and cannot verify fixture paths.
+  Update doc/TUI.md alongside the API and build references as paths change.
+
+**Sequence.** Paths relative to src, stems cover headers and implementations.
+Follow the [ownership rules](architecture.md#source-organization). Each row
+assigns the move, even when a downstream task later splits its contents.
+
+| Task | Existing groups and destination |
+| --- | --- |
+| 002 | Qualify includes in place. Keep sibling lookup for private internal.h files. Compare target membership before moving anything. |
+| 003 | Keep core/{fileread,measurement,propertyreadhelpers}. Bring directoryscan, naturalsort, sysfsname and sysfsselection from devices into core. Extract Attribute and ReadState from device.h. Remove the commonproperties include from propertyreadhelpers and the full Device dependency from measurement. |
+| 003 | Split core/commonproperties into devices/commonproperties (snapshot), reports/devices/propertyentries (groups, inventory and common text) and focused reports formatting for read status, bytes and sources. Move commonpropertyreader to devices. Repair transitive users such as usbproperties.h and reports/shared.h. Keep power keys with power. |
+| 004 | Move core/{inventory,connectionparents,typeprojection} and devices/{device,deviceevents,devicelabel,devicepresentation,functionnames,modulenames,acpivendors,efivariables,enumerator,monitorstate} into inventory. Name the last hotplugstate. Keep the worker GUI-built. Keep devicematch in devices as a predicate API, including the separately linked Bluetooth rule. |
+| 005 | Move devices/system/*, systemproperties, cpumetadata, cputopology, secureboot and smbios into system. Keep the narrow cpuinfo reader usable by inventory. Machine-wide slot and Resizable BAR observations stay with platform. |
+| 005 | Move devices/reports/{document,measurementfield,tokenlabels} to reports, its system subtree to reports/system and all other builders to reports/devices. Rename the TUI inventory builder inventorydetails. Distinguish common tab assembly from shared General, Driver and Resources builders. Keep Events GUI-built. |
+| 005 | Move core/systemreport{memory,processor,platform}.cpp to reports/system as memoryformat, processorformat and platformformat. Split systemreport.h by callers. Keep page IDs and titles available to both dialogs, browsermenu and system-report tests. |
+| 006 | Keep deviceproperties, collectionpurpose, devicematch and single-family audio, Bluetooth, camera, input and PCIe readers under devices. Group network, Ethernet, wireless and genericnetlink in devices/network, connector, monitor, identity and desktop backends in devices/display, GPU, accel, drmnode and gpulinksample in devices/graphics. |
+| 006 | Group powerfields and powersupplyproperties in devices/power. Move storageproperties beside devices/storage readers. Keep USB, deviceresources and efivalue readers as single pairs in devices unless a split warrants a directory. Preserve inventory access to USB and resources. |
+| 006 | Move usbformat and usbTabTitle to reports/devices/usb, resourceformat, pcielinktext, EFI hex text, propertytext and storagepresentation to reports/devices. Separate storageDuration and storageFieldValue from Details. Keep optional EFI decoding distinct. Review Bluetooth and power text helpers for reader dependencies on report formatting. |
+| 007 | Move devices/{devicesearch,searchdocument} and appendStorageSearch to search. Remove the searchdocument dependency from storagepresentation. Share pure storage interpretation across both consumers without constructing tabs for search. |
+| 007 | Move ui/report/{sections,redaction,html,text,internal} and value types from reportexport and treeexport to export. Keep exportdialog, QTreeView capture, all remaining ui files and src/main.cpp with the GUI. Keep tui adapters and main in tui. |
+
+**Consumer checks for the moves**
+
+- Enumerator and the terminal call collectInventory. It captures USB and
+  resources, classifies, refines related records and appends EFI metadata.
+  DeviceModel reconciles generations before projection. The TUI inventory
+  fallback deliberately leaves read state unavailable. Check device-rules,
+  type-projection, monitor-state, device-events and device-resources.
+- Common reads use PowerFields identity keys for both purposes. Explicit
+  dispatch rechecks dynamic evidence. The power tab requires the predicate
+  and applicability. Compare power-supply-properties and device-search.
+- Storage dispatch forwards purpose before the search cutoff. Native search
+  uses original links, while explicit queries may enrich data. Preserve exact
+  aliases, preferred drive and ordered Related tabs storage, volumes and
+  health. Compare storage-media and device-search, including failed reads.
+- collectSystemProperties combines cpuinfo with topology/cache observations
+  and physical memory records with usable memory. Processor uses compact and
+  detailed table variants. RAM uses a GUI table and TUI records. Check copy
+  overrides and standalone page selection through sections and both writers
+  with system-properties, smbios, system-report and report-export. Keep
+  certificate filtering, private columns and DMI redaction explicit.
+
 ## Task 002
 
 **Make include resolution and build ownership predictable.**
