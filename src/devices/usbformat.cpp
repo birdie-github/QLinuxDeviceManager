@@ -218,6 +218,22 @@ constexpr TokenLabel kThunderboltSecurityLabels[] = {
     {"nopcie", QT_TRANSLATE_NOOP("PropertiesDialog", "No PCIe tunneling")},
 };
 
+constexpr TokenLabel kDmaProtectionLabels[] = {
+    {"0", QT_TRANSLATE_NOOP("PropertiesDialog", "Kernel DMA protection disabled")},
+    {"1", QT_TRANSLATE_NOOP("PropertiesDialog", "Kernel DMA protection enabled")},
+};
+
+constexpr TokenLabel kAuthorizationLabels[] = {
+    {"0", QT_TRANSLATE_NOOP("PropertiesDialog", "Unauthorized")},
+    {"1", QT_TRANSLATE_NOOP("PropertiesDialog", "Authorized")},
+    {"2", QT_TRANSLATE_NOOP("PropertiesDialog", "Authorized (secure key)")},
+};
+
+constexpr TokenLabel kBootLabels[] = {
+    {"0", nullptr},
+    {"1", QT_TRANSLATE_NOOP("PropertiesDialog", "Connected at boot")},
+};
+
 constexpr TokenLabel kUsb4PortLinkLabels[] = {
     {"usb4", QT_TRANSLATE_NOOP("PropertiesDialog", "USB4")},
     {"tbt", QT_TRANSLATE_NOOP("PropertiesDialog", "Thunderbolt")},
@@ -479,47 +495,30 @@ void appendThunderboltSections(DeviceReport::Document &doc, const ThunderboltInf
         main->field(tr("Unique ID"), tb.uniqueId, source(QStringLiteral("unique_id")));
     }
 
-    if (!tb.domainSecurity.isEmpty() || !tb.domainDmaProtection.isEmpty()
-        || !tb.authorized.isEmpty() || !tb.boot.isEmpty()) {
+    QStringList domain, domainSources, status, statusSources;
+    const QString base = tb.domainPath.isEmpty() ? devicePath : tb.domainPath;
+    if (!tb.domainSecurity.isEmpty()) {
+        domain.append(tr("Security: %1").arg(usbLabel(kThunderboltSecurityLabels, tb.domainSecurity)));
+        domainSources.append(base + QLatin1String("/security"));
+    }
+    const auto appendFlag = [](QStringList &parts, QStringList &sources, const QString &path,
+                               const QString &raw, const auto &labels, const char *fallback) {
+        if (raw.isEmpty()) return;
+        const auto text = DeviceReport::tokenLabel(labels, raw, Qt::CaseSensitive, fallback);
+        if (text.isEmpty()) return;
+        parts.append(text);
+        sources.append(path);
+    };
+    appendFlag(domain, domainSources, base + QLatin1String("/iommu_dma_protection"),
+               tb.domainDmaProtection, kDmaProtectionLabels, QT_TRANSLATE_NOOP("PropertiesDialog", "Kernel DMA protection: %1"));
+    appendFlag(status, statusSources, source(QStringLiteral("authorized")),
+               tb.authorized, kAuthorizationLabels, QT_TRANSLATE_NOOP("PropertiesDialog", "Authorization: %1"));
+    appendFlag(status, statusSources, source(QStringLiteral("boot")),
+               tb.boot, kBootLabels, QT_TRANSLATE_NOOP("PropertiesDialog", "Boot status: %1"));
+    if (!domain.isEmpty() || !status.isEmpty()) {
         auto *sec = doc.group(tr("Security and authorization"));
-        const QString dBase = tb.domainPath.isEmpty() ? devicePath : tb.domainPath;
-        if (!tb.domainSecurity.isEmpty() || !tb.domainDmaProtection.isEmpty()) {
-            QStringList parts, sources;
-            if (!tb.domainSecurity.isEmpty()) {
-                parts.append(tr("Security: %1").arg(usbLabel(kThunderboltSecurityLabels, tb.domainSecurity)));
-                sources.append(dBase + QLatin1String("/security"));
-            }
-            if (tb.domainDmaProtection == QLatin1String("1")) {
-                parts.append(tr("Kernel DMA protection enabled"));
-                sources.append(dBase + QLatin1String("/iommu_dma_protection"));
-            } else if (tb.domainDmaProtection == QLatin1String("0")) {
-                parts.append(tr("Kernel DMA protection disabled"));
-                sources.append(dBase + QLatin1String("/iommu_dma_protection"));
-            }
-            sec->field(tr("Domain"), parts.join(QStringLiteral(" · ")), combineSources(sources));
-        }
-        if (!tb.authorized.isEmpty() || !tb.boot.isEmpty()) {
-            QStringList parts, sources;
-            if (tb.authorized == QLatin1String("0")) {
-                parts.append(tr("Unauthorized"));
-                sources.append(source(QStringLiteral("authorized")));
-            } else if (tb.authorized == QLatin1String("1")) {
-                parts.append(tr("Authorized"));
-                sources.append(source(QStringLiteral("authorized")));
-            } else if (tb.authorized == QLatin1String("2")) {
-                parts.append(tr("Authorized (secure key)"));
-                sources.append(source(QStringLiteral("authorized")));
-            } else if (!tb.authorized.isEmpty()) {
-                parts.append(tb.authorized);
-                sources.append(source(QStringLiteral("authorized")));
-            }
-            if (tb.boot == QLatin1String("1")) {
-                parts.append(tr("Connected at boot"));
-                sources.append(source(QStringLiteral("boot")));
-            }
-            if (!parts.isEmpty())
-                sec->field(tr("Status"), parts.join(QStringLiteral(" · ")), combineSources(sources));
-        }
+        if (!domain.isEmpty()) sec->field(tr("Domain"), domain.join(QStringLiteral(" · ")), combineSources(domainSources));
+        if (!status.isEmpty()) sec->field(tr("Status"), status.join(QStringLiteral(" · ")), combineSources(statusSources));
     }
 }
 } // namespace

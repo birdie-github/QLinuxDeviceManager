@@ -13,12 +13,13 @@ struct TokenLabel {
 
 template<std::size_t N>
 QString tokenLabel(const TokenLabel (&labels)[N], const QString &value,
-                   Qt::CaseSensitivity matching = Qt::CaseSensitive)
+                   Qt::CaseSensitivity matching = Qt::CaseSensitive,
+                   const char *unknownPattern = nullptr)
 {
     for (const auto &entry : labels) {
         if (value.compare(QLatin1String(entry.token), matching) == 0)
             return entry.label ? QCoreApplication::translate("PropertiesDialog", entry.label) : QString();
     }
-    return value;
+    return unknownPattern ? QCoreApplication::translate("PropertiesDialog", unknownPattern).arg(value) : value;
 }
 }

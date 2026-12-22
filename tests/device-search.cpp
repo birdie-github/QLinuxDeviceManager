@@ -1358,6 +1358,31 @@ int main(int argc, char **argv)
               && tbHostAll.contains("Security and authorization/Status: Authorized"),
               "USB4 host router sections format protocol, ports, security, and DMA protection");
 
+        auto flags = tbHostData;
+        flags.thunderbolt.domainSecurity.clear();
+        flags.thunderbolt.domainDmaProtection = "unknown";
+        flags.thunderbolt.authorized = "3";
+        flags.thunderbolt.boot = "pending";
+        QStringList flagSources;
+        const auto flagText = usbReportText(flags, {}, {}, tbHost.path, &flagSources);
+        check(flagText.contains("Domain: Kernel DMA protection: unknown")
+              && flagText.contains("Status: Authorization: 3 · Boot status: pending")
+              && flagSources.join('\n').contains(tbDomain.path + "/iommu_dma_protection")
+              && flagSources.join('\n').contains(tbHost.path + "/authorized"),
+              "Unfamiliar Thunderbolt states retain their names, raw values and source paths");
+        flags.thunderbolt.domainDmaProtection = "0";
+        flags.thunderbolt.authorized = "0";
+        flags.thunderbolt.boot = "0";
+        const auto tbDisabled = usbReportText(flags, {}, {}, tbHost.path);
+        check(tbDisabled.contains("Domain: Kernel DMA protection disabled")
+              && tbDisabled.contains("Status: Unauthorized") && !tbDisabled.contains("Connected at boot"),
+              "Explicit negative Thunderbolt flags retain their labels");
+        flags.thunderbolt.domainDmaProtection.clear();
+        flags.thunderbolt.authorized.clear();
+        const auto bootOnly = DeviceReport::usbReport(flags, flags.kind, {}, {}, tbHost.path);
+        for (const auto &section : bootOnly.sections)
+            check(section.title != "Security and authorization", "Inactive boot flag alone creates no empty section");
+
         UsbProperties tbDevData;
         tbDevData.kind = UsbPropertyKind::Thunderbolt;
         tbDevData.thunderbolt.state = av(QString());
