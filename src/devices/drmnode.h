@@ -1,6 +1,7 @@
 #pragma once
 
 #include "propertyreadhelpers.h"
+#include "sysfsname.h"
 #include <QStringList>
 
 // Graphics and compute nodes expose the same sysfs attributes.
@@ -14,15 +15,8 @@ struct DrmNodeInfo {
 
     static bool acceptsName(const QString &name, Kind kind)
     {
-        const auto numbered = [&](QLatin1String prefix) {
-            if (!name.startsWith(prefix) || name.size() == prefix.size()) return false;
-            for (qsizetype i = prefix.size(); i < name.size(); ++i) {
-                if (!name.at(i).isDigit()) return false;
-            }
-            return true;
-        };
-        if (kind == Kind::Compute) return numbered(QLatin1String("accel"));
-        return numbered(QLatin1String("card")) || numbered(QLatin1String("renderD"));
+        if (kind == Kind::Compute) return isNumberedSysfsName(name, {"accel"});
+        return isNumberedSysfsName(name, {"card", "renderD"});
     }
 
     static bool parseDevNumbers(const QString &raw, unsigned int &majorOut, unsigned int &minorOut)

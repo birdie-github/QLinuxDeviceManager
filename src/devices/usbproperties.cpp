@@ -1,5 +1,6 @@
 #include "usbproperties.h"
 #include "directoryscan.h"
+#include "sysfsname.h"
 #include "propertyreadhelpers.h"
 #include <QFileInfo>
 #include <QStringList>
@@ -18,20 +19,6 @@ QString readTextValue(int directory, const char *name)
     return attr.state == ReadState::Available ? attr.value : QString();
 }
 
-bool isTypecPortSysname(const QString &name)
-{
-    if (!name.startsWith(QLatin1String("port")) || name.size() <= 4) return false;
-    for (qsizetype i = 4; i < name.size(); ++i)
-        if (!name.at(i).isDigit()) return false;
-    return true;
-}
-bool isThunderboltDomainName(const QString &name)
-{
-    if (!name.startsWith(QLatin1String("domain")) || name.size() <= 6) return false;
-    for (qsizetype i = 6; i < name.size(); ++i)
-        if (!name.at(i).isDigit()) return false;
-    return true;
-}
 bool isNonZeroRevision(const QString &rev)
 {
     return !rev.isEmpty() && rev != QLatin1String("0.0") && rev != QLatin1String("0");
@@ -212,7 +199,7 @@ QString findThunderboltDomainPath(const QString &devicePath)
         if (slash <= 0) break;
         current = current.left(slash);
         const QString base = QFileInfo(current).fileName();
-        if (isThunderboltDomainName(base)) return current;
+        if (isNumberedSysfsName(base, {"domain"})) return current;
     }
     return {};
 }
@@ -305,7 +292,7 @@ UsbProperties collectUsbDeviceProperties(int fd, const Device &device, int openE
     const Attribute connector = linkTarget(fd, "port/connector");
     if (connector.state == ReadState::Available && !connector.value.isEmpty()) {
         const QString portName = QFileInfo(connector.value).fileName();
-        if (isTypecPortSysname(portName))
+        if (isNumberedSysfsName(portName, {"port"}))
             usb.values.insert(QStringLiteral("typec_port"), available(portName));
     }
     const Attribute configuration = usb.values.value("bConfigurationValue");
@@ -388,7 +375,7 @@ UsbProperties collectUsbDeviceProperties(int fd, const Device &device, int openE
 UsbPropertyKind usbPropertyKindFor(const Device &device)
 {
     if (device.subsystem == "usb" && device.devtype == "usb_device") return UsbPropertyKind::UsbDevice;
-    if (device.subsystem == "typec" && isTypecPortSysname(device.sysname)) return UsbPropertyKind::TypeCPort;
+    if (device.subsystem == "typec" && isNumberedSysfsName(device.sysname, {"port"})) return UsbPropertyKind::TypeCPort;
     if (device.subsystem == "thunderbolt" && device.devtype == "thunderbolt_device") return UsbPropertyKind::Thunderbolt;
     return UsbPropertyKind::None;
 }

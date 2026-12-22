@@ -1,5 +1,6 @@
 #include "inputproperties.h"
 #include "directoryscan.h"
+#include "sysfsname.h"
 #include "naturalsort.h"
 #include "propertyreadhelpers.h"
 
@@ -36,19 +37,6 @@ QStringList decodeFlags(const QVector<quint64> &words, int bitsPerWord,
     return decodeFlags(words, bitsPerWord, table, N);
 }
 
-bool isHandlerName(const QString &name)
-{
-    for (const QLatin1String prefix : {QLatin1String("event"), QLatin1String("mouse"),
-                                       QLatin1String("js"), QLatin1String("kbd"), QLatin1String("ts")}) {
-        if (!name.startsWith(prefix) || name.size() <= prefix.size()) continue;
-        bool allDigits = true;
-        for (qsizetype i = prefix.size(); i < name.size(); ++i) {
-            if (!name.at(i).isDigit()) { allDigits = false; break; }
-        }
-        if (allDigits) return true;
-    }
-    return false;
-}
 bool isButtonCode(int code)
 {
     return (code >= 0x100 && code <= 0x15f)
@@ -96,7 +84,8 @@ InputProperties collectInputProperties(int fd, const Device &device)
     const DirectoryNames entries = boundedDirectoryNames(device.path, 64);
     if (!entries.error) {
         for (const QString &name : entries.names) {
-            if (isHandlerName(name)) result.handlers.append(name);
+            if (isNumberedSysfsName(name, {"event", "mouse", "js", "kbd", "ts"}))
+                result.handlers.append(name);
         }
         std::sort(result.handlers.begin(), result.handlers.end(),
                   [](const QString &a, const QString &b) { return naturalCompare(a, b) < 0; });

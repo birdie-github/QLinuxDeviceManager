@@ -1,4 +1,5 @@
 #include "directoryscan.h"
+#include "sysfsname.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -14,6 +15,13 @@ int main(int argc, char **argv)
     const auto check = [&](bool ok, const char *message) {
         if (!ok) { std::fprintf(stderr, "%s\n", message); ++failures; }
     };
+    check(isNumberedSysfsName("port0", {"port"}) && isNumberedSysfsName("domain12", {"domain"}),
+          "Type-C ports and Thunderbolt domains accept numeric suffixes");
+    check(!isNumberedSysfsName("port0-partner", {"port"}) && !isNumberedSysfsName("domain", {"domain"}),
+          "Related entries and bare prefixes are excluded");
+    check(isNumberedSysfsName("mouse10", {"event", "mouse"}) && !isNumberedSysfsName("event2x", {"event"}),
+          "Input handlers must match one prefix and end in digits");
+
     QTemporaryDir fixture;
     check(fixture.isValid(), "Temporary fixture directory is available");
     if (!fixture.isValid()) return 1;
