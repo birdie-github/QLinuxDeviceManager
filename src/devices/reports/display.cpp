@@ -159,25 +159,15 @@ Document display(const DeviceProperties &snapshot)
             const Attribute size = monitor.values.value("size");
             QString sizeText = propertyReadValue(size);
             QString sizeSource = monitor.sources.value("size");
-            if (size.state == ReadState::Available) {
-                const QStringList dimensions = size.value.split(' ', Qt::SkipEmptyParts);
-                bool wOk = false, hOk = false;
-                const uint widthCm = dimensions.value(0).toUInt(&wOk);
-                const uint heightCm = dimensions.value(1).toUInt(&hOk);
-                if (wOk && hOk && widthCm && heightCm) {
-                    const double diagonalInches = std::hypot(widthCm, heightCm) / 2.54;
-                    QStringList extras {tr("%1″").arg(locale.toString(diagonalInches, 'f', 1))};
-                    const QString ppi = monitorPixelsPerInch(monitor);
-                    if (!ppi.isEmpty()) {
-                        extras.append(tr("%1 PPI").arg(locale.toString(ppi.toLongLong())));
-                        sizeSource = combineSources({sizeSource,
-                            tr("Diagonal and PPI derived from EDID image dimensions and highest kernel-reported resolution")});
-                    }
-                    sizeText = tr("%1 × %2 cm (%3)").arg(dimensions.value(0), dimensions.value(1),
-                                                         extras.join(QStringLiteral(", ")));
-                } else {
-                    sizeText = tr("%1 × %2 cm").arg(dimensions.value(0), dimensions.value(1));
+            if (const auto geometry = monitorGeometry(monitor)) {
+                QStringList extras {tr("%1″").arg(locale.toString(geometry->diagonalInches, 'f', 1))};
+                if (geometry->pixelsPerInch) {
+                    extras.append(tr("%1 PPI").arg(locale.toString(*geometry->pixelsPerInch)));
+                    sizeSource = combineSources({sizeSource,
+                        tr("Diagonal and PPI derived from EDID image dimensions and highest kernel-reported resolution")});
                 }
+                sizeText = tr("%1 × %2 cm (%3)").arg(QString::number(geometry->widthCm), QString::number(geometry->heightCm),
+                                                     extras.join(QStringLiteral(", ")));
             }
             identity->field(tr("Display size"), sizeText, sizeSource);
             if (monitor.values.contains("warnings")) hardwareField(identity, tr("Conformance warnings"), "warnings");

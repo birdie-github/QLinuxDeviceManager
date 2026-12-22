@@ -3,6 +3,7 @@
 #include "device.h"
 #include <QStringList>
 #include <QVector>
+#include <optional>
 
 struct MonitorTiming {
     enum class Origin { BaseDetailed, CtaDetailed, CtaVideo, CtaVideo420Only };
@@ -104,9 +105,13 @@ struct MonitorProperties {
 
 // Explicit Properties snapshots only. The caller owns the selected connector fd.
 MonitorProperties collectMonitorProperties(int directory, const QString &path);
-// Estimated PPI from the mode with most pixels and reported physical dimensions.
-// Empty if either input is unavailable or contains no usable dimensions.
-QString monitorPixelsPerInch(const MonitorProperties &monitor);
+struct MonitorGeometry {
+    uint widthCm, heightCm;
+    double diagonalInches;
+    std::optional<qint64> pixelsPerInch;
+};
+// Physical size survives missing modes. PPI uses the mode with the most pixels.
+std::optional<MonitorGeometry> monitorGeometry(const MonitorProperties &monitor);
 // CIE 1931 xy triangle intersection coverage (0..100%) from reported primaries.
 // Returns false when primaries are absent or degenerate.
 bool monitorGamutCoverage(const MonitorChromaticity &chromaticity, MonitorGamutCoverage &coverage);

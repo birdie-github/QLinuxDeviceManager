@@ -1,4 +1,5 @@
 #include "monitorproperties.h"
+#include "measurement.h"
 #include "propertyreadhelpers.h"
 #include "directoryscan.h"
 #include "displayidentity.h"
@@ -666,18 +667,17 @@ void collectConnectorBacklight(MonitorProperties &result, const QString &connect
         const Report typeReport = readReport(fd, "type", 64);
         backlight.reset();
         if (QFileInfo(entryPath + "/device").canonicalFilePath() != canonicalConnector) continue;
-        bool maxOk = false, curOk = false;
-        const qint64 maxVal = maxReport.state.state == ReadState::Available
-            ? QString::fromUtf8(maxReport.bytes).trimmed().toLongLong(&maxOk) : -1;
-        const qint64 curVal = curReport.state.state == ReadState::Available
-            ? QString::fromUtf8(curReport.bytes).trimmed().toLongLong(&curOk) : -1;
-        if (!maxOk || maxVal <= 0 || !curOk || curVal < 0 || curVal > maxVal) continue;
+        if (maxReport.state.state != ReadState::Available || curReport.state.state != ReadState::Available) continue;
+        const auto maxVal = Measurement::decimalText<qint64>(QString::fromUtf8(maxReport.bytes).trimmed(), 1);
+        if (!maxVal) continue;
+        const auto curVal = Measurement::decimalText<qint64>(QString::fromUtf8(curReport.bytes).trimmed(), 0, *maxVal);
+        if (!curVal) continue;
         result.backlight.present = true;
         result.backlight.name = name;
         if (typeReport.state.state == ReadState::Available)
             result.backlight.type = QString::fromUtf8(typeReport.bytes).trimmed();
-        result.backlight.brightness = curVal;
-        result.backlight.maxBrightness = maxVal;
+        result.backlight.brightness = *curVal;
+        result.backlight.maxBrightness = *maxVal;
         result.backlight.source = canonicalBl + "/{actual_brightness,max_brightness,type}";
         return;
     }
@@ -792,24 +792,27 @@ MonitorProperties collectMonitorProperties(int directory, const QString &path)
     return result;
 }
 
-QString monitorPixelsPerInch(const MonitorProperties &monitor)
+std::optional<MonitorGeometry> monitorGeometry(const MonitorProperties &monitor)
 {
     const Attribute size = monitor.values.value("size");
-    const Attribute modes = monitor.values.value("modes");
     if (!monitor.applicable || monitor.descriptor.state != ReadState::Available
-        || size.state != ReadState::Available || modes.state != ReadState::Available) return {};
-    const QStringList dimensions = size.value.split(' ', Qt::SkipEmptyParts);
+        || size.state != ReadState::Available) return {};
+    const auto dimensions = size.value.split(' ', Qt::SkipEmptyParts);
     if (dimensions.size() != 2) return {};
-    bool validWidth = false, validHeight = false;
-    const uint widthCm = dimensions[0].toUInt(&validWidth);
-    const uint heightCm = dimensions[1].toUInt(&validHeight);
-    if (!validWidth || !validHeight || !widthCm || !heightCm) return {};
+    const auto widthCm = Measurement::decimalText<uint>(dimensions[0], 1);
+    const auto heightCm = Measurement::decimalText<uint>(dimensions[1], 1);
+    if (!widthCm || !heightCm) return {};
+    const double diagonalCm = std::hypot(*widthCm, *heightCm);
+    MonitorGeometry geometry{*widthCm, *heightCm, diagonalCm / 2.54, {}};
+    const Attribute modes = monitor.values.value("modes");
+    if (modes.state != ReadState::Available) return geometry;
     static const QRegularExpression resolution(QStringLiteral("^([1-9][0-9]*)x([1-9][0-9]*)(?:i)?$"));
     quint64 largestArea = 0;
     uint largestWidth = 0, largestHeight = 0;
     for (const QString &mode : modes.value.split('\n', Qt::SkipEmptyParts)) {
         const auto match = resolution.match(mode.trimmed());
         if (!match.hasMatch()) continue;
+        bool validWidth = false, validHeight = false;
         const uint width = match.captured(1).toUInt(&validWidth);
         const uint height = match.captured(2).toUInt(&validHeight);
         if (!validWidth || !validHeight) continue;
@@ -820,10 +823,9 @@ QString monitorPixelsPerInch(const MonitorProperties &monitor)
             largestHeight = height;
         }
     }
-    if (!largestArea) return {};
-    // EDID dimensions are centimetres; one inch is exactly 2.54 cm.
-    const double ppi = std::hypot(largestWidth, largestHeight) * 2.54 / std::hypot(widthCm, heightCm);
-    return QString::number(std::llround(ppi));
+    if (largestArea)
+        geometry.pixelsPerInch = std::llround(std::hypot(largestWidth, largestHeight) * 2.54 / diagonalCm);
+    return geometry;
 }
 
 bool monitorGamutCoverage(const MonitorChromaticity &chromaticity, MonitorGamutCoverage &coverage)

@@ -61,7 +61,14 @@ int main(int argc, char **argv)
     monitor.descriptor = {ReadState::Available, {}, 0};
     monitor.values.insert("size", {ReadState::Available, QStringLiteral("48 27"), 0});
     monitor.values.insert("modes", {ReadState::Available, QStringLiteral("1280x720\n1920x1080"), 0});
-    check(monitorPixelsPerInch(monitor) == QStringLiteral("102"), "48x27 cm at 1920x1080 computes 102 PPI");
+    const auto geometry = monitorGeometry(monitor);
+    check(geometry && geometry->pixelsPerInch == 102 && geometry->diagonalInches > 21.6
+          && geometry->diagonalInches < 21.7, "48x27 cm at 1920x1080 computes 102 PPI");
+    monitor.values["modes"].state = ReadState::PermissionDenied;
+    const auto physical = monitorGeometry(monitor);
+    check(physical && !physical->pixelsPerInch, "Physical size survives unavailable modes");
+    monitor.values["size"].value = "0 27";
+    check(!monitorGeometry(monitor), "Zero physical width cannot establish a diagonal");
 
     return failures ? 1 : 0;
 }
