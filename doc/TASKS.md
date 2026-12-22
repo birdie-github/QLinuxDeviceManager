@@ -13,7 +13,7 @@ and verified examples in the [API guide](collector-and-receiver-api.md).
 
 | Task | Requires | Status | Handoff |
 | --- | --- | --- | --- |
-| [001 — Design and dependency audit](#task-001) | — | Pending | |
+| [001 — Design and dependency audit](#task-001) | — | Complete | [Audit and move map](#baseline-and-move-map) · 708dae8 |
 | [002 — Include paths and build lists](#task-002) | 001 | Pending | |
 | [003 — Shared primitives](#task-003) | 002 | Pending | |
 | [004 — Inventory and identity](#task-004) | 003 | Pending | |
@@ -204,6 +204,10 @@ assigns the move, even when a downstream task later splits its contents.
 
 **Make include resolution and build ownership predictable.**
 
+Use the [build checkpoints](#baseline-and-move-map) and
+[include convention](architecture.md#files-includes-and-examples).
+Carry the numbered move map forward for 003–007.
+
 Implement the approved include convention. Prefer one project include root
 at src/ and qualified cross-directory includes such as "core/measurement.h".
 Review local includes, generated headers and external include paths separately.
@@ -323,3 +327,11 @@ pending your build and runtime verification.”
 
 Append a concise numbered entry when the table needs more space. Keep permanent
 design decisions in the architecture and API documents.
+
+### 001 — Design and dependency audit
+
+[708dae8](https://github.com/birdie-github/QLinuxDeviceManager/commit/708dae83cd8d87b22b28e3b5543d1a89eeca043d)
+records the policy, baseline and sequence. Verified tracked counts, quoted
+includes, target lists, representative callers and fixtures, local links,
+anchors and whitespace. Documentation only. No build or runtime checks.
+Start 002 with the five independent fixture roots and generated headers.
