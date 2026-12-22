@@ -678,8 +678,14 @@ int main(int argc, char **argv)
               && !storageGroupsText(partial.overviewGroups).contains("Pre-EOL:"),
               "A missing eMMC pre-EOL reading does not hide the available lifetime estimate");
         card.entities.front().fields.append(sf("mmc/pre_eol_info", "0x01"));
+        card.entities.front().fields.append(sf("mmc/hwrev", "7"));
+        card.entities.front().fields.append(sf("mmc/date", "05/2024"));
+        card.entities.front().fields.append(sf("mmc/manfid", "0xab"));
         const auto full = storagePresentation(card, path);
         const auto summary = storageGroupsText(full.overviewGroups);
+        check(summary.contains("Firmware / Hardware rev: HW 7")
+              && summary.contains("Card metadata: Manf 0xab · Manufactured 05/2024"),
+              "Card metadata follows display order and skips missing components");
         check(full.health.size() == 1 && full.health.front().healthGroups.size() == 1
               && full.health.front().healthGroups.front().fields.size() == 2,
               "Both eMMC readings populate the health report");
@@ -943,6 +949,19 @@ int main(int argc, char **argv)
                             && field.source == "fixture:nsid\nfixture:wwid\nfixture:eui\nfixture:nguid\nfixture:scsi/wwid";
             check(checkedIds, "Identifier priority and unique alternate values preserve all source paths");
         }
+        const auto queueSummary = [&](const QString &count, const QString &size) {
+            auto snapshot = nvmeProp;
+            for (auto &field : snapshot.entities.front().fields) {
+                if (field.id == "nvme/queue_count") field.value.value = count;
+                if (field.id == "nvme/sqsize") field.value.value = size;
+            }
+            return storageGroupsText(storagePresentation(snapshot, nvmeBlock.id).overviewGroups);
+        };
+        check(queueSummary("invalid", "0").contains("NVMe queues: Queue depth 1"),
+              "Zero-based depth remains valid when the queue count cannot be parsed");
+        check(!queueSummary("invalid", "invalid").contains("NVMe queues:")
+              && !queueSummary("invalid", "18446744073709551615").contains("NVMe queues:"),
+              "Invalid and overflowing queue sizes do not produce invented depths");
         const auto nvmeWithSpeed = [&](const QString &speed) {
             auto snapshot = nvmeProp;
             for (auto &field : snapshot.entities.front().fields)

@@ -12,6 +12,7 @@
 #include <QLocale>
 #include <algorithm>
 #include <limits>
+#include <initializer_list>
 
 namespace {
 QString tr(const char *text) { return QCoreApplication::translate("Storage", text); }
@@ -337,6 +338,24 @@ public:
         return field->value.value;
     }
 
+    enum class Format { Text, Unsigned };
+    struct Part { const char *key; const char *pattern; Format format = Format::Text; };
+
+    void appendParts(QStringList &parts, QStringList &sources, std::initializer_list<Part> fields) const
+    {
+        for (const auto &part : fields) {
+            QString text = value(QLatin1String(part.key), sources);
+            if (text.isEmpty()) continue;
+            if (part.format == Format::Unsigned) {
+                bool ok = false;
+                const auto number = text.toULongLong(&ok);
+                if (!ok) continue;
+                text = QLocale().toString(number);
+            }
+            parts.append(tr(part.pattern).arg(text));
+        }
+    }
+
     const StorageEntity &entity;
 
 private:
@@ -418,13 +437,12 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
         idFields.append({tr("Model"), combined, sources.join('\n')});
     }
 
-    QStringList mmcRevSources;
-    const QString mmcFw = overview.value(QStringLiteral("mmc/fwrev"), mmcRevSources);
-    const QString mmcHw = overview.value(QStringLiteral("mmc/hwrev"), mmcRevSources);
-    if (!mmcFw.isEmpty() || !mmcHw.isEmpty()) {
-        QStringList revParts;
-        if (!mmcFw.isEmpty()) revParts.append(tr("FW %1").arg(mmcFw));
-        if (!mmcHw.isEmpty()) revParts.append(tr("HW %1").arg(mmcHw));
+    QStringList revParts, mmcRevSources;
+    overview.appendParts(revParts, mmcRevSources, {
+        {"mmc/fwrev", QT_TRANSLATE_NOOP("Storage", "FW %1")},
+        {"mmc/hwrev", QT_TRANSLATE_NOOP("Storage", "HW %1")},
+    });
+    if (!revParts.isEmpty()) {
         idFields.append({tr("Firmware / Hardware rev"), revParts.join(QStringLiteral(" · ")), mmcRevSources.join('\n')});
     } else {
         fact(idFields, entity, "Firmware revision",
@@ -435,14 +453,12 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
 
     // MMC / SD / eMMC card metadata (manfid, oemid, OCR, manufacture date)
     QStringList cardParts, cardSources;
-    const QString mmcManf = overview.value(QStringLiteral("mmc/manfid"), cardSources);
-    const QString mmcOem = overview.value(QStringLiteral("mmc/oemid"), cardSources);
-    const QString mmcOcr = overview.value(QStringLiteral("mmc/ocr"), cardSources);
-    const QString mmcDate = overview.value(QStringLiteral("mmc/date"), cardSources);
-    if (!mmcManf.isEmpty()) cardParts.append(tr("Manf %1").arg(mmcManf));
-    if (!mmcOem.isEmpty()) cardParts.append(tr("OEM %1").arg(mmcOem));
-    if (!mmcOcr.isEmpty()) cardParts.append(tr("OCR %1").arg(mmcOcr));
-    if (!mmcDate.isEmpty()) cardParts.append(tr("Manufactured %1").arg(mmcDate));
+    overview.appendParts(cardParts, cardSources, {
+        {"mmc/manfid", QT_TRANSLATE_NOOP("Storage", "Manf %1")},
+        {"mmc/oemid", QT_TRANSLATE_NOOP("Storage", "OEM %1")},
+        {"mmc/ocr", QT_TRANSLATE_NOOP("Storage", "OCR %1")},
+        {"mmc/date", QT_TRANSLATE_NOOP("Storage", "Manufactured %1")},
+    });
     if (!cardParts.isEmpty())
         idFields.append({tr("Card metadata"), cardParts.join(QStringLiteral(" · ")), cardSources.join('\n')});
 
@@ -586,20 +602,20 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
     QStringList nvmeQParts, nvmeQTip, nvmeQSources;
     const QString qCount = overview.value(QStringLiteral("nvme/queue_count"), nvmeQSources);
     const QString sqSize = overview.value(QStringLiteral("nvme/sqsize"), nvmeQSources);
-    const QString nvmeState = overview.value(QStringLiteral("nvme/state"), nvmeQSources);
-    const QString nvmeAddr = overview.value(QStringLiteral("nvme/address"), nvmeQSources);
-    if (!qCount.isEmpty()) {
-        const qulonglong n = qCount.toULongLong();
-        nvmeQParts.append(n == 1 ? tr("1 I/O queue") : tr("%1 I/O queues").arg(QLocale().toString(n)));
-    }
-    if (!sqSize.isEmpty()) {
+    bool countOk = false, sizeOk = false;
+    const qulonglong count = qCount.toULongLong(&countOk);
+    const qulonglong size = sqSize.toULongLong(&sizeOk);
+    if (countOk)
+        nvmeQParts.append(count == 1 ? tr("1 I/O queue") : tr("%1 I/O queues").arg(QLocale().toString(count)));
+    if (sizeOk && size < std::numeric_limits<qulonglong>::max()) {
         // Linux NVMe sysfs sqsize is 0-based (entries = sqsize + 1).
-        const qulonglong depth = sqSize.toULongLong() + 1;
-        nvmeQParts.append(tr("Queue depth %1").arg(QLocale().toString(depth)));
+        nvmeQParts.append(tr("Queue depth %1").arg(QLocale().toString(size + 1)));
         nvmeQTip.append(tr("Reported sqsize: %1 (0-based)").arg(sqSize));
     }
-    if (!nvmeState.isEmpty()) nvmeQTip.append(tr("Controller state: %1").arg(nvmeState));
-    if (!nvmeAddr.isEmpty()) nvmeQTip.append(tr("Controller address: %1").arg(nvmeAddr));
+    overview.appendParts(nvmeQTip, nvmeQSources, {
+        {"nvme/state", QT_TRANSLATE_NOOP("Storage", "Controller state: %1")},
+        {"nvme/address", QT_TRANSLATE_NOOP("Storage", "Controller address: %1")},
+    });
     if (!nvmeQParts.isEmpty())
         ifaceFields.append({tr("NVMe queues"), nvmeQParts.join(QStringLiteral(" · ")), nvmeQSources.join('\n'), nvmeQTip.join('\n')});
 
@@ -685,10 +701,12 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
         capParts.append(tr("Atomic writes up to %1")
             .arg(QLocale().formattedDataSize(static_cast<qint64>(qMin<qulonglong>(atomicMax.toULongLong(), std::numeric_limits<qint64>::max())))));
     }
-    const QString nrReq = overview.value(QStringLiteral("queue/nr_requests"), capSources);
-    if (!nrReq.isEmpty()) capTip.append(tr("Block queue depth (nr_requests): %1").arg(QLocale().toString(nrReq.toULongLong())));
-    const QString maxKb = overview.value(QStringLiteral("queue/max_sectors_kb"), capSources);
-    if (!maxKb.isEmpty()) capTip.append(tr("Max I/O request size: %1 KiB").arg(QLocale().toString(maxKb.toULongLong())));
+    overview.appendParts(capTip, capSources, {
+        {"queue/nr_requests", QT_TRANSLATE_NOOP("Storage", "Block queue depth (nr_requests): %1"),
+         OverviewFields::Format::Unsigned},
+        {"queue/max_sectors_kb", QT_TRANSLATE_NOOP("Storage", "Max I/O request size: %1 KiB"),
+         OverviewFields::Format::Unsigned},
+    });
 
     if (!capParts.isEmpty())
         capFields.append({tr("Capabilities"), capParts.join(QStringLiteral(" · ")), capSources.join('\n'), capTip.join('\n')});
