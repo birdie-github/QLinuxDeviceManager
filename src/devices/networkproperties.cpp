@@ -18,6 +18,7 @@
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <utility>
 
 namespace {
 Attribute failure(int error)
@@ -214,8 +215,12 @@ NetworkProperties networkInterface(int fd, const QString &path, const QString &n
 Attribute collectNetworkInterfaces(int fd, const Device &device, CollectionPurpose purpose,
                                    QVector<NetworkProperties> &interfaces)
 {
+    auto *thread = QThread::currentThread();
+    if (thread->isInterruptionRequested()) return PropertyRead::failure(ECANCELED);
     if (device.subsystem == "net") {
-        interfaces.append(networkInterface(fd, device.path, device.sysname, purpose));
+        auto result = networkInterface(fd, device.path, device.sysname, purpose);
+        if (thread->isInterruptionRequested()) return PropertyRead::failure(ECANCELED);
+        interfaces.append(std::move(result));
         return PropertyRead::available(QString());
     }
     if (device.category != "network") return {};
@@ -226,8 +231,10 @@ Attribute collectNetworkInterfaces(int fd, const Device &device, CollectionPurpo
     const QString path = device.path + "/net";
     const DirectoryNames entries = boundedDirectoryNames(path, 256);
     if (entries.error) return PropertyRead::failure(entries.error);
+    QVector<NetworkProperties> discovered;
+    discovered.reserve(entries.names.size());
     for (const QString &name : entries.names) {
-        if (QThread::currentThread()->isInterruptionRequested()) break;
+        if (thread->isInterruptionRequested()) return PropertyRead::failure(ECANCELED);
         const QByteArray encoded = name.toUtf8();
         PropertyRead::Descriptor interface(openat(directory.fd, encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
         if (interface.fd < 0) {
@@ -237,8 +244,10 @@ Attribute collectNetworkInterfaces(int fd, const Device &device, CollectionPurpo
             unavailable.path = path + '/' + name;
             unavailable.addressState = unavailable.permanentAddress = unavailable.currentAddress
                 = unavailable.assignmentType = unavailable.linkType = unavailable.mtu = error;
-            interfaces.append(unavailable);
-        } else interfaces.append(networkInterface(interface.fd, path + '/' + name, name, purpose));
+            discovered.append(std::move(unavailable));
+        } else discovered.append(networkInterface(interface.fd, path + '/' + name, name, purpose));
     }
+    if (thread->isInterruptionRequested()) return PropertyRead::failure(ECANCELED);
+    interfaces = std::move(discovered);
     return PropertyRead::available(QString());
 }

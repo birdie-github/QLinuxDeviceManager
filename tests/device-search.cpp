@@ -5,6 +5,7 @@
 #include <QFile>
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include "devicefilter.h"
 #include "devicemodel.h"
 #include "resourceformat.h"
@@ -20,6 +21,7 @@
 #include <QPersistentModelIndex>
 #include <QLocale>
 #include <limits>
+#include <memory>
 #include <cerrno>
 
 static QString usbReportText(const UsbProperties &data, const Attribute &version, const Attribute &speed,
@@ -48,7 +50,7 @@ int main(int argc, char **argv)
         QTemporaryDir fixture;
         check(fixture.isValid(), "Create network fixture");
         if (fixture.isValid()) {
-            // Longer than IFNAMSIZ so both paths stop before socket access.
+            // An overlong name cannot identify a real network interface.
             Device device;
             device.category = "network";
             device.path = fixture.path();
@@ -78,6 +80,31 @@ int main(int argc, char **argv)
                       "Both purposes reject a stale incarnation before hardware queries");
             }
             if (fd >= 0) close(fd);
+
+            device.subsystem = "net";
+            device.path = fixture.filePath(base);
+            device.sysname = name;
+            check(QDir(device.path).mkdir("wireless"), "Mark the direct interface as wireless");
+            const int netFd = open(QFile::encodeName(device.path).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+            for (auto purpose : {CollectionPurpose::DeepSearch, CollectionPurpose::Properties}) {
+                QVector<NetworkProperties> interfaces;
+                const auto status = collectNetworkInterfaces(netFd, device, purpose, interfaces);
+                check(status.state == ReadState::Available && interfaces.size() == 1
+                      && interfaces.first().mtu.value == "1500" && !interfaces.first().ethernet.applicable
+                      && interfaces.first().wireless.applicable == (purpose == CollectionPurpose::Properties),
+                      "Only explicit properties attempt Wi-Fi details on a direct wireless interface");
+            }
+            Attribute cancelled;
+            QVector<NetworkProperties> partial;
+            std::unique_ptr<QThread> worker(QThread::create([&] {
+                QThread::currentThread()->requestInterruption();
+                cancelled = collectNetworkInterfaces(netFd, device, CollectionPurpose::DeepSearch, partial);
+            }));
+            worker->start();
+            worker->wait();
+            check(cancelled.error == ECANCELED && partial.isEmpty(),
+                  "Interrupted discovery publishes neither success nor partial interfaces");
+            if (netFd >= 0) close(netFd);
         }
     }
     {
@@ -294,6 +321,41 @@ int main(int argc, char **argv)
     check(!searchDocumentMatch(document, "0000000000000300").isEmpty(), "Address keeps padded hex representation");
     Device efi = device;
     efi.subsystem = "efivarfs";
+    {
+        QTemporaryDir root;
+        check(root.isValid(), "Create EFI snapshot fixture");
+        if (root.isValid()) {
+            Device variable;
+            variable.subsystem = "efivarfs";
+            variable.path = root.filePath("TestVariable");
+            QFile file(variable.path);
+            const QByteArray bytes(65537, 'x');
+            struct stat info {};
+            const bool ready = file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size()
+                && file.flush() && fchmod(file.handle(), 0644) == 0 && fstat(file.handle(), &info) == 0;
+            check(ready, "Write world-readable EFI fixture");
+            if (ready) {
+                variable.incarnation = QStringLiteral("%1:%2").arg(qulonglong(info.st_dev)).arg(qulonglong(info.st_ino));
+                for (auto purpose : {CollectionPurpose::DeepSearch, CollectionPurpose::Properties}) {
+                    const auto snapshot = collectDeviceProperties(variable, purpose);
+                    check(snapshot.state == ReadState::Available && snapshot.efiTruncated
+                          && snapshot.efiBytes == bytes.left(65536),
+                          "Both purposes bound EFI reads to 64 KiB");
+                }
+                check(fchmod(file.handle(), 0600) == 0, "Restrict EFI fixture permissions");
+                for (auto purpose : {CollectionPurpose::DeepSearch, CollectionPurpose::Properties}) {
+                    const auto denied = collectDeviceProperties(variable, purpose);
+                    check(denied.state == ReadState::PermissionDenied && denied.efiBytes.isEmpty(),
+                          "Both purposes enforce world readability even as root");
+                    Device replaced = variable;
+                    replaced.incarnation = "stale";
+                    const auto stale = collectDeviceProperties(replaced, purpose);
+                    check(stale.state == ReadState::Removed && stale.efiBytes.isEmpty(),
+                          "Both purposes reject a reused EFI path before reading");
+                }
+            }
+        }
+    }
     DeviceProperties efiProperties;
     efiProperties.device = efi;
     efiProperties.state = ReadState::Available;

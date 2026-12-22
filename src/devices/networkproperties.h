@@ -27,6 +27,6 @@ struct NetworkProperties {
 };
 
 QString formatNetworkAddressWithPrefix(const NetworkAddress &address);
-// Append to a fresh list using the borrowed device fd. Return discovery status.
+// Pass an empty list and a borrowed device fd. Discovery errors leave the list empty.
 Attribute collectNetworkInterfaces(int fd, const Device &device, CollectionPurpose purpose,
                                    QVector<NetworkProperties> &interfaces);
