@@ -20,6 +20,32 @@ QString tr(const char *text)
     return QCoreApplication::translate("PropertiesDialog", text);
 }
 
+// USB-IF base classes. Unknown classes still display their numeric code.
+constexpr TokenLabel kUsbClasses[] = {
+    {"0x00", QT_TRANSLATE_NOOP("PropertiesDialog", "Defined at interface level")},
+    {"0x01", QT_TRANSLATE_NOOP("PropertiesDialog", "Audio")},
+    {"0x02", QT_TRANSLATE_NOOP("PropertiesDialog", "Communications")},
+    {"0x03", QT_TRANSLATE_NOOP("PropertiesDialog", "Human interface device")},
+    {"0x05", QT_TRANSLATE_NOOP("PropertiesDialog", "Physical")},
+    {"0x06", QT_TRANSLATE_NOOP("PropertiesDialog", "Still imaging")},
+    {"0x07", QT_TRANSLATE_NOOP("PropertiesDialog", "Printer")},
+    {"0x08", QT_TRANSLATE_NOOP("PropertiesDialog", "Mass storage")},
+    {"0x09", QT_TRANSLATE_NOOP("PropertiesDialog", "Hub")},
+    {"0x0a", QT_TRANSLATE_NOOP("PropertiesDialog", "CDC data")},
+    {"0x0b", QT_TRANSLATE_NOOP("PropertiesDialog", "Smart card")},
+    {"0x0d", QT_TRANSLATE_NOOP("PropertiesDialog", "Content security")},
+    {"0x0e", QT_TRANSLATE_NOOP("PropertiesDialog", "Video")},
+    {"0x0f", QT_TRANSLATE_NOOP("PropertiesDialog", "Personal healthcare")},
+    {"0x10", QT_TRANSLATE_NOOP("PropertiesDialog", "Audio/Video")},
+    {"0x11", QT_TRANSLATE_NOOP("PropertiesDialog", "Billboard")},
+    {"0x12", QT_TRANSLATE_NOOP("PropertiesDialog", "USB Type-C Bridge")},
+    {"0xdc", QT_TRANSLATE_NOOP("PropertiesDialog", "Diagnostic")},
+    {"0xe0", QT_TRANSLATE_NOOP("PropertiesDialog", "Wireless controller")},
+    {"0xef", QT_TRANSLATE_NOOP("PropertiesDialog", "Miscellaneous")},
+    {"0xfe", QT_TRANSLATE_NOOP("PropertiesDialog", "Application-specific")},
+    {"0xff", QT_TRANSLATE_NOOP("PropertiesDialog", "Vendor-specific")},
+};
+
 QString hexByte(const Attribute &attr)
 {
     if (attr.state != ReadState::Available) return propertyReadValue(attr);
@@ -29,40 +55,12 @@ QString hexByte(const Attribute &attr)
     return QStringLiteral("0x%1").arg(code, 2, 16, QLatin1Char('0'));
 }
 
-// Standard USB-IF base class names; retain numeric codes for unfamiliar functions.
 QString usbClassText(const Attribute &attribute)
 {
-    if (attribute.state != ReadState::Available) return propertyReadValue(attribute);
-    bool ok = false;
-    const uint code = attribute.value.toUInt(&ok, 16);
-    if (!ok || code > 255) return propertyReadValue({ReadState::Error, {}, EINVAL});
-    QString name;
-    switch (code) {
-    case 0x00: name = tr("Defined at interface level"); break;
-    case 0x01: name = tr("Audio"); break;
-    case 0x02: name = tr("Communications"); break;
-    case 0x03: name = tr("Human interface device"); break;
-    case 0x05: name = tr("Physical"); break;
-    case 0x06: name = tr("Still imaging"); break;
-    case 0x07: name = tr("Printer"); break;
-    case 0x08: name = tr("Mass storage"); break;
-    case 0x09: name = tr("Hub"); break;
-    case 0x0a: name = tr("CDC data"); break;
-    case 0x0b: name = tr("Smart card"); break;
-    case 0x0d: name = tr("Content security"); break;
-    case 0x0e: name = tr("Video"); break;
-    case 0x0f: name = tr("Personal healthcare"); break;
-    case 0x10: name = tr("Audio/Video"); break;
-    case 0x11: name = tr("Billboard"); break;
-    case 0x12: name = tr("USB Type-C Bridge"); break;
-    case 0xdc: name = tr("Diagnostic"); break;
-    case 0xe0: name = tr("Wireless controller"); break;
-    case 0xef: name = tr("Miscellaneous"); break;
-    case 0xfe: name = tr("Application-specific"); break;
-    case 0xff: name = tr("Vendor-specific"); break;
-    }
-    const QString hex = QStringLiteral("0x%1").arg(code, 2, 16, QLatin1Char('0'));
-    return name.isEmpty() ? hex : tr("%1 (%2)").arg(name, hex);
+    const QString hex = hexByte(attribute);
+    if (attribute.state != ReadState::Available) return hex;
+    const QString label = DeviceReport::tokenLabel(kUsbClasses, hex);
+    return label == hex ? hex : tr("%1 (%2)").arg(label, hex);
 }
 
 QString formatCleanDecimal(double value, int maxDecimals = 2)
@@ -737,27 +735,34 @@ DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPro
         }
         configuration->field(tr("Active"), activeText, combineSources(cfgSources));
     }
-    if (data.values.contains(QStringLiteral("bDeviceClass"))) {
-        const Attribute cls = data.values.value(QStringLiteral("bDeviceClass"));
-        const Attribute sub = data.values.value(QStringLiteral("bDeviceSubClass"));
-        const Attribute proto = data.values.value(QStringLiteral("bDeviceProtocol"));
-        QString clsText = usbClassText(cls);
-        QStringList clsSources {source("bDeviceClass")};
-        const bool compositeDefault = cls.state == ReadState::Available && cls.value == QLatin1String("00")
-            && sub.state == ReadState::Available && sub.value == QLatin1String("00")
-            && proto.state == ReadState::Available && proto.value == QLatin1String("00");
-        if (!compositeDefault) {
+    const auto appendClass = [](auto *section, const QString &caption, const auto &values,
+                                const QString &path, const QString &prefix) {
+        const QString classKey = prefix + QStringLiteral("Class");
+        const QString subKey = prefix + QStringLiteral("SubClass");
+        const QString protocolKey = prefix + QStringLiteral("Protocol");
+        const auto cls = values.value(classKey);
+        const auto sub = values.value(subKey);
+        const auto protocol = values.value(protocolKey);
+        QString text = usbClassText(cls);
+        QStringList sources {path + '/' + classKey};
+        const auto zero = [](const Attribute &field) {
+            return field.state == ReadState::Available && field.value == QLatin1String("00");
+        };
+        // All-zero device descriptors delegate class identification to the interfaces.
+        if (prefix != QLatin1String("bDevice") || !zero(cls) || !zero(sub) || !zero(protocol)) {
             if (sub.state == ReadState::Available) {
-                clsText += tr(" · Subclass %1").arg(hexByte(sub));
-                clsSources.append(source("bDeviceSubClass"));
+                text += tr(" · Subclass %1").arg(hexByte(sub));
+                sources.append(path + '/' + subKey);
             }
-            if (proto.state == ReadState::Available) {
-                clsText += tr(" · Protocol %1").arg(hexByte(proto));
-                clsSources.append(source("bDeviceProtocol"));
+            if (protocol.state == ReadState::Available) {
+                text += tr(" · Protocol %1").arg(hexByte(protocol));
+                sources.append(path + '/' + protocolKey);
             }
         }
-        configuration->field(tr("Device class"), clsText, combineSources(clsSources));
-    }
+        section->field(caption, text, combineSources(sources));
+    };
+    if (data.values.contains(QStringLiteral("bDeviceClass")))
+        appendClass(configuration, tr("Device class"), data.values, devicePath, QStringLiteral("bDevice"));
 
     // 4. Interfaces (compact 3-row box per interface)
     if (data.interfaceState.state != ReadState::Available || data.interfaces.isEmpty()) {
@@ -771,20 +776,7 @@ DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPro
             form->field(tr("Status"), propertyReadValue(interface.values.value("state")), interface.path);
             continue;
         }
-        const Attribute cls = interface.values.value(QStringLiteral("bInterfaceClass"));
-        const Attribute sub = interface.values.value(QStringLiteral("bInterfaceSubClass"));
-        const Attribute proto = interface.values.value(QStringLiteral("bInterfaceProtocol"));
-        QString fnText = usbClassText(cls);
-        QStringList fnSources {interface.path + QStringLiteral("/bInterfaceClass")};
-        if (sub.state == ReadState::Available) {
-            fnText += tr(" · Subclass %1").arg(hexByte(sub));
-            fnSources.append(interface.path + QStringLiteral("/bInterfaceSubClass"));
-        }
-        if (proto.state == ReadState::Available) {
-            fnText += tr(" · Protocol %1").arg(hexByte(proto));
-            fnSources.append(interface.path + QStringLiteral("/bInterfaceProtocol"));
-        }
-        form->field(tr("Function"), fnText, combineSources(fnSources));
+        appendClass(form, tr("Function"), interface.values, interface.path, QStringLiteral("bInterface"));
 
         QStringList detParts, detSources;
         const Attribute num = interface.values.value(QStringLiteral("bInterfaceNumber"));

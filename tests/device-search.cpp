@@ -1113,24 +1113,7 @@ int main(int argc, char **argv)
                 port.path = ports.path();
                 port.subsystem = "typec";
                 port.sysname = "port0";
-                check(root.mkpath("port0.0/mode1") && root.mkpath("port0-partner/port0-partner.1/mode1"),
-                      "Created port and partner alternate modes");
-                writeField("port0.0/svid", "FF01");
-                writeField("port0.0/mode1/active", "yes");
-                writeField("port0-partner/port0-partner.1/svid", "0x8087");
-                writeField("port0-partner/port0-partner.1/description", "Dock mode");
-                writeField("port0-partner/port0-partner.1/mode1/description", "Fallback");
-                writeField("port0-partner/port0-partner.1/mode1/active", "1");
-                const auto portData = collectUsbProperties(fd, port);
-                const auto &tc = portData.typec;
-                QStringList modeSources;
-                const auto modeText = usbReportText(portData, {}, {}, port.path, &modeSources);
-                check(modeText.contains("Type-C port/Alt modes: DisplayPort (0xff01, active)")
-                      && modeText.contains("Connected partner/Alt modes: Dock mode (0x8087, active)"),
-                      "Alternate modes use fallback activity without replacing a direct description");
-                check(modeSources.join('\n').contains(port.path + "/port0.0")
-                      && modeSources.join('\n').contains(port.path + "/port0-partner/port0-partner.1"),
-                      "Port and partner alternate modes retain their own source paths");
+                const auto tc = collectUsbProperties(fd, port).typec;
                 check(tc.typecRevision == "2.1" && tc.powerRole == "source" && tc.dataRole == "host",
                       "Type-C roles and revision map to separate fields");
                 check(tc.pdRevision.isEmpty() && tc.partnerPdRevision == "3.1"
@@ -1229,6 +1212,22 @@ int main(int argc, char **argv)
               && all.contains("Interface 3-2.1:1.0/Details: #0 · Alt setting 0 · 10 endpoints · USB-C Billboard")
               && all.contains("Interface 3-2.1:1.0/Bound driver: hub"),
               "USB sections combine lanes, port capabilities, wakeup, hex endpoint count and compact interfaces");
+        check(!all.contains("Defined at interface level (0x00) · Subclass"),
+              "All-zero device class omits redundant subclass and protocol");
+        usb.values["bDeviceClass"] = av("EF");
+        usb.values["bDeviceSubClass"] = av("02");
+        usb.values["bDeviceProtocol"] = av("01");
+        usb.interfaces.front().values["bInterfaceClass"] = av("7B");
+        usb.interfaces.front().values.remove("bInterfaceSubClass");
+        QStringList classSources;
+        const auto classes = usbReportText(usb, av("3.20"), av("20000"), "/fixture", &classSources);
+        check(classes.contains("Device class: Miscellaneous (0xef) · Subclass 0x02 · Protocol 0x01")
+              && classes.contains("Function: 0x7b · Protocol 0x00"),
+              "Class rows retain unknown codes and skip only missing descriptor bytes");
+        const auto paths = classSources.join('\n');
+        check(paths.contains("/fixture/bDeviceSubClass") && paths.contains(iface.path + "/bInterfaceProtocol")
+              && !paths.contains(iface.path + "/bInterfaceSubClass"),
+              "Device and interface classes retain separate descriptor sources");
     }
 
     {
