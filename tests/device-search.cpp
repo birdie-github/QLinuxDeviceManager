@@ -1113,7 +1113,24 @@ int main(int argc, char **argv)
                 port.path = ports.path();
                 port.subsystem = "typec";
                 port.sysname = "port0";
-                const auto tc = collectUsbProperties(fd, port).typec;
+                check(root.mkpath("port0.0/mode1") && root.mkpath("port0-partner/port0-partner.1/mode1"),
+                      "Created port and partner alternate modes");
+                writeField("port0.0/svid", "FF01");
+                writeField("port0.0/mode1/active", "yes");
+                writeField("port0-partner/port0-partner.1/svid", "0x8087");
+                writeField("port0-partner/port0-partner.1/description", "Dock mode");
+                writeField("port0-partner/port0-partner.1/mode1/description", "Fallback");
+                writeField("port0-partner/port0-partner.1/mode1/active", "1");
+                const auto portData = collectUsbProperties(fd, port);
+                const auto &tc = portData.typec;
+                QStringList modeSources;
+                const auto modeText = usbReportText(portData, {}, {}, port.path, &modeSources);
+                check(modeText.contains("Type-C port/Alt modes: DisplayPort (0xff01, active)")
+                      && modeText.contains("Connected partner/Alt modes: Dock mode (0x8087, active)"),
+                      "Alternate modes use fallback activity without replacing a direct description");
+                check(modeSources.join('\n').contains(port.path + "/port0.0")
+                      && modeSources.join('\n').contains(port.path + "/port0-partner/port0-partner.1"),
+                      "Port and partner alternate modes retain their own source paths");
                 check(tc.typecRevision == "2.1" && tc.powerRole == "source" && tc.dataRole == "host",
                       "Type-C roles and revision map to separate fields");
                 check(tc.pdRevision.isEmpty() && tc.partnerPdRevision == "3.1"
