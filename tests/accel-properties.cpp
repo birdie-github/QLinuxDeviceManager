@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QLocale>
 #include <QTemporaryDir>
+#include <cerrno>
 #include <cstdio>
 #include <fcntl.h>
 #include <unistd.h>
@@ -44,14 +45,6 @@ int main(int argc, char **argv)
               && !DrmNodeInfo::acceptsName("accel0x", Kind::Compute)
               && !DrmNodeInfo::acceptsName("card0", Kind::Compute),
           "Compute discovery accepts only numbered accelerator nodes");
-
-    unsigned int maj = 0, min = 0;
-    check(DrmNodeInfo::parseDevNumbers(QStringLiteral("261:0"), maj, min) && maj == 261 && min == 0,
-          "DrmNodeInfo::parseDevNumbers parses valid MAJOR:MINOR");
-    check(!DrmNodeInfo::parseDevNumbers(QStringLiteral("261"), maj, min),
-          "DrmNodeInfo::parseDevNumbers rejects missing colon");
-    check(!DrmNodeInfo::parseDevNumbers(QStringLiteral("abc:0"), maj, min),
-          "DrmNodeInfo::parseDevNumbers rejects non-numeric input");
 
     check(formatIvpuApiVersion((3ULL << 16) | 27ULL) == QStringLiteral("3.27"),
           "formatIvpuApiVersion decodes major.minor");
@@ -157,6 +150,9 @@ int main(int argc, char **argv)
         check(fd >= 0, "Opened synthetic NPU sysfs directory");
         if (fd >= 0) {
             const AccelProperties props = collectAccelProperties(fd, d);
+            check(writeTextFile(root + "/accel/accel0/dev", "261:+0") &&
+                  collectAccelProperties(fd, d).ioctl.status.error == EPROTO,
+                  "Malformed device identity prevents the accelerator query");
             close(fd);
             check(props.applicable, "collectAccelProperties marks accel device applicable");
             check(props.nodes.size() == 1 && props.nodes[0].name == QStringLiteral("accel0")

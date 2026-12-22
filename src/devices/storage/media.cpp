@@ -13,7 +13,6 @@
 #include <linux/cdrom.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
-#include <sys/sysmacros.h>
 #include <unistd.h>
 
 namespace StorageInternal {
@@ -92,17 +91,13 @@ void collectOpticalAttrs(StorageEntity &entity, const QString &path, const QStri
     // O_NONBLOCK ensures empty trays never block or fail with ENOMEDIUM.
     if (purpose == CollectionPurpose::Properties && devName.startsWith(QLatin1String("/dev/"))
         && devNumber.state == ReadState::Available) {
-        const QStringList nums = devNumber.value.split(QLatin1Char(':'));
-        bool majOk = false, minOk = false;
-        const uint expectedMaj = nums.value(0).toUInt(&majOk);
-        const uint expectedMin = nums.value(1).toUInt(&minOk);
-        if (nums.size() == 2 && majOk && minOk) {
+        if (const auto expected = PropertyRead::deviceNumber(devNumber.value)) {
             const QByteArray encodedNode = QFile::encodeName(devName);
             PropertyRead::Descriptor node(open(encodedNode.constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW));
             if (node.fd >= 0) {
                 struct stat st{};
                 if (fstat(node.fd, &st) == 0 && S_ISBLK(st.st_mode)
-                    && major(st.st_rdev) == expectedMaj && minor(st.st_rdev) == expectedMin) {
+                    && st.st_rdev == *expected) {
                     const int res = ioctl(node.fd, CDROM_GET_CAPABILITY, 0);
                     if (res >= 0) {
                         caps = static_cast<quint32>(res);

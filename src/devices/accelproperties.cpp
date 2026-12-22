@@ -17,7 +17,6 @@
 #include <fcntl.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
-#include <sys/sysmacros.h>
 #include <unistd.h>
 
 #if __has_include(<drm/drm.h>)
@@ -256,8 +255,11 @@ void queryAccelDeviceNode(AccelProperties &result, const Device &device)
         return;
     }
     const AccelNodeInfo &primary = result.nodes.first();
-    unsigned int expectedMajor = 0, expectedMinor = 0;
-    const bool hasExpectedDev = DrmNodeInfo::parseDevNumbers(primary.devNumber, expectedMajor, expectedMinor);
+    const auto expected = deviceNumber(primary.devNumber);
+    if (!expected) {
+        result.ioctl.status = failure(primary.devNumber.isEmpty() ? ENODATA : EPROTO);
+        return;
+    }
 
     const QByteArray encoded = QFile::encodeName(primary.devNode);
     Descriptor nodeFd(open(encoded.constData(), O_RDONLY | O_CLOEXEC | O_NONBLOCK));
@@ -270,7 +272,7 @@ void queryAccelDeviceNode(AccelProperties &result, const Device &device)
         result.ioctl.status = failure(ENODEV);
         return;
     }
-    if (hasExpectedDev && (major(st.st_rdev) != expectedMajor || minor(st.st_rdev) != expectedMinor)) {
+    if (st.st_rdev != *expected) {
         result.ioctl.status = failure(EAGAIN);
         return;
     }

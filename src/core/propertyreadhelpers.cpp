@@ -1,9 +1,21 @@
 #include "propertyreadhelpers.h"
+#include "measurement.h"
+#include <sys/sysmacros.h>
 #include <QFileInfo>
 #include <QThread>
 #include <cerrno>
 
 namespace PropertyRead {
+std::optional<dev_t> deviceNumber(const QString &text)
+{
+    const auto colon = text.indexOf(':');
+    if (colon <= 0) return {};
+    const auto maj = Measurement::decimalText<uint>(text.left(colon));
+    const auto min = Measurement::decimalText<uint>(text.mid(colon + 1));
+    if (!maj || !min) return {};
+    return makedev(*maj, *min);
+}
+
 Attribute failure(int error)
 {
     Attribute a;

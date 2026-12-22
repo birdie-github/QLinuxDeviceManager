@@ -7,6 +7,7 @@
 #include <QTemporaryDir>
 #include <QThread>
 #include <cerrno>
+#include <sys/sysmacros.h>
 #include <cstdio>
 
 using namespace PropertyRead;
@@ -18,6 +19,10 @@ int main(int argc, char **argv)
     const auto check = [&](bool ok, const char *message) {
         if (!ok) { std::fprintf(stderr, "%s\n", message); ++failures; }
     };
+    check(deviceNumber("261:0") == makedev(261, 0) && deviceNumber("0:0") == makedev(0, 0),
+          "Device numbers retain zero components");
+    for (const char *bad : {"261", "abc:0", "1:2:3", "+1:2", "1: 2", ":0", "0:", "0:4294967296"})
+        check(!deviceNumber(bad), "Invalid device identity");
     QTemporaryDir root;
     if (!root.isValid()) return 1;
     auto directory = openDirectoryAt(AT_FDCWD, QFile::encodeName(root.path()).constData());

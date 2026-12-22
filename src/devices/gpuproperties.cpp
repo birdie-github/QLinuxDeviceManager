@@ -25,7 +25,6 @@
 #include <spawn.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
-#include <sys/sysmacros.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -520,8 +519,11 @@ QJsonObject queryVaapi(const QString &renderNode, const QString &renderDevNum)
         return out;
     }
 
-    unsigned int expectedMajor = 0, expectedMinor = 0;
-    const bool hasExpected = DrmNodeInfo::parseDevNumbers(renderDevNum, expectedMajor, expectedMinor);
+    const auto expected = deviceNumber(renderDevNum);
+    if (!expected) {
+        out[QStringLiteral("status")] = QStringLiteral("unavailable");
+        return out;
+    }
     const QByteArray encoded = QFile::encodeName(renderNode);
     Descriptor drmFd(open(encoded.constData(), O_RDWR | O_CLOEXEC));
     if (drmFd.fd < 0) drmFd.fd = open(encoded.constData(), O_RDONLY | O_CLOEXEC);
@@ -531,8 +533,7 @@ QJsonObject queryVaapi(const QString &renderNode, const QString &renderDevNum)
         return out;
     }
     struct stat st {};
-    if (fstat(drmFd.fd, &st) != 0 || !S_ISCHR(st.st_mode)
-        || (hasExpected && (major(st.st_rdev) != expectedMajor || minor(st.st_rdev) != expectedMinor))) {
+    if (fstat(drmFd.fd, &st) != 0 || !S_ISCHR(st.st_mode) || st.st_rdev != *expected) {
         out[QStringLiteral("status")] = QStringLiteral("device_mismatch");
         return out;
     }

@@ -2,9 +2,12 @@
 #include "commonproperties.h"
 #include "fileread.h"
 #include <initializer_list>
+#include <optional>
+#include <sys/types.h>
 
 namespace PropertyRead {
 inline constexpr int attributeLimit = 4096;
+std::optional<dev_t> deviceNumber(const QString &text);
 Attribute failure(int error);
 Attribute systemFailure(int error);
 inline Attribute available(const QString &value) { return {ReadState::Available, value, 0}; }

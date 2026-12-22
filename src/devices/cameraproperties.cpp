@@ -1,5 +1,5 @@
 #include "cameraproperties.h"
-#include "fileread.h"
+#include "propertyreadhelpers.h"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
@@ -428,12 +428,8 @@ QJsonObject queryDevice(int directory, const QString &path, const QString &node)
     const ssize_t length = read(devFile.fd, dev, 64);
     if (length <= 0 || length == 64)
         return failed(length < 0 ? errno : EPROTO);
-    const QStringList numbers = QString::fromLatin1(dev, static_cast<int>(length)).trimmed().split(':');
-    bool majorOk = false, minorOk = false;
-    const uint deviceMajor = numbers.value(0).toUInt(&majorOk),
-               deviceMinor = numbers.value(1).toUInt(&minorOk);
-    if (numbers.size() != 2 || !majorOk || !minorOk)
-        return failed(EPROTO);
+    const auto expected = PropertyRead::deviceNumber(QString::fromLatin1(dev, static_cast<int>(length)).trimmed());
+    if (!expected) return failed(EPROTO);
     const QByteArray name = QFile::encodeName(node);
     Descriptor device(open(name.constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW));
     if (device.fd < 0)
@@ -441,10 +437,9 @@ QJsonObject queryDevice(int directory, const QString &path, const QString &node)
     struct stat opened{};
     if (fstat(device.fd, &opened) != 0)
         return failed(errno);
-    if (!S_ISCHR(opened.st_mode) || major(opened.st_rdev) != deviceMajor ||
-        minor(opened.st_rdev) != deviceMinor)
+    if (!S_ISCHR(opened.st_mode) || opened.st_rdev != *expected)
         return failed(ENODEV);
-    const QString binding = QString("/sys/dev/char/%1:%2").arg(deviceMajor).arg(deviceMinor);
+    const QString binding = QString("/sys/dev/char/%1:%2").arg(major(*expected)).arg(minor(*expected));
     const auto sameDevice = [&] {
         const QByteArray sysPath = QFile::encodeName(path);
         struct stat current{}, nodeNow{};
