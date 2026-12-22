@@ -20,7 +20,7 @@ Always work from the latest `main`.
 | [003 — Acquisition and sources](#task-003) | 002 | Complete | 83fae5f · see notes |
 | [004 — Typed properties and measurements](#task-004) | 003 | Complete | 5bb29f8 · see notes |
 | [005 — Power supply reference collector](#task-005) | 004 | Complete | d7e3e91 · see notes |
-| [006 — Independent evaluation](#task-006) | 005 | Pending | |
+| [006 — Independent evaluation](#task-006) | 005 | Complete | 16cc1b1 · see notes |
 | [007 — Applicability and dispatch](#task-007) | 006 | Pending | |
 | [008 — Broader migration](#task-008) | 007 | Pending | |
 | [009 — Receiver integration](#task-009) | 008 | Pending | |
@@ -378,3 +378,26 @@ Check Battery status, retention, thresholds, signed readings, tooltips and
 copy order, AC online/offline and USB-C PD selection, ranges and input limits.
 Reload after connection changes. For 006 review the cost of eager source
 strings and repeated value parsing in combined fields.
+
+**006** — Compared ad9b8b3 and 005. Ordered reads and consistency checks
+remain unchanged. Definitions remove positional flags and repeated scaling.
+Keep family logic for combined fields, positive-only limit annotations,
+capacity pairing and zero policies. Readings now parse once and retain one
+optional integer per temporary. Flat lookup skips paths for omitted fields.
+Partial capacity hints now name only displayed inputs. A valid manufacturer
+or model no longer hides an error reading the other. Formatting is private
+to the report layer. Using the 005 accounting, 739 implementation lines +
+83 family header lines + 205 shared measurement lines + 3 common reader
+lines = 1030 vs 1008 at baseline. The gain is reuse and consistency.
+No timing or allocation benchmark.
+
+For 007 compare the power subsystem guard with snapshot applicability.
+Keep failure pages and multiple storage tabs. For 008 see guide section 10
+for NPU and storage parser candidates, idle zero, source fallback and checked
+unsigned sector scaling. Keep ioctl and service logic local. For 009 retain
+storage's explicit copy sources and native search boundary. Power hints stay
+local. Reviewed callers, CMake lists, whitespace and fixture changes. Focused
+lupdate 5.15.15 matched all 125 PropertiesDialog strings. No local build
+or runtime tests. Verify Qt 6 extraction and run power-supply-properties.
+Check battery retention, identity, partial tooltips and copy, AC offline
+limits and USB-C voltage ranges, current limits and localized decimals.
