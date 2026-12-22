@@ -278,7 +278,11 @@ Required missing fields and visible failures retain their paths.
   covers the full unsigned range, including byte counts for formatMemorySize.
   Signed decimal permits one leading plus or minus. Unsigned accepts digits
   only. Both require ASCII, no whitespace after reader trimming, a successful
-  read and an in-range conversion. Bounds are inclusive.
+  read and an in-range conversion. Bounds are inclusive. Use `decimal<uint>(attr, 1)` for positive 32-bit
+  indices. For already isolated tokens use `decimalText<quint64>(text)`.
+  `scaledBytes(text, 1024)` returns optional unsigned bytes, rejecting zero
+  scale and multiplication overflow. Check read state before passing text.
+  Zero input is valid. CPU cache and MemTotal require positive results.
 - Definitions default to nonnegative qint64. Use signedRange for signed
   temperature, power or current, or Range{low, high} in raw units. Percent
   additionally requires 0–100. Zero::Valid is the default. Zero::Unavailable
@@ -303,7 +307,7 @@ Required missing fields and visible failures retain their paths.
 
 | Header or local implementation | Example and limits |
 | --- | --- |
-| devices/system/internal.h · SystemInternal | `number(attr, n)` requires available, convertible, nonnegative signed input. `unsignedDecimal(text, u)` accepts 1–20 ASCII digits and checks conversion overflow. Ignore outputs on failure. |
+| devices/system/internal.h · SystemInternal | `unsignedDecimal(text, u)` accepts 1–20 ASCII digits and checks conversion overflow. Ignore outputs on failure. |
 | core/commonproperties.h | `formatMemorySize(1536)` displays 1.5 KiB in the C locale. Binary units, localized rounding and one decimal for GiB. Retain raw bytes for arithmetic. |
 | devices/pcielinktext.h | `pcieLinkText(16.0, 8)` shows PCIe Gen 4 and lane count. Only unknown positive finite rates display GT/s. `pcieGenerationLabel(16.0)` identifies Gen 4. Unknown rates have no generation label. Signalling rate is not throughput. |
 | devices/powersupplyproperties.h | `formatUsbPowerType(raw)` and `formatChargeBehaviour(raw)` interpret selections. |

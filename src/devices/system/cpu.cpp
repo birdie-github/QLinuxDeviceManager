@@ -1,3 +1,4 @@
+#include "measurement.h"
 #include "internal.h"
 #include "directoryscan.h"
 
@@ -12,26 +13,15 @@
 namespace {
 using namespace SystemInternal;
 
-qulonglong readKhz(const QString &path)
+// These optional CPU fields use zero as the existing unreported sentinel.
+qulonglong readUnsigned(const QString &path, quint64 maximum = std::numeric_limits<quint64>::max())
 {
     const Attribute text = readText(path, 64);
-    qulonglong value = 0;
-    if (text.state == ReadState::Available && unsignedDecimal(text.value, value) && value <= 1000000000ULL)
-        return value;
-    return 0;
+    if (text.value.size() > 20) return 0;
+    return Measurement::decimal<quint64>(text, 0, maximum).value_or(0);
 }
 
-qulonglong readUnsigned(const QString &path, bool &ok)
-{
-    ok = false;
-    const Attribute text = readText(path, 64);
-    qulonglong value = 0;
-    if (text.state == ReadState::Available && unsignedDecimal(text.value, value)) {
-        ok = true;
-        return value;
-    }
-    return 0;
-}
+constexpr quint64 frequencyLimitKhz = 1000000000;
 } // namespace
 
 namespace SystemInternal {
@@ -68,8 +58,10 @@ void cpuTopology(SystemProperties &result)
             const Attribute package = readText(path + "physical_package_id");
             const Attribute core = readText(path + "core_id");
             const Attribute die = readText(path + "die_id");
-            qlonglong packageId, coreId, dieId;
-            if (!number(package, packageId) || !number(core, coreId)) {
+            const auto packageId = Measurement::decimal<qint64>(package, 0);
+            const auto coreId = Measurement::decimal<qint64>(core, 0);
+            const auto dieId = Measurement::decimal<qint64>(die, 0);
+            if (!packageId || !coreId) {
                 topologyError = package.state != ReadState::Available ? package
                     : core.state != ReadState::Available ? core : systemFailure(ENODATA);
                 topologyComplete = false;
@@ -80,19 +72,18 @@ void cpuTopology(SystemProperties &result)
                 topologyComplete = false;
                 break;
             }
-            packages.insert(QString::number(packageId));
-            const QString coreIdentity = QStringLiteral("%1:%2:%3").arg(packageId)
-                .arg(number(die, dieId) ? QString::number(dieId) : QStringLiteral("unknown"))
-                .arg(coreId);
+            packages.insert(QString::number(*packageId));
+            const QString coreIdentity = QStringLiteral("%1:%2:%3").arg(*packageId)
+                .arg(dieId ? QString::number(*dieId) : QStringLiteral("unknown"))
+                .arg(*coreId);
             cores.insert(coreIdentity);
             if (active.contains(cpu)) {
                 Attribute maximum = readText(base + QStringLiteral("/cpu%1/cpufreq/cpuinfo_max_freq").arg(cpu));
-                qulonglong khz = 0;
                 if (maximum.state == ReadState::Available
-                    && (!unsignedDecimal(maximum.value, khz) || khz == 0 || khz > 1000000000))
+                    && (maximum.value.size() > 20 || !Measurement::decimal<quint64>(maximum, 1, frequencyLimitKhz)))
                     maximum = systemFailure(EINVAL);
                 const int kind = !haveKinds ? 0 : performance.contains(cpu) ? 1 : efficiency.contains(cpu) ? 2 : 0;
-                records.append({cpu, QString::number(packageId), coreIdentity, kind, maximum});
+                records.append({cpu, QString::number(*packageId), coreIdentity, kind, maximum});
             }
         }
     } else topologyError = result.values.value("logical");
@@ -127,16 +118,14 @@ void cpuTopology(SystemProperties &result)
             for (const Attribute &value : {level, type, size, sharing})
                 if (value.state != ReadState::Available) { cacheError = value; complete = false; break; }
             if (!complete) break;
-            qlonglong levelNumber;
+            const auto levelNumber = Measurement::decimal<qint64>(level, 1, 255);
             QSet<int> siblings;
             QString sizeText = size.value;
             qulonglong scale = 1;
             if (sizeText.endsWith('K')) { scale = 1024; sizeText.chop(1); }
             else if (sizeText.endsWith('M')) { scale = 1024 * 1024; sizeText.chop(1); }
-            bool ok = false;
-            const qulonglong amount = sizeText.toULongLong(&ok);
-            if (!number(level, levelNumber) || !levelNumber || levelNumber > 255 || !ok || !amount
-                || amount > std::numeric_limits<qulonglong>::max() / scale
+            const auto capacity = Measurement::scaledBytes(sizeText, scale);
+            if (!levelNumber || !capacity || !*capacity
                 || !parseCpuList(sharing.value, siblings) || !siblings.contains(cpu)
                 || (type.value != "Data" && type.value != "Instruction" && type.value != "Unified")) {
                 cacheError = systemFailure(EINVAL); complete = false; break;
@@ -145,9 +134,9 @@ void cpuTopology(SystemProperties &result)
             std::sort(sorted.begin(), sorted.end());
             QStringList ids;
             for (int id : sorted) ids.append(QString::number(id));
-            const QString kind = QStringLiteral("L%1 %2").arg(levelNumber).arg(type.value);
+            const QString kind = QStringLiteral("L%1 %2").arg(*levelNumber).arg(type.value);
             const QString key = kind + ':' + ids.join(',');
-            const qulonglong bytes = amount * scale;
+            const qulonglong bytes = *capacity;
             if (seen.contains(key)) {
                 if (seen.value(key) != bytes) { cacheError = systemFailure(EAGAIN); complete = false; break; }
             } else {
@@ -155,10 +144,9 @@ void cpuTopology(SystemProperties &result)
                 if (sharingEntries > 65536) { cacheError = systemFailure(EOVERFLOW); complete = false; break; }
                 seen.insert(key, bytes);
                 const auto geometry = [&](const char *name) -> qulonglong {
-                    qlonglong value = 0;
-                    return number(readText(prefix + QLatin1String(name), 64), value) ? value : 0;
+                    return Measurement::decimal<qint64>(readText(prefix + QLatin1String(name), 64), 0).value_or(0);
                 };
-                result.cpuCaches.append({static_cast<int>(levelNumber), type.value, bytes, siblings,
+                result.cpuCaches.append({static_cast<int>(*levelNumber), type.value, bytes, siblings,
                     geometry("coherency_line_size"), geometry("ways_of_associativity"), geometry("number_of_sets")});
                 auto &total = totals[kind];
                 if (bytes > static_cast<qulonglong>(std::numeric_limits<qlonglong>::max())
@@ -247,11 +235,11 @@ void collectCpuPower(SystemProperties &result)
             const QString dir = base + QStringLiteral("/cpu%1/cpufreq/").arg(cpu);
             const Attribute drv = readText(dir + "scaling_driver", 128);
             const Attribute gov = readText(dir + "scaling_governor", 128);
-            const qulonglong minKhz = readKhz(dir + "cpuinfo_min_freq");
-            const qulonglong baseKhz = readKhz(dir + "base_frequency");
-            const qulonglong maxKhz = readKhz(dir + "cpuinfo_max_freq");
-            const qulonglong policyMinKhz = readKhz(dir + "scaling_min_freq");
-            const qulonglong policyMaxKhz = readKhz(dir + "scaling_max_freq");
+            const qulonglong minKhz = readUnsigned(dir + "cpuinfo_min_freq", frequencyLimitKhz);
+            const qulonglong baseKhz = readUnsigned(dir + "base_frequency", frequencyLimitKhz);
+            const qulonglong maxKhz = readUnsigned(dir + "cpuinfo_max_freq", frequencyLimitKhz);
+            const qulonglong policyMinKhz = readUnsigned(dir + "scaling_min_freq", frequencyLimitKhz);
+            const qulonglong policyMaxKhz = readUnsigned(dir + "scaling_max_freq", frequencyLimitKhz);
             if (drv.state != ReadState::Available && gov.state != ReadState::Available && !maxKhz && !minKhz)
                 continue;
             g.cpus.insert(cpu);
@@ -301,26 +289,24 @@ void collectCpuPower(SystemProperties &result)
     for (int cpu : allOnline) {
         if (QThread::currentThread()->isInterruptionRequested()) return;
         const QString dir = base + QStringLiteral("/cpu%1/acpi_cppc/").arg(cpu);
-        bool okHighest = false;
-        const qulonglong highest = readUnsigned(dir + "highest_perf", okHighest);
-        if (!okHighest || !highest) continue;
+        const qulonglong highest = readUnsigned(dir + "highest_perf");
+        if (!highest) continue;
         power.cppc.present = true;
         power.cppc.highestPerfMin = power.cppc.highestPerfMin ? qMin(power.cppc.highestPerfMin, highest) : highest;
         power.cppc.highestPerfMax = qMax(power.cppc.highestPerfMax, highest);
         perfTiers[highest].insert(cpu);
-        bool ok = false;
-        const qulonglong lowFreq = readUnsigned(dir + "lowest_freq", ok);
-        if (ok && lowFreq) power.cppc.lowestFreqMhz = power.cppc.lowestFreqMhz ? qMin(power.cppc.lowestFreqMhz, lowFreq) : lowFreq;
-        const qulonglong nomFreq = readUnsigned(dir + "nominal_freq", ok);
-        if (ok && nomFreq) power.cppc.nominalFreqMhz = qMax(power.cppc.nominalFreqMhz, nomFreq);
-        const qulonglong lowPerf = readUnsigned(dir + "lowest_perf", ok);
-        if (ok && lowPerf) power.cppc.lowestPerf = power.cppc.lowestPerf ? qMin(power.cppc.lowestPerf, lowPerf) : lowPerf;
-        const qulonglong nlPerf = readUnsigned(dir + "lowest_nonlinear_perf", ok);
-        if (ok && nlPerf) power.cppc.lowestNonlinearPerf = power.cppc.lowestNonlinearPerf ? qMin(power.cppc.lowestNonlinearPerf, nlPerf) : nlPerf;
-        const qulonglong nomPerf = readUnsigned(dir + "nominal_perf", ok);
-        if (ok && nomPerf) power.cppc.nominalPerf = qMax(power.cppc.nominalPerf, nomPerf);
-        const qulonglong guarPerf = readUnsigned(dir + "guaranteed_perf", ok);
-        if (ok && guarPerf) power.cppc.guaranteedPerf = qMax(power.cppc.guaranteedPerf, guarPerf);
+        const qulonglong lowFreq = readUnsigned(dir + "lowest_freq");
+        if (lowFreq) power.cppc.lowestFreqMhz = power.cppc.lowestFreqMhz ? qMin(power.cppc.lowestFreqMhz, lowFreq) : lowFreq;
+        const qulonglong nomFreq = readUnsigned(dir + "nominal_freq");
+        if (nomFreq) power.cppc.nominalFreqMhz = qMax(power.cppc.nominalFreqMhz, nomFreq);
+        const qulonglong lowPerf = readUnsigned(dir + "lowest_perf");
+        if (lowPerf) power.cppc.lowestPerf = power.cppc.lowestPerf ? qMin(power.cppc.lowestPerf, lowPerf) : lowPerf;
+        const qulonglong nlPerf = readUnsigned(dir + "lowest_nonlinear_perf");
+        if (nlPerf) power.cppc.lowestNonlinearPerf = power.cppc.lowestNonlinearPerf ? qMin(power.cppc.lowestNonlinearPerf, nlPerf) : nlPerf;
+        const qulonglong nomPerf = readUnsigned(dir + "nominal_perf");
+        if (nomPerf) power.cppc.nominalPerf = qMax(power.cppc.nominalPerf, nomPerf);
+        const qulonglong guarPerf = readUnsigned(dir + "guaranteed_perf");
+        if (guarPerf) power.cppc.guaranteedPerf = qMax(power.cppc.guaranteedPerf, guarPerf);
     }
     if (power.cppc.present) {
         power.cppc.source = base + "/cpu*/acpi_cppc/{lowest_freq,nominal_freq,*_perf}";
@@ -355,9 +341,8 @@ void collectCpuPower(SystemProperties &result)
                 state.name = name.value;
                 const Attribute desc = readText(prefix + "desc", 256);
                 if (desc.state == ReadState::Available) state.description = desc.value;
-                bool ok = false;
-                state.latencyUs = readUnsigned(prefix + "latency", ok);
-                state.residencyUs = readUnsigned(prefix + "residency", ok);
+                state.latencyUs = readUnsigned(prefix + "latency");
+                state.residencyUs = readUnsigned(prefix + "residency");
                 const Attribute dis = readText(prefix + "disable", 16);
                 state.disabled = dis.state == ReadState::Available && dis.value == QLatin1String("1");
                 power.idle.states.append(std::move(state));
@@ -419,11 +404,9 @@ void collectNumaTopology(SystemProperties &result)
                 const int idx = line.indexOf(QLatin1String("MemTotal:"));
                 if (idx < 0) continue;
                 const QStringList parts = line.mid(idx + 9).simplified().split(' ');
-                qulonglong kib = 0;
-                if (parts.size() == 2 && parts.at(1) == QLatin1String("kB")
-                    && unsignedDecimal(parts.at(0), kib)
-                    && kib <= std::numeric_limits<qulonglong>::max() / 1024)
-                    node.memTotalBytes = kib * 1024;
+                if (parts.size() == 2 && parts.at(1) == QLatin1String("kB") && parts.first().size() <= 20)
+                    if (const auto bytes = Measurement::scaledBytes(parts.first(), 1024))
+                        node.memTotalBytes = *bytes;
                 break;
             }
         }

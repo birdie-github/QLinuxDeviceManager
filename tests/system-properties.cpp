@@ -1,3 +1,4 @@
+#include "measurement.h"
 #include "systemproperties.h"
 #include <QCoreApplication>
 #include <cstdio>
@@ -11,6 +12,11 @@ int main(int argc, char **argv)
     const auto check = [&](bool ok, const char *message) {
         if (!ok) { std::fprintf(stderr, "%s\n", message); ++failures; }
     };
+    using Measurement::scaledBytes;
+    check(scaledBytes("0", 512) == 0 && scaledBytes("1536", 1024) == 1572864
+          && scaledBytes("18014398509481983", 1024) == 18446744073709550592ULL
+          && !scaledBytes("18014398509481984", 1024) && !scaledBytes("+1", 1024)
+          && !scaledBytes("1", 0), "Checked unsigned byte scaling");
     check(parseOsName("PRETTY_NAME=\"Example Linux 2\"\n").value == "Example Linux 2", "Double quoted OS caption");
     check(parseOsName("PRETTY_NAME='Example $literal'\n").value == "Example $literal", "Single quotes preserve literal dollars");
     check(parseOsName("PRETTY_NAME=\"Escaped \\\"quote\\\" and \\$dollar\"\n").value == "Escaped \"quote\" and $dollar",

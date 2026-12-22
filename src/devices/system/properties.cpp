@@ -1,3 +1,4 @@
+#include "measurement.h"
 #include "internal.h"
 #include "sysfsselection.h"
 #include "cpumetadata.h"
@@ -10,7 +11,6 @@
 #include <cmath>
 #include <cstring>
 #include <fcntl.h>
-#include <limits>
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <unistd.h>
@@ -38,20 +38,13 @@ Attribute readText(const QString &path, int limit)
     return text.isEmpty() ? Attribute() : available(text);
 }
 
-bool number(const Attribute &value, qlonglong &result)
-{
-    bool ok = false;
-    result = value.value.toLongLong(&ok);
-    return value.state == ReadState::Available && ok && result >= 0;
-}
-
 bool unsignedDecimal(const QString &text, qulonglong &value)
 {
-    if (text.isEmpty() || text.size() > 20) return false;
-    for (QChar c : text) if (c < QLatin1Char('0') || c > QLatin1Char('9')) return false;
-    bool ok = false;
-    value = text.toULongLong(&ok);
-    return ok;
+    if (text.size() > 20) return false;
+    const auto parsed = Measurement::decimalText<quint64>(text);
+    if (!parsed) return false;
+    value = *parsed;
+    return true;
 }
 } // namespace SystemInternal
 
@@ -193,11 +186,9 @@ SystemProperties collectSystemProperties()
     for (const QString &line : memory.value.split('\n')) {
         if (!line.startsWith("MemTotal:")) continue;
         const QStringList parts = line.mid(9).simplified().split(' ');
-        bool ok = false;
-        const qulonglong kib = parts.value(0).toULongLong(&ok);
-        total = ok && kib && parts.size() == 2 && parts.at(1) == "kB"
-            && kib <= std::numeric_limits<qulonglong>::max() / 1024
-            ? available(QString::number(kib * 1024)) : systemFailure(EINVAL);
+        const auto bytes = Measurement::scaledBytes(parts.value(0), 1024);
+        total = bytes && *bytes && parts.size() == 2 && parts.at(1) == "kB"
+            ? available(QString::number(*bytes)) : systemFailure(EINVAL);
         break;
     }
     put(result, "memory", total, "/proc/meminfo: MemTotal; usable physical RAM, not installed DIMM capacity");

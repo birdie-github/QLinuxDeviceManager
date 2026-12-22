@@ -11,7 +11,6 @@ using PropertyRead::available;
 using PropertyRead::systemFailure;
 Attribute readSystemBytes(const QString &path, int limit, QByteArray &bytes);
 Attribute readText(const QString &path, int limit = 4096);
-bool number(const Attribute &value, qlonglong &result);
 bool unsignedDecimal(const QString &text, qulonglong &value);
 
 // Processor, power, vulnerabilities & NUMA (cpu.cpp)
