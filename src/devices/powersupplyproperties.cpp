@@ -183,19 +183,9 @@ BatteryProperties collectPowerSupplyProperties(int fd, const Device &device,
     return supply;
 }
 
-PowerSupplySelection parsePowerSupplySelection(const QString &raw)
+SysfsSelection parsePowerSupplySelection(const QString &raw)
 {
-    PowerSupplySelection result;
-    const QStringList tokens = raw.trimmed().split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    for (const QString &token : tokens) {
-        if (token.size() > 2 && token.startsWith(QLatin1Char('[')) && token.endsWith(QLatin1Char(']'))) {
-            const QString item = token.mid(1, token.size() - 2);
-            result.active = item;
-            result.supported.append(item);
-        } else {
-            result.supported.append(token);
-        }
-    }
+    auto result = SysfsSelection::parse(raw);
     if (result.active.isEmpty() && result.supported.size() == 1)
         result.active = result.supported.first();
     return result;

@@ -44,16 +44,25 @@ int main(int argc, char **argv)
 
     // 1. Bracketed sysfs selection parser (usb_type & charge_behaviour).
     {
-        const PowerSupplySelection pd = parsePowerSupplySelection(QStringLiteral("C [PD] PD_PPS\n"));
+        const auto pd = parsePowerSupplySelection(QStringLiteral("C [PD] PD_PPS\n"));
         check(pd.active == QStringLiteral("PD")
                   && pd.supported == QStringList({QStringLiteral("C"), QStringLiteral("PD"), QStringLiteral("PD_PPS")}),
               "Bracketed active usb_type token parsed");
 
-        const PowerSupplySelection single = parsePowerSupplySelection(QStringLiteral("DCP"));
+        const auto mixed = SysfsSelection::parse(QStringLiteral("  none\t[mq-deadline]\nkyber  "));
+        check(mixed.active == "mq-deadline" && mixed.supported == QStringList({"none", "mq-deadline", "kyber"}),
+              "Mixed whitespace preserves option order and bracketed selection");
+        check(SysfsSelection::parse("none").active.isEmpty(),
+              "A plain scheduler name has no explicit active marker");
+        check(SysfsSelection::parse("[a] [b]", SysfsSelection::Marker::First).active == "a"
+                  && SysfsSelection::parse("[a] [b]").active == "b",
+              "Multiple active markers follow the consumer's selection rule");
+
+        const auto single = parsePowerSupplySelection(QStringLiteral("DCP"));
         check(single.active == QStringLiteral("DCP") && single.supported == QStringList({QStringLiteral("DCP")}),
               "Single unbracketed token becomes active");
 
-        const PowerSupplySelection empty = parsePowerSupplySelection(QStringLiteral("   "));
+        const auto empty = parsePowerSupplySelection(QStringLiteral("   "));
         check(empty.active.isEmpty() && empty.supported.isEmpty(), "Whitespace-only selection yields empty");
     }
 

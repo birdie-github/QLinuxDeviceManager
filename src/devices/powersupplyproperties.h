@@ -1,6 +1,7 @@
 #pragma once
 
 #include "device.h"
+#include "sysfsselection.h"
 #include <QHash>
 #include <QLocale>
 #include <QString>
@@ -14,11 +15,6 @@ struct BatteryProperties {
     Attribute state;
 };
 
-struct PowerSupplySelection {
-    QString active;
-    QStringList supported;
-};
-
 // Worker-thread collector reading only unprivileged sysfs attributes from the
 // already-opened, instance-validated power_supply directory descriptor.
 BatteryProperties collectPowerSupplyProperties(int fd, const Device &device,
@@ -29,7 +25,7 @@ BatteryProperties collectPowerSupplyProperties(int fd, const Device &device,
 bool isPowerSupplyBattery(const BatteryProperties &data, const Device &device);
 
 // Pure parsing and formatting helpers for Linux power_supply sysfs values.
-PowerSupplySelection parsePowerSupplySelection(const QString &raw);
+SysfsSelection parsePowerSupplySelection(const QString &raw);
 QString formatPowerSupplyType(const QString &raw);
 QString formatUsbPowerType(const QString &raw);
 QString formatChargeBehaviour(const QString &raw);

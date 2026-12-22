@@ -1,3 +1,4 @@
+#include "sysfsselection.h"
 #include "reports/shared.h"
 #include "reports/tokenlabels.h"
 #include <QCoreApplication>
@@ -62,26 +63,6 @@ QString usbClassText(const Attribute &attribute)
     }
     const QString hex = QStringLiteral("0x%1").arg(code, 2, 16, QLatin1Char('0'));
     return name.isEmpty() ? hex : tr("%1 (%2)").arg(name, hex);
-}
-
-struct BracketedSelection {
-    QString active;
-    QStringList supported;
-};
-
-BracketedSelection parseBracketedList(const QString &raw)
-{
-    BracketedSelection result;
-    for (const QString &token : raw.split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
-        if (token.startsWith(QLatin1Char('[')) && token.endsWith(QLatin1Char(']')) && token.size() > 2) {
-            const QString clean = token.mid(1, token.size() - 2);
-            result.active = clean;
-            result.supported.append(clean);
-        } else {
-            result.supported.append(token);
-        }
-    }
-    return result;
 }
 
 QString formatCleanDecimal(double value, int maxDecimals = 2)
@@ -265,7 +246,7 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
     if (!tc.usbCapability.isEmpty() || !tc.physicalLocation.isEmpty()) {
         QStringList parts, sources;
         if (!tc.usbCapability.isEmpty()) {
-            const BracketedSelection cap = parseBracketedList(tc.usbCapability);
+            const auto cap = SysfsSelection::parse(tc.usbCapability);
             const QString active = !cap.active.isEmpty()
                 ? usbLabel(kUsbCapabilityTokenLabels, cap.active)
                 : (!cap.supported.isEmpty() ? usbLabel(kUsbCapabilityTokenLabels, cap.supported.last()) : tc.usbCapability);
@@ -288,7 +269,7 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
     if (!tc.powerRole.isEmpty() || !tc.powerOperationMode.isEmpty() || !tc.vconnSource.isEmpty()) {
         QStringList parts, sources;
         if (!tc.powerRole.isEmpty()) {
-            const BracketedSelection roles = parseBracketedList(tc.powerRole);
+            const auto roles = SysfsSelection::parse(tc.powerRole);
             const QString active = !roles.active.isEmpty() ? usbLabel(kRoleTokenLabels, roles.active) : tc.powerRole;
             parts.append(active);
             if (roles.supported.size() > 1)
@@ -313,7 +294,7 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
     if (!tc.dataRole.isEmpty() || !tc.orientation.isEmpty()) {
         QStringList parts, sources;
         if (!tc.dataRole.isEmpty()) {
-            const BracketedSelection roles = parseBracketedList(tc.dataRole);
+            const auto roles = SysfsSelection::parse(tc.dataRole);
             const QString active = !roles.active.isEmpty() ? usbLabel(kRoleTokenLabels, roles.active) : tc.dataRole;
             parts.append(active);
             if (roles.supported.size() > 1)

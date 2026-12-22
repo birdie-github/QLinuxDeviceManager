@@ -1,4 +1,5 @@
 #include "storagepresentation.h"
+#include "sysfsselection.h"
 #include "pcielinktext.h"
 #include "propertytext.h"
 #include "naturalsort.h"
@@ -290,22 +291,6 @@ QString normalizeTransportToken(const QString &raw)
         if (token.compare(QLatin1String(entry.token), Qt::CaseInsensitive) == 0)
             return QString::fromLatin1(entry.name);
     return token;
-}
-
-QString parseActiveScheduler(const QString &raw, QStringList &all)
-{
-    all.clear();
-    QString active;
-    for (const QString &tok : raw.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts)) {
-        if (tok.size() >= 3 && tok.startsWith(QLatin1Char('[')) && tok.endsWith(QLatin1Char(']'))) {
-            const QString clean = tok.mid(1, tok.size() - 2);
-            if (active.isEmpty()) active = clean;
-            if (!all.contains(clean)) all.append(clean);
-        } else if (!all.contains(tok)) {
-            all.append(tok);
-        }
-    }
-    return active;
 }
 
 const StorageField *findField(const StorageEntity &entity, const QString &id)
@@ -714,12 +699,12 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
     }
     const QString schedRaw = overview.value(QStringLiteral("queue/scheduler"), capSources);
     if (!schedRaw.isEmpty()) {
-        QStringList allSched;
-        const QString activeSched = parseActiveScheduler(schedRaw, allSched);
-        if (!activeSched.isEmpty()) {
-            capParts.append(tr("Scheduler: %1").arg(activeSched));
-            if (allSched.size() > 1)
-                capTip.append(tr("Available I/O schedulers: %1").arg(allSched.join(QStringLiteral(", "))));
+        auto sched = SysfsSelection::parse(schedRaw, SysfsSelection::Marker::First);
+        if (!sched.active.isEmpty()) {
+            capParts.append(tr("Scheduler: %1").arg(sched.active));
+            sched.supported.removeDuplicates();
+            if (sched.supported.size() > 1)
+                capTip.append(tr("Available I/O schedulers: %1").arg(sched.supported.join(QStringLiteral(", "))));
         }
     }
     const QString zoned = overview.value(QStringLiteral("queue/zoned"), capSources);
