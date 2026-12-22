@@ -61,6 +61,21 @@ Attribute readText(int directory, const char *name)
     if (bytes.size() > textLimit) return failure(EOVERFLOW);
     return available(QString::fromUtf8(bytes).trimmed());
 }
+QString readTextValue(int directory, const char *name)
+{
+    const Attribute attr = readText(directory, name);
+    return attr.state == ReadState::Available ? attr.value : QString();
+}
+void readFields(int directory, std::initializer_list<TextField<QString>> fields)
+{
+    for (const auto &field : fields)
+        field.destination = readTextValue(directory, field.name);
+}
+void readFields(int directory, std::initializer_list<TextField<Attribute>> fields, int openError)
+{
+    for (const auto &field : fields)
+        field.destination = openError ? failure(openError) : readText(directory, field.name);
+}
 Attribute linkTarget(int directory, const char *name)
 {
     char buffer[textLimit + 1];

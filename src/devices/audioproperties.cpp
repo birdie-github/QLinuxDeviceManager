@@ -325,15 +325,14 @@ void collectHdaCodecs(const Device &device, AudioProperties &result)
             result.codecStatus = PropertyRead::failure(errno);
             continue;
         }
-        const auto read = [&](const char *key) { return PropertyRead::readText(fd.fd, key); };
         HdaCodecIdentity codec;
         codec.node = name;
         codec.path = path;
-        codec.vendor = read("vendor_name");
-        codec.chip = read("chip_name");
-        codec.id = read("vendor_id");
-        codec.subsystemId = read("subsystem_id");
-        codec.revision = read("revision_id");
+        PropertyRead::readFields(fd.fd, {
+            {"vendor_name", codec.vendor}, {"chip_name", codec.chip},
+            {"vendor_id", codec.id}, {"subsystem_id", codec.subsystemId},
+            {"revision_id", codec.revision},
+        });
         struct stat opened {}, current {};
         if (fstat(fd.fd, &opened) != 0 || stat(encoded.constData(), &current) != 0
             || opened.st_dev != current.st_dev || opened.st_ino != current.st_ino

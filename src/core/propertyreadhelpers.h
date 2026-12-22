@@ -17,6 +17,16 @@ Attribute available(const QString &value);
 Attribute readText(int directory, const char *name);
 Attribute linkTarget(int directory, const char *name);
 
+// Attribute destinations keep read states. QString destinations collapse missing values to empty text.
+template<typename T>
+struct TextField {
+    const char *name;
+    T &destination;
+};
+QString readTextValue(int directory, const char *name);
+void readFields(int directory, std::initializer_list<TextField<QString>> fields);
+void readFields(int directory, std::initializer_list<TextField<Attribute>> fields, int openError = 0);
+
 // Optional metadata only. Required fields must preserve their read states.
 struct OptionalSysfs {
     enum class Kind { Text, LinkName };

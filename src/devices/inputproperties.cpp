@@ -53,21 +53,19 @@ InputProperties collectInputProperties(int fd, const Device &device)
     result.applicable = true;
 
     // Keep source paths and read states even for missing or empty attributes.
-    struct Field { const char *name; Attribute &value; };
-    const auto readFields = [&](const char *subdir, std::initializer_list<Field> fields) {
+    const auto readGroup = [&](const char *subdir, std::initializer_list<TextField<Attribute>> fields) {
         Descriptor child(subdir ? openat(fd, subdir, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW) : -1);
         const int error = subdir && child.fd < 0 ? errno : 0;
-        const int directory = subdir ? child.fd : fd;
+        readFields(subdir ? child.fd : fd, fields, error);
         const QString base = subdir ? device.path + '/' + QLatin1String(subdir) : device.path;
         for (const auto &field : fields) {
             const auto key = QString::fromLatin1(field.name);
-            field.value = error ? failure(error) : readText(directory, field.name);
             result.sources.insert(key, base + '/' + key);
         }
     };
-    readFields("id", {{"bustype", result.bustype}, {"vendor", result.vendor},
+    readGroup("id", {{"bustype", result.bustype}, {"vendor", result.vendor},
                       {"product", result.product}, {"version", result.version}});
-    readFields(nullptr, {{"phys", result.phys}, {"uniq", result.uniq}, {"properties", result.properties}});
+    readGroup(nullptr, {{"phys", result.phys}, {"uniq", result.uniq}, {"properties", result.properties}});
 
     static constexpr const char *kCapKeys[] = {"ev", "key", "rel", "abs", "msc", "led", "snd", "ff", "sw"};
     Descriptor capDir(openat(fd, "capabilities", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));

@@ -27,9 +27,8 @@ NetworkProperties networkInterface(int fd, const QString &path, const QString &n
     result.path = path;
     result.linkType = type;
     if (type.state != ReadState::Available) result.permanentAddress = type;
-    result.currentAddress = readText(fd, "address");
-    result.assignmentType = readText(fd, "addr_assign_type");
-    result.mtu = readText(fd, "mtu");
+    readFields(fd, {{"address", result.currentAddress}, {"addr_assign_type", result.assignmentType},
+                    {"mtu", result.mtu}});
     if (ethernetDetails && type.state == ReadState::Available && type.value == "1") {
         // ARPHRD_ETHER describes MAC framing and includes Wi-Fi. Check both
         // kernel wireless markers before issuing Ethernet-only ethtool queries.

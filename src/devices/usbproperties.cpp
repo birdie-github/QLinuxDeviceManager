@@ -7,29 +7,11 @@
 #include <algorithm>
 #include <cerrno>
 #include <fcntl.h>
-#include <initializer_list>
 #include <sys/stat.h>
 #include <unistd.h>
 
 namespace {
 using namespace PropertyRead;
-
-QString readTextValue(int directory, const char *name)
-{
-    const Attribute attr = readText(directory, name);
-    return attr.state == ReadState::Available ? attr.value : QString();
-}
-
-struct TextField {
-    const char *name;
-    QString &destination;
-};
-
-void readFields(int directory, std::initializer_list<TextField> fields)
-{
-    for (const auto &field : fields)
-        field.destination = readTextValue(directory, field.name);
-}
 
 QString readPdRevision(int directory, const char *name = "usb_power_delivery_revision")
 {

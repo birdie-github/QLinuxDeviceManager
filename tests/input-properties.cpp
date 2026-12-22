@@ -160,6 +160,8 @@ int main(int argc, char **argv)
                   "Collected bustype");
             check(props.vendor.value == QStringLiteral("06cb") && props.product.value == QStringLiteral("cfc6"),
                   "Collected vendor/product");
+            check(props.version.value == QStringLiteral("0100") && props.properties.value == QStringLiteral("5"),
+                  "Grouped reads preserve the ID version and root property bitmap");
             check(props.phys.value == QStringLiteral("i2c-SYNA3517:00"), "Collected phys");
             check(props.sources.value("vendor") == root + "/id/vendor"
                       && props.sources.value("phys") == root + "/phys"
