@@ -15,7 +15,7 @@ Always work from the latest `main`.
 
 | Task | Requires | Status | Handoff |
 | --- | --- | --- | --- |
-| [001 — Baseline and API inventory](#task-001) | — | Pending | |
+| [001 — Baseline and API inventory](#task-001) | — | Complete | [Guide](collector-and-receiver-api.md) · 6580351 · see notes |
 | [002 — Collection purposes](#task-002) | 001 | Pending | |
 | [003 — Acquisition and sources](#task-003) | 002 | Pending | |
 | [004 — Typed properties and measurements](#task-004) | 003 | Pending | |
@@ -318,3 +318,13 @@ pending your build and runtime verification.”
 
 Append concise task-numbered notes here when the table needs more space.
 Record only information needed by later tasks. Keep API details in the guide.
+
+**001** — Documentation only. Checked headers, callers, CMake source lists,
+fixture paths, guide links and diff whitespace. No build or GUI test needed.
+For 002 keep inventory and system snapshots separate from device requests.
+PropertiesReader uses the default true policy. DeepSearchWorker passes false
+but retains common data, resources, native storage, basic network discovery
+and the separate EFI path. Trace networkProperties and collectStorageProperties
+before changing the flag. Preserve explicit-only desktop queries, service and
+SMART restrictions, final identity checks, cancellation and cache invalidation.
+The TUI calls the common reader directly.
