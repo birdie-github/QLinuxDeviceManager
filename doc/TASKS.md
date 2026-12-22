@@ -22,7 +22,7 @@ Always work from the latest `main`.
 | [005 — Power supply reference collector](#task-005) | 004 | Complete | d7e3e91 · see notes |
 | [006 — Independent evaluation](#task-006) | 005 | Complete | 16cc1b1 · see notes |
 | [007 — Applicability and dispatch](#task-007) | 006 | Complete | 02ee754 · see notes |
-| [008 — Broader migration](#task-008) | 007 | Pending | |
+| [008 — Broader migration](#task-008) | 007 | Complete | 51b0433 through e16673a · see notes |
 | [009 — Receiver integration](#task-009) | 008 | Pending | |
 | [010 — Final audit and specification](#task-010) | 009 | Pending | |
 
@@ -415,3 +415,29 @@ Run device-search and power-supply-properties. Check USB network and storage
 tab order, failures, Reload and Copy All, EFI Value or Details, integrated
 GPU rendering and discrete PCIe sampling. Confirm Events and deep search
 after refresh. For 008 preserve the eligibility and purpose boundaries.
+
+**008** — Guide sections 5 and 10 record family decisions and exceptions.
+System and shared parsing 51b0433, storage fa6424a, accelerator clocks
+1653adb, network and PCIe ce6b59c, USB/audio/Bluetooth a9bdfd2, monitors
+9e9c3a7, node identity c0f66c3, resources c48df36 and input e16673a.
+Against 3f5c770, changed device files went from 11,008 to 10,840 lines,
+shared core from 200 to 230, total production 11,208 to 11,070.
+Nine fixture files went from 2,956 to 3,101. No new targets or probes.
+
+Checked diffs, callers, build lists and all 34 optional storage declarations
+against previous order, paths, IDs, labels and formats. lupdate 5.15.15
+found 1,843 strings versus 1,844. Only the redundant monitor size fallback
+was removed. Verify Qt 6 extraction. No local build or runtime tests.
+Run property-read, device-search, storage-media, system-properties,
+network-properties, device-resources, accel-properties, audio-properties,
+monitor-properties and the remaining family tests.
+
+1. Check GPU VA-API, NPU idle and clock hints, camera and optical metadata.
+   GPU and NPU node queries now require a valid sysfs device number.
+2. Check NVMe and partition capacities, sector sizes, queue depth, health,
+   tooltips, Copy All and deep search after refresh. Preserve explicit
+   storage copy and search boundaries in 009.
+3. Check Ethernet and Wi-Fi after reconnect, PCIe width and GPU actions,
+   CPU topology, cache and RAM, display diagonal, PPI and brightness.
+4. Check USB configuration and PD, ALSA rates, Bluetooth, input masks
+   and IRQs. Unsigned fields reject signs and internal whitespace.

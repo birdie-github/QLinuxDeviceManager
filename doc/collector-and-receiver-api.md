@@ -91,7 +91,12 @@ optional.read({{"control"}}, "power");
   SysfsSelection retains duplicates even with Marker::First. Its parseTokens overload accepts an already split list for callers with their own whitespace rules.
 - devices/drmnode.h · `DrmNodeInfo::read(fd, name, path, kind)` reads dev and
   uevent. First filter with `DrmNodeInfo::acceptsName(name, kind)`. The returned
-  node path can be a fallback. Verify device numbers before trusting a node.
+  node path can be a fallback. In core/propertyreadhelpers.h use
+  `auto expected = PropertyRead::deviceNumber(node.devNumber);` for trimmed
+  ASCII major:minor. Require a result, then compare `st.st_rdev == *expected`
+  and check the node type separately. Keep binding and removal checks local.
+  VA-API and accelerator queries require a verifiable number even if the
+  path exists. Camera and optical reads retain their separate open policies.
 - devices/deviceresources.h · `collectDeviceResources(fd, device)` retains issues
   alongside items. Use `resourceRows(resources)` from devices/resourceformat.h
   for display rows including errors, or `formatDeviceResource(item, pnpState)`
@@ -102,7 +107,9 @@ optional.read({{"control"}}, "power");
   at 64 KiB. Pass truncated to `efiSnapshotText(efi.status, efi.bytes, efi.truncated)`.
 - devices/inputproperties.h · `parseInputBitmask(raw, words, 32)` decodes
   kernel words. Only after success call `inputBitSet(words, bit, 32)` with
-  the same width. The default is native unsigned long width.
+  the same width. The default is `inputWordBits`, the native unsigned long width.
+  See addNames in devices/reports/input.cpp for single-list decoders and
+  the separate key and multi-touch paths for compound fields.
 - devices/systemproperties.h · `parseCpuList(text, cpus)` validates CPU
   ranges into a QSet of integers. `parseCpuInstructionSets(cpuinfo)` returns
   an Attribute. Feed these captured text, never translated labels.
@@ -312,30 +319,48 @@ Required missing fields and visible failures retain their paths.
 | devices/pcielinktext.h | `pcieLinkText(16.0, 8)` shows PCIe Gen 4 and lane count. Only unknown positive finite rates display GT/s. `pcieGenerationLabel(16.0)` identifies Gen 4. Unknown rates have no generation label. Signalling rate is not throughput. |
 | devices/powersupplyproperties.h | `formatUsbPowerType(raw)` and `formatChargeBehaviour(raw)` interpret selections. |
 | devices/reports/power.cpp · local | PowerBuilder::addVoltage combines typed values. addCapacityRows computes retention from matching positive raw readings. |
-| devices/reports/accel.cpp and network.cpp · local | Preserve MHz and Mbps respectively, e.g. `tr("%1 MHz").arg(locale.toString(curFreq))`. A zero clock can mean idle. No general frequency converter exists here. |
+| devices/reports/accel.cpp and network.cpp · local | Preserve MHz and Mbps respectively, e.g. `tr("%1 MHz").arg(locale.toString(current->value))`. A zero clock can mean idle. No general frequency converter exists here. |
 
 ### Where the power pattern fits
 
 Use a Definition for one signed integer with a fixed scale and a
 PropertiesDialog caption. Flat lookup assumes that the map key is also the
 file name. When only the numeric conversion matches, use decimal directly.
-For example, these are migration candidates, not changes to the collectors.
 
-- In devices/reports/accel.cpp, parse each candidate with
-  `Measurement::decimal<quint64>(attr)`. Try freq/current before npu_current_freq
-  and use the selected key in data.sources. A successful zero means idle
-  and must stop fallback. Keep the MHz range, ioctl fallback, vendor clocks
-  and node identity checks local. OptionalSysfs deliberately drops failures,
-  so a missing key here cannot establish ENOENT.
-- In devices/storage/topology.cpp, check the read state first, then use
-  `Measurement::decimal<quint64>(capacity, 0, std::numeric_limits<quint64>::max() / 512)`
-  before multiplying by 512. Preserve raw read failures and the existing
-  EOVERFLOW mapping for invalid available data. Retain the sector source,
-  Storage translation context, byte projection and separate copy policy.
-  Never narrow these unsigned quantities to fit a Reading.
+- In devices/reports/accel.cpp, `sample({"freq/current", "npu_current_freq"})`
+  selects the first valid unsigned reading with its source. Idle zero stops
+  fallback. Hardware ranges, configured limits and vendor clocks have different
+  conditions. Keep them explicit. OptionalSysfs omits failures, so absence here
+  cannot establish ENOENT.
+- In devices/storage/topology.cpp, check read status before
+  `Measurement::scaledBytes(capacity.value, 512)`. Missing and failed reads
+  retain their errors. Invalid available data becomes EOVERFLOW. Keep full
+  unsigned precision and the separate Storage translation and copy policies.
+- In devices/storage/internal.h, StorageInternal::optionalNative accepts
+  a directory, ID prefix and ordered NativeField list. For example,
+  `optionalNative(entity, ctrlDir, "nvme/", {{"sqsize", QT_TRANSLATE_NOOP("Storage", "NVMe submission queue size"), Format::Count}});`
+  yields ID nvme/sqsize and source ctrlDir/sqsize. An optional fourth member
+  overrides the ID suffix for aliases. The bounded path reader skips failed
+  or empty optional values. Use native or field for required evidence.
+- In devices/monitorproperties.h, `auto g = monitorGeometry(monitor);`
+  returns optional centimetre dimensions and a diagonal in inches. Check
+  `g && g->pixelsPerInch` separately before displaying density. Missing
+  modes leave the diagonal intact. No additional connector query is needed.
 
-Both paths currently use Qt unsigned conversion. Check acceptance of signs
-and whitespace against fixtures before switching to the stricter parser.
+### Family-specific interpretation
+
+| Family | Shared work and local boundaries |
+| --- | --- |
+| USB, Type-C and Thunderbolt | Use bounded decimal counts and unit-stripped PDO values. Keep configuration rechecks, alternate modes, selected roles, token tables and lane aggregation with USB. |
+| GPU and accelerators | Share node parsing and memory formatting. Preserve Vulkan helper isolation, VA-API status, driver ioctls and clock priorities. |
+| PCIe and resources | Parse link width once for the current report. Keep unknown width 255, integrated devices, capability bits, signalling rates and active sampling distinct. IRQ and DMA IDs retain a ten-digit limit. PnP zero is valid. MSI zero is invalid. |
+| Ethernet and Wi-Fi | Validate ifindex once before queries and recheck identity afterwards. Bound ethtool codes and speed, excluding the all-ones sentinel. Keep nl80211 channel rules, signed power, distinct bitrate scales, NetworkManager policy and Wake-on-LAN aliases local. |
+| Audio and Bluetooth | One PCM rate range covers HDA, hw_params and USB streams. Preserve ALSA grammar and pin grouping. Bound Bluetooth identifiers before company lookup or hex formatting. Keep BlueZ types, management masks and UUID registries local. |
+| Input and cameras | Reuse field reads, mask projection and node validation. Keep word ordering, key classification, V4L2 controls, fractions, formats, timeout and binding checks local. |
+| Displays and monitors | Share typed geometry and bounded brightness parsing. Keep EDID timing and color decoding separate from desktop-session identity. |
+| Storage | Share optional declarations, byte scaling, counters and queue validation. Preserve topology, mount ownership, optical fallback, service types, SMART units and explicit copy sources. NVMe wear can exceed 100 percent. |
+| System information | Share CPU bounds and checked cache, NUMA and memory scaling. Preserve topology consistency, CPPC sentinels, SMBIOS records, EDAC, firmware and platform bitmaps. |
+| Power, common properties, EFI and Events | Retain the reference power definitions and common reader. EFI has a separate snapshot and disclosure gate. Events is a history stream. Neither fits a flat measurement list. |
 
 ## 11. Sources and tooltips
 
