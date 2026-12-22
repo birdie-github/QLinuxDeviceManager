@@ -327,9 +327,11 @@ public:
         }
     }
 
+    const StorageField *find(const QString &id) const { return available.value(id, nullptr); }
+
     QString value(const QString &id, QStringList &sources) const
     {
-        const auto *field = available.value(id, nullptr);
+        const auto *field = find(id);
         if (!field) return {};
         if (!sources.contains(field->source)) sources.append(field->source);
         return field->value.value;
@@ -341,7 +343,51 @@ private:
     QHash<QString, const StorageField *> available;
 };
 
+struct MmcHealth {
+    StorageDisplayField summary;
+    QVector<StorageDisplayField> details;
+};
+
+MmcHealth mmcHealth(const OverviewFields &overview)
+{
+    static constexpr struct {
+        const char *key;
+        QString (*format)(const QString &);
+        const char *summary;
+        const char *caption;
+        const char *summaryTip;
+        const char *detailTip;
+    } readings[] = {
+        {"mmc/pre_eol_info", formatMmcPreEolInfo,
+         QT_TRANSLATE_NOOP("Storage", "Pre-EOL: %1"), QT_TRANSLATE_NOOP("Storage", "Pre-EOL status"),
+         QT_TRANSLATE_NOOP("Storage", "Raw pre_eol_info (EXT_CSD[267]): %1"),
+         QT_TRANSLATE_NOOP("Storage", "Raw EXT_CSD[267] value: %1 (Normal: <80% reserved blocks consumed)")},
+        {"mmc/life_time", formatMmcLifeTime,
+         QT_TRANSLATE_NOOP("Storage", "Life time: %1"), QT_TRANSLATE_NOOP("Storage", "Device life time"),
+         QT_TRANSLATE_NOOP("Storage", "Raw life_time (EXT_CSD[268..269]): %1"),
+         QT_TRANSLATE_NOOP("Storage", "Raw EXT_CSD[268..269] values: %1 (JEDEC JESD84-B51 estimate)")},
+    };
+    MmcHealth health;
+    QStringList parts, tips, sources;
+    for (const auto &reading : readings) {
+        const auto *field = overview.find(QLatin1String(reading.key));
+        if (!field) continue;
+        const QString &raw = field->value.value;
+        const QString value = reading.format(raw);
+        parts.append(tr(reading.summary).arg(value));
+        tips.append(tr(reading.summaryTip).arg(raw));
+        if (!sources.contains(field->source)) sources.append(field->source);
+        health.details.append({tr(reading.caption), value, field->source, tr(reading.detailTip).arg(raw)});
+    }
+    if (!parts.isEmpty()) {
+        tips.append(tr("JEDEC JESD84-B51 eMMC health estimate reported by card firmware."));
+        health.summary = {tr("eMMC health"), parts.join(QStringLiteral(" · ")), sources.join('\n'), tips.join('\n')};
+    }
+    return health;
+}
+
 void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFields &overview,
+                         const MmcHealth &mmc,
                          const QString &groupPrefix = QString())
 {
     const auto &entity = overview.entity;
@@ -534,23 +580,7 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
             ifaceFields.append({tr("Drive capabilities"), optDisplay.features, optSources.join('\n'), optTip});
     }
 
-    // eMMC health summary (EXT_CSD pre_eol_info & life_time)
-    QStringList mmcHealthParts, mmcHealthTip, mmcHealthSources;
-    const QString mmcPreEol = overview.value(QStringLiteral("mmc/pre_eol_info"), mmcHealthSources);
-    const QString mmcLife = overview.value(QStringLiteral("mmc/life_time"), mmcHealthSources);
-    if (!mmcPreEol.isEmpty()) {
-        mmcHealthParts.append(tr("Pre-EOL: %1").arg(formatMmcPreEolInfo(mmcPreEol)));
-        mmcHealthTip.append(tr("Raw pre_eol_info (EXT_CSD[267]): %1").arg(mmcPreEol));
-    }
-    if (!mmcLife.isEmpty()) {
-        mmcHealthParts.append(tr("Life time: %1").arg(formatMmcLifeTime(mmcLife)));
-        mmcHealthTip.append(tr("Raw life_time (EXT_CSD[268..269]): %1").arg(mmcLife));
-    }
-    if (!mmcHealthParts.isEmpty()) {
-        mmcHealthTip.append(tr("JEDEC JESD84-B51 eMMC health estimate reported by card firmware."));
-        ifaceFields.append({tr("eMMC health"), mmcHealthParts.join(QStringLiteral(" · ")),
-                            mmcHealthSources.join('\n'), mmcHealthTip.join('\n')});
-    }
+    if (!mmc.details.isEmpty()) ifaceFields.append(mmc.summary);
 
     // NVMe queues
     QStringList nvmeQParts, nvmeQTip, nvmeQSources;
@@ -717,8 +747,9 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
             selected.fields += entities.value(drive).fields;
     }
     const OverviewFields selectedFields(selected);
+    const auto selectedMmc = mmcHealth(selectedFields);
     if (entities.contains(selectedPath)) {
-        buildOverviewGroups(result.overviewGroups, selectedFields);
+        buildOverviewGroups(result.overviewGroups, selectedFields, selectedMmc);
     } else {
         result.overviewGroups.append({tr("Storage"), {{tr("Storage snapshot"), tr("Unavailable"), selectedPath}}});
     }
@@ -739,8 +770,10 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
             result.health.append(row);
             if (selectedDrives.size() == 1 && selectedDrives.contains(entity.id))
                 result.preferredHealthDrive = entity.id;
-            if (selectedDrives.size() > 1 && selectedDrives.contains(entity.id))
-                buildOverviewGroups(result.overviewGroups, OverviewFields(entity), row.name);
+            if (selectedDrives.size() > 1 && selectedDrives.contains(entity.id)) {
+                const OverviewFields fields(entity);
+                buildOverviewGroups(result.overviewGroups, fields, mmcHealth(fields), row.name);
+            }
             continue;
         }
         // The selected NVMe controller is an overview, not another volume.
@@ -795,21 +828,9 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
         StorageDisplayRow row;
         row.id = selectedPath;
         row.name = entities.contains(selectedPath) ? name(entities.value(selectedPath)) : QFileInfo(selectedPath).fileName();
-        QStringList eolSources, lifeSources;
-        const QString preEol = selectedFields.value(QStringLiteral("mmc/pre_eol_info"), eolSources);
-        const QString life = selectedFields.value(QStringLiteral("mmc/life_time"), lifeSources);
-        if (!preEol.isEmpty() || !life.isEmpty()) {
+        if (!selectedMmc.details.isEmpty()) {
             row.kind = tr("eMMC health");
-            QVector<StorageDisplayField> mmcFields;
-            if (!preEol.isEmpty()) {
-                mmcFields.append({tr("Pre-EOL status"), formatMmcPreEolInfo(preEol), eolSources.join('\n'),
-                                  tr("Raw EXT_CSD[267] value: %1 (Normal: <80% reserved blocks consumed)").arg(preEol)});
-            }
-            if (!life.isEmpty()) {
-                mmcFields.append({tr("Device life time"), formatMmcLifeTime(life), lifeSources.join('\n'),
-                                  tr("Raw EXT_CSD[268..269] values: %1 (JEDEC JESD84-B51 estimate)").arg(life)});
-            }
-            row.healthGroups.append({tr("eMMC health (EXT_CSD)"), mmcFields});
+            row.healthGroups.append({tr("eMMC health (EXT_CSD)"), selectedMmc.details});
         } else {
             row.fields.append({tr("Cached health"), tr("Unavailable"), tr("No supported cached drive health in this snapshot")});
         }

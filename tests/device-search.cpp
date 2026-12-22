@@ -666,6 +666,29 @@ int main(int argc, char **argv)
     const auto sf = [](const QString &id, const QString &value, StorageField::Format format = StorageField::Format::Text) {
         return StorageField {id, "Fixture", {ReadState::Available, value, 0}, "fixture:" + id, format};
     };
+    {
+        StorageProperties card;
+        card.applicable = true;
+        const QString path = "/sys/devices/fixture/mmcblk0";
+        card.entities = {{path, {sf("DEVNAME", "/dev/mmcblk0"), sf("mmc/life_time", "0x02 0x03")}}};
+        const auto partial = storagePresentation(card, path);
+        check(partial.health.size() == 1 && partial.health.front().healthGroups.size() == 1
+              && partial.health.front().healthGroups.front().fields.size() == 1
+              && partial.health.front().healthGroups.front().fields.front().source == "fixture:mmc/life_time"
+              && !storageGroupsText(partial.overviewGroups).contains("Pre-EOL:"),
+              "A missing eMMC pre-EOL reading does not hide the available lifetime estimate");
+        card.entities.front().fields.append(sf("mmc/pre_eol_info", "0x01"));
+        const auto full = storagePresentation(card, path);
+        const auto summary = storageGroupsText(full.overviewGroups);
+        check(full.health.size() == 1 && full.health.front().healthGroups.size() == 1
+              && full.health.front().healthGroups.front().fields.size() == 2,
+              "Both eMMC readings populate the health report");
+        for (const auto &row : full.health)
+            for (const auto &group : row.healthGroups)
+                for (const auto &field : group.fields)
+                    check(!field.value.isEmpty() && summary.contains(field.value) && field.tooltip.contains("EXT_CSD"),
+                          "eMMC overview and health share formatted estimates and retain register details");
+    }
     StorageEntity nativeBlock {"/sys/devices/fixture/block/sda", {
         sf("DEVNAME", "/dev/sda"), sf("dev", "8:0"), sf("capacity", "1024", StorageField::Format::Bytes),
         sf("ID_FS_TYPE", "ext4"), sf("ID_FS_LABEL", "data"), sf("mounts", "/data")}};
