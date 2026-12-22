@@ -869,7 +869,9 @@ int main(int argc, char **argv)
             sf("queue/scheduler", "[none] mq-deadline kyber"),
             sf("removable", "0", StorageField::Format::Boolean),
             sf("ro", "0", StorageField::Format::Boolean),
-            sf("nsid", "1"), sf("eui", "002538b123456789"),
+            {"nsid", "Fixture", {}, "fixture:unavailable"},
+            sf("nsid", ""), sf("nsid", "1"), sf("eui", "002538b123456789"),
+            {"nsid", "Fixture", {ReadState::Available, "2", 0}, "fixture:later"},
             sf("native-transport", "NVMe"),
             sf("nvme/pcie_cur_speed", "16.0 GT/s PCIe"), sf("nvme/pcie_cur_width", "4"),
             sf("nvme/queue_count", "17", StorageField::Format::Count),
@@ -894,6 +896,13 @@ int main(int argc, char **argv)
               && nvmeText.contains("Block capacity:") && !nvmeText.contains("Drive capacity:")
               && nvmeText.contains("TRIM / Discard supported · Write-back cache · Scheduler: none"),
               "Grouped NVMe overview formats link, queues, capabilities and omits identical Drive capacity");
+
+        bool identifierSources = false;
+        for (const auto &group : nvmeRep.overviewGroups)
+            for (const auto &field : group.fields)
+                if (field.label == "Identifiers")
+                    identifierSources = field.source == "fixture:nsid\nfixture:eui";
+        check(identifierSources, "Duplicate IDs keep only the first available value's source in lookup order");
 
         const auto nvmeWithSpeed = [&](const QString &speed) {
             auto snapshot = nvmeProp;
