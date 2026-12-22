@@ -104,15 +104,23 @@ constexpr TokenLabel kPowerOpModeLabels[] = {
     {"default", QT_TRANSLATE_NOOP("PropertiesDialog", "Default USB power")},
 };
 
+constexpr TokenLabel kAltModeLabels[] = {
+    {"0xff01", QT_TRANSLATE_NOOP("PropertiesDialog", "DisplayPort")},
+    {"0x8087", QT_TRANSLATE_NOOP("PropertiesDialog", "Thunderbolt")},
+    {"0xff00", QT_TRANSLATE_NOOP("PropertiesDialog", "USB-IF")},
+};
+
 QString formatAltMode(const UsbTypeCAltMode &mode)
 {
     QString svidHex = mode.svid.toLower();
     if (!svidHex.startsWith(QLatin1String("0x"))) svidHex.prepend(QLatin1String("0x"));
     QString label = mode.description.trimmed();
     if (label.isEmpty()) {
-        if (svidHex == QLatin1String("0xff01")) label = tr("DisplayPort");
-        else if (svidHex == QLatin1String("0x8087")) label = tr("Thunderbolt");
-        else if (svidHex == QLatin1String("0xff00")) label = tr("USB-IF");
+        for (const auto &entry : kAltModeLabels) {
+            if (svidHex != QLatin1String(entry.token)) continue;
+            label = tr(entry.label);
+            break;
+        }
     }
     if (!label.isEmpty()) {
         return mode.active
@@ -316,14 +324,16 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
         if (!parts.isEmpty())
             port->field(tr("Data role"), parts.join(QStringLiteral(" · ")), combineSources(sources));
     }
-    if (!tc.portAltModes.isEmpty()) {
-        QStringList modes, sources;
-        for (const UsbTypeCAltMode &m : tc.portAltModes) {
-            modes.append(formatAltMode(m));
-            sources.append(source(m.name));
+    const auto appendAltModes = [](auto *section, const QVector<UsbTypeCAltMode> &modes, const QString &base) {
+        if (modes.isEmpty()) return;
+        QStringList labels, sources;
+        for (const auto &mode : modes) {
+            labels.append(formatAltMode(mode));
+            sources.append(base + QLatin1Char('/') + mode.name);
         }
-        port->field(tr("Alt modes"), modes.join(QStringLiteral(" · ")), combineSources(sources));
-    }
+        section->field(tr("Alt modes"), labels.join(QStringLiteral(" · ")), combineSources(sources));
+    };
+    appendAltModes(port, tc.portAltModes, devicePath);
     if (!tc.partnerPresent)
         port->field(tr("Partner"), tr("None connected"), devicePath);
 
@@ -363,14 +373,7 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
         }
         if (!tc.partnerAccessory.isEmpty() && tc.partnerAccessory.compare(QLatin1String("none"), Qt::CaseInsensitive) != 0)
             partner->field(tr("Accessory mode"), tc.partnerAccessory, pSource(QStringLiteral("accessory_mode")));
-        if (!tc.partnerAltModes.isEmpty()) {
-            QStringList modes, sources;
-            for (const UsbTypeCAltMode &m : tc.partnerAltModes) {
-                modes.append(formatAltMode(m));
-                sources.append(pSource(m.name));
-            }
-            partner->field(tr("Alt modes"), modes.join(QStringLiteral(" · ")), combineSources(sources));
-        }
+        appendAltModes(partner, tc.partnerAltModes, pBase);
         if (partner->items.isEmpty())
             partner->field(tr("Status"), tr("Connected"), pBase);
     }

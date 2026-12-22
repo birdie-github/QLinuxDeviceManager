@@ -40,7 +40,7 @@ QVector<UsbTypeCAltMode> readAltModes(int dirFd, const QString &dirPath, const Q
         if (svid.isEmpty()) continue;
         UsbTypeCAltMode mode;
         mode.name = name;
-        mode.svid = svid.toLower();
+        mode.svid = svid;
         mode.description = readTextValue(child.fd, "description");
         QString active = readTextValue(child.fd, "active");
         if (mode.description.isEmpty() || active.isEmpty()) {
