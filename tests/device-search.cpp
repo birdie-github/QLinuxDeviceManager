@@ -698,6 +698,22 @@ int main(int argc, char **argv)
     auto presented = storagePresentation(storage, nativeBlock.id);
     check(presented.volumes.size() == 1 && presented.volumes.front().name == "/dev/sda — data",
           "An exact native/service block mapping produces one recognizable volume");
+    check(presented.volumes.front().filesystem == "ext4" && presented.volumes.front().mounts == "/data",
+          "Summary keeps the native filesystem and mount when cached metadata disagrees");
+    {
+        StorageProperties fallback;
+        fallback.applicable = true;
+        fallback.entities = {{nativeBlock.id, {
+            sf("DEVNAME", "/dev/sda"), sf("ID_FS_LABEL", ""),
+            sf("org.freedesktop.UDisks2.Block/IdLabel", "Unavailable"),
+            sf("org.freedesktop.UDisks2.Block/IdType", "btrfs"),
+            sf("org.freedesktop.UDisks2.Partition/Size", "2048")}}};
+        const auto report = storagePresentation(fallback, nativeBlock.id);
+        check(report.volumes.size() == 1 && report.volumes.front().name == "/dev/sda — Unavailable"
+                  && report.volumes.front().filesystem == "btrfs" && report.volumes.front().capacity == "2048"
+                  && report.volumes.front().mounts == "Unavailable",
+              "Service aliases populate summaries and a literal Unavailable label remains visible");
+    }
     check(storageRowText(presented.volumes.front()).contains("Conflicting metadata:"),
           "Conflicting block content metadata remains explicit with both sources");
     check(presented.health.size() == 1 && presented.health.front().name.contains("/dev/sda")

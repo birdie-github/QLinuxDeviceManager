@@ -23,14 +23,6 @@ bool driveEntity(const StorageEntity &entity)
         if (field.id.startsWith("org.freedesktop.UDisks2.Drive/") || healthField(field)) return true;
     return false;
 }
-QString value(const StorageEntity &entity, const QStringList &keys)
-{
-    for (const QString &key : keys)
-        for (const StorageField &field : entity.fields)
-            if (field.id == key && field.value.state == ReadState::Available && !field.value.value.isEmpty())
-                return storageFieldValue(field);
-    return tr("Unavailable");
-}
 QString name(const StorageEntity &entity)
 {
     for (const QString &key : {QStringLiteral("DEVNAME"), QStringLiteral("dm/name"),
@@ -63,7 +55,7 @@ StorageDisplayField display(const StorageField &field)
 // Aliases describe the same fact on this exact block entity. Preserve all sources;
 // disagreeing available values are visible rather than silently overwritten.
 void fact(QVector<StorageDisplayField> &output, const StorageEntity &entity,
-          const char *caption, const QStringList &keys)
+          const char *caption, const QStringList &keys, QString *summary = nullptr)
 {
     QStringList values, sources;
     const StorageField *fallback = nullptr;
@@ -76,6 +68,8 @@ void fact(QVector<StorageDisplayField> &output, const StorageEntity &entity,
             if (!values.contains(text)) values.append(text);
         }
     }
+    // The summary follows alias priority. Details retain all conflicting values.
+    if (summary && !values.isEmpty()) *summary = values.first();
     if (!fallback) return;
     QString text = values.isEmpty() ? storageFieldValue(*fallback) : values.join("\n");
     if (values.size() > 1) text = tr("Conflicting metadata:") + '\n' + text;
@@ -747,27 +741,38 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
             if (controller) continue;
         }
         row.kind = kind(entity);
-        row.capacity = value(entity, {"capacity", "org.freedesktop.UDisks2.Partition/Size"});
-        row.filesystem = value(entity, {"ID_FS_TYPE", "org.freedesktop.UDisks2.Block/IdType"});
-        row.mounts = value(entity, {"mounts"});
-        const QString label = value(entity, {"ID_FS_LABEL", "org.freedesktop.UDisks2.Block/IdLabel"});
-        if (label != tr("Unavailable")) row.name += " — " + label;
-        const QVector<QPair<const char *, QStringList>> facts {
-            {"Block capacity", {"capacity", "org.freedesktop.UDisks2.Partition/Size"}},
-            {"Filesystem / content type", {"ID_FS_TYPE", "org.freedesktop.UDisks2.Block/IdType"}},
+        row.capacity = row.filesystem = row.mounts = tr("Unavailable");
+        QString label;
+        struct VolumeFact {
+            const char *caption;
+            QStringList keys;
+            QString *summary = nullptr;
+        };
+        const VolumeFact facts[] = {
+            {"Block capacity", {"capacity", "org.freedesktop.UDisks2.Partition/Size"}, &row.capacity},
+            {"Filesystem / content type", {"ID_FS_TYPE", "org.freedesktop.UDisks2.Block/IdType"}, &row.filesystem},
             {"Content usage", {"ID_FS_USAGE", "org.freedesktop.UDisks2.Block/IdUsage"}},
-            {"Filesystem / content label", {"ID_FS_LABEL", "org.freedesktop.UDisks2.Block/IdLabel"}},
+            {"Filesystem / content label", {"ID_FS_LABEL", "org.freedesktop.UDisks2.Block/IdLabel"}, &label},
             {"Filesystem / content UUID", {"ID_FS_UUID", "org.freedesktop.UDisks2.Block/IdUUID"}},
             {"Partition number", {"partition", "org.freedesktop.UDisks2.Partition/Number"}},
             {"Partition table type", {"ID_PART_TABLE_TYPE", "org.freedesktop.UDisks2.PartitionTable/Type"}}
         };
         QSet<QString> grouped;
         for (const auto &group : facts) {
-            fact(row.fields, entity, group.first, group.second);
-            for (const QString &key : group.second) grouped.insert(key);
+            fact(row.fields, entity, group.caption, group.keys, group.summary);
+            for (const QString &key : group.keys) grouped.insert(key);
         }
-        for (const StorageField &field : entity.fields)
-            if (!healthField(field) && !grouped.contains(field.id)) row.fields.append(display(field));
+        if (!label.isEmpty()) row.name += " — " + label;
+        bool haveMounts = false;
+        for (const StorageField &field : entity.fields) {
+            if (healthField(field) || grouped.contains(field.id)) continue;
+            row.fields.append(display(field));
+            if (!haveMounts && field.id == "mounts" && field.value.state == ReadState::Available
+                && !field.value.value.isEmpty()) {
+                row.mounts = row.fields.last().value;
+                haveMounts = true;
+            }
+        }
         for (const StorageLink &link : snapshot.links) {
             if (resolve(link.from) != entity.id || resolve(link.to) == entity.id) continue;
             const QString target = resolve(link.to);
