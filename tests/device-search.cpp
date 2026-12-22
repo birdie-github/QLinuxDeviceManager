@@ -1401,6 +1401,24 @@ int main(int argc, char **argv)
               && tbDevAll.contains("USB4 / Thunderbolt/Firmware: NVM 36.0")
               && tbDevAll.contains("Security and authorization/Status: Authorized (secure key) · Connected at boot"),
               "Attached Thunderbolt device sections compute total link speed, NVM, and secure authorization");
+
+        auto link = tbDevData;
+        link.thunderbolt.rxLanes.clear();
+        link.thunderbolt.txLanes = "1";
+        check(usbReportText(link, {}, {}, tbHost.path).contains("Link speed: RX 20 Gbps per lane · TX 20 Gbps (1 lane)"),
+              "Missing lane count stays distinct from a known single lane");
+        link.thunderbolt.rxLanes = "2";
+        link.thunderbolt.txSpeed = "10.0 Gb/s";
+        check(usbReportText(link, {}, {}, tbHost.path).contains("RX 40 Gbps (20 Gbps × 2 lanes) · TX 10 Gbps (1 lane)"),
+              "Asymmetric links use each direction's own rate and width");
+        link.thunderbolt.rxSpeed.clear();
+        link.thunderbolt.txSpeed = "800 Mb/s";
+        link.thunderbolt.txLanes = "2";
+        QStringList linkSources;
+        const auto txOnly = usbReportText(link, {}, {}, tbHost.path, &linkSources);
+        check(txOnly.contains("Link speed: TX 800 Mb/s") && !linkSources.join('\n').contains("/rx_lanes")
+              && linkSources.join('\n').contains("/tx_speed"),
+              "Unrecognized units remain raw and absent directions contribute no lane sources");
     }
     return failures ? 1 : 0;
 }

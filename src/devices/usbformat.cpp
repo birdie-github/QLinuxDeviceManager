@@ -185,28 +185,21 @@ constexpr TokenLabel kCablePlugTypeLabels[] = {
 
 QString formatThunderboltSpeed(const QString &speedStr, const QString &lanesStr)
 {
-    const QString trimmed = speedStr.trimmed();
-    if (trimmed.isEmpty()) return {};
-    // Kernel emits strings like "20.0 Gb/s" or "10.0 Gb/s".
-    QString numPart = trimmed;
-    const qsizetype space = numPart.indexOf(QLatin1Char(' '));
-    if (space > 0) numPart = numPart.left(space);
-    bool speedOk = false;
-    const double perLane = numPart.toDouble(&speedOk);
-    bool lanesOk = false;
-    const uint lanes = lanesStr.toUInt(&lanesOk);
-    if (speedOk && perLane > 0) {
-        if (lanesOk && lanes > 0) {
-            const double total = perLane * lanes;
-            return lanes == 1
-                ? tr("%1 Gbps (1 lane)").arg(formatCleanDecimal(total, 1))
-                : tr("%1 Gbps (%2 Gbps × %3 lanes)")
-                      .arg(formatCleanDecimal(total, 1), formatCleanDecimal(perLane, 1))
-                      .arg(lanes);
-        }
-        return tr("%1 Gbps").arg(formatCleanDecimal(perLane, 1));
-    }
-    return trimmed;
+    const QString speed = speedStr.trimmed();
+    // Only multiply rates with a recognized signalling unit.
+    if (!speed.endsWith(QLatin1String(" Gb/s")) && !speed.endsWith(QLatin1String(" Gbps")))
+        return speed;
+    bool ok = false;
+    const double perLane = speed.left(speed.lastIndexOf(QLatin1Char(' '))).toDouble(&ok);
+    if (!ok || !std::isfinite(perLane) || perLane <= 0) return speed;
+
+    const QString rate = QString::number(perLane, 'g', 12);
+    const uint lanes = lanesStr.toUInt(&ok);
+    if (!ok || !lanes) return tr("%1 Gbps per lane").arg(rate);
+    if (lanes == 1) return tr("%1 Gbps (1 lane)").arg(rate);
+    const double total = perLane * lanes;
+    if (!std::isfinite(total)) return speed;
+    return tr("%1 Gbps (%2 Gbps × %3 lanes)").arg(QString::number(total, 'g', 12), rate).arg(lanes);
 }
 
 constexpr TokenLabel kThunderboltSecurityLabels[] = {
@@ -457,20 +450,24 @@ void appendThunderboltSections(DeviceReport::Document &doc, const ThunderboltInf
         if (!parts.isEmpty())
             main->field(tr("Protocol"), parts.join(QStringLiteral(" · ")), combineSources(sources));
     }
-    if (!tb.rxSpeed.isEmpty() || !tb.txSpeed.isEmpty()) {
-        const QString rx = formatThunderboltSpeed(tb.rxSpeed, tb.rxLanes);
-        const QString tx = formatThunderboltSpeed(tb.txSpeed, tb.txLanes);
+    QStringList linkSources;
+    const auto direction = [&](const QString &speed, const QString &lanes, const QString &prefix) {
+        const QString text = formatThunderboltSpeed(speed, lanes);
+        if (!text.isEmpty()) {
+            linkSources.append(source(prefix + QStringLiteral("_speed")));
+            if (!lanes.trimmed().isEmpty()) linkSources.append(source(prefix + QStringLiteral("_lanes")));
+        }
+        return text;
+    };
+    const QString rx = direction(tb.rxSpeed, tb.rxLanes, QStringLiteral("rx"));
+    const QString tx = direction(tb.txSpeed, tb.txLanes, QStringLiteral("tx"));
+    if (!rx.isEmpty() || !tx.isEmpty()) {
         QString text;
-        if (!rx.isEmpty() && rx == tx) text = rx;
+        if (rx == tx) text = rx;
         else if (!rx.isEmpty() && !tx.isEmpty()) text = tr("RX %1 · TX %2").arg(rx, tx);
         else text = !rx.isEmpty() ? tr("RX %1").arg(rx) : tr("TX %1").arg(tx);
-        QStringList sources;
-        if (!tb.rxSpeed.isEmpty()) sources.append(source(QStringLiteral("rx_speed")));
-        if (!tb.txSpeed.isEmpty()) sources.append(source(QStringLiteral("tx_speed")));
-        if (!tb.rxLanes.isEmpty()) sources.append(source(QStringLiteral("rx_lanes")));
-        if (!tb.txLanes.isEmpty()) sources.append(source(QStringLiteral("tx_lanes")));
-        sources.append(tr("Kernel-reported link rate, not measured throughput."));
-        main->field(tr("Link speed"), text, combineSources(sources));
+        linkSources.append(tr("Kernel-reported link rate, not measured throughput."));
+        main->field(tr("Link speed"), text, combineSources(linkSources));
     }
     if (!tb.usb4Ports.isEmpty()) {
         QStringList portItems, sources;
