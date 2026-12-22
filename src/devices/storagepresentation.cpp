@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <limits>
 #include <initializer_list>
+#include <optional>
 
 namespace {
 QString tr(const char *text) { return QCoreApplication::translate("Storage", text); }
@@ -338,19 +339,31 @@ public:
         return field->value.value;
     }
 
+    std::optional<qulonglong> unsignedValue(const QString &id, QStringList &sources) const
+    {
+        const auto *field = find(id);
+        if (!field) return std::nullopt;
+        bool ok = false;
+        const auto number = field->value.value.toULongLong(&ok);
+        if (!ok) return std::nullopt;
+        if (!sources.contains(field->source)) sources.append(field->source);
+        return number;
+    }
+
     enum class Format { Text, Unsigned };
     struct Part { const char *key; const char *pattern; Format format = Format::Text; };
 
     void appendParts(QStringList &parts, QStringList &sources, std::initializer_list<Part> fields) const
     {
         for (const auto &part : fields) {
-            QString text = value(QLatin1String(part.key), sources);
-            if (text.isEmpty()) continue;
+            QString text;
             if (part.format == Format::Unsigned) {
-                bool ok = false;
-                const auto number = text.toULongLong(&ok);
-                if (!ok) continue;
-                text = QLocale().toString(number);
+                const auto number = unsignedValue(QLatin1String(part.key), sources);
+                if (!number) continue;
+                text = QLocale().toString(*number);
+            } else {
+                text = value(QLatin1String(part.key), sources);
+                if (text.isEmpty()) continue;
             }
             parts.append(tr(part.pattern).arg(text));
         }
@@ -361,6 +374,14 @@ public:
 private:
     QHash<QString, const StorageField *> available;
 };
+
+QString formatByteLimit(qulonglong bytes)
+{
+    const QLocale locale;
+    if (bytes > static_cast<qulonglong>(std::numeric_limits<qint64>::max()))
+        return tr("%1 B").arg(locale.toString(bytes));
+    return locale.formattedDataSize(static_cast<qint64>(bytes));
+}
 
 struct MmcHealth {
     StorageDisplayField summary;
@@ -659,17 +680,15 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
 
     // Block capabilities (TRIM / discard, write cache, I/O scheduler, zoned, atomic writes)
     QStringList capParts, capTip, capSources;
-    const QString discardMax = overview.value(QStringLiteral("queue/discard_max_bytes"), capSources);
-    const QString discardGran = overview.value(QStringLiteral("queue/discard_granularity"), capSources);
-    if (!discardMax.isEmpty()) {
-        const qulonglong maxB = discardMax.toULongLong();
-        if (maxB > 0) {
+    const auto discardMax = overview.unsignedValue(QStringLiteral("queue/discard_max_bytes"), capSources);
+    if (discardMax) {
+        if (*discardMax > 0) {
             capParts.append(tr("TRIM / Discard supported"));
-            QString dLine = tr("Discard max: %1")
-                .arg(QLocale().formattedDataSize(static_cast<qint64>(qMin<qulonglong>(maxB, std::numeric_limits<qint64>::max()))));
-            if (!discardGran.isEmpty() && discardGran.toULongLong() > 0)
-                dLine += tr(" · Granularity: %1 B").arg(QLocale().toString(discardGran.toULongLong()));
-            capTip.append(dLine);
+            QString line = tr("Discard max: %1").arg(formatByteLimit(*discardMax));
+            const auto granularity = overview.unsignedValue(QStringLiteral("queue/discard_granularity"), capSources);
+            if (granularity && *granularity > 0)
+                line += tr(" · Granularity: %1 B").arg(QLocale().toString(*granularity));
+            capTip.append(line);
         } else {
             capParts.append(tr("TRIM / Discard not supported"));
         }
@@ -696,11 +715,9 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
     const QString zoned = overview.value(QStringLiteral("queue/zoned"), capSources);
     if (!zoned.isEmpty() && zoned.compare(QLatin1String("none"), Qt::CaseInsensitive) != 0)
         capParts.append(tr("Zoned: %1").arg(zoned));
-    const QString atomicMax = overview.value(QStringLiteral("queue/atomic_write_max_bytes"), capSources);
-    if (!atomicMax.isEmpty() && atomicMax.toULongLong() > 0) {
-        capParts.append(tr("Atomic writes up to %1")
-            .arg(QLocale().formattedDataSize(static_cast<qint64>(qMin<qulonglong>(atomicMax.toULongLong(), std::numeric_limits<qint64>::max())))));
-    }
+    const auto atomicMax = overview.unsignedValue(QStringLiteral("queue/atomic_write_max_bytes"), capSources);
+    if (atomicMax && *atomicMax > 0)
+        capParts.append(tr("Atomic writes up to %1").arg(formatByteLimit(*atomicMax)));
     overview.appendParts(capTip, capSources, {
         {"queue/nr_requests", QT_TRANSLATE_NOOP("Storage", "Block queue depth (nr_requests): %1"),
          OverviewFields::Format::Unsigned},

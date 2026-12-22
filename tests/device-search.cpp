@@ -949,6 +949,30 @@ int main(int argc, char **argv)
                             && field.source == "fixture:nsid\nfixture:wwid\nfixture:eui\nfixture:nguid\nfixture:scsi/wwid";
             check(checkedIds, "Identifier priority and unique alternate values preserve all source paths");
         }
+        const auto capabilities = [&](const QString &discard, const QString &atomic) {
+            auto snapshot = nvmeProp;
+            auto &fields = snapshot.entities.front().fields;
+            for (auto &field : fields)
+                if (field.id == "queue/discard_max_bytes") field.value.value = discard;
+            fields.append(sf("queue/discard_granularity", "4096"));
+            fields.append(sf("queue/atomic_write_max_bytes", atomic));
+            const auto report = storagePresentation(snapshot, nvmeBlock.id);
+            for (const auto &group : report.overviewGroups)
+                for (const auto &field : group.fields)
+                    if (field.label == "Capabilities") return field;
+            return StorageDisplayField{};
+        };
+        const auto invalid = capabilities("invalid", "18446744073709551616");
+        check(invalid.value.contains("Write-back cache") && !invalid.value.contains("Discard")
+              && !invalid.value.contains("Atomic writes") && !invalid.source.contains("discard_"),
+              "Invalid byte limits do not imply zero or contribute unrelated sources");
+        const auto disabled = capabilities("0", "0");
+        check(disabled.value.contains("TRIM / Discard not supported") && !disabled.tooltip.contains("Granularity"),
+              "Explicit zero discard limit remains distinct from missing information");
+        const auto large = capabilities("8192", "18446744073709551615");
+        check(large.tooltip.contains("Granularity:") && large.value.contains("18446744073709551615 B"),
+              "Unsigned byte limits above the signed range retain their full value");
+
         const auto queueSummary = [&](const QString &count, const QString &size) {
             auto snapshot = nvmeProp;
             for (auto &field : snapshot.entities.front().fields) {
