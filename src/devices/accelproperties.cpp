@@ -46,34 +46,6 @@ bool isAccelNodeName(const QString &name)
     return true;
 }
 
-QString parseUeventValue(const QString &uevent, const QString &key)
-{
-    const QString prefix = key + QLatin1Char('=');
-    for (const QString &line : uevent.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
-        if (line.startsWith(prefix)) return line.mid(prefix.size()).trimmed();
-    }
-    return {};
-}
-
-AccelNodeInfo readAccelNode(int nodeFd, const QString &name, const QString &sysPath)
-{
-    AccelNodeInfo info;
-    info.name = name;
-    info.sysPath = sysPath;
-    const Attribute devAttr = readText(nodeFd, "dev");
-    if (devAttr.state == ReadState::Available) info.devNumber = devAttr.value;
-    const Attribute uevent = readText(nodeFd, "uevent");
-    if (uevent.state == ReadState::Available) {
-        const QString devName = parseUeventValue(uevent.value, QStringLiteral("DEVNAME"));
-        if (!devName.isEmpty() && !devName.contains(QStringLiteral(".."))
-            && !devName.startsWith(QLatin1Char('/'))) {
-            info.devNode = QStringLiteral("/dev/") + devName;
-        }
-    }
-    if (info.devNode.isEmpty()) info.devNode = QStringLiteral("/dev/accel/") + name;
-    return info;
-}
-
 void readSysfsHostAttributes(AccelProperties &result, int hostFd, const QString &hostPath)
 {
     const OptionalSysfs sys{hostFd, hostPath, result.sysfs, result.sources};
@@ -343,7 +315,7 @@ AccelProperties collectAccelProperties(int fd, const Device &device)
     result.applicable = true;
 
     if (device.subsystem == QLatin1String("accel")) {
-        result.nodes.append(readAccelNode(fd, device.sysname, device.path));
+        result.nodes.append(DrmNodeInfo::read(fd, device.sysname, device.path, DrmNodeInfo::Kind::Compute));
         Descriptor parentDir(openat(fd, "device", O_RDONLY | O_DIRECTORY | O_CLOEXEC));
         if (parentDir.fd >= 0) {
             const QString canonicalParent = QFileInfo(device.path + QStringLiteral("/device")).canonicalFilePath();
@@ -368,7 +340,8 @@ AccelProperties collectAccelProperties(int fd, const Device &device)
                     Descriptor nodeDir(openat(accelDir.fd, encoded.constData(),
                                               O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
                     if (nodeDir.fd >= 0)
-                        result.nodes.append(readAccelNode(nodeDir.fd, name, accelDirPath + QLatin1Char('/') + name));
+                        result.nodes.append(DrmNodeInfo::read(
+                            nodeDir.fd, name, accelDirPath + QLatin1Char('/') + name, DrmNodeInfo::Kind::Compute));
                 }
             }
         }

@@ -89,6 +89,24 @@ int main(int argc, char **argv)
     QTemporaryDir temp;
     check(temp.isValid(), "Temporary directory created");
     if (temp.isValid()) {
+        const int nodeFd = open(QFile::encodeName(temp.path()).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        check(nodeFd >= 0, "Opened synthetic DRM node");
+        if (nodeFd >= 0) {
+            const auto readNode = [&](const QString &name, DrmNodeInfo::Kind kind) {
+                return DrmNodeInfo::read(nodeFd, name, temp.path(), kind);
+            };
+            check(readNode("renderD128", DrmNodeInfo::Kind::Graphics).devNode == "/dev/dri/renderD128",
+                  "Missing uevent uses the graphics fallback");
+            const QString event = temp.path() + QStringLiteral("/uevent");
+            check(writeTextFile(event, "DEVNAME=../other\n")
+                      && readNode("accel0", DrmNodeInfo::Kind::Compute).devNode == "/dev/accel/accel0",
+                  "Invalid DEVNAME uses the compute fallback");
+            check(writeTextFile(event, "MAJOR=226\nDEVNAME=dri/custom\n")
+                      && readNode("card0", DrmNodeInfo::Kind::Graphics).devNode == "/dev/dri/custom",
+                  "Relative DEVNAME takes precedence over the fallback");
+            close(nodeFd);
+        }
+
         const QString root = temp.path() + QStringLiteral("/0000:00:0b.0");
         QDir().mkpath(root + QStringLiteral("/accel/accel0"));
         QDir().mkpath(root + QStringLiteral("/freq"));

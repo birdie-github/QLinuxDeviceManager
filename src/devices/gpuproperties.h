@@ -1,17 +1,13 @@
 #pragma once
 
 #include "device.h"
+#include "drmnode.h"
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
 #include <QVector>
 
-struct GpuDrmNode {
-    QString name;      // e.g. card0, renderD128
-    QString devNode;   // e.g. /dev/dri/renderD128
-    QString devNumber; // e.g. 226:128
-    QString sysPath;
-};
+using GpuDrmNode = DrmNodeInfo;
 
 struct GpuVaapiSummary {
     QStringList decodeCodecs;

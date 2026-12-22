@@ -72,15 +72,6 @@ bool parseDevNumbers(const QString &raw, unsigned int &majorOut, unsigned int &m
     return true;
 }
 
-QString parseUeventValue(const QString &uevent, const QString &key)
-{
-    const QString prefix = key + QLatin1Char('=');
-    for (const QString &line : uevent.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
-        if (line.startsWith(prefix)) return line.mid(prefix.size()).trimmed();
-    }
-    return {};
-}
-
 bool isDrmAdapterNode(const QString &name)
 {
     for (const QLatin1String prefix : {QLatin1String("card"), QLatin1String("renderD")}) {
@@ -766,20 +757,8 @@ GpuProperties collectGpuProperties(int fd, const Device &device)
                 Descriptor nodeDir(openat(drmDir.fd, encoded.constData(),
                                           O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
                 if (nodeDir.fd < 0) continue;
-                GpuDrmNode node;
-                node.name = name;
-                node.sysPath = drmDirPath + QLatin1Char('/') + name;
-                const Attribute devAttr = readText(nodeDir.fd, "dev");
-                if (devAttr.state == ReadState::Available) node.devNumber = devAttr.value;
-                const Attribute uevent = readText(nodeDir.fd, "uevent");
-                if (uevent.state == ReadState::Available) {
-                    const QString devName = parseUeventValue(uevent.value, QStringLiteral("DEVNAME"));
-                    if (!devName.isEmpty() && !devName.contains(QStringLiteral(".."))
-                        && !devName.startsWith(QLatin1Char('/'))) {
-                        node.devNode = QStringLiteral("/dev/") + devName;
-                    }
-                }
-                if (node.devNode.isEmpty()) node.devNode = QStringLiteral("/dev/dri/") + name;
+                auto node = DrmNodeInfo::read(nodeDir.fd, name, drmDirPath + QLatin1Char('/') + name,
+                                              DrmNodeInfo::Kind::Graphics);
                 if (name.startsWith(QLatin1String("renderD")) && renderNode.isEmpty()) {
                     renderNode = node.devNode;
                     renderDevNum = node.devNumber;

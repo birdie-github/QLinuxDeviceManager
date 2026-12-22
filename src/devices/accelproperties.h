@@ -1,17 +1,13 @@
 #pragma once
 
 #include "device.h"
+#include "drmnode.h"
 #include <QHash>
 #include <QString>
 #include <QStringList>
 #include <QVector>
 
-struct AccelNodeInfo {
-    QString name;      // e.g. accel0
-    QString devNode;   // e.g. /dev/accel/accel0
-    QString devNumber; // e.g. 261:0
-    QString sysPath;
-};
+using AccelNodeInfo = DrmNodeInfo;
 
 struct AccelSensorReading {
     QString label;
