@@ -1,11 +1,12 @@
 #include "displaybackend.h"
+#include "devicematch.h"
 #include "directoryscan.h"
 #include <cerrno>
 
 DisplayProperties collectDisplayProperties(const Device &device, const Attribute &connectionStatus)
 {
     DisplayProperties result;
-    if (device.subsystem != "drm" || !device.sysname.contains('-')) {
+    if (!DeviceMatch::connector(device)) {
         result.status.state = ReadState::NotApplicable;
         return result;
     }

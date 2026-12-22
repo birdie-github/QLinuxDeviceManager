@@ -1,4 +1,5 @@
 #include "deviceproperties.h"
+#include "devicematch.h"
 #include "efivalue.h"
 #include "commonpropertyreader.h"
 #include "propertyreadhelpers.h"
@@ -22,7 +23,7 @@ DeviceProperties collectDeviceProperties(const Device &device, CollectionPurpose
     DeviceProperties result;
     result.device = device;
     const Device &d = result.device;
-    if (d.subsystem == "efivarfs") {
+    if (DeviceMatch::efi(d)) {
         auto efi = readEfiSnapshot(d);
         if (!efi.instanceValidated) {
             result.state = efi.status.state;
@@ -36,44 +37,37 @@ DeviceProperties collectDeviceProperties(const Device &device, CollectionPurpose
         return result;
     }
     collectCommonDeviceProperties(result, [&](int fd, const QString &devnode) {
-        if (purpose == CollectionPurpose::Properties && !QThread::currentThread()->isInterruptionRequested())
+        const auto interrupted = [] { return QThread::currentThread()->isInterruptionRequested(); };
+        if (purpose == CollectionPurpose::Properties && !interrupted())
             result.pcie = collectPcieProperties(fd, d, result.values, result.sources);
-        if (!QThread::currentThread()->isInterruptionRequested()) result.resources = collectDeviceResources(fd, d);
-        if (!QThread::currentThread()->isInterruptionRequested())
+        if (!interrupted()) result.resources = collectDeviceResources(fd, d);
+        if (!interrupted())
             result.storage = collectStorageProperties(d, purpose);
-        if (!QThread::currentThread()->isInterruptionRequested())
+        if (!interrupted())
             result.networkState = collectNetworkInterfaces(fd, d, purpose, result.network);
 
         if (purpose != CollectionPurpose::Properties) return;
-        if (!QThread::currentThread()->isInterruptionRequested())
+        if (!interrupted())
             result.usb = collectUsbProperties(fd, d);
-        if (d.subsystem == "power_supply"
-            && !QThread::currentThread()->isInterruptionRequested())
+        if (DeviceMatch::power(d) && !interrupted())
             result.battery = collectPowerSupplyProperties(fd, d, result.values);
-        if (d.subsystem == "video4linux" && d.sysname.startsWith("video")
-            && !QThread::currentThread()->isInterruptionRequested())
+        if (DeviceMatch::videoNode(d) && !interrupted())
             result.camera = collectCameraProperties(fd, d, devnode);
         // Desktop-session queries belong to explicit properties requests.
-        if (d.subsystem == "drm" && d.sysname.contains('-')
-            && !QThread::currentThread()->isInterruptionRequested()) {
+        if (DeviceMatch::connector(d) && !interrupted()) {
             result.monitor = collectMonitorProperties(fd, d.path);
-            if (!QThread::currentThread()->isInterruptionRequested())
+            if (!interrupted())
                 result.display = collectDisplayProperties(d, readText(fd, "status"));
         }
-        if (d.subsystem == "bluetooth" && bluetoothControllerName(d.sysname)
-            && !QThread::currentThread()->isInterruptionRequested())
+        if (DeviceMatch::bluetooth(d) && !interrupted())
             result.bluetooth = collectBluetoothProperties(d);
-        if ((d.category == "audio" || d.subsystem == "sound" || d.subsystem == "hdaudio")
-            && !QThread::currentThread()->isInterruptionRequested())
+        if (DeviceMatch::audio(d) && !interrupted())
             result.audio = collectAudioProperties(d);
-        if (d.subsystem == "input" && d.sysname.startsWith("input")
-            && !QThread::currentThread()->isInterruptionRequested())
+        if (DeviceMatch::input(d) && !interrupted())
             result.input = collectInputProperties(fd, d);
-        if ((d.category == "accel" || d.subsystem == "accel")
-            && !QThread::currentThread()->isInterruptionRequested())
+        if (DeviceMatch::accelerator(d) && !interrupted())
             result.accel = collectAccelProperties(fd, d);
-        if (d.category == "display" && d.subsystem == "pci"
-            && !QThread::currentThread()->isInterruptionRequested())
+        if (DeviceMatch::gpu(d) && !interrupted())
             result.gpu = collectGpuProperties(fd, d);
     });
     if (result.state != ReadState::Available && result.bluetooth.applicable)

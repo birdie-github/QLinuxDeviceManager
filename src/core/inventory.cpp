@@ -1,4 +1,5 @@
 #include "inventory.h"
+#include "devicematch.h"
 #include "propertyreadhelpers.h"
 #include <QCoreApplication>
 #include "cpumetadata.h"
@@ -124,14 +125,14 @@ Inventory collectInventory(const std::function<bool()> &cancelled)
         QString attribute;
         if (d.subsystem == "input" || d.subsystem == "video4linux") attribute = "name";
         else if (d.subsystem == "sound" && d.sysname.startsWith("card")) attribute = "id";
-        else if (d.subsystem == "power_supply") attribute = "model_name";
+        else if (DeviceMatch::power(d)) attribute = "model_name";
         else if (d.subsystem == "nvme") attribute = "model";
         else if (d.subsystem == "usb" && d.devtype == "usb_device") attribute = "product";
         if (d.subsystem == "hdaudio") {
             d.attributes.insert("vendor_name", readAttribute(d.path + "/vendor_name"));
             d.attributes.insert("chip_name", readAttribute(d.path + "/chip_name"));
         }
-        if (d.subsystem == "power_supply") {
+        if (DeviceMatch::power(d)) {
             d.attributes.insert("type", readAttribute(d.path + "/type"));
             d.attributes.insert("manufacturer", readAttribute(d.path + "/manufacturer"));
         }
@@ -141,7 +142,7 @@ Inventory collectInventory(const std::function<bool()> &cancelled)
             d.attributes.insert("vendor_name", readAttribute(d.path + "/vendor_name"));
             d.attributes.insert("device_name", readAttribute(d.path + "/device_name"));
         }
-        if (d.subsystem == "drm" && d.sysname.contains('-')) {
+        if (DeviceMatch::connector(d)) {
             d.attributes.insert("status", readAttribute(d.path + "/status"));
             d.attributes.insert("enabled", readAttribute(d.path + "/enabled"));
         }

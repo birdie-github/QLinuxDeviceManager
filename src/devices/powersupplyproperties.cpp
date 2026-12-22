@@ -1,4 +1,5 @@
 #include "powersupplyproperties.h"
+#include "devicematch.h"
 #include "powerfields.h"
 #include "propertyreadhelpers.h"
 #include "reports/tokenlabels.h"
@@ -101,7 +102,7 @@ BatteryProperties collectPowerSupplyProperties(int fd, const Device &device,
                                                const QHash<QString, Attribute> &commonValues)
 {
     BatteryProperties supply;
-    if (device.subsystem != QLatin1String("power_supply") || fd < 0) return supply;
+    if (!DeviceMatch::power(device) || fd < 0) return supply;
 
     const auto commonOrRead = [&](const char *key) {
         const QString fullKey = QStringLiteral("sysfs/") + QLatin1String(key);

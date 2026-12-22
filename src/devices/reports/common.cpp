@@ -1,4 +1,5 @@
 #include "builders.h"
+#include "devicematch.h"
 #include "shared.h"
 #include "propertytext.h"
 
@@ -15,7 +16,7 @@ CommonReports commonReports(const DeviceProperties &snapshot, bool removed)
     details.advancedCaption = tr("Show &advanced properties");
     details.copySelected = tr("Copy selection");
     details.copyValue = tr("Copy value");
-    if (snapshot.device.subsystem == "efivarfs") details.preferredId = QStringLiteral("efi/hex");
+    if (DeviceMatch::efi(snapshot.device)) details.preferredId = QStringLiteral("efi/hex");
 
     for (const auto &entry : entries) {
         if (!isDetailsProperty(entry, snapshot.device)) continue;

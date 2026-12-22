@@ -69,7 +69,7 @@ add_library(qldm-core STATIC
     src/devices/system/cpu.cpp
     src/devices/system/memory.cpp
     src/devices/system/platform.cpp
-    src/devices/device.h src/devices/device.cpp
+    src/devices/device.h src/devices/device.cpp src/devices/devicematch.h
     src/devices/deviceevents.h src/devices/deviceevents.cpp
     src/devices/cpumetadata.h src/devices/cpumetadata.cpp
     src/devices/functionnames.h src/devices/functionnames.cpp
@@ -258,36 +258,11 @@ if(BUILD_TESTING)
     add_test(NAME device-resources COMMAND device-resources-test)
     if(GUI)
         add_executable(device-search-test tests/device-search.cpp
-            src/devices/devicesearch.cpp src/devices/devicesearch.h
-            src/devices/deviceproperties.cpp src/devices/deviceproperties.h
-            src/devices/powersupplyproperties.cpp src/devices/powersupplyproperties.h
-            src/devices/pcieproperties.cpp src/devices/pcieproperties.h
-            src/devices/networkproperties.cpp src/devices/networkproperties.h
-            src/devices/ethernetproperties.cpp src/devices/ethernetproperties.h
-            src/devices/genericnetlink.h src/devices/wirelessproperties.cpp src/devices/wirelessproperties.h
-            src/devices/displayproperties.cpp src/devices/displayproperties.h
-            src/devices/monitorproperties.cpp src/devices/monitorproperties.h
-            src/devices/cameraproperties.cpp src/devices/cameraproperties.h
-            src/devices/bluetoothproperties.cpp src/devices/bluetoothproperties.h
-            src/devices/audioproperties.h src/devices/audioproperties.cpp
-            src/devices/accelproperties.h src/devices/accelproperties.cpp
-            src/devices/gpuproperties.h src/devices/gpuproperties.cpp
-            src/devices/inputproperties.h src/devices/inputproperties.cpp
-            src/devices/displaybackend.h src/devices/displayx11.cpp src/devices/displaywayland.cpp
-            src/devices/displayidentity.h src/devices/displayidentity.cpp
-            src/devices/collectionpurpose.h
-            src/devices/storageproperties.h
-            src/devices/storage/internal.h
-            src/devices/storage/properties.cpp
-            src/devices/storage/topology.cpp
-            src/devices/storage/media.cpp
-            src/devices/storage/udisks.cpp
-            src/devices/storage/health.cpp
-            src/devices/storagepresentation.cpp src/devices/storagepresentation.h
-            src/devices/propertytext.cpp src/devices/propertytext.h
+            ${DEVICE_PROPERTY_SOURCES}
             src/ui/devicemodel.cpp src/ui/devicemodel.h
             src/ui/icontheme.cpp src/ui/icontheme.h
             src/ui/devicefilter.cpp src/ui/devicefilter.h)
+        enable_efi_report(device-search-test)
         target_include_directories(device-search-test PRIVATE src/ui
             ${DISPLAY_X11_INCLUDE_DIRS} ${DISPLAY_WAYLAND_INCLUDE_DIRS})
         target_link_libraries(device-search-test PRIVATE qldm-core Qt6::Widgets PkgConfig::UDEV PkgConfig::V4L2 ${CMAKE_DL_LIBS})

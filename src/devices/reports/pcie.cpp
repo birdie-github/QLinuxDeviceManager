@@ -1,4 +1,5 @@
 #include "pcie.h"
+#include "devicematch.h"
 #include "fileread.h"
 #include "builders.h"
 #include "gpulinksample.h"
@@ -138,7 +139,7 @@ QString formatAerBucket(const QString &label, const PcieAerBucket &bucket, const
 namespace DeviceReport {
 bool hasGpuTest(const Device &device)
 {
-    return device.subsystem == "pci" && device.category == "display";
+    return DeviceMatch::gpu(device);
 }
 
 bool canSampleLink(const Device &device, const PcieProperties &pcie)

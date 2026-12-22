@@ -1,4 +1,5 @@
 #include "accelproperties.h"
+#include "devicematch.h"
 #include "directoryscan.h"
 #include "naturalsort.h"
 #include "propertyreadhelpers.h"
@@ -301,7 +302,7 @@ void queryAccelDeviceNode(AccelProperties &result, const Device &device)
 AccelProperties collectAccelProperties(int fd, const Device &device)
 {
     AccelProperties result;
-    if (device.category != QLatin1String("accel") && device.subsystem != QLatin1String("accel"))
+    if (!DeviceMatch::accelerator(device))
         return result;
     result.applicable = true;
 

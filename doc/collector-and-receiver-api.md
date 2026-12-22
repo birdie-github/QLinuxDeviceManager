@@ -1,7 +1,7 @@
 # Collector and receiver API
 
 This guide tracks the current implementation. The [migration plan](TASKS.md)
-contains proposals. A registration catalogue remains a proposal.
+contains proposals. Section 6 describes registration and tab eligibility.
 
 See [architecture](architecture.md) for refresh and identity, [implementation](implementation.md)
 for protocol limits and builds, [Bluetooth](bluetooth.md) for controller details
@@ -119,27 +119,58 @@ optional.read({{"control"}}, "power");
 1. Check devices/device.cpp classification and naming, devices/devicelabel.cpp
    and core/inventory.cpp. Reuse a subsystem or category where possible.
    Only extend inventory for data needed during discovery.
-2. Add devices/<family>properties.h and .cpp with an owned snapshot,
-   applicability, status and a collector. Include the header and store the
-   snapshot in devices/deviceproperties.h. Reuse common values when valid.
-3. Add a guarded call in devices/deviceproperties.cpp inside the validated
-   callback. Decide explicitly whether search can afford it. Respect interruption
-   and reject stale data if final validation fails.
-4. Declare the builder in devices/reports/builders.h, implement it in
-   devices/reports/<family>.cpp and select it in devices/reports/builders.cpp.
-   Give Tab a stable ID, translated title, document and appropriate Placement.
-   Declaration order breaks ties. Preserve a page for applicable failures.
-5. List sources in cmake/GuiFrontend.cmake and root CMakeLists.txt for the
-   standalone fixture and device-search-test if dispatch references them.
-   Add tests/<family>-properties.cpp. Check optional dependencies separately.
+2. Define the pure eligibility rule once in [devicematch.h](../src/devices/devicematch.h)
+   under DeviceMatch. Use stable category, subsystem, devtype and sysname,
+   never translated labels. Reuse an existing classifier such as
+   usbPropertyKindFor when more than a yes/no result is needed.
+3. Add devices/<family>properties.h and .cpp with an owned snapshot,
+   status and collector. Include the header and store the typed result in
+   devices/deviceproperties.h. Reuse common values when valid. Guard direct
+   entry points with the same predicate if they can receive unrelated devices.
+4. In devices/deviceproperties.cpp use the validated callback and borrowed fd.
+   For ordinary explicit queries follow the power call below the purpose guard.
+   Check interruption before each query. Review final identity failure and
+   invalidate sensitive results when necessary (section 12). Search needs a
+   separate cost decision and projection.
+5. Declare the builder in devices/reports/builders.h and implement it in
+   devices/reports/<family>.cpp. In devices/reports/builders.cpp append a
+   Tab with a stable ID, translated title, document and placement. Use the
+   same DeviceMatch predicate to retain a page during loading and failures.
+   Only gate on snapshot evidence if it determines applicability.
+6. Add collector and builder once to DEVICE_PROPERTY_SOURCES in
+   cmake/GuiFrontend.cmake. Both the GUI and device-search-test use it.
+   Check optional dependencies on both targets. Extend tests/device-search.cpp
+   for tab selection. Add tests/<family>-properties.cpp and a root CMakeLists.txt
+   target for independent family tests.
 
-A conventional new family following power touches a snapshot header and source,
-a field definition header,
-two dispatch files, three report files, two build lists and a fixture.
-Generic rendering and copy work automatically. Acquisition and tab predicates
-are manual and repeated for audio, Bluetooth and DRM. Power repeats its
-subsystem check but shares field definitions across acquisition and presentation.
-Storage can contribute multiple tabs and USB can supplement another function.
+### Selection policy
+
+- Matches can overlap. Network accepts net nodes and network parents, with
+  one tab for all interfaces even when discovery fails. USB can supplement
+  another function. Bluetooth requires a local controller. The Bluetooth
+  predicate is defined with its parser in bluetoothproperties.cpp and
+  requires that source when called.
+- A video node is a probe candidate. Only camera.applicable earns a tab.
+  Power requires both the subsystem and battery.applicable. Storage discovery
+  can yield three Related tabs in order (storage, volumes, health). Resource
+  issues alone qualify for a Supplemental tab.
+- EFI bypasses the common callback. Preserve instanceValidated before using
+  bytes. With libefivardecode the Value tab is Preferred even on failure.
+  Details retains the efi/hex selection with or without decoding.
+- PropertiesDialog places Function and Preferred after Driver, then the
+  interactive PCIe or GPU test page and Transport. Supplemental and Related
+  follow Events. Builder order breaks ties within each group. A retained
+  selection wins, then Preferred, preferred Details value, Function, Related,
+  Transport, PCIe/GPU and Supplemental. Events has separate history and
+  removal handling. DeviceReport::hasGpuTest uses DeviceMatch::gpu even
+  without PCIe data. canSampleLink separately excludes integrated devices.
+
+Compared with Task 001 a conventional family adds one shared predicate
+header edit and still needs explicit typed storage, a worker call and a
+report append. The second dispatch source list is gone. The root build edit
+is only for an independent fixture. A catalogue would require adapters for
+different inputs, result types, query budgets and tab counts. Keep these
+choices visible at the two call sites. Rendering and copying remain automatic.
 
 ## 7. Implement a receiver
 

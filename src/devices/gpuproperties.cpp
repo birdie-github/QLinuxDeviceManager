@@ -1,4 +1,5 @@
 #include "gpuproperties.h"
+#include "devicematch.h"
 #include "directoryscan.h"
 #include "naturalsort.h"
 #include "propertyreadhelpers.h"
@@ -707,7 +708,7 @@ int runGpuQueryHelper(const QString &pciBdf, const QString &renderNode, const QS
 GpuProperties collectGpuProperties(int fd, const Device &device)
 {
     GpuProperties result;
-    if (device.category != QLatin1String("display") || device.subsystem != QLatin1String("pci"))
+    if (!DeviceMatch::gpu(device))
         return result;
     result.applicable = true;
 

@@ -31,16 +31,10 @@ option(DISPLAY_INFO "Use optional libdisplay-info for monitor EDID decoding" ON)
 if(DISPLAY_INFO)
     pkg_check_modules(DISPLAY_INFO QUIET IMPORTED_TARGET libdisplay-info>=0.1.1)
 endif()
-qt_add_resources(REPORT_EXPORT_RESOURCES resources/embedded/report_assets.qrc)
-add_executable(qlinuxdevicemanager
-    ${REPORT_EXPORT_RESOURCES}
-    src/main.cpp
-    src/ui/reporttable.h src/ui/reporttable.cpp
-    src/devices/enumerator.h src/devices/enumerator.cpp
-    src/devices/monitorstate.h src/devices/monitorstate.cpp
+# The dispatch fixture exercises the same collectors and tab builders as the GUI.
+set(DEVICE_PROPERTY_SOURCES
     src/devices/deviceproperties.h src/devices/deviceproperties.cpp
     src/devices/powersupplyproperties.h src/devices/powersupplyproperties.cpp
-    src/devices/reports/power.cpp
     src/devices/pcieproperties.h src/devices/pcieproperties.cpp
     src/devices/networkproperties.h src/devices/networkproperties.cpp
     src/devices/ethernetproperties.h src/devices/ethernetproperties.cpp
@@ -64,11 +58,46 @@ add_executable(qlinuxdevicemanager
     src/devices/storage/udisks.cpp
     src/devices/storage/health.cpp
     src/devices/storagepresentation.h src/devices/storagepresentation.cpp
-
-
-
     src/devices/devicesearch.h src/devices/devicesearch.cpp
     src/devices/propertytext.h src/devices/propertytext.cpp
+    src/devices/reports/power.cpp
+    src/devices/reports/accel.cpp
+    src/devices/reports/audio.cpp
+    src/devices/reports/bluetooth.cpp
+    src/devices/reports/builders.cpp
+    src/devices/reports/builders.h
+    src/devices/reports/camera.cpp
+    src/devices/reports/display.cpp
+    src/devices/reports/common.cpp
+    src/devices/reports/gpu.cpp
+    src/devices/reports/input.cpp
+    src/devices/reports/network.cpp
+    src/devices/reports/storage.cpp
+    src/devices/reports/pcie.h src/devices/reports/pcie.cpp
+)
+pkg_check_modules(EVD QUIET IMPORTED_TARGET libefivardecode)
+function(enable_efi_report target)
+    if(NOT TARGET PkgConfig::EVD)
+        return()
+    endif()
+    target_sources(${target} PRIVATE src/devices/reports/efidecode.cpp)
+    target_compile_definitions(${target} PRIVATE QLDM_HAVE_EFIVARDECODE)
+    target_link_libraries(${target} PRIVATE PkgConfig::EVD)
+    if("-DEVD_STATIC" IN_LIST EVD_CFLAGS_OTHER)
+        target_link_directories(${target} PRIVATE ${EVD_STATIC_LIBRARY_DIRS})
+        target_link_libraries(${target} PRIVATE ${EVD_STATIC_LIBRARIES})
+        target_link_options(${target} PRIVATE ${EVD_STATIC_LDFLAGS_OTHER})
+    endif()
+endfunction()
+
+qt_add_resources(REPORT_EXPORT_RESOURCES resources/embedded/report_assets.qrc)
+add_executable(qlinuxdevicemanager
+    ${REPORT_EXPORT_RESOURCES}
+    ${DEVICE_PROPERTY_SOURCES}
+    src/main.cpp
+    src/ui/reporttable.h src/ui/reporttable.cpp
+    src/devices/enumerator.h src/devices/enumerator.cpp
+    src/devices/monitorstate.h src/devices/monitorstate.cpp
     src/ui/devicefilter.h src/ui/devicefilter.cpp
     src/ui/deviceroles.h
     src/ui/devicemodel.h src/ui/devicemodel.cpp
@@ -88,23 +117,11 @@ add_executable(qlinuxdevicemanager
     src/ui/propertiesdialog.h src/ui/propertiesdialog.cpp
     src/ui/documentpage.h src/ui/documentpage.cpp
     src/ui/reportdialog.h src/ui/reportdialog.cpp
-    src/devices/reports/accel.cpp
-    src/devices/reports/audio.cpp
-    src/devices/reports/bluetooth.cpp
-    src/devices/reports/builders.cpp
-    src/devices/reports/builders.h
-    src/devices/reports/camera.cpp
-    src/devices/reports/display.cpp
-    src/devices/reports/common.cpp
     src/devices/reports/events.h src/devices/reports/events.cpp
-    src/devices/reports/gpu.cpp
-    src/devices/reports/input.cpp
-    src/devices/reports/network.cpp
-    src/devices/reports/storage.cpp
     src/ui/reportwidgets.h src/ui/reportwidgets.cpp
-    src/devices/reports/pcie.h src/devices/reports/pcie.cpp
     src/ui/pciecontroller.h src/ui/pciecontroller.cpp
     src/ui/systemdialog.h src/ui/systemdialog.cpp)
+enable_efi_report(qlinuxdevicemanager)
 if(ENABLE_DONATION_BUTTON)
     target_sources(qlinuxdevicemanager PRIVATE src/ui/donatebutton.h src/ui/donatebutton.cpp)
     set_source_files_properties(resources/embedded/icons/kofi_logo.svg
@@ -131,16 +148,7 @@ target_include_directories(qlinuxdevicemanager PRIVATE
     src/devices src/ui "${CMAKE_CURRENT_BINARY_DIR}/generated"
     ${DISPLAY_X11_INCLUDE_DIRS} ${DISPLAY_WAYLAND_INCLUDE_DIRS})
 target_link_libraries(qlinuxdevicemanager PRIVATE Qt6::Widgets Qt6::Network PkgConfig::UDEV PkgConfig::V4L2 ${CMAKE_DL_LIBS})
-pkg_check_modules(EVD QUIET IMPORTED_TARGET libefivardecode)
 if(TARGET PkgConfig::EVD)
-    target_sources(qlinuxdevicemanager PRIVATE src/devices/reports/efidecode.cpp)
-    target_compile_definitions(qlinuxdevicemanager PRIVATE QLDM_HAVE_EFIVARDECODE)
-    target_link_libraries(qlinuxdevicemanager PRIVATE PkgConfig::EVD)
-    if("-DEVD_STATIC" IN_LIST EVD_CFLAGS_OTHER)
-        target_link_directories(qlinuxdevicemanager PRIVATE ${EVD_STATIC_LIBRARY_DIRS})
-        target_link_libraries(qlinuxdevicemanager PRIVATE ${EVD_STATIC_LIBRARIES})
-        target_link_options(qlinuxdevicemanager PRIVATE ${EVD_STATIC_LDFLAGS_OTHER})
-    endif()
     message(STATUS "UEFI variable decoding: enabled")
 else()
     list(APPEND QLDM_MISSING_DEPENDENCIES "libefivardecode (UEFI variable decoding)")

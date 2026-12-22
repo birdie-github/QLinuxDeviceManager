@@ -1,4 +1,5 @@
 #include "inputproperties.h"
+#include "devicematch.h"
 #include "directoryscan.h"
 #include "sysfsname.h"
 #include "naturalsort.h"
@@ -48,7 +49,7 @@ bool isButtonCode(int code)
 InputProperties collectInputProperties(int fd, const Device &device)
 {
     InputProperties result;
-    if (device.subsystem != QLatin1String("input") || !device.sysname.startsWith(QLatin1String("input")))
+    if (!DeviceMatch::input(device))
         return result;
     result.applicable = true;
 

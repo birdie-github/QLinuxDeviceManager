@@ -1,4 +1,5 @@
 #include "networkproperties.h"
+#include "devicematch.h"
 #include "directoryscan.h"
 #include "propertyreadhelpers.h"
 #include <fcntl.h>
@@ -217,13 +218,13 @@ Attribute collectNetworkInterfaces(int fd, const Device &device, CollectionPurpo
 {
     auto *thread = QThread::currentThread();
     if (thread->isInterruptionRequested()) return PropertyRead::failure(ECANCELED);
+    if (!DeviceMatch::network(device)) return {};
     if (device.subsystem == "net") {
         auto result = networkInterface(fd, device.path, device.sysname, purpose);
         if (thread->isInterruptionRequested()) return PropertyRead::failure(ECANCELED);
         interfaces.append(std::move(result));
         return PropertyRead::available(QString());
     }
-    if (device.category != "network") return {};
     // A single net interface is represented by its PCI function in the device
     // tree. Read only that function's direct net directory, never ancestor ports.
     auto directory = PropertyRead::openDirectoryAt(fd, "net");

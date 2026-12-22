@@ -1,4 +1,5 @@
 #include "builders.h"
+#include "devicematch.h"
 #include "shared.h"
 
 namespace DeviceReport {
@@ -7,28 +8,28 @@ QVector<Tab> tabs(const DeviceProperties &snapshot, const QString &unavailable)
     QVector<Tab> result;
     const auto &device = snapshot.device;
 #ifdef QLDM_HAVE_EFIVARDECODE
-    if (device.subsystem == "efivarfs")
+    if (DeviceMatch::efi(device))
         result.append(Tab{"efi", tr("Value"), efiReport(snapshot, unavailable), Placement::Preferred});
 #else
     Q_UNUSED(unavailable);
 #endif
-    if (device.subsystem == "net" || device.category == "network")
+    if (DeviceMatch::network(device))
         result.append(Tab{"network", tr("Network"), network(snapshot)});
-    if (device.subsystem == "bluetooth" && bluetoothControllerName(device.sysname))
+    if (DeviceMatch::bluetooth(device))
         result.append(Tab{"bluetooth", tr("Bluetooth"), bluetooth(snapshot)});
-    if (device.category == "audio" || device.subsystem == "sound" || device.subsystem == "hdaudio")
+    if (DeviceMatch::audio(device))
         result.append(Tab{"audio", tr("Audio"), audio(snapshot)});
     if (snapshot.camera.applicable)
         result.append(Tab{"camera", tr("Camera"), camera(snapshot)});
-    if (device.subsystem == "drm" && device.sysname.contains('-'))
+    if (DeviceMatch::connector(device))
         result.append(Tab{"display", tr("Display"), display(snapshot)});
-    if (device.category == "display" && device.subsystem == "pci")
+    if (DeviceMatch::gpu(device))
         result.append(Tab{"gpu", tr("GPU"), gpu(snapshot)});
-    if (device.category == "accel" || device.subsystem == "accel")
+    if (DeviceMatch::accelerator(device))
         result.append(Tab{"accel", tr("NPU"), accel(snapshot)});
-    if (device.subsystem == "input" && device.sysname.startsWith(QLatin1String("input")))
+    if (DeviceMatch::input(device))
         result.append(Tab{"input", tr("Input"), input(snapshot)});
-    if (device.subsystem == "power_supply" && snapshot.battery.applicable)
+    if (DeviceMatch::power(device) && snapshot.battery.applicable)
         result.append(powerTab(snapshot.battery, device));
     if (snapshot.resources.hasInformation())
         result.append(Tab{"resources", tr("Resources"), resources(snapshot.resources), Placement::Supplemental});

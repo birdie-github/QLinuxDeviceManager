@@ -1,4 +1,5 @@
 #include "bluetoothproperties.h"
+#include "devicematch.h"
 #include "propertyreadhelpers.h"
 #include "naturalsort.h"
 #include "propertytext.h"
@@ -258,6 +259,12 @@ bool bluetoothControllerName(const QString &name)
     static const QRegularExpression controller(QStringLiteral("^hci[0-9]+$"));
     return controller.match(name).hasMatch();
 }
+
+bool DeviceMatch::bluetooth(const Device &device)
+{
+    return device.subsystem == "bluetooth" && bluetoothControllerName(device.sysname);
+}
+
 bool decodeBluetoothControllerInfo(const QByteArray &payload, BluetoothProperties &result)
 {
     if (payload.size() != 280) return false;
@@ -317,7 +324,7 @@ void BluetoothProperties::invalidate(const Attribute &error)
 BluetoothProperties collectBluetoothProperties(const Device &device)
 {
     BluetoothProperties result;
-    if (device.subsystem != "bluetooth" || !bluetoothControllerName(device.sysname)) return result;
+    if (!DeviceMatch::bluetooth(device)) return result;
     result.applicable = true;
     result.controllerPath = device.path;
     result.bluezPath = "/org/bluez/" + device.sysname;

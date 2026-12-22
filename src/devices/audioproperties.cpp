@@ -1,4 +1,5 @@
 #include "audioproperties.h"
+#include "devicematch.h"
 #include "directoryscan.h"
 #include "propertyreadhelpers.h"
 #include <QFile>
@@ -710,7 +711,7 @@ QString formatAlsaRates(const QVector<quint32> &rates)
 
 AudioProperties collectAudioProperties(const Device &device)
 {
-    if (device.category != "audio" && device.subsystem != "sound" && device.subsystem != "hdaudio") return {};
+    if (!DeviceMatch::audio(device)) return {};
 #ifdef QLDM_HAVE_PULSE
     AudioProperties result = Query(device).run();
 #else

@@ -1,4 +1,7 @@
 #include "devicesearch.h"
+#include "devicematch.h"
+#include "reports/builders.h"
+#include "reports/pcie.h"
 #include "usbproperties.h"
 #include <QTemporaryDir>
 #include <QDir>
@@ -46,6 +49,102 @@ int main(int argc, char **argv)
     const auto check = [&](bool ok, const char *message) {
         if (!ok) { std::fprintf(stderr, "%s\n", message); ++failures; }
     };
+    {
+        using DeviceReport::Placement;
+        DeviceProperties s;
+        auto &d = s.device;
+        const auto tabs = [&] { return DeviceReport::tabs(s, "unavailable"); };
+        const auto ids = [&] {
+            QStringList result;
+            for (const auto &tab : tabs()) result.append(tab.id);
+            return result;
+        };
+        // Identity-based pages must survive an unsuccessful common read.
+        s.state = ReadState::PermissionDenied;
+        struct Case { const char *subsystem, *name, *category, *expected; };
+        const Case cases[] = {
+            {"net", "eth0", "", "network"},
+            {"bluetooth", "hci0", "", "bluetooth"},
+            {"bluetooth", "hci0:256", "", ""},
+            {"sound", "card1", "", "audio"},
+            {"hdaudio", "hdaudioC0D0", "", "audio"},
+            {"pci", "", "audio", "audio"},
+            {"drm", "card0-HDMI-A-1", "display", "display"},
+            {"drm", "card0", "display", ""},
+            {"accel", "accel0", "", "accel"},
+            {"pci", "", "accel", "accel"},
+            {"input", "input2", "", "input"},
+            {"input", "event2", "", ""}
+        };
+        for (const auto &[subsystem, name, category, expected] : cases) {
+            d.subsystem = subsystem;
+            d.sysname = name;
+            d.category = category;
+            const auto pages = tabs();
+            check(*expected ? pages.size() == 1 && pages.first().id == expected
+                          && pages.first().placement == Placement::Function : pages.isEmpty(),
+                  *name ? name : category);
+        }
+
+        d.subsystem = "video4linux";
+        d.sysname = "video0";
+        check(DeviceMatch::videoNode(d) && ids().isEmpty(), "Video nodes still require capture applicability");
+        s.camera.applicable = true;
+        check(ids() == QStringList{"camera"}, "Applicable camera keeps its failure page");
+        s.camera.applicable = false;
+        d.subsystem = "power_supply";
+        check(ids().isEmpty(), "Power awaits the supply snapshot");
+        s.battery.applicable = true;
+        check(ids() == QStringList{"power"}, "Power has a stable ID even without readings");
+        s.battery.applicable = false;
+
+        d.subsystem = "pci";
+        d.category = "display";
+        check(ids() == QStringList{"gpu"} && DeviceReport::hasGpuTest(d),
+              "GPU testing remains available without PCIe data");
+        s.pcie.applicable = true;
+        s.pcie.config.status.state = ReadState::Available;
+        s.pcie.values.insert("sysfs/current_link_speed", Attribute{ReadState::Available, "8.0 GT/s PCIe", 0});
+        s.pcie.values.insert("sysfs/current_link_width", Attribute{ReadState::Available, "8", 0});
+        s.pcie.config.deviceType = 0;
+        check(DeviceReport::canSampleLink(d, s.pcie), "Discrete GPU link is sampleable");
+        s.pcie.config.deviceType = 9;
+        check(DeviceReport::hasGpuTest(d) && !DeviceReport::canSampleLink(d, s.pcie),
+              "Integrated GPUs retain rendering without external link sampling");
+
+        d.subsystem = "efivarfs";
+        d.category.clear();
+        check(DeviceReport::commonReports(s, false).details.preferredId == "efi/hex",
+              "EFI keeps the raw Details selection");
+#ifdef QLDM_HAVE_EFIVARDECODE
+        const auto efi = tabs();
+        check(efi.size() == 1 && efi.first().id == "efi" && efi.first().placement == Placement::Preferred,
+              "EFI Value remains preferred on failure");
+#else
+        check(ids().isEmpty(), "EFI without decoder uses Details");
+#endif
+        d.subsystem = "usb";
+        d.devtype = "usb_device";
+        d.category = "network";
+        s.networkState = {ReadState::PermissionDenied, {}, EACCES};
+        check(ids() == QStringList{"network", "usb"}, "Failed network discovery keeps both pages");
+        s.state = s.networkState.state = ReadState::Available;
+        s.network.resize(2);
+        s.network[0].name = "fixture-a";
+        s.network[1].name = "fixture-b";
+        s.resources.issues.append(ResourceIssue{"resource", {ReadState::PermissionDenied, {}, EACCES}});
+        s.storage.applicable = true;
+        const auto pages = tabs();
+        check(ids() == QStringList{"network", "resources", "storage", "volumes", "health", "usb"},
+              "Function, resource errors, storage and transport retain builder order");
+        check(pages.size() == 6 && pages[0].placement == Placement::Function
+              && pages[1].placement == Placement::Supplemental
+              && pages[2].placement == Placement::Related && pages[3].placement == Placement::Related
+              && pages[4].placement == Placement::Related && pages[5].placement == Placement::Transport,
+              "Composite device retains placement groups");
+        check(!pages.isEmpty() && pages.first().document.text().contains("fixture-a")
+              && pages.first().document.text().contains("fixture-b"), "One Network page includes both interfaces");
+    }
     {
         QTemporaryDir fixture;
         check(fixture.isValid(), "Create network fixture");
