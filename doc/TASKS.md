@@ -16,7 +16,7 @@ Always work from the latest `main`.
 | Task | Requires | Status | Handoff |
 | --- | --- | --- | --- |
 | [001 — Baseline and API inventory](#task-001) | — | Complete | [Guide](collector-and-receiver-api.md) · 6580351 · see notes |
-| [002 — Collection purposes](#task-002) | 001 | Pending | |
+| [002 — Collection purposes](#task-002) | 001 | Complete | 0a8f251 · see notes |
 | [003 — Acquisition and sources](#task-003) | 002 | Pending | |
 | [004 — Typed properties and measurements](#task-004) | 003 | Pending | |
 | [005 — Power supply reference collector](#task-005) | 004 | Pending | |
@@ -328,3 +328,11 @@ and the separate EFI path. Trace networkProperties and collectStorageProperties
 before changing the flag. Preserve explicit-only desktop queries, service and
 SMART restrictions, final identity checks, cancellation and cache invalidation.
 The TUI calls the common reader directly.
+
+**002** — Explicit device purposes now reach network discovery, storage
+service access and optical node opens. See guide section 12. Checked dispatch
+order, callers, cancellation and identity paths, build lists and diff whitespace.
+Added synthetic network and stale identity checks in device-search-test.
+No local build or runtime tests. Verify deep search after refresh, Ethernet
+and Wi-Fi details, display properties and cached storage health. The maintainer
+builds and tests between tasks.
