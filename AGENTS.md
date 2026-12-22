@@ -13,4 +13,17 @@ Check every affected target, including standalone tests. See the
 The guide governs new work. Follow sections 6 and 7 for registration and
 receivers, then review section 16. Keep search costs and standalone disclosure
 explicit. Add focused synthetic regression coverage for changed behavior.
-The [completed migration](doc/TASKS.md) is historical context only.
+
+## Source tree reorganization
+
+For migration requests, read the entire [active plan](doc/TASKS.md) and
+the source organization policy in [architecture](doc/architecture.md)
+once established by Task 001. Follow the plan's one-task workflow. For a
+request to complete the next unfinished task, resume the earliest unfinished
+row, verify its prerequisites, update the tracker and stop after that task.
+Do not advance the plan during unrelated work.
+
+Keep mechanical moves separate from behavior or API changes. Check consumers
+across GUI, TUI, tests and optional builds. Keep documentation paths current.
+For this migration, work directly on main, push and verify the commits, and
+leave compilation and runtime testing to the maintainer.

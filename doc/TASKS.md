@@ -1,478 +1,233 @@
-# Collector and receiver API migration
+# Source tree reorganization
 
-A developer adding a typical hardware category should primarily describe what
-to collect and how to interpret it. A receiver should consume existing facts
-or reports without having to understand the hardware protocol. Both developers
-should be able to find the right API in one implementation guide.
+[Completed collector and receiver migration](https://github.com/birdie-github/QLinuxDeviceManager/blob/07cfbbae0ded58c2ce5639780fe65722ff2ee5d0/doc/TASKS.md)
+· [Source baseline](https://github.com/birdie-github/QLinuxDeviceManager/tree/07cfbbae0ded58c2ce5639780fe65722ff2ee5d0)
 
-**Completed migration.** The [collector and receiver guide](collector-and-receiver-api.md)
-governs future development. The instructions, acceptance criteria and handoffs
-below are retained as historical records. The baseline for comparisons
-is [ad9b8b3](https://github.com/birdie-github/QLinuxDeviceManager/tree/ad9b8b3136cbfc89613fbd37b5d88d6f3342c936).
+A developer should be able to predict where to find a hardware reader, a
+formatting rule, a report builder or a frontend adapter. Organize code by
+responsibility while preserving the collector and receiver architecture.
+This is the working plan. Keep permanent rules in [architecture.md](architecture.md)
+and verified examples in the [API guide](collector-and-receiver-api.md).
 
 ## Progress
 
 | Task | Requires | Status | Handoff |
 | --- | --- | --- | --- |
-| [001 — Baseline and API inventory](#task-001) | — | Complete | [Guide](collector-and-receiver-api.md) · 6580351 · see notes |
-| [002 — Collection purposes](#task-002) | 001 | Complete | 0a8f251 · see notes |
-| [003 — Acquisition and sources](#task-003) | 002 | Complete | 83fae5f · see notes |
-| [004 — Typed properties and measurements](#task-004) | 003 | Complete | 5bb29f8 · see notes |
-| [005 — Power supply reference collector](#task-005) | 004 | Complete | d7e3e91 · see notes |
-| [006 — Independent evaluation](#task-006) | 005 | Complete | 16cc1b1 · see notes |
-| [007 — Applicability and dispatch](#task-007) | 006 | Complete | 02ee754 · see notes |
-| [008 — Broader migration](#task-008) | 007 | Complete | 51b0433 through e16673a · see notes |
-| [009 — Receiver integration](#task-009) | 008 | Complete | b44a034 · see notes |
-| [010 — Final audit and specification](#task-010) | 009 | Complete | 964fe6d · see notes |
+| [001 — Design and dependency audit](#task-001) | — | Pending | |
+| [002 — Include paths and build lists](#task-002) | 001 | Pending | |
+| [003 — Shared primitives](#task-003) | 002 | Pending | |
+| [004 — Inventory and identity](#task-004) | 003 | Pending | |
+| [005 — System information and reports](#task-005) | 004 | Pending | |
+| [006 — Device families](#task-006) | 005 | Pending | |
+| [007 — Search, export and frontends](#task-007) | 006 | Pending | |
+| [008 — Independent final audit](#task-008) | 007 | Pending | |
 
-## Original execution instructions
+## How to run one task
 
-1. Read this entire plan, the repository's `AGENTS.md` and the API guide
-   when present. Inspect the current implementation and relevant Git history.
-   No prior conversation is required.
-2. Work on the requested task only. If asked for the next task, resume the
-   first unfinished one. Verify that all predecessors are complete. If the
-   tracker conflicts with the code, investigate and explain any real blocker.
-   Once all rows are complete, stop.
-3. Implement the whole assignment autonomously. Large coherent changes and
-   multiple commits are welcome. Avoid rounds of approval for ordinary
-   engineering decisions. Make a design change when evidence warrants it
-   and record the reasoning. Keep future milestones out of the current scope.
-4. Work directly on `main`. Push logically grouped commits to GitHub with
-   detailed messages explaining the motivation, behavior and tradeoffs.
+1. Start from the latest main. Read this entire plan, [AGENTS.md](../AGENTS.md),
+   the architecture, API guide and relevant [build reference](implementation.md).
+   Check the code, callers, tests and history. No prior chat is required.
+2. For the next unfinished task, select the first row other than Complete.
+   Resume partial work and check all predecessors. Investigate discrepancies
+   before proceeding. If every row is Complete, stop. Work on one task only.
+3. Implement the full assignment autonomously. Use judgment when the proposed
+   design conflicts with evidence. Record the reason and update affected
+   later instructions without implementing later tasks.
+4. Work directly on main. Use focused commits with detailed messages explaining
+   motivation, behavior and tradeoffs. Push without rewriting published history.
    Do not compile locally. The maintainer builds and tests between tasks.
-   Perform static checks, inspect diffs, check callers and build lists, and
-   update regression fixtures for changed behavior.
-5. Audit every acceptance criterion. Update the guide for changed APIs and
-   record decisions, limitations, relevant commits and verification steps in
-   the handoff column or notes below. Use `In progress` or `Blocked` for
-   partial work. Mark `Complete` in the closing commit only when the assigned
-   work and static checks are finished. Verify the push on GitHub before
-   reporting success. Completion does not imply a successful local build.
-6. Report commit hashes, checks actually performed, remaining risks and a
-   focused GUI test checklist. Address regressions in the same chat if reported.
+5. Check each acceptance criterion and the shared checks below. Update this
+   file with decisions, implementation hashes where available, verification,
+   risks and the next handoff. Use In progress or Blocked for unfinished work.
+   Mark Complete only in the closing commit. Verify the published changes and
+   tracker on GitHub. Static completion does not imply a successful build.
+6. Report hashes, actual checks, limitations and prioritized maintainer tests.
    End with “Task NNN is complete. Please switch to Task MMM after testing.”
-   Substitute the actual task numbers. For 001, omit “after testing”. For 010,
-   use the closing message below. Stop there. Never advance automatically.
+   Substitute the actual numbers. For 001 omit “after testing”. For 008 use
+   its closing message. Stop. Address reported regressions before moving on.
 
-## Design constraints for every task
+## Rules and checks for every task
 
-- C++17, Qt6, Linux. Prefer compiled, type-safe declarations and focused
-  headers. Avoid external DSLs, code generators, universal QVariant models,
-  speculative frameworks, giant utility headers and unnecessary wrappers.
-- Extend the existing `DeviceReport` architecture. Keep typed snapshots and
-  ordinary C++ for complex hardware logic. Keep acquisition independent of
-  widgets. Prioritize GUI behavior. TUI remains experimental.
-- Preserve hardware coverage, device identity checks, bounded reads,
-  cancellation, error provenance, localization, tooltips and clipboard output.
-  Never turn a failed read into zero, empty success or a healthy status.
-- Keep deep search inexpensive and export disclosure explicit. Preserve
-  redaction. Avoid adding queries or exposing new data implicitly.
-- Prefer a common improvement over repeated rewrites. Remove superseded code
-  once all callers migrate. Internal APIs need no external ABI compatibility.
-  Examples below illustrate intent. Verify names and behavior against current code.
+- Preserve C++17, Qt 6, Linux, functionality, hardware coverage, public behavior
+  and optional dependency choices. Keep GUI behavior the priority and retain
+  experimental TUI support. Directory boundaries need no matching new libraries.
+- Preserve identity and generation checks, bounded reads, error provenance,
+  cancellation, cache invalidation and query budgets. Preserve localization,
+  tab and copy order, tooltips, search coverage, explicit export disclosure and
+  redaction. No new hardware reads as a side effect of presentation.
+- Prefer cohesive files. Keep hardware-specific tables with their owners.
+  Avoid catch-all utilities, speculative abstractions, one-folder-per-file
+  layouts, forwarding headers and compatibility aliases. Remove obsolete
+  paths once all consumers have moved.
+- Keep renames recognizable to Git. Separate moves and necessary path repairs
+  from semantic edits, splits and cleanup. Keep each commit internally coherent.
+  Look for natural simplifications in scope and justify any behavior correction
+  with evidence and regression fixtures. Avoid unrelated cleanup.
+- Inspect diffs with rename detection and whitespace checks. Search for stale
+  paths, ambiguous includes, duplicate declarations, missing direct includes
+  and obsolete helpers. Check root and frontend CMake lists, standalone fixtures,
+  GUI-only and TUI-only configurations, optional backends, Qt automoc, resources,
+  translation extraction, scripts and CI where affected. Preserve translation
+  contexts and verify source strings when moving translated code.
+- Update documentation, links and examples in the same task as each move.
+  Keep the original baseline and historical links fixed. Distinguish static
+  checks from tests the maintainer still needs to run.
 
 ## Task 001
 
-**Establish the architectural baseline and permanent developer guidance.**
+**Independently design the destination tree and dependency rules.**
 
-Trace representative devices from enumeration through collection, interpretation,
-report construction and consumption. Review build targets and regression tests.
-Identify which steps are automatic, where hardware knowledge is repeated and
-which files a new category currently touches.
+Audit tracked sources, headers, include relationships, build targets, tests
+and documentation. Trace enumeration, a power supply, a multi-page storage
+device, CPU and RAM through their consumers. Identify naming collisions,
+misplaced responsibilities and genuine dependency problems. Separate shared
+build membership from architectural ownership. Establish reproducible baseline
+counts and a map from existing file groups to proposed destinations.
 
-Create `doc/collector-and-receiver-api.md`. For each important reusable helper,
-give its header, namespace, purpose, semantics and a practical example. Cover
-filesystem, sysfs and procfs access, descriptor ownership, directory traversal,
-discovery, device identity, validation, field mappings, parsing, units, byte
-sizes, frequencies, speeds, electrical measurements, enums, bitmasks, token
-translation, sources, tooltips, permissions, missing values and fallbacks.
-Include documents, fields, tables, sections, search, clipboard, export,
-threading, cancellation, caches and fixtures. Separate existing APIs from
-proposals. Use Task 010's checklist as the outline.
+Evaluate this starting proposal against the current code.
 
-Create root `AGENTS.md` directing agents to consult the guide before changing
-collectors, receivers or shared helpers, reuse existing functionality and
-update the guide with API changes. Cross-link existing documentation.
-Keep this task documentation-only.
+| Directory under src/ | Responsibility |
+| --- | --- |
+| core/ | Low-level reusable types, bounded I/O, parsing and measurements |
+| inventory/ | Discovery, identity, naming, classification, hotplug and tree projections |
+| devices/ | Per-device snapshots, acquisition, protocols and dispatch |
+| system/ | Machine-wide data collection, including CPU, RAM and firmware |
+| reports/ | Document model, shared presentation, devices/ and system/ builders |
+| search/ | Search projection, matching, cache and worker |
+| export/ | Disclosure, redaction and standalone writers |
+| ui/ and tui/ | Widget and terminal adapters, actions and lifecycle |
 
-**Done when** the inventory has been verified against source, both new files
-are in place and the handoff identifies the collection boundaries for 002.
+Write a permanent source organization section in architecture.md. Specify
+allowed dependencies, ownership of shared types, include conventions, naming,
+when to split files or introduce a family directory, and examples for new
+contributors. Distinguish planned paths from current ones during the transition.
+Record the concrete move sequence and exceptions here. Correct the API guide's
+old completed-migration link using the historical URL above.
+
+**Done when** the policy and mapping cover all source groups, dependencies
+and target constraints, later tasks reflect the design and the baseline is
+recorded. Documentation only. No source moves, build edits or compilation.
 
 ## Task 002
 
-**Make collection purposes explicit.**
+**Make include resolution and build ownership predictable.**
 
-Trace every caller of `collectDeviceProperties()` and related lower-level APIs.
-The baseline `cachedStorageService` boolean also gates many unrelated hardware
-queries. Replace misleading policy flags with explicit purposes such as
-`CollectionPurpose::Properties` and `CollectionPurpose::DeepSearch`.
+Implement the approved include convention. Prefer one project include root
+at src/ and qualified cross-directory includes such as "core/measurement.h".
+Review local includes, generated headers and external include paths separately.
+Check every standalone test, including targets that do not link qldm-core.
+Keep feature definitions and optional link dependencies scoped correctly.
+Consolidate repeated source lists where target membership really matches.
 
-Document the boundaries between inventory, explicit device requests, deep
-search, system information and cached service access. Preserve desktop-session
-query restrictions, cached SMART behavior, resources, cancellation, replacement
-checks and invalidation. Move hardware-specific work out of central dispatch
-where that simplifies it, especially network interface discovery. Leave
-registration design to 007.
-
-**Done when** callers express intent clearly, existing query costs and coverage
-are preserved, and fixtures and the guide describe the resulting policy.
+**Done when** includes resolve unambiguously without obsolete flat search
+paths, all build consumers are accounted for and before/after source and
+dependency comparisons explain every difference. Leave domain moves to 003–007.
 
 ## Task 003
 
-**Consolidate acquisition, filesystem access and source attribution.**
+**Establish shared primitives and remove accidental dependencies.**
 
-Review `PropertyRead`, `boundedDirectoryNames()`, `SysfsSelection`,
-`combineSources()`, system file readers and equivalent local implementations.
-Consolidate descriptor ownership, relative access, bounded text and binary
-reads, symlinks, traversal, natural sorting, numbered names, optional fields,
-source composition and administrative hints where semantics match.
+Review ReadState and Attribute in device.h, file and property readers,
+measurement parsing, directory scans, natural sorting and sysfs helpers.
+Give low-level types focused headers so ordinary parsing needs no full Device.
+Separate reusable pieces of commonproperties.* from inventory, property entries
+and presentation. Keep domain logic with its owner. Record any remaining
+domain files awaiting 004–006 and their destinations.
 
-Preserve limits, `O_NOFOLLOW`, identity checks and cancellation. Compare local
-`failure()` implementations before merging any. For example, `ENOENT` can
-mean a missing sysfs attribute, a removed camera or an unsupported protocol
-query. Preserve domain-specific interpretations and raw errors.
-
-**Done when** shared operations have focused discoverable headers, all callers
-and CMake lists are updated, redundant implementations are removed and fixtures
-cover distinct error states. Leave typed measurements to 004.
+**Done when** foundational helpers have clear ownership and minimal dependencies,
+all consumers use the intended API and edge-case fixtures still cover failures,
+numeric boundaries, cancellation and source handling.
 
 ## Task 004
 
-**Connect acquisition to typed interpretation and report fields.**
+**Group inventory, identity and tree construction.**
 
-Use real power supply requirements to design a small compiled API. Aim for
-ordinary definitions as concise as this illustrative declaration.
+Move discovery, device identity, reconciliation, connection and type projections,
+naming and classification into the approved layout. Trace enumerator, udev
+monitoring, event history, EFI discovery and cross-record refinements. Rename
+monitorstate.* to distinguish hotplug tracking from display monitors.
+Keep synchronous inventory usable independently of the GUI worker. Preserve
+the distinction between inventory facts and explicit property reads.
 
-```cpp
-{"voltage_now", QT_TRANSLATE_NOOP("PropertiesDialog", "Voltage"), Unit::Microvolts}
-```
-
-Support strict signed and unsigned parsing, overflow and range checks,
-percentages, named zero policies, units, precision, locale-aware display,
-optional and required fields, source metadata and read errors. Translate known
-tokens at presentation time and preserve unknown values. Check Qt Linguist
-extraction. Keep raw values and typed quantities accessible for calculations.
-
-Integrate with existing readers and `DeviceReport`. Keep section grouping local.
-Reuse byte and electrical formatting where justified. Exercise a small real
-production path before the full migration in 005.
-
-**Done when** ordinary fields avoid repeated divisors, parsing and positional
-boolean flags, custom calculations remain readable, and fixtures cover limits,
-malformed input, overflow, negatives, zero, missing values and localization.
-Include a working example in the guide.
+**Done when** inventory ownership is discoverable and callers retain generation,
+removal, event-loss, ancestor, grouping and selection semantics. Check tree
+projections, refresh, filters and both frontend consumers.
 
 ## Task 005
 
-**Migrate power supplies as the complete reference collector.**
+**Separate machine-wide acquisition from report construction.**
 
-Review `powersupplyproperties.cpp`, `reports/power.cpp` and
-`tests/power-supply-properties.cpp` or their successors. Use shared definitions
-for ordinary acquisition, validation, measurements, translation, sources and
-missing values. Eliminate repeated key lists and conversion rules. Improve
-the API if it makes the collector harder to read.
+Move system snapshots and readers together. Establish the shared document
+and report layout, including device builders, system pages and standalone
+projections. Relocate systemreportmemory.cpp, systemreportprocessor.cpp and
+systemreportplatform.cpp beside their report consumers. Narrow systemreport.h
+by actual usage, accounting for tests and direct frontend callers. Prefer
+focused namespaces and internal helpers. Review compact and detailed CPU
+cache rows, RAM record versus table layouts, summary types and copy overrides.
+Eliminate redundant transformations only where semantics are preserved.
 
-Keep explicit logic for battery versus supply classification, presence,
-online state, consistency rechecks, energy versus charge fallback, health,
-design voltage, combined readings, thresholds, charging behavior, USB power
-selection and limits. Preserve report order, grouping, copy text and hints.
-Leave unrelated collectors alone.
-
-**Done when** the reference implementation and complete guide examples are
-in place, obsolete helpers are gone and synthetic cases cover absent batteries,
-adapters, missing fields, unusual readings, malformed values and permissions.
-Report collector and shared code size separately against the baseline
-(975 lines across the original two implementation files). Include AC and
-USB-C adapter checks in the GUI test list.
+**Done when** each stage of CPU, RAM and platform reporting has an identifiable
+owner, generic core no longer hosts system presentation, and GUI, TUI, clipboard
+and standalone reports retain their distinct behavior. Verify private columns,
+certificate filtering and DMI redaction.
 
 ## Task 006
 
-**Independently evaluate and refine the reference implementation.**
+**Organize per-device families and clarify filenames.**
 
-Compare the migrated power collector with Git history. Assess boilerplate,
-total code cost, complexity moved into shared code, type safety, readability,
-allocations, error semantics, conversions, localization, extraction, sources,
-coverage and fixture quality. Check that custom logic remains easy to write.
+Apply the naming policy across all families. Consider directories for network,
+display, graphics, storage, USB, power, resources and EFI where justified.
+Keep small cohesive collectors simple. Review usbformat.cpp as a report
+builder, separate storage-specific formatting from generic Details logic,
+and distinguish display connectors from desktop backends. Preserve the
+typed dispatch, shared predicates and purpose rules. Review family-local
+translation tables, parser duplication and direct header dependencies.
 
-Try applying the design on paper to at least two contrasting existing families,
-such as NPU and storage. Identify battery-specific assumptions, awkward escape
-mechanisms, unnecessary abstractions and likely future duplication. Implement
-justified corrections directly, including API revisions. Avoid wholesale
-migration of these other families during this review.
-
-**Done when** findings have been addressed or justified with evidence, the
-guide matches the revised API and the handoff identifies suitable migrations
-and deliberate exceptions for 007–009.
+**Done when** all families have been assessed, special cases are documented,
+and file names identify their roles. Compare tab IDs, eligibility, placement,
+failure pages, overlapping USB functions, storage aliases, PCIe and integrated
+GPU actions, EFI decoding and build variants. Check affected family fixtures.
 
 ## Task 007
 
-**Simplify applicability, registration and dispatch.**
+**Separate search and publication from frontend adapters.**
 
-Compare acquisition dispatch, snapshot storage, report construction, tab
-eligibility and build integration. Eliminate duplicated applicability rules.
-Evaluate shared predicates and explicit policies before adopting a static
-catalogue. Choose the simplest approach that avoids divergence. Avoid a
-registry if it adds more machinery than it removes.
+Trace search documents, matching, workers and revision caches. Keep domain
+interpretation shared with producers and retain native-only storage search.
+Separate export data, privacy filtering and HTML/TXT writers from QDialog
+and tree-view capture. Check reportexport.h, treeexport.h and ui/report/.
+Keep widget state, event handling, interactive actions and live tree capture
+in the frontend. Preserve terminal-specific adaptation and build independence.
 
-Account for multi-page storage, multiple network interfaces, supplemental USB,
-EFI identity and decoding, failures that still need a page, interactive PCIe
-and GPU tests including integrated GPUs, and specialized Events. Preserve
-stable identifiers, ordering, placement, preferred tabs and search policy.
-
-**Done when** registration is documented step by step, duplicate dispatch is
-removed where practical and applicability and report selection have regression
-coverage. Compare the files needed for a typical new category with Task 001
-and explain any remaining manual integration.
+**Done when** pure search and publication logic has no unnecessary widget
+dependency, target lists reflect actual dependencies and tests cover stale
+search results, disclosure, private columns and synthetic secrets in both
+formats. No implicit export of local hints, paths, actions or copy overrides.
 
 ## Task 008
 
-**Apply the proven API across compatible hardware families.**
+**Audit the final tree independently against the baseline.**
 
-Assess USB and Type-C, GPU and accelerators, PCIe, Ethernet and Wi-Fi, audio,
-Bluetooth, input, cameras, displays and monitors, storage, system information
-and any remaining categories. Complete beneficial migrations across families
-in this assignment. Group commits for review and rollback.
+Recheck the complete migration and each handoff. Compare source inventory,
+include directions, build membership and dependencies with 001. Look for
+missed callers, orphaned files, accidental coupling, stale names, needless
+wrappers, duplicated logic and regressions. Resolve material findings or
+document concrete limitations. Check the entire build matrix statically.
+Reconcile architecture.md, implementation.md, the API guide, README and
+AGENTS.md with the actual tree. Remove temporary migration instructions
+from permanent guidance. Keep this completed tracker as a record until the
+maintainer chooses to retire it.
 
-Look for repeated attribute lists, acquisition, validation, numeric conversions,
-byte sizes, frequencies, token and bitmask translation, optional fields,
-permission handling, sources, tiny conversion functions and field construction.
-Prefer shared changes that simplify multiple families. Keep protocol decoding,
-ioctls, hardware relationships and specialized interpretation local where
-appropriate. Remove obsolete helpers, headers and declarations. Review the
-full diff for consistency, performance and preservation of visible output.
+**Done when** permanent documentation stands alone, all eight rows are
+audited and the handoff reports before/after counts, substantive changes
+apart from renames, remaining exceptions and prioritized build and runtime
+checks. Include GUI and TUI configurations, optional dependencies, CTest,
+translation extraction and representative GUI regression checks.
 
-**Done when** every major family has a recorded assessment, justified migrations
-and fixture updates are complete and remaining exceptions are explained.
-Report before-and-after code statistics and prioritize GUI checks by risk.
-
-## Task 009
-
-**Simplify receivers and remove redundant presentation transformations.**
-
-Trace device and system reports through GUI, clipboard, deep search, HTML,
-TXT and existing TUI support. Review CMake dependencies. Move hardware-specific
-interpretation into producers or shared projections. Examine storage entities,
-links, EFI formatting, resource interpretation and status text in
-`devicesearch.cpp`, intermediate `StorageDisplay*` models, and page-specific
-knowledge in system export. Keep models that preserve distinct semantics.
-
-Reuse document traversal only where it removes duplication. Search must keep
-its cheap acquisition policy. Export must retain explicit field disclosure,
-private-column handling and redaction. Never implicitly export clipboard
-overrides, local hints, source paths or action payloads. Preserve invalidation,
-PCIe/GPU interactions and specialized Events. TUI parity is outside scope.
-
-**Done when** receivers reuse shared hardware knowledge, unnecessary intermediate
-models are removed, dependency boundaries are clear and the guide explains how
-to implement a receiver. Check fixtures for search, clipboard, storage,
-export and redaction.
-
-## Task 010
-
-**Audit the result independently and finalize the permanent guide.**
-
-Compare the repository with the baseline and original goal. Audit correctness,
-coverage, duplication, unnecessary abstraction, unused code, includes, build
-dependencies, naming, layering, allocations, repeated reads, device removal,
-numeric boundaries, localization, clipboard, search costs, disclosure,
-redaction and regression fixtures. Fix justified defects and remove obsolete
-infrastructure. Keep this a closing audit.
-
-Verify the guide against actual headers, callers and examples. Ensure a new
-developer can implement a conventional category and receiver using it. Cover
-all of the following.
-
-1. Architecture and data flow
-2. Responsibilities and dependency boundaries
-3. Directory and file organization
-4. API reference organized by functionality
-5. Helpers, headers, purposes and usage examples
-6. Step-by-step collector implementation
-7. Step-by-step receiver implementation
-8. Declarative fields and translation
-9. Errors and unavailable hardware
-10. Localization and measurement formatting
-11. Sources and tooltips
-12. Performance, caching, cancellation and threading
-13. Testing and synthetic fixtures
-14. Complete working examples from the repository
-15. Common mistakes and obsolete patterns
-16. Review checklist
-
-Reconcile related documentation and permanent `AGENTS.md` directions. Incorporate
-durable decisions and limitations into the guide. Retain this completed plan
-as a historical record and make clear that the guide governs future development.
-
-**Done when** all ten milestones have been audited, material findings resolved
-or explicitly documented, and the guide and examples verified. Report what
-is automatic, what remains manual, how to add a category and receiver, net
-code and complexity changes, limitations and prioritized final GUI checks.
-Distinguish static verification from build and runtime results.
-
-Close with “Task 010 is complete. The architectural migration is finished,
+Close with “Task 008 is complete. The source tree reorganization is finished,
 pending your build and runtime verification.”
 
 ## Handoff notes
 
-Append concise task-numbered notes here when the table needs more space.
-Record only information needed by later tasks. Keep API details in the guide.
-
-**001** — Documentation only. Checked headers, callers, CMake source lists,
-fixture paths, guide links and diff whitespace. No build or GUI test needed.
-For 002 keep inventory and system snapshots separate from device requests.
-PropertiesReader uses the default true policy. DeepSearchWorker passes false
-but retains common data, resources, native storage, basic network discovery
-and the separate EFI path. Trace networkProperties and collectStorageProperties
-before changing the flag. Preserve explicit-only desktop queries, service and
-SMART restrictions, final identity checks, cancellation and cache invalidation.
-The TUI calls the common reader directly.
-
-**002** — Explicit device purposes now reach network discovery, storage
-service access and optical node opens. See guide section 12. Checked dispatch
-order, callers, cancellation and identity paths, build lists and diff whitespace.
-Added synthetic network and stale identity checks in device-search-test.
-No local build or runtime tests. Verify deep search after refresh, Ethernet
-and Wi-Fi details, display properties and cached storage health. The maintainer
-builds and tests between tasks.
-
-**003** — Shared file and property readers, source updates and discovery
-helpers are documented in sections 4, 5 and 9. Keep protocol failures,
-partial MSI results, EFI visibility and identity checks local. EFI and audio
-opt into bounded prefixes. Strict reads roll back partial data on error.
-Reviewed callers, target lists, limits and read policies, checked whitespace
-and compared GitHub file statistics against the staged diff. No local build.
-Run property-read and directory-scan alongside collector fixtures. Check
-refresh and deep search, USB and network sources, monitor modes, PCI resources,
-EFI truncation and System Information (cache, ReBAR, Secure Boot).
-For 004 build on PropertyRead and preserve Attribute state through parsing.
-
-**004** — See guide section 10 and powerTemperature for the shared definition,
-raw Attribute, signed quantity and local report field. Full-width unsigned
-parsing is available separately. Keep combined calculations in the builder.
-For 005 replace the remaining numberValue calls and key lists. The strict
-parser expects reader-trimmed ASCII. Confirmed unchanged power key order,
-callers, core and fixture target membership, whitespace and GitHub tree hash.
-Focused lupdate 5.15.15 extraction found 27 PropertiesDialog strings after
-marking the token tables. Verify with Qt 6. No local build or runtime tests.
-Run power-supply-properties and check Battery and Power temperatures, missing
-fields, decimal separator, source tooltips and clipboard text.
-
-**005** — See guide sections 10 and 14. PowerFields shares identity keys
-with the common reader and keeps signed live readings separate from limits.
-Capacity families bind matching units, with zero excluded only for learned
-and design values and cycle count. The report keeps combined logic local.
-Against ad9b8b3 the two power implementations went from 975 to 741 lines.
-Power headers went from 33 to 83 (824 family lines total). Shared measurement
-and measurementfield files went from 0 to 177, including 6 added in 005.
-Sharing identity adds 3 net lines to the common reader in 005. Combined
-cost is 1008 to 1004 lines excluding unrelated acquisition changes, build
-lists, docs and fixtures. The primary gain is eliminating repeated rules.
-
-Compared ordered common, battery and adapter keys (5/23/14), callers, targets,
-guide links, diffs and tree hashes. Focused lupdate 5.15.15 preserved all
-125 distinct strings and now extracts them under PropertiesDialog. Verify
-with Qt 6. No local build or runtime tests. Run power-supply-properties.
-Check Battery status, retention, thresholds, signed readings, tooltips and
-copy order, AC online/offline and USB-C PD selection, ranges and input limits.
-Reload after connection changes. For 006 review the cost of eager source
-strings and repeated value parsing in combined fields.
-
-**006** — Compared ad9b8b3 and 005. Ordered reads and consistency checks
-remain unchanged. Definitions remove positional flags and repeated scaling.
-Keep family logic for combined fields, positive-only limit annotations,
-capacity pairing and zero policies. Readings now parse once and retain one
-optional integer per temporary. Flat lookup skips paths for omitted fields.
-Partial capacity hints now name only displayed inputs. A valid manufacturer
-or model no longer hides an error reading the other. Formatting is private
-to the report layer. Using the 005 accounting, 739 implementation lines +
-83 family header lines + 205 shared measurement lines + 3 common reader
-lines = 1030 vs 1008 at baseline. The gain is reuse and consistency.
-No timing or allocation benchmark.
-
-For 007 compare the power subsystem guard with snapshot applicability.
-Keep failure pages and multiple storage tabs. For 008 see guide section 10
-for NPU and storage parser candidates, idle zero, source fallback and checked
-unsigned sector scaling. Keep ioctl and service logic local. For 009 retain
-storage's explicit copy sources and native search boundary. Power hints stay
-local. Reviewed callers, CMake lists, whitespace and fixture changes. Focused
-lupdate 5.15.15 matched all 125 PropertiesDialog strings. No local build
-or runtime tests. Verify Qt 6 extraction and run power-supply-properties.
-Check battery retention, identity, partial tooltips and copy, AC offline
-limits and USB-C voltage ranges, current limits and localized decimals.
-
-**007** — DeviceMatch shares identity rules across workers, direct collectors
-and report builders. Keep typed dispatch and snapshot-dependent eligibility
-explicit. Guide section 6 compares registration with 001. One CMake list
-now supplies both GUI and device-search-test. The fixture builds additional
-reports, including EFI when enabled. No new core dependencies.
-
-Compared GUI and fixture source sets, worker calls and ordered tab appends,
-reviewed purpose guards, preferred selection and actions, checked guide links,
-diff whitespace and GitHub tree hashes. No local build or runtime tests.
-Run device-search and power-supply-properties. Check USB network and storage
-tab order, failures, Reload and Copy All, EFI Value or Details, integrated
-GPU rendering and discrete PCIe sampling. Confirm Events and deep search
-after refresh. For 008 preserve the eligibility and purpose boundaries.
-
-**008** — Guide sections 5 and 10 record family decisions and exceptions.
-System and shared parsing 51b0433, storage fa6424a, accelerator clocks
-1653adb, network and PCIe ce6b59c, USB/audio/Bluetooth a9bdfd2, monitors
-9e9c3a7, node identity c0f66c3, resources c48df36 and input e16673a.
-Against 3f5c770, changed device files went from 11,008 to 10,840 lines,
-shared core from 200 to 230, total production 11,208 to 11,070.
-Nine fixture files went from 2,956 to 3,101. No new targets or probes.
-
-Checked diffs, callers, build lists and all 34 optional storage declarations
-against previous order, paths, IDs, labels and formats. lupdate 5.15.15
-found 1,843 strings versus 1,844. Only the redundant monitor size fallback
-was removed. Verify Qt 6 extraction. No local build or runtime tests.
-Run property-read, device-search, storage-media, system-properties,
-network-properties, device-resources, accel-properties, audio-properties,
-monitor-properties and the remaining family tests.
-
-1. Check GPU VA-API, NPU idle and clock hints, camera and optical metadata.
-   GPU and NPU node queries now require a valid sysfs device number.
-2. Check NVMe and partition capacities, sector sizes, queue depth, health,
-   tooltips, Copy All and deep search after refresh. Preserve explicit
-   storage copy and search boundaries in 009.
-3. Check Ethernet and Wi-Fi after reconnect, PCIe width and GPU actions,
-   CPU topology, cache and RAM, display diagonal, PPI and brightness.
-4. Check USB configuration and PD, ALSA rates, Bluetooth, input masks
-   and IRQs. Unsigned fields reject signs and internal whitespace.
-
-**009** — b44a034 builds volume and health entries and SMART rows directly.
-Guide section 7 explains why grouped storage facts, native search and the
-standalone disclosure projection remain separate. System producers own
-page order, summaries and DMI eligibility. No new probes or dependencies.
-
-Checked callers, CMake targets, fixture changes, diff whitespace and GitHub
-blobs. Compared search worker and matching code, disclosure loop, tab and
-export order. Focused lupdate 5.15.15 retained source strings and moved
-16 SMART strings to their runtime PropertiesDialog context. Verify Qt 6
-extraction. No local build or runtime tests. Run device-search, storage-media,
-device-resources, system-report and report-export. Check volume aliases,
-selected drive, SMART hints and copy sources, deep search after refresh
-and HTML/TXT with privacy on and off. Smoke-test PCIe/GPU and Events.
-
-**010** — Reviewed 001–009 against ad9b8b3 through ee7067c. Checked purpose
-guards, bounded reads and instance validation, typed quantities, power
-fallbacks, family exceptions, tab dispatch, copy and search projections,
-standalone disclosure, fixtures and source lists. 964fe6d shares the EFI
-predicate and prevents malformed service values from implying good health.
-It rejects invalid timestamp types and overflow before assessment and handles
-unprintable dates and non-finite temperatures. No new queries or dependencies.
-
-GitHub comparison through 964fe6d gives 78 production files (+2,087/−2,206),
-11 test files (+791/−73) and two build files (+62/−65). Documentation excluded.
-Shared rules replace repeated conversions and intermediate rows. Typed
-dispatch, protocol logic, selection and privacy policy remain explicit.
-No timing or allocation benchmarks. The guide records the remaining manual
-steps, cancellation limits, search cache scope and experimental TUI subset.
-
-Checked diffs, guide links, signatures and build membership. Focused lupdate
-5.15.15 retained 113 source/context pairs across four production files.
-Recheck with Qt 6. No local compilation or runtime tests. Run CTest with
-UDisks2 enabled and disabled. Prioritize ATA/NVMe Health, Volumes and copy,
-reload and replacement during search, HTML/TXT privacy, battery and USB-C
-readings, overlapping tabs, integrated GPU actions and Events.
+Append a concise numbered entry when the table needs more space. Keep permanent
+design decisions in the architecture and API documents.
