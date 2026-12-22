@@ -50,6 +50,34 @@ int main(int argc, char **argv)
         if (!ok) { std::fprintf(stderr, "%s\n", message); ++failures; }
     };
     {
+        DeviceProperties snapshot;
+        auto &npu = snapshot.accel;
+        npu.applicable = true;
+        npu.sysfs["freq/current"] = {ReadState::Available, "0"};
+        npu.sysfs["npu_current_freq"] = {ReadState::Available, "42"};
+        npu.sources["freq/current"] = "primary";
+        npu.sources["npu_current_freq"] = "fallback";
+        npu.sources["ioctl"] = "driver";
+        const auto clockField = [&] {
+            const auto doc = DeviceReport::accel(snapshot);
+            for (const auto &section : doc.sections)
+                for (const auto &item : section.items)
+                    if (const auto *field = std::get_if<DeviceReport::Field>(&item);
+                        field && field->caption == "Clock frequency") return *field;
+            return DeviceReport::Field{};
+        };
+        const auto idle = clockField();
+        check(idle.value == "0 MHz (idle)" && idle.source == "primary", "Idle stops clock fallback");
+        npu.sysfs["freq/current"].value = "+7";
+        const auto fallback = clockField();
+        check(fallback.value == QLocale().toString(42) + " MHz" && fallback.source == "fallback", "Malformed clock selects alternate source");
+        npu.sysfs["npu_current_freq"].state = ReadState::PermissionDenied;
+        npu.ioctl.hasCoreClockHz = true;
+        npu.ioctl.coreClockHz = 42500000;
+        const auto driver = clockField();
+        check(driver.value == "Max " + QLocale().toString(43) + " MHz" && driver.source == "driver", "Rounded ioctl clock has its own source");
+    }
+    {
         using DeviceReport::Placement;
         DeviceProperties s;
         auto &d = s.device;

@@ -1,23 +1,13 @@
 #include "builders.h"
 #include "commonproperties.h"
 #include "accelproperties.h"
-#include "propertytext.h"
+#include "measurement.h"
+#include <initializer_list>
 
 #include <QLocale>
 #include <cmath>
 
 namespace {
-bool readUnsigned(const QHash<QString, Attribute> &map, const QString &key, quint64 &out)
-{
-    const auto it = map.constFind(key);
-    if (it == map.cend() || it->state != ReadState::Available) return false;
-    bool ok = false;
-    const quint64 val = it->value.trimmed().toULongLong(&ok, 10);
-    if (!ok) return false;
-    out = val;
-    return true;
-}
-
 QString readString(const QHash<QString, Attribute> &map, const QString &key)
 {
     const auto it = map.constFind(key);
@@ -238,91 +228,76 @@ Document accel(const DeviceProperties &snapshot)
     }
 
     // --- Clocks and utilization group ---
-    quint64 curFreq = 0, hwMin = 0, hwEff = 0, hwMax = 0, setMin = 0, setMax = 0;
-    const bool hasCurFreq = readUnsigned(data.sysfs, QStringLiteral("freq/current"), curFreq)
-        || readUnsigned(data.sysfs, QStringLiteral("npu_current_freq"), curFreq);
-    const bool hasHwMin = readUnsigned(data.sysfs, QStringLiteral("freq/hw_min"), hwMin);
-    const bool hasHwEff = readUnsigned(data.sysfs, QStringLiteral("freq/hw_efficient"), hwEff);
-    bool hasHwMax = readUnsigned(data.sysfs, QStringLiteral("freq/hw_max"), hwMax)
-        || readUnsigned(data.sysfs, QStringLiteral("npu_max_freq"), hwMax);
-    if (!hasHwMax && data.ioctl.hasCoreClockHz && data.ioctl.coreClockHz >= 1000000ULL) {
-        hwMax = (data.ioctl.coreClockHz + 500000ULL) / 1000000ULL;
-        hasHwMax = true;
-    }
-    const bool hasSetMin = readUnsigned(data.sysfs, QStringLiteral("freq/set_min"), setMin);
-    const bool hasSetMax = readUnsigned(data.sysfs, QStringLiteral("freq/set_max"), setMax);
-
-    quint64 amdNpuClk = 0, amdHClk = 0;
-    bool hasAmdClocks = data.ioctl.hasClockMetadata;
-    if (hasAmdClocks) {
-        amdNpuClk = data.ioctl.mpNpuClockMhz;
-        amdHClk = data.ioctl.hClockMhz;
-    } else {
-        const bool hasSysNpu = readUnsigned(data.sysfs, QStringLiteral("npu_clock_mhz"), amdNpuClk);
-        const bool hasSysH = readUnsigned(data.sysfs, QStringLiteral("hclock_mhz"), amdHClk);
-        hasAmdClocks = hasSysNpu || hasSysH;
+    struct Sample {
+        quint64 value;
+        QString source;
+    };
+    using Reading = std::optional<Sample>;
+    const auto sample = [&](std::initializer_list<const char *> keys) -> Reading {
+        for (const char *key : keys) {
+            const auto it = data.sysfs.constFind(QLatin1String(key));
+            if (it == data.sysfs.cend()) continue;
+            if (const auto n = Measurement::decimal<quint64>(*it))
+                return Sample{*n, data.sources.value(QLatin1String(key))};
+        }
+        return {};
+    };
+    const auto current = sample({"freq/current", "npu_current_freq"});
+    const auto minimum = sample({"freq/hw_min"});
+    auto maximum = sample({"freq/hw_max", "npu_max_freq"});
+    if (!maximum && data.ioctl.hasCoreClockHz && data.ioctl.coreClockHz >= 1000000) {
+        const auto hz = data.ioctl.coreClockHz;
+        maximum = Sample{hz / 1000000 + (hz % 1000000 >= 500000), data.sources.value(QStringLiteral("ioctl"))};
     }
 
-    quint64 memBytes = 0, busyUs = 0;
-    const bool hasMem = readUnsigned(data.sysfs, QStringLiteral("npu_memory_utilization"), memBytes);
-    const bool hasBusy = readUnsigned(data.sysfs, QStringLiteral("npu_busy_time_us"), busyUs);
+    QStringList parts, sources;
+    if (current) {
+        parts.append(current->value ? tr("%1 MHz").arg(locale.toString(current->value)) : tr("0 MHz (idle)"));
+        sources.append(current->source);
+    }
+    if (minimum && maximum) {
+        QString range = tr("%1–%2 MHz").arg(locale.toString(minimum->value), locale.toString(maximum->value));
+        sources.append(minimum->source);
+        if (const auto efficient = sample({"freq/hw_efficient"}); efficient && efficient->value) {
+            range += tr(" (efficient %1 MHz)").arg(locale.toString(efficient->value));
+            sources.append(efficient->source);
+        }
+        parts.append(range);
+        sources.append(maximum->source);
+    } else if (maximum) {
+        parts.append(tr("Max %1 MHz").arg(locale.toString(maximum->value)));
+        sources.append(maximum->source);
+    }
+    if (!current && !minimum && !maximum) {
+        const auto vendorClock = [&](const char *key, quint64 mhz, const QString &pattern) {
+            const Reading clock = data.ioctl.hasClockMetadata
+                ? Reading{Sample{mhz, data.sources.value(QStringLiteral("ioctl"))}} : sample({key});
+            if (clock && clock->value) {
+                parts.append(pattern.arg(locale.toString(clock->value)));
+                sources.append(clock->source);
+            }
+        };
+        vendorClock("npu_clock_mhz", data.ioctl.mpNpuClockMhz, tr("MP-NPU %1 MHz"));
+        vendorClock("hclock_mhz", data.ioctl.hClockMhz, tr("H-Clock %1 MHz"));
+    }
+
+    const auto low = sample({"freq/set_min"});
+    const auto high = sample({"freq/set_max"});
+    const auto memory = sample({"npu_memory_utilization"});
+    const auto busy = sample({"npu_busy_time_us"});
     const bool hasSensors = !data.ioctl.sensors.isEmpty();
-
-    const bool hasClocksOrUsage = hasCurFreq || hasHwMin || hasHwMax || hasAmdClocks
-        || hasMem || hasBusy || hasSensors;
-
-    if (hasClocksOrUsage) {
+    if (!parts.isEmpty() || memory || busy || hasSensors || (low && high)) {
         auto *clocks = doc.group(tr("Clocks and utilization"));
-        if (hasCurFreq || hasHwMin || hasHwMax) {
-            QStringList clkParts;
-            if (hasCurFreq) {
-                clkParts.append(curFreq == 0
-                                    ? tr("0 MHz (idle)")
-                                    : tr("%1 MHz").arg(locale.toString(curFreq)));
-            }
-            if (hasHwMin && hasHwMax) {
-                QString range = tr("%1–%2 MHz").arg(locale.toString(hwMin), locale.toString(hwMax));
-                if (hasHwEff && hwEff > 0)
-                    range += tr(" (efficient %1 MHz)").arg(locale.toString(hwEff));
-                clkParts.append(range);
-            } else if (hasHwMax) {
-                clkParts.append(tr("Max %1 MHz").arg(locale.toString(hwMax)));
-            }
-            clocks->field(tr("Clock frequency"), clkParts.join(QStringLiteral(" · ")),
-                  combineSources({data.sources.value(QStringLiteral("freq/current")),
-                                  data.sources.value(QStringLiteral("freq/hw_min")),
-                                  data.sources.value(QStringLiteral("freq/hw_efficient")),
-                                  data.sources.value(QStringLiteral("freq/hw_max")),
-                                  data.sources.value(QStringLiteral("npu_current_freq")),
-                                  data.sources.value(QStringLiteral("npu_max_freq")),
-                                  data.sources.value(QStringLiteral("ioctl"))}));
-        } else if (hasAmdClocks) {
-            QStringList clkParts;
-            if (amdNpuClk > 0) clkParts.append(tr("MP-NPU %1 MHz").arg(locale.toString(amdNpuClk)));
-            if (amdHClk > 0) clkParts.append(tr("H-Clock %1 MHz").arg(locale.toString(amdHClk)));
-            if (!clkParts.isEmpty()) {
-                clocks->field(tr("Clock frequency"), clkParts.join(QStringLiteral(" · ")),
-                      combineSources({data.sources.value(QStringLiteral("ioctl")),
-                                      data.sources.value(QStringLiteral("npu_clock_mhz")),
-                                      data.sources.value(QStringLiteral("hclock_mhz"))}));
-            }
-        }
-
-        if (hasSetMin && hasSetMax && (!hasHwMin || !hasHwMax || setMin != hwMin || setMax != hwMax)) {
+        if (!parts.isEmpty())
+            clocks->field(tr("Clock frequency"), parts.join(QStringLiteral(" · ")), combineSources(sources));
+        if (low && high && (!minimum || !maximum || low->value != minimum->value || high->value != maximum->value))
             clocks->field(tr("Configured limits"),
-                  tr("%1–%2 MHz").arg(locale.toString(setMin), locale.toString(setMax)),
-                  combineSources({data.sources.value(QStringLiteral("freq/set_min")),
-                                  data.sources.value(QStringLiteral("freq/set_max"))}));
-        }
-
-        if (hasMem) {
-            clocks->field(tr("Allocated memory"), formatMemorySize(memBytes),
-                  data.sources.value(QStringLiteral("npu_memory_utilization")));
-        }
-        if (hasBusy) {
-            clocks->field(tr("Cumulative busy"), formatAccelBusyTime(busyUs),
-                  data.sources.value(QStringLiteral("npu_busy_time_us")));
-        }
+                  tr("%1–%2 MHz").arg(locale.toString(low->value), locale.toString(high->value)),
+                  combineSources({low->source, high->source}));
+        if (memory)
+            clocks->field(tr("Allocated memory"), formatMemorySize(memory->value), memory->source);
+        if (busy)
+            clocks->field(tr("Cumulative busy"), formatAccelBusyTime(busy->value), busy->source);
         if (hasSensors) {
             QStringList sensorParts;
             for (const AccelSensorReading &s : data.ioctl.sensors) {
