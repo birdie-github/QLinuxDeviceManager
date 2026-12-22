@@ -57,6 +57,17 @@ QVector<UsbTypeCAltMode> readAltModes(int dirFd, const QString &dirPath, const Q
 }
 QVector<UsbTypeCPdo> readPdoDirectory(int pdFd, const QString &pdPath, const char *subdir)
 {
+    static constexpr struct {
+        const char *name;
+        const char *unit;
+        uint UsbTypeCPdo::*destination;
+    } fields[] = {
+        {"voltage", "mV", &UsbTypeCPdo::voltageMv},
+        {"minimum_voltage", "mV", &UsbTypeCPdo::minVoltageMv},
+        {"maximum_voltage", "mV", &UsbTypeCPdo::maxVoltageMv},
+        {"maximum_current", "mA", &UsbTypeCPdo::maxCurrentMa},
+        {"maximum_power", "mW", &UsbTypeCPdo::maxPowerMw},
+    };
     QVector<UsbTypeCPdo> pdos;
     Descriptor capDir(openat(pdFd, subdir, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
     if (capDir.fd < 0) return pdos;
@@ -77,11 +88,8 @@ QVector<UsbTypeCPdo> readPdoDirectory(int pdFd, const QString &pdPath, const cha
         pdo.name = name;
         pdo.position = pos;
         pdo.kind = name.mid(colon + 1);
-        pdo.voltageMv = parseMilliValue(readTextValue(pdoDir.fd, "voltage"), QLatin1String("mV"));
-        pdo.minVoltageMv = parseMilliValue(readTextValue(pdoDir.fd, "minimum_voltage"), QLatin1String("mV"));
-        pdo.maxVoltageMv = parseMilliValue(readTextValue(pdoDir.fd, "maximum_voltage"), QLatin1String("mV"));
-        pdo.maxCurrentMa = parseMilliValue(readTextValue(pdoDir.fd, "maximum_current"), QLatin1String("mA"));
-        pdo.maxPowerMw = parseMilliValue(readTextValue(pdoDir.fd, "maximum_power"), QLatin1String("mW"));
+        for (const auto &field : fields)
+            pdo.*field.destination = parseMilliValue(readTextValue(pdoDir.fd, field.name), QLatin1String(field.unit));
         if (pdo.voltageMv > 0 || pdo.maxVoltageMv > 0 || pdo.maxPowerMw > 0)
             pdos.append(pdo);
     }
@@ -159,12 +167,7 @@ UsbProperties collectTypeCProperties(int fd, const Device &device, int openError
         if (pdPath.startsWith(QLatin1String("/sys/devices/"))) {
             const QByteArray pdEncoded = pdPath.toUtf8();
             Descriptor pdFd(open(pdEncoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-            if (pdFd.fd >= 0) {
-                if (tc.partnerPdRevision.isEmpty())
-                    tc.partnerPdRevision = readPdRevision(pdFd.fd, "revision");
-                tc.partnerSourcePdos = readPdoDirectory(pdFd.fd, pdPath, "source-capabilities");
-                tc.partnerSinkPdos = readPdoDirectory(pdFd.fd, pdPath, "sink-capabilities");
-            }
+            if (pdFd.fd >= 0) collectUsbPdCapabilities(pdFd.fd, pdPath, tc);
         }
     }
 
@@ -351,6 +354,14 @@ UsbProperties collectUsbDeviceProperties(int fd, const Device &device, int openE
     return usb;
 }
 } // namespace
+
+void collectUsbPdCapabilities(int fd, const QString &path, UsbTypeCInfo &tc)
+{
+    if (tc.partnerPdRevision.isEmpty())
+        tc.partnerPdRevision = readPdRevision(fd, "revision");
+    tc.partnerSourcePdos = readPdoDirectory(fd, path, "source-capabilities");
+    tc.partnerSinkPdos = readPdoDirectory(fd, path, "sink-capabilities");
+}
 
 UsbPropertyKind usbPropertyKindFor(const Device &device)
 {

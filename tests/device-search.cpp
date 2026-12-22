@@ -1084,6 +1084,31 @@ int main(int argc, char **argv)
             const int fd = open(QFile::encodeName(ports.path()).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
             check(fd >= 0, "Opened port fixture");
             if (fd >= 0) {
+                check(root.mkpath("source-capabilities/10:fixed_supply")
+                          && root.mkpath("source-capabilities/2:programmable_supply")
+                          && root.mkpath("sink-capabilities/1:battery"),
+                      "Created synthetic USB PD profiles");
+                writeField("revision", "3.1");
+                writeField("source-capabilities/10:fixed_supply/voltage", "5000mV");
+                writeField("source-capabilities/10:fixed_supply/maximum_current", "3000 mV");
+                writeField("source-capabilities/2:programmable_supply/minimum_voltage", "3300 mV");
+                writeField("source-capabilities/2:programmable_supply/maximum_voltage", "11000");
+                writeField("source-capabilities/2:programmable_supply/maximum_current", "3000mA");
+                writeField("sink-capabilities/1:battery/maximum_power", "45000 mW");
+                UsbTypeCInfo pd;
+                collectUsbPdCapabilities(fd, ports.path(), pd);
+                check(pd.partnerPdRevision == "3.1" && pd.partnerSourcePdos.size() == 2
+                          && pd.partnerSourcePdos[0].position == 2 && pd.partnerSourcePdos[0].minVoltageMv == 3300
+                          && pd.partnerSourcePdos[0].maxVoltageMv == 11000 && pd.partnerSourcePdos[0].maxCurrentMa == 3000
+                          && pd.partnerSourcePdos[1].voltageMv == 5000 && pd.partnerSourcePdos[1].maxCurrentMa == 0,
+                      "Source profiles sort numerically and reject voltage units for current");
+                check(pd.partnerSinkPdos.size() == 1 && pd.partnerSinkPdos.front().maxPowerMw == 45000,
+                      "Power-only sink profiles remain separate from source profiles");
+                pd.partnerPdRevision = "3.0";
+                collectUsbPdCapabilities(fd, ports.path(), pd);
+                check(pd.partnerPdRevision == "3.0" && pd.partnerSourcePdos.size() == 2,
+                      "Repeated reads retain the primary revision and replace profiles");
+
                 Device port;
                 port.path = ports.path();
                 port.subsystem = "typec";

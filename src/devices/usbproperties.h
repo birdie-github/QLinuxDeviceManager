@@ -96,6 +96,9 @@ struct UsbProperties {
     ThunderboltInfo thunderbolt;
 };
 
+// Read the partner's already-open USB Power Delivery directory.
+void collectUsbPdCapabilities(int fd, const QString &path, UsbTypeCInfo &tc);
+
 UsbPropertyKind usbPropertyKindFor(const Device &device);
 QString usbTabTitle(UsbPropertyKind kind);
 // Bounded reads from an already-open, instance-checked device directory.
