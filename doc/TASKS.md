@@ -17,7 +17,7 @@ Always work from the latest `main`.
 | --- | --- | --- | --- |
 | [001 — Baseline and API inventory](#task-001) | — | Complete | [Guide](collector-and-receiver-api.md) · 6580351 · see notes |
 | [002 — Collection purposes](#task-002) | 001 | Complete | 0a8f251 · see notes |
-| [003 — Acquisition and sources](#task-003) | 002 | Pending | |
+| [003 — Acquisition and sources](#task-003) | 002 | Complete | 83fae5f · see notes |
 | [004 — Typed properties and measurements](#task-004) | 003 | Pending | |
 | [005 — Power supply reference collector](#task-005) | 004 | Pending | |
 | [006 — Independent evaluation](#task-006) | 005 | Pending | |
@@ -336,3 +336,14 @@ Added synthetic network and stale identity checks in device-search-test.
 No local build or runtime tests. Verify deep search after refresh, Ethernet
 and Wi-Fi details, display properties and cached storage health. The maintainer
 builds and tests between tasks.
+
+**003** — Shared file and property readers, source updates and discovery
+helpers are documented in sections 4, 5 and 9. Keep protocol failures,
+partial MSI results, EFI visibility and identity checks local. EFI and audio
+opt into bounded prefixes. Strict reads roll back partial data on error.
+Reviewed callers, target lists, limits and read policies, checked whitespace
+and compared GitHub file statistics against the staged diff. No local build.
+Run property-read and directory-scan alongside collector fixtures. Check
+refresh and deep search, USB and network sources, monitor modes, PCI resources,
+EFI truncation and System Information (cache, ReBAR, Secure Boot).
+For 004 build on PropertyRead and preserve Attribute state through parsing.
