@@ -1,6 +1,7 @@
 #include "devicesearch.h"
 #include "usbproperties.h"
 #include <QTemporaryDir>
+#include <QDir>
 #include <QFile>
 #include <fcntl.h>
 #include <unistd.h>
@@ -871,6 +872,51 @@ int main(int argc, char **argv)
     check(isDetailsProperty({"udev/ID_SERIAL", "Serial", "value", {}, true, 2}, device),
           "Raw non-storage device identity remains available");
 
+    {
+        QTemporaryDir ports;
+        check(ports.isValid(), "Created synthetic port directory");
+        if (ports.isValid()) {
+            const auto writeField = [&](const QString &name, const QByteArray &value) {
+                QFile file(ports.filePath(name));
+                check(file.open(QIODevice::WriteOnly) && file.write(value) == value.size(),
+                      "Wrote port attribute");
+            };
+            QDir root(ports.path());
+            check(root.mkdir("port0-partner") && root.mkdir("port0-cable"), "Created USB-C children");
+            writeField("usb_typec_revision", "2.1");
+            writeField("usb_power_delivery_revision", "0.0");
+            writeField("power_role", "source");
+            writeField("data_role", "host");
+            writeField("port0-partner/usb_power_delivery_revision", "3.1");
+            writeField("port0-cable/usb_power_delivery_revision", "0");
+            const int fd = open(QFile::encodeName(ports.path()).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+            check(fd >= 0, "Opened port fixture");
+            if (fd >= 0) {
+                Device port;
+                port.path = ports.path();
+                port.subsystem = "typec";
+                port.sysname = "port0";
+                const auto tc = collectUsbProperties(fd, port).typec;
+                check(tc.typecRevision == "2.1" && tc.powerRole == "source" && tc.dataRole == "host",
+                      "Type-C roles and revision map to separate fields");
+                check(tc.pdRevision.isEmpty() && tc.partnerPdRevision == "3.1"
+                          && tc.cablePresent && tc.cablePdRevision.isEmpty(),
+                      "Only nonzero Power Delivery revisions are reported");
+
+                writeField("rx_speed", "20");
+                writeField("tx_speed", "40");
+                writeField("usb4_version", "2.0");
+                writeField("uevent", "USB4_VERSION=1.0\nUSB4_TYPE=host\n");
+                port.subsystem = "thunderbolt";
+                port.devtype = "thunderbolt_device";
+                port.sysname = "0-1";
+                const auto tb = collectUsbProperties(fd, port).thunderbolt;
+                close(fd);
+                check(tb.rxSpeed == "20" && tb.txSpeed == "40" && tb.usb4Version == "2.0" && tb.isHostRouter,
+                      "Thunderbolt preserves link direction and prefers sysfs over uevent fallbacks");
+            }
+        }
+    }
     {
         const auto av = [](const QString &v) { return Attribute {ReadState::Available, v, 0}; };
         Device usbDevice;

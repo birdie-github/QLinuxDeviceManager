@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <fcntl.h>
+#include <initializer_list>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -19,9 +20,21 @@ QString readTextValue(int directory, const char *name)
     return attr.state == ReadState::Available ? attr.value : QString();
 }
 
-bool isNonZeroRevision(const QString &rev)
+struct TextField {
+    const char *name;
+    QString &destination;
+};
+
+void readFields(int directory, std::initializer_list<TextField> fields)
 {
-    return !rev.isEmpty() && rev != QLatin1String("0.0") && rev != QLatin1String("0");
+    for (const auto &field : fields)
+        field.destination = readTextValue(directory, field.name);
+}
+
+QString readPdRevision(int directory, const char *name = "usb_power_delivery_revision")
+{
+    const QString rev = readTextValue(directory, name);
+    return rev == QLatin1String("0.0") || rev == QLatin1String("0") ? QString() : rev;
 }
 uint parseMilliValue(const QString &raw, QLatin1String unit)
 {
@@ -139,16 +152,13 @@ UsbProperties collectTypeCProperties(int fd, const Device &device, int openError
         return usb;
     }
     tc.state = available(QString());
-    tc.typecRevision = readTextValue(fd, "usb_typec_revision");
-    const QString pdRev = readTextValue(fd, "usb_power_delivery_revision");
-    if (isNonZeroRevision(pdRev)) tc.pdRevision = pdRev;
-    tc.usbCapability = readTextValue(fd, "usb_capability");
-    tc.powerRole = readTextValue(fd, "power_role");
-    tc.dataRole = readTextValue(fd, "data_role");
-    tc.preferredRole = readTextValue(fd, "preferred_role");
-    tc.powerOperationMode = readTextValue(fd, "power_operation_mode");
-    tc.vconnSource = readTextValue(fd, "vconn_source");
-    tc.orientation = readTextValue(fd, "orientation");
+    readFields(fd, {
+        {"usb_typec_revision", tc.typecRevision}, {"usb_capability", tc.usbCapability},
+        {"power_role", tc.powerRole}, {"data_role", tc.dataRole},
+        {"preferred_role", tc.preferredRole}, {"power_operation_mode", tc.powerOperationMode},
+        {"vconn_source", tc.vconnSource}, {"orientation", tc.orientation},
+    });
+    tc.pdRevision = readPdRevision(fd);
     readPhysicalLocation(fd, tc);
     tc.portAltModes = readAltModes(fd, device.path, device.sysname);
 
@@ -159,8 +169,7 @@ UsbProperties collectTypeCProperties(int fd, const Device &device, int openError
         tc.partnerPresent = true;
         tc.partnerPath = device.path + QLatin1Char('/') + partnerName;
         tc.partnerPdSupported = readTextValue(partnerFd.fd, "supports_usb_power_delivery");
-        const QString partnerRev = readTextValue(partnerFd.fd, "usb_power_delivery_revision");
-        if (isNonZeroRevision(partnerRev)) tc.partnerPdRevision = partnerRev;
+        tc.partnerPdRevision = readPdRevision(partnerFd.fd);
         tc.partnerAccessory = readTextValue(partnerFd.fd, "accessory_mode");
         tc.partnerAltModes = readAltModes(partnerFd.fd, tc.partnerPath, partnerName);
 
@@ -169,9 +178,8 @@ UsbProperties collectTypeCProperties(int fd, const Device &device, int openError
             const QByteArray pdEncoded = pdPath.toUtf8();
             Descriptor pdFd(open(pdEncoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
             if (pdFd.fd >= 0) {
-                const QString rev = readTextValue(pdFd.fd, "revision");
-                if (tc.partnerPdRevision.isEmpty() && isNonZeroRevision(rev))
-                    tc.partnerPdRevision = rev;
+                if (tc.partnerPdRevision.isEmpty())
+                    tc.partnerPdRevision = readPdRevision(pdFd.fd, "revision");
                 tc.partnerSourcePdos = readPdoDirectory(pdFd.fd, pdPath, "source-capabilities");
                 tc.partnerSinkPdos = readPdoDirectory(pdFd.fd, pdPath, "sink-capabilities");
             }
@@ -186,8 +194,7 @@ UsbProperties collectTypeCProperties(int fd, const Device &device, int openError
         tc.cablePath = device.path + QLatin1Char('/') + cableName;
         tc.cableType = readTextValue(cableFd.fd, "type");
         tc.cablePlugType = readTextValue(cableFd.fd, "plug_type");
-        const QString cableRev = readTextValue(cableFd.fd, "usb_power_delivery_revision");
-        if (isNonZeroRevision(cableRev)) tc.cablePdRevision = cableRev;
+        tc.cablePdRevision = readPdRevision(cableFd.fd);
     }
     return usb;
 }
@@ -215,16 +222,13 @@ UsbProperties collectThunderboltProperties(int fd, const Device &device, int ope
         return usb;
     }
     tb.state = available(QString());
-    tb.generation = readTextValue(fd, "generation");
-    tb.usb4Version = readTextValue(fd, "usb4_version");
-    tb.rxSpeed = readTextValue(fd, "rx_speed");
-    tb.txSpeed = readTextValue(fd, "tx_speed");
-    tb.rxLanes = readTextValue(fd, "rx_lanes");
-    tb.txLanes = readTextValue(fd, "tx_lanes");
-    tb.nvmVersion = readTextValue(fd, "nvm_version");
-    tb.authorized = readTextValue(fd, "authorized");
-    tb.boot = readTextValue(fd, "boot");
-    tb.uniqueId = readTextValue(fd, "unique_id");
+    readFields(fd, {
+        {"generation", tb.generation}, {"usb4_version", tb.usb4Version},
+        {"rx_speed", tb.rxSpeed}, {"tx_speed", tb.txSpeed},
+        {"rx_lanes", tb.rxLanes}, {"tx_lanes", tb.txLanes},
+        {"nvm_version", tb.nvmVersion}, {"authorized", tb.authorized},
+        {"boot", tb.boot}, {"unique_id", tb.uniqueId},
+    });
 
     const QString uevent = readTextValue(fd, "uevent");
     for (const QString &line : uevent.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
