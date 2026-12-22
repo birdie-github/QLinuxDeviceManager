@@ -1,13 +1,12 @@
 #pragma once
 #include "deviceproperties.h"
+#include "searchdocument.h"
 
 struct SearchRecord {
     Device device;
     QString label; // Exact label currently presented by the source model.
     QString groupedPaths;
 };
-struct SearchField { QString label; QString value; };
-using SearchDocument = QVector<SearchField>;
 struct SearchMatch { QString path; quint64 generation = 0; QString field; };
 struct SearchBatch {
     quint64 request = 0;

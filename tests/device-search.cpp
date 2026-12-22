@@ -483,6 +483,14 @@ int main(int argc, char **argv)
     check(!searchDocumentMatch(document, "0x8086").isEmpty(), "PCI vendor keeps hex value");
     check(searchDocumentMatch(document, "768") == "I/O range", "I/O range has decimal alias and reason");
     check(!searchDocumentMatch(document, "0000000000000300").isEmpty(), "Address keeps padded hex representation");
+    {
+        auto disabled = properties;
+        disabled.resources.items.clear();
+        disabled.resources.pnpState = "disabled";
+        const auto index = deviceSearchDocument({device, "Fixture", {}}, disabled);
+        check(searchDocumentMatch(index, "PnP device disabled") == "PnP device state",
+              "Disabled PnP devices remain searchable even without resource rows");
+    }
     Device efi = device;
     efi.subsystem = "efivarfs";
     {
@@ -525,9 +533,12 @@ int main(int argc, char **argv)
     efiProperties.state = ReadState::Available;
     efiProperties.efiBytes = QByteArray::fromHex("4142ff");
     efiProperties.values.insert("efi/hex", {ReadState::Available, {}, 0});
+    efiProperties.efiTruncated = true;
     const auto efiDocument = deviceSearchDocument({efi, "EFI fixture", {}}, efiProperties);
     check(!searchDocumentMatch(efiDocument, "41 42 ff").isEmpty(), "EFI hex bytes are searchable");
     check(!searchDocumentMatch(efiDocument, "AB.").isEmpty(), "EFI printable byte view is searchable");
+    check(searchDocumentMatch(efiDocument, "first 65536 bytes") == "UEFI variable — hex dump",
+          "EFI search uses the truncation notice from Details");
     check(!searchDocumentMatch(efiDocument, "4142ff").isEmpty(), "EFI compact hex bytes are searchable");
     {
         Device first = efi;
@@ -586,6 +597,7 @@ int main(int argc, char **argv)
     volume.fields.append({"health", "Cached NVMe critical warnings", {}, "fixture/cache", StorageField::Format::NvmeHealth});
     volume.fields.append({"mounts", "Mount points", {ReadState::Available, "/fixture mount", 0}, "fixture/mountinfo"});
     storageFixture.storage.entities.append(volume);
+    storageFixture.storage.links.append({volume.id, "/fixture-parent", "Backing device", "fixture/link"});
     const auto storageDocument = deviceSearchDocument({device, "Visible device", {}}, storageFixture);
     const auto hasStorageField = [&](const QString &label, const QString &value) {
         for (const auto &field : storageDocument)
@@ -599,6 +611,9 @@ int main(int argc, char **argv)
     check(hasStorageField("Block capacity", QLocale().toString(std::numeric_limits<quint64>::max()) + " bytes"),
           "Capacity above signed 64-bit range keeps exact bytes without a clamped size");
     check(!searchDocumentMatch(storageDocument, "/fixture mount").isEmpty(), "Storage mounts are searchable");
+    check(hasStorageField("Backing device", volume.id + "\n→ /fixture-parent")
+          && hasStorageField("Backing device", "fixture/link"),
+          "Search keeps both native link endpoints and the separate source");
     storageFixture.state = ReadState::Removed;
     check(searchDocumentMatch(deviceSearchDocument({device, "Visible device", {}}, storageFixture), "/fixture mount").isEmpty(),
           "Removed instances cannot contribute partial storage results to search");
@@ -922,6 +937,9 @@ int main(int argc, char **argv)
     model.setInventory({bus, pci, usb}, {pci.path});
     check(!replacedResource.isValid() && !model.findNode(resourceKey, pci.path, pciGeneration).isValid(),
           "A replaced device cannot inherit resource selection or an old owner generation");
+    const auto fieldAt = [](const DeviceReport::Section &section, qsizetype index = 0) -> const DeviceReport::Field & {
+        return std::get<DeviceReport::Field>(section.items.at(index));
+    };
     // Storage presentation stays independent of widgets and live services.
     StorageProperties storage;
     storage.applicable = true;
@@ -934,9 +952,9 @@ int main(int argc, char **argv)
         const QString path = "/sys/devices/fixture/mmcblk0";
         card.entities = {{path, {sf("DEVNAME", "/dev/mmcblk0"), sf("mmc/life_time", "0x02 0x03")}}};
         const auto partial = storagePresentation(card, path);
-        check(partial.health.size() == 1 && partial.health.front().healthGroups.size() == 1
-              && partial.health.front().healthGroups.front().fields.size() == 1
-              && partial.health.front().healthGroups.front().fields.front().source == "fixture:mmc/life_time"
+        check(partial.health.size() == 1 && partial.health.front().sections.size() == 1
+              && partial.health.front().sections.front().items.size() == 1
+              && fieldAt(partial.health.front().sections.front()).copySource == "fixture:mmc/life_time"
               && !storageGroupsText(partial.overviewGroups).contains("Pre-EOL:"),
               "A missing eMMC pre-EOL reading does not hide the available lifetime estimate");
         card.entities.front().fields.append(sf("mmc/pre_eol_info", "0x01"));
@@ -948,14 +966,16 @@ int main(int argc, char **argv)
         check(summary.contains("Firmware / Hardware rev: HW 7")
               && summary.contains("Card metadata: Manf 0xab · Manufactured 05/2024"),
               "Card metadata follows display order and skips missing components");
-        check(full.health.size() == 1 && full.health.front().healthGroups.size() == 1
-              && full.health.front().healthGroups.front().fields.size() == 2,
+        check(full.health.size() == 1 && full.health.front().sections.size() == 1
+              && full.health.front().sections.front().items.size() == 2,
               "Both eMMC readings populate the health report");
         for (const auto &row : full.health)
-            for (const auto &group : row.healthGroups)
-                for (const auto &field : group.fields)
-                    check(!field.value.isEmpty() && summary.contains(field.value) && field.tooltip.contains("EXT_CSD"),
+            for (const auto &group : row.sections)
+                for (const auto &item : group.items) {
+                    const auto &field = std::get<DeviceReport::Field>(item);
+                    check(!field.value.isEmpty() && summary.contains(field.value) && field.source.contains("EXT_CSD"),
                           "eMMC overview and health share formatted estimates and retain register details");
+                }
     }
     StorageEntity nativeBlock {"/sys/devices/fixture/block/sda", {
         sf("DEVNAME", "/dev/sda"), sf("dev", "8:0"), sf("capacity", "1024", StorageField::Format::Bytes),
@@ -981,8 +1001,8 @@ int main(int argc, char **argv)
         }
         const auto report = storagePresentation(numbered, numbered.entities.front().id);
         QStringList volumes, drives;
-        for (const StorageDisplayRow &row : report.volumes) volumes.append(row.name);
-        for (const StorageDisplayRow &row : report.health) drives.append(row.name);
+        for (const DeviceReport::Entry &row : report.volumes) volumes.append(row.title);
+        for (const DeviceReport::Entry &row : report.health) drives.append(row.title);
         check(volumes == expected && drives == expected,
               "Volumes and health-drive choices share natural display-name ordering");
     }
@@ -1007,9 +1027,9 @@ int main(int argc, char **argv)
         check(foundVendor, "Conflicting vendors retain both values and sources alongside the model");
     }
     auto presented = storagePresentation(storage, nativeBlock.id);
-    check(presented.volumes.size() == 1 && presented.volumes.front().name == "/dev/sda — data",
+    check(presented.volumes.size() == 1 && presented.volumes.front().title == "/dev/sda — data",
           "An exact native/service block mapping produces one recognizable volume");
-    check(presented.volumes.front().filesystem == "ext4" && presented.volumes.front().mounts == "/data",
+    check(presented.volumes.front().cells.at(3) == "ext4" && presented.volumes.front().cells.at(4) == "/data",
           "Summary keeps the native filesystem and mount when cached metadata disagrees");
     {
         StorageProperties fallback;
@@ -1020,15 +1040,15 @@ int main(int argc, char **argv)
             sf("org.freedesktop.UDisks2.Block/IdType", "btrfs"),
             sf("org.freedesktop.UDisks2.Partition/Size", "2048")}}};
         const auto report = storagePresentation(fallback, nativeBlock.id);
-        check(report.volumes.size() == 1 && report.volumes.front().name == "/dev/sda — Unavailable"
-                  && report.volumes.front().filesystem == "btrfs" && report.volumes.front().capacity == "2048"
-                  && report.volumes.front().mounts == "Unavailable",
+        check(report.volumes.size() == 1 && report.volumes.front().title == "/dev/sda — Unavailable"
+                  && report.volumes.front().cells.at(3) == "btrfs" && report.volumes.front().cells.at(2) == "2048"
+                  && report.volumes.front().cells.at(4) == "Unavailable",
               "Service aliases populate summaries and a literal Unavailable label remains visible");
     }
-    check(storageRowText(presented.volumes.front()).contains("Conflicting metadata:"),
+    check(presented.volumes.front().copyText.contains("Conflicting metadata:"),
           "Conflicting block content metadata remains explicit with both sources");
-    check(presented.health.size() == 1 && presented.health.front().name.contains("/dev/sda")
-          && storageRowText(presented.health.front()).contains("not a guarantee of health"),
+    check(presented.health.size() == 1 && presented.health.front().title.contains("/dev/sda")
+          && presented.health.front().copyText.contains("not a guarantee of health"),
           "Health is per drive, names its mapped block and preserves cached scope");
     const auto overviewText = storageGroupsText(presented.overviewGroups);
     check(overviewText.contains("Block capacity:") && overviewText.contains("Drive capacity:"),
@@ -1042,16 +1062,20 @@ int main(int argc, char **argv)
         linked.links.append({part.id, cachedBlock.id, "Storage relationship", "org.freedesktop.UDisks2.Partition.Table"});
         linked.links.append({part.id, cachedDrive.id, "Storage relationship", "org.freedesktop.UDisks2.Block.Drive"});
         const auto report = storagePresentation(linked, part.id);
-        check(report.health.size() == 1 && report.health.front().name.contains("/dev/sda")
-                  && !report.health.front().name.contains("/dev/sda1") && report.preferredHealthDrive == cachedDrive.id,
+        check(report.health.size() == 1 && report.health.front().title.contains("/dev/sda")
+                  && !report.health.front().title.contains("/dev/sda1") && report.preferredHealthDrive == cachedDrive.id,
               "Partition association selects the drive but only whole disks name its health row");
         bool ordered = false;
         for (const auto &row : report.volumes) {
-            if (row.id != part.id || row.fields.size() < 2) continue;
-            const auto &table = row.fields.at(row.fields.size() - 2);
-            ordered = table.label == "Partition of" && table.value == "/dev/sda"
-                && table.source == "org.freedesktop.UDisks2.Partition.Table\n" + nativeBlock.id
-                && row.fields.last().label == "Drive" && row.fields.last().value == "Fixture Drive";
+            if (row.id != part.id || row.sections.empty()) continue;
+            const auto &section = row.sections.front();
+            const auto count = section.items.size();
+            if (count < 2) continue;
+            const auto &table = fieldAt(section, count - 2);
+            const auto &drive = fieldAt(section, count - 1);
+            ordered = table.caption == "Partition of" && table.value == "/dev/sda"
+                && table.copySource == "org.freedesktop.UDisks2.Partition.Table\n" + nativeBlock.id
+                && drive.caption == "Drive" && drive.value == "Fixture Drive";
         }
         check(ordered, "Volume links preserve order and resolve cached targets to native paths");
     }
@@ -1082,7 +1106,7 @@ int main(int argc, char **argv)
     storage.entities = {nativeBlock};
     storage.links.clear();
     presented = storagePresentation(storage, nativeBlock.id);
-    check(presented.health.size() == 1 && storageRowText(presented.health.front()).contains("Unavailable"),
+    check(presented.health.size() == 1 && presented.health.front().copyText.contains("Unavailable"),
           "Native-only snapshots explicitly report unavailable cached health");
     check(presented.preferredHealthDrive.isEmpty(),
           "Unavailable native-only health has no preferred UDisks2 drive");
@@ -1106,14 +1130,14 @@ int main(int argc, char **argv)
         }};
         health.entities = {drive};
         auto report = storagePresentation(health, drive.id);
-        const QString copied = storageRowText(report.health.front());
-        const auto &groups = report.health.front().healthGroups;
-        check(groups.size() == 4 && groups[0].fields.front().label == "Last health update"
-              && groups[1].title == "Usage" && groups[1].fields.front().label == "Power cycles"
-              && groups[2].title == "Errors" && groups[2].fields.front().label == "Media and data integrity errors"
-              && groups[3].title == "Temperatures" && groups[3].fields.size() == 2,
+        const QString copied = report.health.front().copyText;
+        const auto &groups = report.health.front().sections;
+        check(groups.size() == 4 && fieldAt(groups[0]).caption == "Last health update"
+              && groups[1].title == "Usage" && fieldAt(groups[1]).caption == "Power cycles"
+              && groups[2].title == "Errors" && fieldAt(groups[2]).caption == "Media and data integrity errors"
+              && groups[3].title == "Temperatures" && groups[3].items.size() == 2,
               "NVMe health prioritizes the update time and groups counters and sensors in report order");
-        check(report.health.front().healthGroups.front().title == "Health and endurance"
+        check(report.health.front().sections.front().title == "Health and endurance"
               && copied.contains("150%") && copied.contains("Media and data integrity errors: 0"),
               "Grouped NVMe health preserves over-100 endurance estimates and zero error counters");
         check(copied.contains("Temperature sensor 1: 33 °C") && !copied.contains("Temperature sensor 2")
@@ -1131,20 +1155,29 @@ int main(int argc, char **argv)
             {5, "reallocated-sector-count", 3, 100, 100, 36, 0, {}, {}, 3}};
         health.entities = {drive};
         report = storagePresentation(health, drive.id);
-        const auto &ataGroups = report.health.front().healthGroups;
-        check(ataGroups.size() == 3 && ataGroups[0].title == "Health"
-              && ataGroups[1].fields.front().label == "Power-on time"
-              && ataGroups[2].fields.front().label == "Bad sectors",
+        const auto &ataGroups = report.health.front().sections;
+        check(ataGroups.size() == 4 && ataGroups[0].title == "Health"
+              && fieldAt(ataGroups[1]).caption == "Power-on time"
+              && fieldAt(ataGroups[2]).caption == "Bad sectors",
               "ATA health separates usage and error counters from the summary");
-        const auto &table = report.health.front().ataAttributes;
-        const QString ataCopy = storageRowText(report.health.front());
-        check(table.size() == 3 && table[0].id == "5" && table[1].current == "0"
-              && table[1].worst == "Unavailable" && table[1].interpreted == "Unavailable"
-              && table[2].interpreted == "32.9 °C",
+        const auto &table = std::get<DeviceReport::Table>(ataGroups.back().items.first()).rows;
+        const QString ataCopy = report.health.front().copyText;
+        check(table.size() == 3 && table[0].cells.at(0) == "5" && table[1].cells.at(2) == "0"
+              && table[1].cells.at(3) == "Unavailable" && table[1].cells.at(5) == "Unavailable"
+              && table[2].cells.at(5) == "32.9 °C",
               "ATA table preserves ID order, normalized zero, unknown values and millikelvin precision");
-        check(ataCopy.contains("reallocated-sector-count (ID 5)") && ataCopy.contains("0 sectors")
+        check(ataCopy.contains("Reallocated Sector Count (ID 5)") && ataCopy.contains("0 sectors")
               && ataCopy.contains("Flags: 0x0003") && ataCopy.contains("Source: " + drive.id),
               "Health copying includes ATA table values, zero counters, flags and provenance");
+
+        DeviceProperties disk;
+        disk.storage = health;
+        disk.device.path = drive.id;
+        QVector<DeviceReport::Tab> tabs;
+        DeviceReport::appendStorageTabs(tabs, disk);
+        check(tabs.size() == 3 && tabs.last().document.text() == ataCopy
+              && ataCopy.contains(table.first().copyText) && table.first().hint.contains(drive.id),
+              "Health tab and selected drive copy the same SMART rows with provenance");
 
         // Grouped NVMe storage overview: identical Drive capacity is omitted, Firmware/Serial stay separate.
         StorageProperties nvmeProp;

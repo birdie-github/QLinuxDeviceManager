@@ -2,6 +2,7 @@
 #include "devicelabel.h"
 #include "propertytext.h"
 #include "resourceformat.h"
+#include "storagepresentation.h"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QSet>
@@ -40,74 +41,58 @@ SearchDocument deviceSearchDocument(const SearchRecord &record, const DeviceProp
 {
     SearchDocument doc;
     const Device &d = record.device;
-    const auto add = [&](const QString &label, const QString &value, const QString &source = {}) {
-        if (!value.isEmpty()) doc.append({label, value});
-        if (!source.isEmpty()) doc.append({label, source});
-    };
     const auto attribute = [&](const QString &key, const Attribute &a, const QString &source) {
-        add(key, a.state == ReadState::Available ? a.value : propertyReadValue(a));
-        if (a.error) add(key, QString::number(a.error));
+        appendSearchField(doc, key, a.state == ReadState::Available ? a.value : propertyReadValue(a));
+        if (a.error) appendSearchField(doc, key, QString::number(a.error));
         if (a.state == ReadState::Available)
-            add(key, numericAliases(key.section('/', -1), a.value, d.subsystem));
-        add(key, source);
+            appendSearchField(doc, key, numericAliases(key.section('/', -1), a.value, d.subsystem));
+        appendSearchField(doc, key, source);
     };
-    add(QCoreApplication::translate("PropertiesDialog", "Device name"), record.label);
-    add(QCoreApplication::translate("PropertiesDialog", "Device name"), deviceDisplayName(d));
-    add(QCoreApplication::translate("PropertiesDialog", "Original name"), d.name);
-    add(QCoreApplication::translate("PropertiesDialog", "Name source"), d.nameSource);
-    add(QCoreApplication::translate("PropertiesDialog", "Category"), categoryLabel(d.category));
-    add(QCoreApplication::translate("PropertiesDialog", "Category"), d.category);
-    add(QCoreApplication::translate("PropertiesDialog", "Full kernel path"), d.path);
-    add(QCoreApplication::translate("PropertiesDialog", "Parent device path"), d.parentPath);
-    add(QCoreApplication::translate("PropertiesDialog", "Kernel name"), d.sysname);
-    add(QCoreApplication::translate("PropertiesDialog", "Bus / subsystem"), d.subsystem);
-    add("DEVTYPE", d.devtype);
-    add(QCoreApplication::translate("PropertiesDialog", "Bound kernel driver"), d.driver);
-    add(QCoreApplication::translate("PropertiesDialog", "Represented by"), d.representedByPath);
-    add(QCoreApplication::translate("PropertiesDialog", "Grouped records"), record.groupedPaths);
+    appendSearchField(doc, QCoreApplication::translate("PropertiesDialog", "Device name"), record.label);
+    appendSearchField(doc, QCoreApplication::translate("PropertiesDialog", "Device name"), deviceDisplayName(d));
+    appendSearchField(doc, QCoreApplication::translate("PropertiesDialog", "Original name"), d.name);
+    appendSearchField(doc, QCoreApplication::translate("PropertiesDialog", "Name source"), d.nameSource);
+    appendSearchField(doc, QCoreApplication::translate("PropertiesDialog", "Category"), categoryLabel(d.category));
+    appendSearchField(doc, QCoreApplication::translate("PropertiesDialog", "Category"), d.category);
+    appendSearchField(doc, QCoreApplication::translate("PropertiesDialog", "Full kernel path"), d.path);
+    appendSearchField(doc, QCoreApplication::translate("PropertiesDialog", "Parent device path"), d.parentPath);
+    appendSearchField(doc, QCoreApplication::translate("PropertiesDialog", "Kernel name"), d.sysname);
+    appendSearchField(doc, QCoreApplication::translate("PropertiesDialog", "Bus / subsystem"), d.subsystem);
+    appendSearchField(doc, "DEVTYPE", d.devtype);
+    appendSearchField(doc, QCoreApplication::translate("PropertiesDialog", "Bound kernel driver"), d.driver);
+    appendSearchField(doc, QCoreApplication::translate("PropertiesDialog", "Represented by"), d.representedByPath);
+    appendSearchField(doc, QCoreApplication::translate("PropertiesDialog", "Grouped records"), record.groupedPaths);
     for (auto it = d.properties.cbegin(); it != d.properties.cend(); ++it)
         attribute(it.key(), {ReadState::Available, it.value(), 0}, d.propertySources.value(it.key()));
     for (auto it = d.attributes.cbegin(); it != d.attributes.cend(); ++it) attribute(it.key(), it.value(), {});
     // An invalidated read must not contribute partially collected properties.
     if (p.state != ReadState::Available) {
-        add(QCoreApplication::translate("PropertiesDialog", "Device status"), propertyReadValue({p.state, {}, p.error}));
+        appendSearchField(doc, QCoreApplication::translate("PropertiesDialog", "Device status"), propertyReadValue({p.state, {}, p.error}));
         return doc;
     }
     for (auto it = p.values.cbegin(); it != p.values.cend(); ++it) attribute(it.key(), it.value(), p.sources.value(it.key()));
-    if (p.storage.applicable) {
-        const auto addField = [&](const StorageField &field) {
-            add(QCoreApplication::translate("Storage", field.label), storageFieldValue(field), field.source);
-        };
-        add(QCoreApplication::translate("Storage", "Storage snapshot"),
-            QCoreApplication::translate("Storage", "Each entity is a separate storage layer; capacities are not added. Health is cached UDisks2 evidence, separate from operational status. Reload never requests SMART updates or self-tests. Deep search includes native metadata only."));
-        for (const auto &note : p.storage.notes) addField(note);
-        for (const auto &entity : p.storage.entities) {
-            add(QCoreApplication::translate("Storage", "Storage entity"), entity.id);
-            for (const auto &field : entity.fields) addField(field);
-        }
-        for (const auto &edge : p.storage.links)
-            add(QCoreApplication::translate("Storage", edge.label), edge.from + "\n→ " + edge.to, edge.source);
-    }
+    appendStorageSearch(doc, p.storage);
     for (const auto &entry : propertyEntries(p)) {
         // Keep phrase searches such as "installed module version" contiguous.
         const auto label = entry.qualifiedLabel(QStringLiteral(" "));
-        add(label, entry.value, entry.source);
-        if (!entry.explanation.isEmpty()) add(label, entry.explanation);
+        appendSearchField(doc, label, entry.value, entry.source);
+        if (!entry.explanation.isEmpty()) appendSearchField(doc, label, entry.explanation);
+        // The normal dump already carries printable bytes and the truncation notice.
+        if (entry.id == "efi/hex" && entry.state == ReadState::Available)
+            appendSearchField(doc, label, QString::fromLatin1(p.efiBytes.toHex()));
     }
-    if (p.values.value("efi/hex").state == ReadState::Available)
-    add(QCoreApplication::translate("PropertiesDialog", "UEFI variable — hex dump"), QString::fromLatin1(p.efiBytes.toHex()));
-    add(QCoreApplication::translate("PropertiesDialog", "PnP device state"), p.resources.pnpState);
-    if (p.resources.pnpState == "disabled") add(QCoreApplication::translate("PropertiesDialog", "PnP device state"), QCoreApplication::translate("PropertiesDialog", "PnP device disabled"));
-    if (p.efiTruncated) add(QCoreApplication::translate("PropertiesDialog", "UEFI variable — hex dump"), QCoreApplication::translate("PropertiesDialog", "Truncated: first 65536 bytes shown."));
+    const auto stateLabel = QCoreApplication::translate("PropertiesDialog", "PnP device state");
+    appendSearchField(doc, stateLabel, p.resources.pnpState);
+    appendSearchField(doc, stateLabel, pnpDisabledNotice(p.resources.pnpState));
     for (const DeviceResource &r : p.resources.items) {
         const FormattedResource formatted = formatDeviceResource(r);
-        add(formatted.type, r.source);
-        add(formatted.type, numbers(r.start) + ' ' + numbers(r.end) + ' ' + numbers(r.flags));
-        add(formatted.type, formatted.setting);
+        appendSearchField(doc, formatted.type, r.source);
+        appendSearchField(doc, formatted.type, numbers(r.start) + ' ' + numbers(r.end) + ' ' + numbers(r.flags));
+        appendSearchField(doc, formatted.type, formatted.setting);
         for (const QString &detail : formatted.details)
-            add(formatted.type, detail);
+            appendSearchField(doc, formatted.type, detail);
         if (!r.mode.isEmpty())
-            add(formatted.type, r.mode);
+            appendSearchField(doc, formatted.type, r.mode);
     }
     for (const ResourceIssue &issue : p.resources.issues) attribute(QCoreApplication::translate("PropertiesDialog", "Resource metadata"), issue.error, issue.source);
     return doc;

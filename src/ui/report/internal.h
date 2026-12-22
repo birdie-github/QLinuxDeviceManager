@@ -7,6 +7,8 @@
 #include <QStringList>
 #include <QVector>
 
+namespace DeviceReport { struct Document; }
+
 namespace ReportInternal {
 inline QString trExport(const char *source)
 {
@@ -51,6 +53,8 @@ struct ReportSection {
 };
 
 QString treeRowLabel(const TreeExportRow &row, bool redact, const ReportRedactor &redactor);
+void appendDisclosedContent(ReportSection &section, const DeviceReport::Document &document,
+                            bool redact, const ReportRedactor &redactor);
 QVector<ReportSection> buildSystemSections(const SystemProperties &sys, bool redact,
                                            const ReportRedactor &redactor);
 } // namespace ReportInternal

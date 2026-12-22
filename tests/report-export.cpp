@@ -1,4 +1,6 @@
 #include "reportexport.h"
+#include "report/internal.h"
+#include "reports/document.h"
 
 #include <QCoreApplication>
 #include <cstdio>
@@ -20,6 +22,38 @@ int main(int argc, char **argv)
             ++failures;
         }
     };
+
+    // Exercise the same disclosure boundary used by both formats, independent
+    // of current hardware and of whether a secret happens to match a pattern.
+    {
+        DeviceReport::Document doc;
+        auto *group = doc.group("Group");
+        group->field("Local", "hidden");
+        auto &field = group->field("Shown", "public", "hint", "copy source");
+        field.disclosure = DeviceReport::Disclosure::Include;
+        field.copyText = "clipboard override";
+        field.copyNote = "copy note";
+        field.action.fallback = "action payload";
+        group->subgroup("Identity").field("Owner", "A1").disclosure = DeviceReport::Disclosure::Private;
+        DeviceReport::Table table({"Model", "Serial"});
+        table.rows.append(DeviceReport::Row{{"Disk", "B2"}, "row hint", "row override"});
+        group->table(table);
+        table.reportTitle = "Devices";
+        table.privateColumns = {1};
+        group->table(std::move(table));
+        for (bool redact : {false, true}) {
+            ReportInternal::ReportSection section;
+            ReportInternal::appendDisclosedContent(section, doc, redact, ReportInternal::ReportRedactor{});
+            check(section.fields.size() == 2 && section.fields.first().key == "Shown"
+                  && section.fields.first().value == "public" && section.fields.last().key == "Identity / Owner"
+                  && section.fields.last().value == (redact ? "[redacted]" : "A1"),
+                  "Only opted-in fields and their display values cross the publication boundary");
+            check(section.tables.size() == 1 && section.tables.first().title == "Devices"
+                  && section.tables.first().rows.size() == 1
+                  && section.tables.first().rows.first() == QStringList{"Disk", redact ? "[redacted]" : "B2"},
+                  "Unnamed tables stay local and private columns redact structurally");
+        }
+    }
 
     // 1. Public vs private MOK certificate classification.
     {

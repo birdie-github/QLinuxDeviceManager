@@ -2,67 +2,16 @@
 #include "storagepresentation.h"
 
 namespace DeviceReport {
-namespace {
-void fields(Content &content, const QVector<StorageDisplayField> &values)
-{
-    for (const auto &field : values) {
-        const auto hint = field.tooltip.isEmpty() ? field.source : field.tooltip + "\n\n" + field.source;
-        content.field(field.label, field.value, hint, field.source);
-    }
-}
-
-void groups(Body &body, const QVector<StorageDisplayGroup> &sections)
-{
-    for (const auto &section : sections) fields(*body.group(section.title), section.fields);
-}
-
-Table attributes(const QVector<StorageDisplayAtaAttribute> &values)
-{
-    Table table({tr("ID"), tr("Name"), tr("Current"), tr("Worst"), tr("Threshold"), tr("Interpreted value"), tr("Flags")});
-    table.numericColumns = {0, 2, 3, 4, 6};
-    table.selectRows = true;
-    table.noticeTitle = tr("SMART counter information");
-    table.headerHints = {
-        tr("Attribute ID; the drive-specific name is the authoritative identifier."),
-        tr("UDisks2's drive-specific attribute identifier."),
-        tr("Current normalized value; not necessarily a percentage."),
-        tr("Worst normalized value reported by the drive."),
-        tr("Drive-reported normalized threshold."),
-        tr("UDisks2 interpreted value or smartctl raw counter, as labeled. See the value tooltip for its source and units."),
-        tr("Raw attribute flags: bit 0 indicates pre-failure/old-age; bit 1 indicates online/offline collection.")
-    };
-    for (const auto &attr : values) {
-        Row row;
-        row.cells = {attr.id, attr.name, attr.current, attr.worst, attr.threshold, attr.interpreted, attr.flags};
-        row.hint = attr.source;
-        row.info.resize(row.cells.size());
-        row.info[5] = {attr.interpretedTooltip, attr.counterNotice};
-        table.rows.append(std::move(row));
-    }
-    return table;
-}
-
-Entry record(const StorageDisplayRow &row)
-{
-    Entry entry;
-    entry.id = row.id;
-    entry.title = row.name;
-    entry.hint = row.source;
-    entry.copyText = storageRowText(row);
-    return entry;
-}
-}
-
 void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot)
 {
     const auto &path = snapshot.device.path;
-    const auto data = storagePresentation(snapshot.storage, path);
+    auto data = storagePresentation(snapshot.storage, path);
     const QString scope = tr("Read-only metadata snapshot. Each entity is a separate layer; capacities are not added. "
         "Kernel and UDisks2 block records are merged only by their exact device-number mapping. "
         "Source paths remain in tooltips and copied text. Deep search includes native metadata only.");
     Document overview;
     overview.hint = scope + "\n\n" + data.notes;
-    groups(overview, data.overviewGroups);
+    appendStorageGroups(overview, data.overviewGroups);
     if (!data.notes.isEmpty()) overview.copyFooter = '\n' + data.notes;
     result.append(Tab{"storage", tr("Storage"), std::move(overview), Placement::Related});
 
@@ -76,12 +25,7 @@ void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot)
     volumes.detailsTitle = tr("Volume details");
     volumes.detailsCopy = tr("Copy volume details");
     volumes.copySelected = tr("Copy selected volume");
-    for (const auto &row : data.volumes) {
-        auto entry = record(row);
-        entry.cells = {row.name, row.kind, row.capacity, row.filesystem, row.mounts};
-        fields(*entry.group(row.name), row.fields);
-        volumes.entries.append(std::move(entry));
-    }
+    volumes.entries = std::move(data.volumes);
     result.append(Tab{"volumes", tr("Volumes"), std::move(volumes), Placement::Related});
 
     Document health;
@@ -94,14 +38,7 @@ void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot)
     health.preferredId = data.preferredHealthDrive;
     health.emptyText = tr("Cached health unavailable.");
     health.copySelected = tr("Copy selected drive health");
-    for (const auto &row : data.health) {
-        auto entry = record(row);
-        if (!row.fields.isEmpty()) fields(*entry.group(tr("Health")), row.fields);
-        groups(entry, row.healthGroups);
-        if (!row.ataAttributes.isEmpty())
-            entry.group(tr("ATA SMART attributes"))->table(attributes(row.ataAttributes));
-        health.entries.append(std::move(entry));
-    }
+    health.entries = std::move(data.health);
     result.append(Tab{"health", tr("Health"), std::move(health), Placement::Related});
 }
 }

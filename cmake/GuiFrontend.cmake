@@ -58,6 +58,7 @@ set(DEVICE_PROPERTY_SOURCES
     src/devices/storage/udisks.cpp
     src/devices/storage/health.cpp
     src/devices/storagepresentation.h src/devices/storagepresentation.cpp
+    src/devices/searchdocument.h
     src/devices/devicesearch.h src/devices/devicesearch.cpp
     src/devices/propertytext.h src/devices/propertytext.cpp
     src/devices/reports/power.cpp

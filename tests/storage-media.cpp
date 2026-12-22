@@ -164,8 +164,8 @@ int main(int argc, char **argv)
         check(findFieldValue(pres.overviewGroups, QStringLiteral("eMMC health"))
                   == QStringLiteral("Pre-EOL: Normal · Life time: Type A: 0–10% used · Type B: 10–20% used"),
               "eMMC health summary shown in overview");
-        check(pres.health.size() == 1 && pres.health.first().healthGroups.size() == 1
-                  && pres.health.first().healthGroups.first().title == QStringLiteral("eMMC health (EXT_CSD)"),
+        check(pres.health.size() == 1 && pres.health.first().sections.size() == 1
+                  && pres.health.first().sections.front().title == QStringLiteral("eMMC health (EXT_CSD)"),
               "eMMC health populates Health tab when no UDisks2 drive health exists");
     }
 

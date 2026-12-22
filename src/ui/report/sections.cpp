@@ -1,19 +1,18 @@
 #include "internal.h"
-#include "reports/system/pages.h"
+#include "reports/system/standalone.h"
 
 #include <utility>
 
 namespace ReportInternal {
-QVector<ReportSection> buildSystemSections(const SystemProperties &sys, bool redact,
-                                           const ReportRedactor &redactor)
+void appendDisclosedContent(ReportSection &section, const DeviceReport::Document &document,
+                            bool redact, const ReportRedactor &redactor)
 {
     const auto scrub = [&](const QString &s) {
         return redact ? redactor.redact(s) : s;
     };
     // Use only the producer's explicit export projection. Never flatten arbitrary
     // clipboard text, tooltips, full source paths or interactive action data.
-    const auto append = [&](ReportSection &section, const DeviceReport::Content &content,
-                            const QString &title, bool subgroup) {
+    const auto append = [&](const DeviceReport::Content &content, const QString &title, bool subgroup) {
         for (const auto &item : content.items) {
             if (const auto *field = std::get_if<DeviceReport::Field>(&item)) {
                 if (field->disclosure == DeviceReport::Disclosure::Local) continue;
@@ -42,40 +41,27 @@ QVector<ReportSection> buildSystemSections(const SystemProperties &sys, bool red
         }
     };
 
-    const auto titles = systemPageTitles();
-    const auto project = [&](SystemPage page, const QString &id) {
-        ReportSection section;
-        section.id = id;
-        section.title = titles.at(static_cast<int>(page));
-        auto document = page == SystemPage::Dmi
-            ? DeviceReport::System::dmi(sys, redact) : DeviceReport::System::build(page, sys);
-        if (page == SystemPage::Motherboard)
-            document.group({})->table(DeviceReport::System::certificateSummary(
-                sys.mok, redact ? &isPublicMokCertificate : nullptr));
-        if (page == SystemPage::Processor)
-            document.group({})->table(DeviceReport::System::vulnerabilitySummary(sys));
-        for (const auto &group : document.sections) {
-            append(section, group, group.title, false);
-            for (const auto &subgroup : group.subgroups)
-                append(section, subgroup, subgroup.title, true);
-        }
-        return section;
-    };
-
-    QVector<ReportSection> sections;
-    sections.append(project(SystemPage::OperatingSystem, QStringLiteral("sec-os")));
-    sections.append(project(SystemPage::Motherboard, QStringLiteral("sec-motherboard")));
-    sections.append(project(SystemPage::Processor, QStringLiteral("sec-processor")));
-    auto power = project(SystemPage::PowerAndClocks, QStringLiteral("sec-power"));
-    if (!power.fields.isEmpty() || !power.tables.isEmpty())
-        sections.append(std::move(power));
-    sections.append(project(SystemPage::Ram, QStringLiteral("sec-ram")));
-    if (sys.dmi.status.state == ReadState::Available && !sys.dmi.records.isEmpty()) {
-        auto dmi = project(SystemPage::Dmi, QStringLiteral("sec-dmi"));
-        if (!sys.dmi.version.isEmpty())
-            dmi.title = trExport("DMI (SMBIOS %1)").arg(sys.dmi.version);
-        sections.append(std::move(dmi));
+    for (const auto &group : document.sections) {
+        append(group, group.title, false);
+        for (const auto &subgroup : group.subgroups)
+            append(subgroup, subgroup.title, true);
     }
+}
+
+QVector<ReportSection> buildSystemSections(const SystemProperties &sys, bool redact,
+                                           const ReportRedactor &redactor)
+{
+    QVector<ReportSection> sections;
+    DeviceReport::System::forEachStandalonePage(sys, redact, isPublicMokCertificate,
+        [&](const QString &id, const QString &title, const DeviceReport::Document &document,
+            DeviceReport::System::EmptyPage empty) {
+            ReportSection section;
+            section.id = id;
+            section.title = title;
+            appendDisclosedContent(section, document, redact, redactor);
+            if (empty == DeviceReport::System::EmptyPage::Keep || !section.fields.isEmpty() || !section.tables.isEmpty())
+                sections.append(std::move(section));
+        });
     return sections;
 }
 } // namespace ReportInternal

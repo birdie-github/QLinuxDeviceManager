@@ -11,6 +11,11 @@ QString resourceKey(const DeviceResource &r)
         .arg(r.source).arg(static_cast<int>(r.type)).arg(r.index).arg(r.start).arg(r.end).arg(r.mode);
 }
 }
+QString pnpDisabledNotice(const QString &state)
+{
+    return state == "disabled" ? QCoreApplication::translate("PropertiesDialog", "PnP device disabled") : QString();
+}
+
 FormattedResource formatDeviceResource(const DeviceResource &resource, const QString &pnpState)
 {
     FormattedResource out;
@@ -51,7 +56,8 @@ FormattedResource formatDeviceResource(const DeviceResource &resource, const QSt
     if (resource.mode == "msi") out.details.append(QStringLiteral("MSI"));
     else if (resource.mode == "msix") out.details.append(QStringLiteral("MSI-X"));
     else if (resource.mode == "reported") out.details.append(tr("Reported irq attribute; active mode not established"));
-    if (pnpState == "disabled") out.details.append(tr("PnP device disabled"));
+    const auto notice = pnpDisabledNotice(pnpState);
+    if (!notice.isEmpty()) out.details.append(notice);
     return out;
 }
 QVector<ResourceRow> resourceRows(const DeviceResources &data)

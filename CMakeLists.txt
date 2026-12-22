@@ -88,6 +88,7 @@ add_library(qldm-core STATIC
     src/devices/reports/system/motherboard.cpp
     src/devices/reports/system/operatingsystem.cpp
     src/devices/reports/system/pages.h
+    src/devices/reports/system/standalone.h
     src/devices/reports/system/powerclocks.cpp
     src/devices/reports/system/processor.cpp
     src/devices/reports/system/ram.cpp
@@ -200,6 +201,7 @@ if(BUILD_TESTING)
         src/devices/storage/media.cpp
         src/devices/storage/udisks.cpp
         src/devices/storage/health.cpp
+        src/devices/searchdocument.h
         src/devices/storagepresentation.cpp src/devices/storagepresentation.h
         src/devices/propertytext.cpp src/devices/propertytext.h)
     target_link_libraries(storage-media-test PRIVATE qldm-core PkgConfig::UDEV)

@@ -109,26 +109,27 @@ QString ataAttributeName(const QString &identifier)
     }
     return words.join(QLatin1Char(' '));
 }
-StorageDisplayAtaAttribute ataAttribute(const AtaSmartAttribute &attribute, const QString &drive, const QString &counterStatus)
+DeviceReport::Row ataAttribute(const AtaSmartAttribute &attribute, const QString &drive, const QString &counterStatus)
 {
-    const auto normalized = [](qint32 value) { return value < 0 ? tr("Unavailable") : QLocale().toString(value); };
+    struct Storage { Q_DECLARE_TR_FUNCTIONS(Storage) };
+    const auto normalized = [](qint32 value) { return value < 0 ? Storage::tr("Unavailable") : QLocale().toString(value); };
     QString interpreted, tooltip;
-    if (attribute.unit == 0 || (attribute.unit == 4 && attribute.interpreted == 0)) interpreted = tr("Unavailable");
-    else if (attribute.interpreted < 0) interpreted = tr("Invalid health metadata");
+    if (attribute.unit == 0 || (attribute.unit == 4 && attribute.interpreted == 0)) interpreted = Storage::tr("Unavailable");
+    else if (attribute.interpreted < 0) interpreted = Storage::tr("Invalid health metadata");
     else switch (attribute.unit) {
     case 1: interpreted = QLocale().toString(attribute.interpreted); break;
     case 2:
         interpreted = storageDuration(static_cast<quint64>(attribute.interpreted / 1000));
-        tooltip = tr("%1 seconds").arg(QLocale().toString(attribute.interpreted / 1000.0, 'f', 3));
+        tooltip = Storage::tr("%1 seconds").arg(QLocale().toString(attribute.interpreted / 1000.0, 'f', 3));
         break;
-    case 3: interpreted = tr("%1 sectors").arg(QLocale().toString(attribute.interpreted)); break;
-    case 4: interpreted = tr("%1 °C").arg(QLocale().toString(attribute.interpreted / 1000.0 - 273.15, 'f', 1)); break;
+    case 3: interpreted = Storage::tr("%1 sectors").arg(QLocale().toString(attribute.interpreted)); break;
+    case 4: interpreted = Storage::tr("%1 °C").arg(QLocale().toString(attribute.interpreted / 1000.0 - 273.15, 'f', 1)); break;
     // libatasmart's extended unit enum: thousandths of a percent, percent, MB.
     // Keep MB as supplied; these are interpreted values, not raw LBA counts.
-    case 5: interpreted = tr("%1%").arg(QLocale().toString(attribute.interpreted / 1000.0, 'f', 3)); break;
-    case 6: interpreted = tr("%1%").arg(QLocale().toString(attribute.interpreted)); break;
-    case 7: interpreted = tr("%1 MB").arg(QLocale().toString(attribute.interpreted)); break;
-    default: interpreted = tr("Unavailable (unknown unit %1)").arg(attribute.unit); break;
+    case 5: interpreted = Storage::tr("%1%").arg(QLocale().toString(attribute.interpreted / 1000.0, 'f', 3)); break;
+    case 6: interpreted = Storage::tr("%1%").arg(QLocale().toString(attribute.interpreted)); break;
+    case 7: interpreted = Storage::tr("%1 MB").arg(QLocale().toString(attribute.interpreted)); break;
+    default: interpreted = Storage::tr("Unavailable (unknown unit %1)").arg(attribute.unit); break;
     }
     QString counterNotice;
     QString source = drive + " : org.freedesktop.UDisks2.Drive.Ata.SmartGetAttributes : ID "
@@ -136,20 +137,20 @@ StorageDisplayAtaAttribute ataAttribute(const AtaSmartAttribute &attribute, cons
     if (attribute.name == "total-lbas-written" || attribute.name == "total-lbas-read") {
         if (!attribute.supportsRawLbaCounter()) {
             // The drive uses a different attribute mapping. Keep its interpreted value.
-            counterNotice = tr("The UDisks2 counter scale may be unreliable. No raw counter mapping exists for this attribute ID and name.");
+            counterNotice = Storage::tr("The UDisks2 counter scale may be unreliable. No raw counter mapping exists for this attribute ID and name.");
             tooltip = counterNotice;
         } else if (!attribute.rawCounter.isEmpty()) {
             // The collector validates raw counters as unsigned 48-bit integers,
             // so multiplying by the conventional 512 bytes per LBA fits quint64.
             const quint64 raw = attribute.rawCounter.toULongLong();
             const quint64 bytes = raw * 512;
-            interpreted = tr("%1 MB").arg(QLocale().toString(bytes / 1000000.0, 'f', 2));
-            tooltip = tr("Raw smartctl counter: %1\nConversion assumes 512 bytes per LBA; 1 MB = 1,000,000 bytes. "
+            interpreted = Storage::tr("%1 MB").arg(QLocale().toString(bytes / 1000000.0, 'f', 2));
+            tooltip = Storage::tr("Raw smartctl counter: %1\nConversion assumes 512 bytes per LBA; 1 MB = 1,000,000 bytes. "
                          "Vendor-specific counter scales may differ.").arg(QLocale().toString(raw));
             source = attribute.rawSource + '\n' + source;
         } else {
             // Keep the UDisks2 value formatted above, but flag its uncertain scale.
-            counterNotice = tr("This value is reported by UDisks2 and may be unreliable due to a known "
+            counterNotice = Storage::tr("This value is reported by UDisks2 and may be unreliable due to a known "
                 "UDisks2/libatasmart scaling issue.\n\n"
                 "To read the actual raw counter with smartctl, run the application as root or with sudo. "
                 "The optional smartmontools package must be installed.");
@@ -157,13 +158,24 @@ StorageDisplayAtaAttribute ataAttribute(const AtaSmartAttribute &attribute, cons
             if (!counterStatus.isEmpty()) tooltip += "\n\n" + counterStatus;
         }
     }
-    return {QString::number(attribute.id), attribute.name.isEmpty() ? tr("Unnamed attribute") : ataAttributeName(attribute.name),
+    DeviceReport::Row row;
+    row.cells = {QString::number(attribute.id),
+        attribute.name.isEmpty() ? Storage::tr("Unnamed attribute") : ataAttributeName(attribute.name),
         normalized(attribute.current), normalized(attribute.worst), normalized(attribute.threshold), interpreted,
-        QStringLiteral("0x%1").arg(attribute.flags, 4, 16, QLatin1Char('0')),
-        source, tooltip, counterNotice};
+        QStringLiteral("0x%1").arg(attribute.flags, 4, 16, QLatin1Char('0'))};
+    row.hint = source;
+    row.info.resize(row.cells.size());
+    row.info[5] = {tooltip, counterNotice};
+    const auto &cells = row.cells;
+    row.copyText = Storage::tr("%1 (ID %2)\nNormalized value: %3\nWorst normalized value: %4\nThreshold: %5\nInterpreted value: %6\nFlags: %7\nSource: %8")
+        .arg(cells[1], cells[0], cells[2], cells[3], cells[4], interpreted, cells[6], source);
+    if (!tooltip.isEmpty()) row.copyText += '\n' + tooltip;
+    return row;
 }
-void healthGroups(StorageDisplayRow &row, const StorageEntity &entity)
+
+QVector<StorageDisplayGroup> healthGroups(const StorageEntity &entity)
 {
+    QVector<StorageDisplayGroup> groups;
     QVector<StorageDisplayField> summary, usage, errors, temperatures;
     enum class Section { Summary, Updated, Usage, Errors, Temperatures };
     struct HealthField { const char *caption; Section section; };
@@ -234,15 +246,38 @@ void healthGroups(StorageDisplayRow &row, const StorageEntity &entity)
         case Section::Temperatures: temperatures.append(shown); break;
         }
     }
-    if (!summary.isEmpty()) row.healthGroups.append({nvme ? tr("Health and endurance") : tr("Health"), summary});
-    if (!usage.isEmpty()) row.healthGroups.append({tr("Usage"), usage});
-    if (!errors.isEmpty()) row.healthGroups.append({tr("Errors"), errors});
-    if (!temperatures.isEmpty()) row.healthGroups.append({tr("Temperatures"), temperatures});
+    if (!summary.isEmpty()) groups.append({nvme ? tr("Health and endurance") : tr("Health"), summary});
+    if (!usage.isEmpty()) groups.append({tr("Usage"), usage});
+    if (!errors.isEmpty()) groups.append({tr("Errors"), errors});
+    if (!temperatures.isEmpty()) groups.append({tr("Temperatures"), temperatures});
+    return groups;
+}
+
+DeviceReport::Table ataTable(const StorageEntity &entity)
+{
+    struct PropertiesDialog { Q_DECLARE_TR_FUNCTIONS(PropertiesDialog) };
+    DeviceReport::Table table({PropertiesDialog::tr("ID"), PropertiesDialog::tr("Name"),
+        PropertiesDialog::tr("Current"), PropertiesDialog::tr("Worst"), PropertiesDialog::tr("Threshold"),
+        PropertiesDialog::tr("Interpreted value"), PropertiesDialog::tr("Flags")});
+    table.numericColumns = {0, 2, 3, 4, 6};
+    table.selectRows = true;
+    table.noticeTitle = PropertiesDialog::tr("SMART counter information");
+    table.headerHints = {
+        PropertiesDialog::tr("Attribute ID; the drive-specific name is the authoritative identifier."),
+        PropertiesDialog::tr("UDisks2's drive-specific attribute identifier."),
+        PropertiesDialog::tr("Current normalized value; not necessarily a percentage."),
+        PropertiesDialog::tr("Worst normalized value reported by the drive."),
+        PropertiesDialog::tr("Drive-reported normalized threshold."),
+        PropertiesDialog::tr("UDisks2 interpreted value or smartctl raw counter, as labeled. See the value tooltip for its source and units."),
+        PropertiesDialog::tr("Raw attribute flags: bit 0 indicates pre-failure/old-age; bit 1 indicates online/offline collection.")
+    };
     QVector<AtaSmartAttribute> attributes = entity.ataAttributes;
     std::sort(attributes.begin(), attributes.end(), [](const AtaSmartAttribute &a, const AtaSmartAttribute &b) {
         return a.id < b.id;
     });
-    for (const AtaSmartAttribute &attribute : attributes) row.ataAttributes.append(ataAttribute(attribute, entity.id, entity.ataCounterStatus));
+    for (const auto &attribute : attributes)
+        table.rows.append(ataAttribute(attribute, entity.id, entity.ataCounterStatus));
+    return table;
 }
 QString relation(const StorageLink &link)
 {
@@ -727,6 +762,56 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
 }
 }
 
+static QString storageFieldsText(const QVector<StorageDisplayField> &fields)
+{
+    QStringList text;
+    for (const StorageDisplayField &field : fields)
+        text.append(field.label + ": " + field.value + '\n' + tr("Source: %1").arg(field.source));
+    return text.join("\n\n");
+}
+QString storageGroupsText(const QVector<StorageDisplayGroup> &groups)
+{
+    QStringList sections;
+    for (const StorageDisplayGroup &group : groups)
+        sections.append(group.title + '\n' + storageFieldsText(group.fields));
+    return sections.join("\n\n");
+}
+static void appendFields(DeviceReport::Content &content, const QVector<StorageDisplayField> &values)
+{
+    for (const auto &field : values) {
+        const auto hint = field.tooltip.isEmpty() ? field.source : field.tooltip + "\n\n" + field.source;
+        content.field(field.label, field.value, hint, field.source);
+    }
+}
+
+void appendStorageGroups(DeviceReport::Body &body, const QVector<StorageDisplayGroup> &groups)
+{
+    for (const auto &group : groups) appendFields(*body.group(group.title), group.fields);
+}
+
+static void healthEntry(DeviceReport::Entry &entry, const QVector<StorageDisplayGroup> &groups,
+                        const QString &fallbackSource, const StorageEntity *drive = nullptr)
+{
+    QStringList copy {entry.title};
+    const bool haveAta = drive && !drive->ataAttributes.isEmpty();
+    if (groups.isEmpty() && !haveAta) {
+        const QVector<StorageDisplayField> missing {{tr("Cached health"), tr("Unavailable"), fallbackSource}};
+        appendFields(*entry.group(QCoreApplication::translate("PropertiesDialog", "Health")), missing);
+        copy.append(storageFieldsText(missing));
+    } else {
+        copy.append(tr("Cached drive health"));
+        appendStorageGroups(entry, groups);
+        if (!groups.isEmpty()) copy.append(storageGroupsText(groups));
+        if (haveAta) {
+            auto table = ataTable(*drive);
+            copy.append(QCoreApplication::translate("Storage", "ATA SMART attributes"));
+            for (const auto &row : std::as_const(table.rows)) copy.append(row.copyText);
+            entry.group(QCoreApplication::translate("PropertiesDialog", "ATA SMART attributes"))->table(std::move(table));
+        }
+    }
+    entry.copyText = copy.join("\n\n");
+}
+
 StoragePresentation storagePresentation(const StorageProperties &snapshot, const QString &selectedPath)
 {
     StoragePresentation result;
@@ -785,25 +870,22 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
     }
     for (auto it = entities.cbegin(); it != entities.cend(); ++it) {
         const StorageEntity &entity = it.value();
-        StorageDisplayRow row;
+        DeviceReport::Entry row;
         row.id = entity.id;
-        row.name = name(entity);
-        row.source = entity.id;
-        for (const QString &alias : aliases.value(entity.id)) row.source += '\n' + alias;
+        row.title = name(entity);
+        row.hint = entity.id;
+        for (const QString &alias : aliases.value(entity.id)) row.hint += '\n' + alias;
         if (driveEntity(entity)) {
             const auto nodes = driveNodes.value(entity.id);
-            if (!nodes.isEmpty()) row.name += " — " + nodes.join(", ");
-            row.kind = tr("Cached drive health");
-            healthGroups(row, entity);
-            if (row.healthGroups.isEmpty() && row.ataAttributes.isEmpty())
-                row.fields.append({tr("Cached health"), tr("Unavailable"), entity.id});
-            result.health.append(row);
+            if (!nodes.isEmpty()) row.title += " — " + nodes.join(", ");
+            healthEntry(row, healthGroups(entity), entity.id, &entity);
             if (selectedDrives.size() == 1 && selectedDrives.contains(entity.id))
                 result.preferredHealthDrive = entity.id;
             if (selectedDrives.size() > 1 && selectedDrives.contains(entity.id)) {
                 const OverviewFields fields(entity);
-                buildOverviewGroups(result.overviewGroups, fields, mmcHealth(fields), row.name);
+                buildOverviewGroups(result.overviewGroups, fields, mmcHealth(fields), row.title);
             }
+            result.health.append(std::move(row));
             continue;
         }
         // The selected NVMe controller is an overview, not another volume.
@@ -814,8 +896,8 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
             for (const StorageField &field : entity.fields) if (field.id == "firmware_rev") controller = true;
             if (controller) continue;
         }
-        row.kind = kind(entity);
-        row.capacity = row.filesystem = row.mounts = tr("Unavailable");
+        QVector<StorageDisplayField> details;
+        QString capacity = tr("Unavailable"), filesystem = capacity, mounts = capacity;
         QString label;
         struct VolumeFact {
             const char *caption;
@@ -823,8 +905,8 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
             QString *summary = nullptr;
         };
         const VolumeFact facts[] = {
-            {"Block capacity", {"capacity", "org.freedesktop.UDisks2.Partition/Size"}, &row.capacity},
-            {"Filesystem / content type", {"ID_FS_TYPE", "org.freedesktop.UDisks2.Block/IdType"}, &row.filesystem},
+            {"Block capacity", {"capacity", "org.freedesktop.UDisks2.Partition/Size"}, &capacity},
+            {"Filesystem / content type", {"ID_FS_TYPE", "org.freedesktop.UDisks2.Block/IdType"}, &filesystem},
             {"Content usage", {"ID_FS_USAGE", "org.freedesktop.UDisks2.Block/IdUsage"}},
             {"Filesystem / content label", {"ID_FS_LABEL", "org.freedesktop.UDisks2.Block/IdLabel"}, &label},
             {"Filesystem / content UUID", {"ID_FS_UUID", "org.freedesktop.UDisks2.Block/IdUUID"}},
@@ -833,41 +915,43 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
         };
         QSet<QString> grouped;
         for (const auto &group : facts) {
-            fact(row.fields, entity, group.caption, group.keys, group.summary);
+            fact(details, entity, group.caption, group.keys, group.summary);
             for (const QString &key : group.keys) grouped.insert(key);
         }
-        if (!label.isEmpty()) row.name += " — " + label;
+        if (!label.isEmpty()) row.title += " — " + label;
         bool haveMounts = false;
         for (const StorageField &field : entity.fields) {
             if (healthField(field) || grouped.contains(field.id)) continue;
-            row.fields.append(display(field));
+            details.append(display(field));
             if (!haveMounts && field.id == "mounts" && field.value.state == ReadState::Available
                 && !field.value.value.isEmpty()) {
-                row.mounts = row.fields.last().value;
+                mounts = details.last().value;
                 haveMounts = true;
             }
         }
         for (const Relation &entry : outgoing.value(entity.id)) {
             const auto target = entities.constFind(entry.target);
             const QString title = target == entities.cend() ? QFileInfo(entry.target).fileName() : name(target.value());
-            row.fields.append({relation(*entry.link), title, entry.link->source + '\n' + entry.target});
+            details.append({relation(*entry.link), title, entry.link->source + '\n' + entry.target});
         }
-        result.volumes.append(row);
+        row.cells = {row.title, kind(entity), capacity, filesystem, mounts};
+        appendFields(*row.group(row.title), details);
+        row.copyText = row.title;
+        if (!details.isEmpty()) row.copyText += "\n\n" + storageFieldsText(details);
+        result.volumes.append(std::move(row));
     }
     if (result.health.isEmpty()) {
-        StorageDisplayRow row;
+        DeviceReport::Entry row;
         row.id = selectedPath;
-        row.name = entities.contains(selectedPath) ? name(entities.value(selectedPath)) : QFileInfo(selectedPath).fileName();
-        if (!selectedMmc.details.isEmpty()) {
-            row.kind = tr("eMMC health");
-            row.healthGroups.append({tr("eMMC health (EXT_CSD)"), selectedMmc.details});
-        } else {
-            row.fields.append({tr("Cached health"), tr("Unavailable"), tr("No supported cached drive health in this snapshot")});
-        }
-        result.health.append(row);
+        row.title = entities.contains(selectedPath) ? name(entities.value(selectedPath)) : QFileInfo(selectedPath).fileName();
+        QVector<StorageDisplayGroup> groups;
+        if (!selectedMmc.details.isEmpty())
+            groups.append({tr("eMMC health (EXT_CSD)"), selectedMmc.details});
+        healthEntry(row, groups, tr("No supported cached drive health in this snapshot"));
+        result.health.append(std::move(row));
     }
-    const auto byName = [](const StorageDisplayRow &a, const StorageDisplayRow &b) {
-        const int comparison = naturalCompare(a.name, b.name);
+    const auto byName = [](const DeviceReport::Entry &a, const DeviceReport::Entry &b) {
+        const int comparison = naturalCompare(a.title, b.title);
         return comparison == 0 ? a.id < b.id : comparison < 0;
     };
     std::sort(result.volumes.begin(), result.volumes.end(), byName);
@@ -882,34 +966,22 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
     result.notes = notes.join("\n\n");
     return result;
 }
-static QString storageFieldsText(const QVector<StorageDisplayField> &fields)
+
+void appendStorageSearch(SearchDocument &doc, const StorageProperties &snapshot)
 {
-    QStringList text;
-    for (const StorageDisplayField &field : fields)
-        text.append(field.label + ": " + field.value + '\n' + tr("Source: %1").arg(field.source));
-    return text.join("\n\n");
-}
-QString storageGroupsText(const QVector<StorageDisplayGroup> &groups)
-{
-    QStringList sections;
-    for (const StorageDisplayGroup &group : groups)
-        sections.append(group.title + '\n' + storageFieldsText(group.fields));
-    return sections.join("\n\n");
-}
-QString storageRowText(const StorageDisplayRow &row)
-{
-    QStringList sections {row.name};
-    if (!row.healthGroups.isEmpty() || !row.ataAttributes.isEmpty()) sections.append(tr("Cached drive health"));
-    if (!row.fields.isEmpty()) sections.append(storageFieldsText(row.fields));
-    if (!row.healthGroups.isEmpty()) sections.append(storageGroupsText(row.healthGroups));
-    if (!row.ataAttributes.isEmpty()) {
-        QStringList attributes {tr("ATA SMART attributes")};
-        for (const StorageDisplayAtaAttribute &attribute : row.ataAttributes)
-            attributes.append(tr("%1 (ID %2)\nNormalized value: %3\nWorst normalized value: %4\nThreshold: %5\nInterpreted value: %6\nFlags: %7\nSource: %8")
-                .arg(attribute.name, attribute.id, attribute.current, attribute.worst, attribute.threshold,
-                     attribute.interpreted, attribute.flags, attribute.source)
-                + (attribute.interpretedTooltip.isEmpty() ? QString() : '\n' + attribute.interpretedTooltip));
-        sections.append(attributes.join("\n\n"));
+    // Preserve native identities and edge order. No alias merging or health synthesis.
+    if (!snapshot.applicable) return;
+    const auto addField = [&](const StorageField &field) {
+        const auto shown = display(field);
+        appendSearchField(doc, shown.label, shown.value, shown.source);
+    };
+    appendSearchField(doc, QCoreApplication::translate("Storage", "Storage snapshot"),
+        QCoreApplication::translate("Storage", "Each entity is a separate storage layer; capacities are not added. Health is cached UDisks2 evidence, separate from operational status. Reload never requests SMART updates or self-tests. Deep search includes native metadata only."));
+    for (const auto &note : snapshot.notes) addField(note);
+    for (const auto &entity : snapshot.entities) {
+        appendSearchField(doc, QCoreApplication::translate("Storage", "Storage entity"), entity.id);
+        for (const auto &field : entity.fields) addField(field);
     }
-    return sections.join("\n\n");
+    for (const auto &edge : snapshot.links)
+        appendSearchField(doc, tr(edge.label), edge.from + "\n→ " + edge.to, edge.source);
 }
