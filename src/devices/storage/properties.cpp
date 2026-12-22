@@ -30,12 +30,16 @@ void field(QVector<StorageField> &fields, const QString &id, const char *label, 
     fields.append({id, label, value, source, format});
 }
 
-void optionalNative(StorageEntity &entity, const QString &id, const QString &path, const char *label,
-                    Format format)
+void optionalNative(StorageEntity &entity, const QString &directory, const QString &prefix,
+                    std::initializer_list<NativeField> fields)
 {
-    const Attribute data = textFile(path);
-    if (data.state == ReadState::Available && !data.value.isEmpty())
-        field(entity.fields, id, label, data, path, format);
+    for (const auto &item : fields) {
+        const QString path = directory + '/' + QLatin1String(item.file);
+        const Attribute data = textFile(path);
+        if (data.state == ReadState::Available && !data.value.isEmpty())
+            field(entity.fields, prefix + QLatin1String(item.alias ? item.alias : item.file),
+                  item.label, data, path, item.format);
+    }
 }
 
 void native(StorageEntity &entity, const QString &key, const char *label, Format format)

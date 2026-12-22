@@ -19,32 +19,22 @@
 namespace StorageInternal {
 void collectNvmeControllerAttrs(StorageEntity &entity, const QString &ctrlDir)
 {
-    optionalNative(entity, QStringLiteral("nvme/transport"), ctrlDir + QStringLiteral("/transport"),
-                   QT_TRANSLATE_NOOP("Storage", "NVMe transport"));
-    optionalNative(entity, QStringLiteral("nvme/address"), ctrlDir + QStringLiteral("/address"),
-                   QT_TRANSLATE_NOOP("Storage", "NVMe address"));
-    optionalNative(entity, QStringLiteral("nvme/state"), ctrlDir + QStringLiteral("/state"),
-                   QT_TRANSLATE_NOOP("Storage", "NVMe controller state"));
-    optionalNative(entity, QStringLiteral("nvme/queue_count"), ctrlDir + QStringLiteral("/queue_count"),
-                   QT_TRANSLATE_NOOP("Storage", "NVMe I/O queues"), Format::Count);
-    optionalNative(entity, QStringLiteral("nvme/sqsize"), ctrlDir + QStringLiteral("/sqsize"),
-                   QT_TRANSLATE_NOOP("Storage", "NVMe submission queue size"), Format::Count);
-    optionalNative(entity, QStringLiteral("nvme/subsysnqn"), ctrlDir + QStringLiteral("/subsysnqn"),
-                   QT_TRANSLATE_NOOP("Storage", "NVMe subsystem NQN"));
+    optionalNative(entity, ctrlDir, QStringLiteral("nvme/"), {
+        {"transport", QT_TRANSLATE_NOOP("Storage", "NVMe transport")},
+        {"address", QT_TRANSLATE_NOOP("Storage", "NVMe address")},
+        {"state", QT_TRANSLATE_NOOP("Storage", "NVMe controller state")},
+        {"queue_count", QT_TRANSLATE_NOOP("Storage", "NVMe I/O queues"), Format::Count},
+        {"sqsize", QT_TRANSLATE_NOOP("Storage", "NVMe submission queue size"), Format::Count},
+        {"subsysnqn", QT_TRANSLATE_NOOP("Storage", "NVMe subsystem NQN")}
+    });
     const QString pciDir = QFileInfo(ctrlDir + QStringLiteral("/device")).canonicalFilePath();
     if (pciDir.startsWith(QLatin1String("/sys/devices/"))) {
-        optionalNative(entity, QStringLiteral("nvme/pcie_cur_speed"),
-                       pciDir + QStringLiteral("/current_link_speed"),
-                       QT_TRANSLATE_NOOP("Storage", "PCIe current link speed"));
-        optionalNative(entity, QStringLiteral("nvme/pcie_cur_width"),
-                       pciDir + QStringLiteral("/current_link_width"),
-                       QT_TRANSLATE_NOOP("Storage", "PCIe current link width"));
-        optionalNative(entity, QStringLiteral("nvme/pcie_max_speed"),
-                       pciDir + QStringLiteral("/max_link_speed"),
-                       QT_TRANSLATE_NOOP("Storage", "PCIe maximum link speed"));
-        optionalNative(entity, QStringLiteral("nvme/pcie_max_width"),
-                       pciDir + QStringLiteral("/max_link_width"),
-                       QT_TRANSLATE_NOOP("Storage", "PCIe maximum link width"));
+        optionalNative(entity, pciDir, QStringLiteral("nvme/"), {
+            {"current_link_speed", QT_TRANSLATE_NOOP("Storage", "PCIe current link speed"), Format::Text, "pcie_cur_speed"},
+            {"current_link_width", QT_TRANSLATE_NOOP("Storage", "PCIe current link width"), Format::Text, "pcie_cur_width"},
+            {"max_link_speed", QT_TRANSLATE_NOOP("Storage", "PCIe maximum link speed"), Format::Text, "pcie_max_speed"},
+            {"max_link_width", QT_TRANSLATE_NOOP("Storage", "PCIe maximum link width"), Format::Text, "pcie_max_width"}
+        });
     }
 }
 
@@ -198,26 +188,18 @@ void collectMmcDeviceAttrs(StorageEntity &entity, const QString &mmcDir)
               QT_TRANSLATE_NOOP("Storage", "Native transport"), available(QStringLiteral("MMC")),
               mmcDir + QStringLiteral("/subsystem"));
     }
-    optionalNative(entity, QStringLiteral("mmc/name"), mmcDir + QStringLiteral("/name"),
-                   QT_TRANSLATE_NOOP("Storage", "Card product name"));
-    optionalNative(entity, QStringLiteral("mmc/manfid"), mmcDir + QStringLiteral("/manfid"),
-                   QT_TRANSLATE_NOOP("Storage", "Manufacturer ID"));
-    optionalNative(entity, QStringLiteral("mmc/oemid"), mmcDir + QStringLiteral("/oemid"),
-                   QT_TRANSLATE_NOOP("Storage", "OEM ID"));
-    optionalNative(entity, QStringLiteral("mmc/date"), mmcDir + QStringLiteral("/date"),
-                   QT_TRANSLATE_NOOP("Storage", "Manufacture date"));
-    optionalNative(entity, QStringLiteral("mmc/serial"), mmcDir + QStringLiteral("/serial"),
-                   QT_TRANSLATE_NOOP("Storage", "Card serial number"));
-    optionalNative(entity, QStringLiteral("mmc/fwrev"), mmcDir + QStringLiteral("/fwrev"),
-                   QT_TRANSLATE_NOOP("Storage", "Card firmware revision"));
-    optionalNative(entity, QStringLiteral("mmc/hwrev"), mmcDir + QStringLiteral("/hwrev"),
-                   QT_TRANSLATE_NOOP("Storage", "Card hardware revision"));
-    optionalNative(entity, QStringLiteral("mmc/ocr"), mmcDir + QStringLiteral("/ocr"),
-                   QT_TRANSLATE_NOOP("Storage", "Operation Conditions Register (OCR)"));
-    optionalNative(entity, QStringLiteral("mmc/life_time"), mmcDir + QStringLiteral("/life_time"),
-                   QT_TRANSLATE_NOOP("Storage", "eMMC device life time estimate"));
-    optionalNative(entity, QStringLiteral("mmc/pre_eol_info"), mmcDir + QStringLiteral("/pre_eol_info"),
-                   QT_TRANSLATE_NOOP("Storage", "eMMC pre-EOL information"));
+    optionalNative(entity, mmcDir, QStringLiteral("mmc/"), {
+        {"name", QT_TRANSLATE_NOOP("Storage", "Card product name")},
+        {"manfid", QT_TRANSLATE_NOOP("Storage", "Manufacturer ID")},
+        {"oemid", QT_TRANSLATE_NOOP("Storage", "OEM ID")},
+        {"date", QT_TRANSLATE_NOOP("Storage", "Manufacture date")},
+        {"serial", QT_TRANSLATE_NOOP("Storage", "Card serial number")},
+        {"fwrev", QT_TRANSLATE_NOOP("Storage", "Card firmware revision")},
+        {"hwrev", QT_TRANSLATE_NOOP("Storage", "Card hardware revision")},
+        {"ocr", QT_TRANSLATE_NOOP("Storage", "Operation Conditions Register (OCR)")},
+        {"life_time", QT_TRANSLATE_NOOP("Storage", "eMMC device life time estimate")},
+        {"pre_eol_info", QT_TRANSLATE_NOOP("Storage", "eMMC pre-EOL information")}
+    });
 }
 
 QString formatMmcLifeTime(const QString &raw)

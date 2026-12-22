@@ -1,3 +1,6 @@
+#include "storage/internal.h"
+#include "propertytext.h"
+#include <cerrno>
 #include "storagepresentation.h"
 #include "storageproperties.h"
 
@@ -37,6 +40,37 @@ int main(int argc, char **argv)
         }
     };
 
+    {
+        QTemporaryDir dir;
+        if (!dir.isValid()) return 1;
+        const auto capacity = [&] {
+            const auto entity = StorageInternal::collectNativeEntity(
+                nullptr, dir.path(), {}, {}, CollectionPurpose::DeepSearch);
+            for (const auto &field : entity.fields)
+                if (field.id == "capacity") return field;
+            return StorageField{};
+        };
+        check(capacity().value.error == ENOENT, "Missing capacity preserves errno");
+        const auto path = dir.filePath("size");
+        check(writeTextFile(path, "36028797018963967\n"), "Write maximum sector count");
+        const auto maximum = capacity();
+        check(maximum.value.value == "18446744073709551104" && maximum.source == path + " (512-byte units)"
+              && maximum.format == StorageField::Format::Bytes, "Unsigned capacity and sector evidence");
+        for (const char *bad : {"+1", "-1", "36028797018963968", "1x"})
+            check(writeTextFile(path, bad) && capacity().value.error == EOVERFLOW, "Invalid sector count");
+        check(writeTextFile(path, "0") && capacity().value.value == "0", "Zero capacity survives");
+        StorageEntity controller;
+        check(writeTextFile(dir.filePath("queue_count"), "2") && writeTextFile(dir.filePath("state"), "")
+              && writeTextFile(dir.filePath("sqsize"), "0"), "Create NVMe attributes");
+        StorageInternal::collectNvmeControllerAttrs(controller, dir.path());
+        check(controller.fields.size() == 2 && controller.fields.first().id == "nvme/queue_count"
+              && controller.fields.first().format == StorageField::Format::Count
+              && controller.fields.last().source == dir.filePath("sqsize")
+              && controller.fields.last().value.value == "0", "Optional NVMe order, omissions and sources");
+        const StorageField epoch{"time", "Time", {ReadState::Available, "9223372036854776"}, {},
+                                 StorageField::Format::Epoch};
+        check(storageFieldValue(epoch) == "Unavailable", "Reject timestamps that overflow milliseconds");
+    }
     {
         AtaSmartAttribute counter;
         counter.id = 241;

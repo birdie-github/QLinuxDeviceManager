@@ -1,3 +1,4 @@
+#include "measurement.h"
 #include "storagepresentation.h"
 #include "sysfsselection.h"
 #include "pcielinktext.h"
@@ -201,9 +202,8 @@ void healthGroups(StorageDisplayRow &row, const StorageEntity &entity)
         const QString key = field.id.section('/', -1);
         StorageDisplayField shown = display(field);
         if (key == "SmartPowerOnSeconds" && field.value.state == ReadState::Available) {
-            bool valid = false;
-            const quint64 seconds = field.value.value.toULongLong(&valid);
-            if (valid) shown.tooltip = tr("%1 seconds").arg(QLocale().toString(seconds));
+            if (const auto seconds = Measurement::decimal<quint64>(field.value))
+                shown.tooltip = tr("%1 seconds").arg(QLocale().toString(*seconds));
         } else if (field.format == StorageField::Format::NvmeHealth
                    && field.value.state == ReadState::Available && field.value.value.isEmpty()) {
             shown.tooltip = tr("No critical warnings reported (not a guarantee of health)");
@@ -332,9 +332,8 @@ public:
     {
         const auto *field = find(id);
         if (!field) return std::nullopt;
-        bool ok = false;
-        const auto number = field->value.value.toULongLong(&ok);
-        if (!ok) return std::nullopt;
+        const auto number = Measurement::decimal<quint64>(field->value);
+        if (!number) return std::nullopt;
         if (!sources.contains(field->source)) sources.append(field->source);
         return number;
     }
@@ -555,7 +554,7 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
         if (!sataLimit.isEmpty()) transTip.append(tr("SATA link speed limit: %1").arg(sataLimit));
     }
     const QString scsiDepth = overview.value(QStringLiteral("scsi/queue_depth"), transSources);
-    if (!scsiDepth.isEmpty() && scsiDepth.toULongLong() > 0) {
+    if (!scsiDepth.isEmpty() && Measurement::decimalText<quint64>(scsiDepth, 1)) {
         transParts.append(baseTransport == QLatin1String("SATA")
             ? tr("NCQ depth %1").arg(scsiDepth)
             : tr("Queue depth %1").arg(scsiDepth));
@@ -620,16 +619,13 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
 
     // NVMe queues
     QStringList nvmeQParts, nvmeQTip, nvmeQSources;
-    const QString qCount = overview.value(QStringLiteral("nvme/queue_count"), nvmeQSources);
+    const auto count = overview.unsignedValue(QStringLiteral("nvme/queue_count"), nvmeQSources);
     const QString sqSize = overview.value(QStringLiteral("nvme/sqsize"), nvmeQSources);
-    bool countOk = false, sizeOk = false;
-    const qulonglong count = qCount.toULongLong(&countOk);
-    const qulonglong size = sqSize.toULongLong(&sizeOk);
-    if (countOk)
-        nvmeQParts.append(count == 1 ? tr("1 I/O queue") : tr("%1 I/O queues").arg(QLocale().toString(count)));
-    if (sizeOk && size < std::numeric_limits<qulonglong>::max()) {
+    if (count)
+        nvmeQParts.append(*count == 1 ? tr("1 I/O queue") : tr("%1 I/O queues").arg(QLocale().toString(*count)));
+    if (const auto size = Measurement::decimalText<quint64>(sqSize, 0, std::numeric_limits<quint64>::max() - 1)) {
         // Linux NVMe sysfs sqsize is 0-based (entries = sqsize + 1).
-        nvmeQParts.append(tr("Queue depth %1").arg(QLocale().toString(size + 1)));
+        nvmeQParts.append(tr("Queue depth %1").arg(QLocale().toString(*size + 1)));
         nvmeQTip.append(tr("Reported sqsize: %1 (0-based)").arg(sqSize));
     }
     overview.appendParts(nvmeQTip, nvmeQSources, {
@@ -658,8 +654,8 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
     const QString physStr = overview.value(QStringLiteral("queue/physical_block_size"), sectorSources);
     if (!logStr.isEmpty() || !physStr.isEmpty()) {
         const QLocale locale;
-        const qulonglong logBytes = logStr.toULongLong();
-        const qulonglong physBytes = physStr.toULongLong();
+        const qulonglong logBytes = Measurement::decimalText<quint64>(logStr).value_or(0);
+        const qulonglong physBytes = Measurement::decimalText<quint64>(physStr).value_or(0);
         QString sectorText;
         if (logBytes && physBytes) {
             if (logBytes == 512 && physBytes == 4096)

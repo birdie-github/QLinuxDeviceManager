@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "measurement.h"
 #include "fileread.h"
 #include "directoryscan.h"
 
@@ -11,7 +12,6 @@
 #include <libudev.h>
 #include <cerrno>
 #include <cstring>
-#include <limits>
 #include <memory>
 #include <sys/stat.h>
 
@@ -170,11 +170,8 @@ StorageEntity collectNativeEntity(udev *context, const QString &path, const Attr
     field(entity.fields, "dev", QT_TRANSLATE_NOOP("Storage", "Major:minor"), number, path + "/dev");
     Attribute capacity = textFile(path + "/size");
     if (capacity.state == ReadState::Available) {
-        bool valid = false;
-        const quint64 sectors = capacity.value.toULongLong(&valid);
-        capacity = !valid || sectors > std::numeric_limits<quint64>::max() / 512
-                       ? failure(EOVERFLOW)
-                       : available(QString::number(sectors * 512));
+        const auto bytes = Measurement::scaledBytes(capacity.value, 512);
+        capacity = bytes ? available(QString::number(*bytes)) : failure(EOVERFLOW);
     }
     field(entity.fields, "capacity", QT_TRANSLATE_NOOP("Storage", "Block capacity"), capacity,
           path + "/size (512-byte units)", Format::Bytes);
@@ -188,40 +185,29 @@ StorageEntity collectNativeEntity(udev *context, const QString &path, const Attr
               Format::Bytes);
     }
     if (!partition) {
-        const QString queueDir = queueOwner + QStringLiteral("/queue/");
-        optionalNative(entity, QStringLiteral("queue/rotational"), queueDir + QStringLiteral("rotational"),
-                       QT_TRANSLATE_NOOP("Storage", "Rotational media"), Format::Boolean);
-        optionalNative(entity, QStringLiteral("queue/discard_max_bytes"),
-                       queueDir + QStringLiteral("discard_max_bytes"),
-                       QT_TRANSLATE_NOOP("Storage", "Discard / TRIM max bytes"), Format::Bytes);
-        optionalNative(entity, QStringLiteral("queue/discard_granularity"),
-                       queueDir + QStringLiteral("discard_granularity"),
-                       QT_TRANSLATE_NOOP("Storage", "Discard / TRIM granularity"), Format::Bytes);
-        optionalNative(entity, QStringLiteral("queue/write_cache"), queueDir + QStringLiteral("write_cache"),
-                       QT_TRANSLATE_NOOP("Storage", "Write cache"));
-        optionalNative(entity, QStringLiteral("queue/scheduler"), queueDir + QStringLiteral("scheduler"),
-                       QT_TRANSLATE_NOOP("Storage", "I/O scheduler"));
-        optionalNative(entity, QStringLiteral("queue/nr_requests"), queueDir + QStringLiteral("nr_requests"),
-                       QT_TRANSLATE_NOOP("Storage", "Block queue depth"), Format::Count);
-        optionalNative(entity, QStringLiteral("queue/max_sectors_kb"),
-                       queueDir + QStringLiteral("max_sectors_kb"),
-                       QT_TRANSLATE_NOOP("Storage", "Maximum I/O request (KiB)"), Format::Count);
-        optionalNative(entity, QStringLiteral("queue/zoned"), queueDir + QStringLiteral("zoned"),
-                       QT_TRANSLATE_NOOP("Storage", "Zoned model"));
-        const Attribute atomic = textFile(queueDir + QStringLiteral("atomic_write_max_bytes"));
-        if (atomic.state == ReadState::Available && atomic.value.toULongLong() > 0) {
+        const QString queueDir = queueOwner + QStringLiteral("/queue");
+        optionalNative(entity, queueDir, QStringLiteral("queue/"), {
+            {"rotational", QT_TRANSLATE_NOOP("Storage", "Rotational media"), Format::Boolean},
+            {"discard_max_bytes", QT_TRANSLATE_NOOP("Storage", "Discard / TRIM max bytes"), Format::Bytes},
+            {"discard_granularity", QT_TRANSLATE_NOOP("Storage", "Discard / TRIM granularity"), Format::Bytes},
+            {"write_cache", QT_TRANSLATE_NOOP("Storage", "Write cache")},
+            {"scheduler", QT_TRANSLATE_NOOP("Storage", "I/O scheduler")},
+            {"nr_requests", QT_TRANSLATE_NOOP("Storage", "Block queue depth"), Format::Count},
+            {"max_sectors_kb", QT_TRANSLATE_NOOP("Storage", "Maximum I/O request (KiB)"), Format::Count},
+            {"zoned", QT_TRANSLATE_NOOP("Storage", "Zoned model")}
+        });
+        const Attribute atomic = textFile(queueDir + QStringLiteral("/atomic_write_max_bytes"));
+        if (Measurement::decimal<quint64>(atomic, 1)) {
             field(entity.fields, QStringLiteral("queue/atomic_write_max_bytes"),
                   QT_TRANSLATE_NOOP("Storage", "Atomic write max"), atomic,
-                  queueDir + QStringLiteral("atomic_write_max_bytes"), Format::Bytes);
+                  queueDir + QStringLiteral("/atomic_write_max_bytes"), Format::Bytes);
         }
-        optionalNative(entity, QStringLiteral("nsid"), path + QStringLiteral("/nsid"),
-                       QT_TRANSLATE_NOOP("Storage", "NVMe namespace ID"));
-        optionalNative(entity, QStringLiteral("eui"), path + QStringLiteral("/eui"),
-                       QT_TRANSLATE_NOOP("Storage", "NVMe EUI-64"));
-        optionalNative(entity, QStringLiteral("nguid"), path + QStringLiteral("/nguid"),
-                       QT_TRANSLATE_NOOP("Storage", "NVMe NGUID"));
-        optionalNative(entity, QStringLiteral("wwid"), path + QStringLiteral("/wwid"),
-                       QT_TRANSLATE_NOOP("Storage", "World Wide ID (WWID)"));
+        optionalNative(entity, path, {}, {
+            {"nsid", QT_TRANSLATE_NOOP("Storage", "NVMe namespace ID")},
+            {"eui", QT_TRANSLATE_NOOP("Storage", "NVMe EUI-64")},
+            {"nguid", QT_TRANSLATE_NOOP("Storage", "NVMe NGUID")},
+            {"wwid", QT_TRANSLATE_NOOP("Storage", "World Wide ID (WWID)")}
+        });
         if (raw) {
             const char *rpm = udev_device_get_property_value(raw.get(), "ID_ATA_ROTATION_RATE_RPM");
             if (rpm && rpm[0] != '\0' && strnlen(rpm, 32) < 32) {
@@ -276,12 +262,10 @@ StorageEntity collectNativeEntity(udev *context, const QString &path, const Attr
                   available("SATA"), "udev: ID_ATA_SATA on " + path);
         }
         if (subName == "scsi") {
-            optionalNative(entity, QStringLiteral("scsi/queue_depth"),
-                           hardware + QStringLiteral("/queue_depth"),
-                           QT_TRANSLATE_NOOP("Storage", "SCSI queue depth"), Format::Count);
-            optionalNative(entity, QStringLiteral("scsi/wwid"),
-                           hardware + QStringLiteral("/wwid"),
-                           QT_TRANSLATE_NOOP("Storage", "SCSI WWID"));
+            optionalNative(entity, hardware, QStringLiteral("scsi/"), {
+                {"queue_depth", QT_TRANSLATE_NOOP("Storage", "SCSI queue depth"), Format::Count},
+                {"wwid", QT_TRANSLATE_NOOP("Storage", "SCSI WWID")}
+            });
             collectSataLinkAttrs(entity, hardware);
         }
         for (const auto &pair :

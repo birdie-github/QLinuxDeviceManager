@@ -2,6 +2,7 @@
 #include "propertyreadhelpers.h"
 
 #include "storageproperties.h"
+#include <initializer_list>
 #include <QMap>
 #include <QSet>
 #include <QString>
@@ -37,8 +38,14 @@ using PropertyRead::failure;
 Attribute textFile(const QString &path, int limit = textLimit);
 void field(QVector<StorageField> &fields, const QString &id, const char *label, const Attribute &value,
            const QString &source, Format format = Format::Text);
-void optionalNative(StorageEntity &entity, const QString &id, const QString &path, const char *label,
-                    Format format = Format::Text);
+struct NativeField {
+    const char *file;
+    const char *label;
+    Format format = Format::Text;
+    const char *alias = nullptr;
+};
+void optionalNative(StorageEntity &entity, const QString &directory, const QString &prefix,
+                    std::initializer_list<NativeField> fields);
 void native(StorageEntity &entity, const QString &key, const char *label, Format format = Format::Text);
 void link(StorageProperties &result, const QString &from, const QString &to, const char *label,
           const QString &source);

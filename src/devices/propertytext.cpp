@@ -1,3 +1,4 @@
+#include "measurement.h"
 #include "propertytext.h"
 #include "efivalue.h"
 #include "devicelabel.h"
@@ -53,19 +54,17 @@ QString storageFieldValue(const StorageField &field)
             return QCoreApplication::translate("Storage", "No mount observed in the application namespace");
         return propertyReadValue(value);
     case Format::Bytes: {
-        bool valid = false;
-        const quint64 bytes = value.value.toULongLong(&valid);
-        if (!valid) return QCoreApplication::translate("Storage", "Invalid capacity or sector-size metadata");
-        if (bytes > static_cast<quint64>(std::numeric_limits<qint64>::max())) return QCoreApplication::translate("Storage", "%1 bytes").arg(QLocale().toString(bytes));
-        return QCoreApplication::translate("Storage", "%1 bytes (%2)").arg(QLocale().toString(bytes), QLocale().formattedDataSize(static_cast<qint64>(bytes)));
+        const auto bytes = Measurement::decimal<quint64>(value);
+        if (!bytes) return QCoreApplication::translate("Storage", "Invalid capacity or sector-size metadata");
+        if (*bytes > static_cast<quint64>(std::numeric_limits<qint64>::max())) return QCoreApplication::translate("Storage", "%1 bytes").arg(QLocale().toString(*bytes));
+        return QCoreApplication::translate("Storage", "%1 bytes (%2)").arg(QLocale().toString(*bytes), QLocale().formattedDataSize(static_cast<qint64>(*bytes)));
     }
     case Format::Boolean: return value.value == "1" ? QCoreApplication::translate("Storage", "Yes") : value.value == "0" ? QCoreApplication::translate("Storage", "No") : QCoreApplication::translate("Storage", "Invalid boolean metadata");
     case Format::Removable: return value.value == "1" ? QCoreApplication::translate("Storage", "Removable (UDisks2 hint)") : value.value == "0" ? QCoreApplication::translate("Storage", "Fixed (UDisks2 hint)") : QCoreApplication::translate("Storage", "Invalid removable metadata");
     case Format::Epoch: {
-        bool valid = false;
-        const quint64 seconds = value.value.toULongLong(&valid);
-        if (!valid || !seconds || seconds > static_cast<quint64>(std::numeric_limits<qint64>::max())) return QCoreApplication::translate("Storage", "Unavailable");
-        const QDateTime time = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(seconds));
+        const auto seconds = Measurement::decimal<quint64>(value, 1, std::numeric_limits<qint64>::max() / 1000);
+        if (!seconds) return QCoreApplication::translate("Storage", "Unavailable");
+        const QDateTime time = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(*seconds));
         return time.isValid() ? time.toString(Qt::ISODate) : QCoreApplication::translate("Storage", "Unavailable");
     }
     case Format::Kelvin: {
@@ -79,12 +78,11 @@ QString storageFieldValue(const StorageField &field)
     case Format::Seconds:
     case Format::Minutes:
     case Format::Count: {
-        bool valid = false;
-        const quint64 number = value.value.toULongLong(&valid);
-        if (!valid) return QCoreApplication::translate("Storage", "Invalid health metadata");
-        const QString text = QLocale().toString(number);
+        const auto number = Measurement::decimal<quint64>(value);
+        if (!number) return QCoreApplication::translate("Storage", "Invalid health metadata");
+        const QString text = QLocale().toString(*number);
         if (field.format == Format::Percent) return QCoreApplication::translate("Storage", "%1%").arg(text);
-        if (field.format == Format::Seconds) return storageDuration(number);
+        if (field.format == Format::Seconds) return storageDuration(*number);
         if (field.format == Format::Hours) return QCoreApplication::translate("Storage", "%1 hours").arg(text);
         if (field.format == Format::Minutes) return QCoreApplication::translate("Storage", "%1 minutes").arg(text);
         return text;
