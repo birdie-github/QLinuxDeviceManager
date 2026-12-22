@@ -268,19 +268,21 @@ UsbProperties collectUsbDeviceProperties(int fd, const Device &device, int openE
 {
     UsbProperties usb;
     usb.kind = UsbPropertyKind::UsbDevice;
-    if (fd < 0) {
-        const Attribute error = failure(openError ? openError : EBADF);
-        for (const char *key : {"version", "speed", "bConfigurationValue", "bNumConfigurations",
-                               "configuration", "bNumInterfaces", "bmAttributes", "bMaxPower"})
-            usb.values.insert(QLatin1String(key), error);
-        usb.interfaceState = error;
-        return usb;
-    }
-    usb.values.insert("version", readText(fd, "version"));
-    usb.values.insert("speed", readText(fd, "speed"));
-    for (const char *key : {"bConfigurationValue", "bNumConfigurations", "configuration",
-                           "bNumInterfaces", "bmAttributes", "bMaxPower"})
-        usb.values.insert(QLatin1String(key), readText(fd, key));
+    // Required fields retain their state even when the device directory could not be opened.
+    Attribute fallback;
+    if (fd < 0) fallback = failure(openError ? openError : EBADF);
+    for (const char *key : {"version", "speed", "bConfigurationValue", "bNumConfigurations"})
+        usb.values.insert(QLatin1String(key), fd < 0 ? fallback : readText(fd, key));
+
+    const Attribute configuration = usb.values.value("bConfigurationValue");
+    const bool unconfigured = configuration.state == ReadState::Available
+        && (configuration.value.isEmpty() || configuration.value == "0");
+    if (unconfigured) fallback = {ReadState::NotApplicable, {}, 0};
+    for (const char *key : {"configuration", "bNumInterfaces", "bmAttributes", "bMaxPower"})
+        usb.values.insert(QLatin1String(key), (fd < 0 || unconfigured) ? fallback : readText(fd, key));
+    if (fd < 0 || unconfigured) usb.interfaceState = fallback;
+    if (fd < 0) return usb;
+
     for (const char *key : {"busnum", "devnum", "devpath", "bMaxPacketSize0", "bcdDevice",
                            "rx_lanes", "tx_lanes", "removable", "ltm_capable", "maxchild",
                            "authorized", "bDeviceClass", "bDeviceSubClass", "bDeviceProtocol",
@@ -294,14 +296,6 @@ UsbProperties collectUsbDeviceProperties(int fd, const Device &device, int openE
         const QString portName = QFileInfo(connector.value).fileName();
         if (isNumberedSysfsName(portName, {"port"}))
             usb.values.insert(QStringLiteral("typec_port"), available(portName));
-    }
-    const Attribute configuration = usb.values.value("bConfigurationValue");
-    const bool unconfigured = configuration.state == ReadState::Available
-        && (configuration.value.isEmpty() || configuration.value == "0");
-    if (unconfigured) {
-        for (const char *key : {"configuration", "bNumInterfaces", "bmAttributes", "bMaxPower"})
-            usb.values.insert(QLatin1String(key), {ReadState::NotApplicable, {}, 0});
-        usb.interfaceState = {ReadState::NotApplicable, {}, 0};
     }
     // Only direct USB interface children, never descendant devices behind hubs.
     const DirectoryNames names = unconfigured ? DirectoryNames()

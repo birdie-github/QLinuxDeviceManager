@@ -1,4 +1,9 @@
 #include "devicesearch.h"
+#include "usbproperties.h"
+#include <QTemporaryDir>
+#include <QFile>
+#include <fcntl.h>
+#include <unistd.h>
 #include "devicefilter.h"
 #include "devicemodel.h"
 #include "resourceformat.h"
@@ -868,6 +873,46 @@ int main(int argc, char **argv)
 
     {
         const auto av = [](const QString &v) { return Attribute {ReadState::Available, v, 0}; };
+        Device usbDevice;
+        usbDevice.subsystem = "usb";
+        usbDevice.devtype = "usb_device";
+        usbDevice.sysname = "1-2";
+        const auto denied = collectUsbProperties(-1, usbDevice, EACCES);
+        check(denied.values.size() == 8 && denied.interfaceState.state == ReadState::PermissionDenied,
+              "USB open failure preserves all required fields and interface status");
+        for (const auto &value : denied.values)
+            check(value.state == ReadState::PermissionDenied && value.error == EACCES,
+                  "USB required attributes retain the original open error");
+
+        QTemporaryDir fixture;
+        check(fixture.isValid(), "Created USB sysfs fixture");
+        if (fixture.isValid()) {
+            usbDevice.path = fixture.path();
+            QFile config(fixture.filePath("bConfigurationValue"));
+            check(config.open(QIODevice::WriteOnly) && config.write("0\n") == 2, "Wrote inactive USB configuration");
+            config.close();
+            const int fd = open(QFile::encodeName(usbDevice.path).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+            check(fd >= 0, "Opened USB sysfs fixture");
+            if (fd >= 0) {
+                const auto inactive = collectUsbProperties(fd, usbDevice);
+                check(inactive.interfaceState.state == ReadState::NotApplicable && inactive.interfaces.isEmpty(),
+                      "Unconfigured USB device has no active interfaces");
+                for (const char *key : {"configuration", "bNumInterfaces", "bmAttributes", "bMaxPower"})
+                    check(inactive.values.value(QLatin1String(key)).state == ReadState::NotApplicable,
+                          "Inactive USB configuration fields are not applicable");
+                check(inactive.values.value("speed").error == ENOENT && !inactive.values.contains("busnum"),
+                      "Missing required USB fields retain errors while missing optional fields are omitted");
+
+                check(config.open(QIODevice::WriteOnly) && config.write("1") == 1, "Activated USB configuration");
+                config.close();
+                const auto active = collectUsbProperties(fd, usbDevice);
+                close(fd);
+                check(active.values.value("bConfigurationValue").value == "1"
+                          && active.values.value("bMaxPower").error == ENOENT
+                          && active.interfaceState.state == ReadState::Available,
+                      "Active configuration reads its fields and scans for interfaces");
+            }
+        }
         UsbProperties usb;
         usb.values = {
             {"busnum", av("3")}, {"devnum", av("4")}, {"devpath", av("2.1")},
