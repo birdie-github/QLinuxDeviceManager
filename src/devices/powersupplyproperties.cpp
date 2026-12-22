@@ -1,5 +1,6 @@
 #include "powersupplyproperties.h"
 #include "propertyreadhelpers.h"
+#include "reports/tokenlabels.h"
 
 #include <QCoreApplication>
 #include <QThread>
@@ -25,43 +26,66 @@ bool sameAttribute(const Attribute &a, const Attribute &b)
     return a.state == b.state && a.value == b.value && a.error == b.error;
 }
 
-QString usbTypeLongName(const QString &token)
-{
-    if (token == QLatin1String("SDP")) return trPower("USB SDP (Standard Downstream Port)");
-    if (token == QLatin1String("DCP")) return trPower("USB DCP (Dedicated Charging Port)");
-    if (token == QLatin1String("CDP")) return trPower("USB CDP (Charging Downstream Port)");
-    if (token == QLatin1String("ACA")) return trPower("USB ACA (Accessory Charger Adapter)");
-    if (token == QLatin1String("C")) return trPower("USB Type-C");
-    if (token == QLatin1String("PD")) return trPower("USB Power Delivery (PD)");
-    if (token == QLatin1String("PD_DRP")) return trPower("USB PD Dual-Role Power (DRP)");
-    if (token == QLatin1String("PD_PPS")) return trPower("USB PD Programmable Power Supply (PPS)");
-    if (token == QLatin1String("BrickID")) return trPower("Apple BrickID");
-    if (token == QLatin1String("Unknown")) return trPower("Unknown");
-    return token;
-}
+constexpr DeviceReport::TokenLabel kSupplyTypes[] = {
+    {"Battery", "Battery"},
+    {"Mains", "AC Mains"},
+    {"UPS", "UPS"},
+    {"USB", "USB"},
+    {"USB_DCP", "USB Dedicated Charging Port (DCP)"},
+    {"USB_CDP", "USB Charging Downstream Port (CDP)"},
+    {"USB_ACA", "USB Accessory Charger Adapter (ACA)"},
+    {"USB_C", "USB Type-C"},
+    {"USB_PD", "USB Power Delivery (PD)"},
+    {"USB_PD_DRP", "USB PD Dual-Role Power (DRP)"},
+    {"BrickID", "Apple BrickID"},
+    {"Wireless", "Wireless"},
+    {"Unknown", "Unknown"},
+};
+
+constexpr DeviceReport::TokenLabel kUsbTypes[] = {
+    {"SDP", "USB SDP (Standard Downstream Port)"},
+    {"DCP", "USB DCP (Dedicated Charging Port)"},
+    {"CDP", "USB CDP (Charging Downstream Port)"},
+    {"ACA", "USB ACA (Accessory Charger Adapter)"},
+    {"C", "USB Type-C"},
+    {"PD", "USB Power Delivery (PD)"},
+    {"PD_DRP", "USB PD Dual-Role Power (DRP)"},
+    {"PD_PPS", "USB PD Programmable Power Supply (PPS)"},
+    {"BrickID", "Apple BrickID"},
+    {"Unknown", "Unknown"},
+};
+
+constexpr DeviceReport::TokenLabel kChargeBehaviours[] = {
+    {"auto", "Auto"},
+    {"inhibit-charge", "Inhibit charge"},
+    {"force-discharge", "Force discharge"},
+    {"inhibit-charge-awake", "Inhibit charge (while awake)"},
+};
 
 QString usbTypeShortName(const QString &token)
 {
-    if (token == QLatin1String("SDP")) return QStringLiteral("SDP");
-    if (token == QLatin1String("DCP")) return QStringLiteral("DCP");
-    if (token == QLatin1String("CDP")) return QStringLiteral("CDP");
-    if (token == QLatin1String("ACA")) return QStringLiteral("ACA");
     if (token == QLatin1String("C")) return QStringLiteral("Type-C");
-    if (token == QLatin1String("PD")) return QStringLiteral("PD");
     if (token == QLatin1String("PD_DRP")) return QStringLiteral("PD DRP");
     if (token == QLatin1String("PD_PPS")) return QStringLiteral("PD PPS");
-    if (token == QLatin1String("BrickID")) return QStringLiteral("BrickID");
     if (token == QLatin1String("Unknown")) return trPower("Unknown");
     return token;
 }
 
-QString chargeBehaviourName(const QString &token)
+template<std::size_t N>
+QString formatSelection(const QString &raw, const DeviceReport::TokenLabel (&labels)[N],
+                        QString (*shortName)(const QString &) = nullptr)
 {
-    if (token == QLatin1String("auto")) return trPower("Auto");
-    if (token == QLatin1String("inhibit-charge")) return trPower("Inhibit charge");
-    if (token == QLatin1String("force-discharge")) return trPower("Force discharge");
-    if (token == QLatin1String("inhibit-charge-awake")) return trPower("Inhibit charge (while awake)");
-    return token;
+    const auto parsed = parsePowerSupplySelection(raw);
+    if (parsed.supported.isEmpty()) return {};
+    const QString active = DeviceReport::tokenLabel(labels, parsed.active);
+    if (parsed.supported.size() == 1) return active;
+
+    QStringList names;
+    names.reserve(parsed.supported.size());
+    for (const auto &item : parsed.supported)
+        names.append(shortName ? shortName(item) : DeviceReport::tokenLabel(labels, item));
+    const QString list = names.join(QStringLiteral(", "));
+    return parsed.active.isEmpty() ? list : trPower("%1 (supported: %2)").arg(active, list);
 }
 } // namespace
 
@@ -179,65 +203,17 @@ PowerSupplySelection parsePowerSupplySelection(const QString &raw)
 
 QString formatPowerSupplyType(const QString &raw)
 {
-    const QString t = raw.trimmed();
-    if (t == QLatin1String("Battery")) return trPower("Battery");
-    if (t == QLatin1String("Mains")) return trPower("AC Mains");
-    if (t == QLatin1String("UPS")) return trPower("UPS");
-    if (t == QLatin1String("USB")) return trPower("USB");
-    if (t == QLatin1String("USB_DCP")) return trPower("USB Dedicated Charging Port (DCP)");
-    if (t == QLatin1String("USB_CDP")) return trPower("USB Charging Downstream Port (CDP)");
-    if (t == QLatin1String("USB_ACA")) return trPower("USB Accessory Charger Adapter (ACA)");
-    if (t == QLatin1String("USB_C")) return trPower("USB Type-C");
-    if (t == QLatin1String("USB_PD")) return trPower("USB Power Delivery (PD)");
-    if (t == QLatin1String("USB_PD_DRP")) return trPower("USB PD Dual-Role Power (DRP)");
-    if (t == QLatin1String("BrickID")) return trPower("Apple BrickID");
-    if (t == QLatin1String("Wireless")) return trPower("Wireless");
-    if (t == QLatin1String("Unknown")) return trPower("Unknown");
-    return t;
+    return DeviceReport::tokenLabel(kSupplyTypes, raw.trimmed());
 }
 
 QString formatUsbPowerType(const QString &raw)
 {
-    const PowerSupplySelection parsed = parsePowerSupplySelection(raw);
-    if (parsed.supported.isEmpty()) return {};
-    if (!parsed.active.isEmpty()) {
-        const QString activeLabel = usbTypeLongName(parsed.active);
-        if (parsed.supported.size() > 1) {
-            QStringList shortNames;
-            shortNames.reserve(parsed.supported.size());
-            for (const QString &item : parsed.supported)
-                shortNames.append(usbTypeShortName(item));
-            return trPower("%1 (supported: %2)").arg(activeLabel, shortNames.join(QStringLiteral(", ")));
-        }
-        return activeLabel;
-    }
-    QStringList shortNames;
-    shortNames.reserve(parsed.supported.size());
-    for (const QString &item : parsed.supported)
-        shortNames.append(usbTypeShortName(item));
-    return shortNames.join(QStringLiteral(", "));
+    return formatSelection(raw, kUsbTypes, usbTypeShortName);
 }
 
 QString formatChargeBehaviour(const QString &raw)
 {
-    const PowerSupplySelection parsed = parsePowerSupplySelection(raw);
-    if (parsed.supported.isEmpty()) return {};
-    if (!parsed.active.isEmpty()) {
-        const QString activeLabel = chargeBehaviourName(parsed.active);
-        if (parsed.supported.size() > 1) {
-            QStringList labels;
-            labels.reserve(parsed.supported.size());
-            for (const QString &item : parsed.supported)
-                labels.append(chargeBehaviourName(item));
-            return trPower("%1 (supported: %2)").arg(activeLabel, labels.join(QStringLiteral(", ")));
-        }
-        return activeLabel;
-    }
-    QStringList labels;
-    labels.reserve(parsed.supported.size());
-    for (const QString &item : parsed.supported)
-        labels.append(chargeBehaviourName(item));
-    return labels.join(QStringLiteral(", "));
+    return formatSelection(raw, kChargeBehaviours);
 }
 
 QString formatPowerSupplyDecimal(qlonglong rawValue, double divisor, int maxDecimals,

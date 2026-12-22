@@ -66,6 +66,14 @@ int main(int argc, char **argv)
         check(formatPowerSupplyType(QStringLiteral("CustomSupply")) == QStringLiteral("CustomSupply"),
               "Unknown supply type passes through");
 
+        check(formatUsbPowerType("C PD_DRP PD_PPS VendorMode") == "Type-C, PD DRP, PD PPS, VendorMode",
+              "USB list without an active mode preserves abbreviations and unknown tokens");
+        check(formatUsbPowerType("PD [VendorMode]") == "VendorMode (supported: PD, VendorMode)",
+              "Unknown active USB mode keeps its kernel spelling");
+        check(formatChargeBehaviour("auto inhibit-charge-awake custom") == "Auto, Inhibit charge (while awake), custom",
+              "Unselected charge behaviours preserve unknown values and kernel order");
+        check(formatChargeBehaviour("  ").isEmpty() && formatUsbPowerType("").isEmpty(),
+              "Empty selections have no label");
         check(formatUsbPowerType(QStringLiteral("C [PD] PD_PPS"))
                   == QStringLiteral("USB Power Delivery (PD) (supported: Type-C, PD, PD PPS)"),
               "Active USB PD with supported list formatted cleanly");
