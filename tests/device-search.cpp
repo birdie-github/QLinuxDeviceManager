@@ -725,6 +725,26 @@ int main(int argc, char **argv)
     check(presented.preferredHealthDrive == cachedDrive.id,
           "A unique explicit drive association determines the initial health selection");
     {
+        StorageProperties linked = storage;
+        const StorageEntity part {nativeBlock.id + "/sda1", {sf("DEVNAME", "/dev/sda1"), sf("partition", "1")}};
+        linked.entities.append(part);
+        linked.links.append({part.id, cachedBlock.id, "Storage relationship", "org.freedesktop.UDisks2.Partition.Table"});
+        linked.links.append({part.id, cachedDrive.id, "Storage relationship", "org.freedesktop.UDisks2.Block.Drive"});
+        const auto report = storagePresentation(linked, part.id);
+        check(report.health.size() == 1 && report.health.front().name.contains("/dev/sda")
+                  && !report.health.front().name.contains("/dev/sda1") && report.preferredHealthDrive == cachedDrive.id,
+              "Partition association selects the drive but only whole disks name its health row");
+        bool ordered = false;
+        for (const auto &row : report.volumes) {
+            if (row.id != part.id || row.fields.size() < 2) continue;
+            const auto &table = row.fields.at(row.fields.size() - 2);
+            ordered = table.label == "Partition of" && table.value == "/dev/sda"
+                && table.source == "org.freedesktop.UDisks2.Partition.Table\n" + nativeBlock.id
+                && row.fields.last().label == "Drive" && row.fields.last().value == "Fixture Drive";
+        }
+        check(ordered, "Volume links preserve order and resolve cached targets to native paths");
+    }
+    {
         // A related drive sorts before the selected device's drive (e.g. RAID/LVM).
         StorageProperties related = storage;
         StorageEntity otherDrive = cachedDrive;

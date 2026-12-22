@@ -3,6 +3,7 @@
 #include "naturalsort.h"
 #include <QCoreApplication>
 #include <QFileInfo>
+#include <QHash>
 #include <QMap>
 #include <QRegularExpression>
 #include <QSet>
@@ -37,10 +38,14 @@ QString name(const StorageEntity &entity)
     // Kernel names/object basenames are display fallbacks, never identity keys.
     return QFileInfo(entity.id).fileName();
 }
+bool partitionField(const StorageField &field)
+{
+    return field.id == "partition" || field.id.contains(".Partition/");
+}
 QString kind(const StorageEntity &entity)
 {
     for (const StorageField &field : entity.fields) {
-        if (field.id == "partition" || field.id.contains(".Partition/")) return tr("Partition");
+        if (partitionField(field)) return tr("Partition");
         if (field.id == "dm/name") return tr("Device mapper");
         if (field.id == "md/level" || field.id.contains(".MDRaid/")) return tr("RAID");
         if (field.id.contains(".LogicalVolume/")) return tr("Logical volume");
@@ -675,16 +680,35 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
         canonical.insert(link.to, link.from);
         entities[link.from].fields += entities.value(link.to).fields;
     }
-    for (auto it = canonical.cbegin(); it != canonical.cend(); ++it) entities.remove(it.key());
-    const auto resolve = [&canonical](const QString &id) { return canonical.value(id, id); };
+    QHash<QString, QStringList> aliases;
+    for (auto it = canonical.cbegin(); it != canonical.cend(); ++it) {
+        aliases[it.value()].append(it.key());
+        entities.remove(it.key());
+    }
 
+    // Resolve endpoints after merging aliases. Lists retain the snapshot's link order.
+    struct Relation { const StorageLink *link; QString target; };
+    QHash<QString, QVector<Relation>> outgoing;
+    QHash<QString, QStringList> driveNodes;
     QSet<QString> selectedDrives;
-    for (const StorageLink &link : snapshot.links)
-        if (resolve(link.from) == selectedPath && link.source.endsWith(".Drive")) selectedDrives.insert(resolve(link.to));
-    // Controller dialogs cover their namespaces; this is an explicit descendant relation.
-    if (selectedPath.startsWith("/sys/")) for (const StorageLink &link : snapshot.links)
-        if (resolve(link.from).startsWith(selectedPath + '/') && link.source.endsWith(".Drive"))
-            selectedDrives.insert(resolve(link.to));
+    const QString descendantPrefix = selectedPath + '/';
+    const bool includeDescendants = selectedPath.startsWith("/sys/");
+    for (const StorageLink &link : snapshot.links) {
+        const QString from = canonical.value(link.from, link.from);
+        const QString to = canonical.value(link.to, link.to);
+        if (from != to) outgoing[from].append(Relation{&link, to});
+        if (!link.source.endsWith(".Drive")) continue;
+        if (from == selectedPath || (includeDescendants && from.startsWith(descendantPrefix)))
+            selectedDrives.insert(to);
+
+        const auto block = entities.constFind(from);
+        if (block == entities.cend()) continue;
+        const auto &fields = block->fields;
+        if (std::any_of(fields.cbegin(), fields.cend(), partitionField)) continue;
+        const QString node = name(block.value());
+        auto &nodes = driveNodes[to];
+        if (!nodes.contains(node)) nodes.append(node);
+    }
     StorageEntity selected = entities.value(selectedPath);
     // Identity aliases from a single explicitly associated drive share the overview.
     // Drive capacity retains its own caption: it is never a block capacity alias.
@@ -704,22 +728,9 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
         row.id = entity.id;
         row.name = name(entity);
         row.source = entity.id;
-        for (auto mapping = canonical.cbegin(); mapping != canonical.cend(); ++mapping)
-            if (mapping.value() == entity.id) row.source += '\n' + mapping.key();
+        for (const QString &alias : aliases.value(entity.id)) row.source += '\n' + alias;
         if (driveEntity(entity)) {
-            QStringList nodes;
-            for (const StorageLink &link : snapshot.links) {
-                if (resolve(link.to) == entity.id && link.source.endsWith(".Drive") && entities.contains(resolve(link.from))) {
-                    const StorageEntity block = entities.value(resolve(link.from));
-                    bool partition = false;
-                    for (const StorageField &field : block.fields)
-                        if (field.id == "partition" || field.id.contains(".Partition/")) partition = true;
-                    if (!partition) {
-                        const QString node = name(block);
-                        if (!nodes.contains(node)) nodes.append(node);
-                    }
-                }
-            }
+            const auto nodes = driveNodes.value(entity.id);
             if (!nodes.isEmpty()) row.name += " — " + nodes.join(", ");
             row.kind = tr("Cached drive health");
             healthGroups(row, entity);
@@ -773,11 +784,10 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
                 haveMounts = true;
             }
         }
-        for (const StorageLink &link : snapshot.links) {
-            if (resolve(link.from) != entity.id || resolve(link.to) == entity.id) continue;
-            const QString target = resolve(link.to);
-            row.fields.append({relation(link), entities.contains(target) ? name(entities.value(target)) : QFileInfo(target).fileName(),
-                               link.source + '\n' + target});
+        for (const Relation &entry : outgoing.value(entity.id)) {
+            const auto target = entities.constFind(entry.target);
+            const QString title = target == entities.cend() ? QFileInfo(entry.target).fileName() : name(target.value());
+            row.fields.append({relation(*entry.link), title, entry.link->source + '\n' + entry.target});
         }
         result.volumes.append(row);
     }
