@@ -1,7 +1,7 @@
 # Collector and receiver API
 
 This guide tracks the current implementation. The [migration plan](TASKS.md)
-contains proposals. Typed unit declarations and a registration catalogue remain proposals.
+contains proposals. A registration catalogue remains a proposal.
 
 See [architecture](architecture.md) for refresh and identity, [implementation](implementation.md)
 for protocol limits and builds, [Bluetooth](bluetooth.md) for controller details
@@ -216,13 +216,57 @@ live type is unavailable.
 
 ## 10. Measurements and localization
 
+Use core/measurement.h for integer sysfs quantities and
+devices/reports/measurementfield.h for their presentation. For example,
+with a validated directory descriptor, its path and a DeviceReport::Section:
+
+```cpp
+using namespace Measurement;
+static constexpr Definition voltage{
+    "voltage_now", QT_TRANSLATE_NOOP("PropertiesDialog", "Voltage"), Unit::Microvolts
+};
+Reading live{voltage, PropertyRead::readText(fd, voltage.key),
+             path + '/' + QString::fromLatin1(voltage.key)};
+DeviceReport::addMeasurement(section, live, locale);
+```
+
+In production separate the stages. See powerTemperature in
+devices/powersupplyproperties.h. The worker uses its key in the existing
+read loop, preserving cancellation and unsupported normalization. The report
+uses `auto t = Measurement::lookup(powerTemperature, data.values, device.path);`
+then `DeviceReport::addMeasurement(section, t, locale);`. Lookup assumes flat
+sysfs keys, treating an absent map entry as missing (ENOENT). Supply an explicit
+Reading as above for other sources. Keep key and caption literals alive.
+
+- `t.raw` retains the Attribute including errno. `t.value()` returns an optional
+  qint64 in original units. Check before arithmetic. `decimal<quint64>(attr)`
+  covers the full unsigned range, including byte counts for formatMemorySize.
+  Signed decimal permits one leading plus or minus. Unsigned accepts digits
+  only. Both require ASCII, no whitespace after reader trimming, a successful
+  read and an in-range conversion. Bounds are inclusive.
+- Definitions default to nonnegative qint64. Use signedRange for signed
+  temperature, power or current, or Range{low, high} in raw units. Percent
+  additionally requires 0–100. Zero::Valid is the default. Zero::Unavailable
+  displays the reported zero and excludes it from calculations.
+- Presence::Optional skips only ENOENT with Unavailable, Unsupported and
+  NotApplicable. Presence::Required displays these too. Call visible() before
+  creating an otherwise empty group. Both show denied, removed, malformed and
+  failed reads. Use DeviceReport::measurementText for combined fields and
+  combineSources for their evidence. addMeasurement uses local disclosure.
+- Count and Percent display integers. Microvolts, Microamps, Microwatts,
+  MicrowattHours and MicroampHours display V, A, W, Wh and mAh respectively
+  with up to three decimals. TenthsCelsius displays °C with one. Rounding is
+  for display only. Keep token tables separate (section 8). Verify captions
+  and labels under PropertiesDialog with lupdate on both headers and sources.
+
+
 | Header or local implementation | Example and limits |
 | --- | --- |
 | devices/system/internal.h · SystemInternal | `number(attr, n)` requires available, convertible, nonnegative signed input. `unsignedDecimal(text, u)` accepts 1–20 ASCII digits and checks conversion overflow. Ignore outputs on failure. |
 | core/commonproperties.h | `formatMemorySize(1536)` displays 1.5 KiB in the C locale. Binary units, localized rounding and one decimal for GiB. Retain raw bytes for arithmetic. |
 | devices/pcielinktext.h | `pcieLinkText(16.0, 8)` shows PCIe Gen 4 and lane count. Only unknown positive finite rates display GT/s. `pcieGenerationLabel(16.0)` identifies Gen 4. Unknown rates have no generation label. Signalling rate is not throughput. |
-| devices/powersupplyproperties.h | `formatPowerSupplyDecimal(4200000, 1000000.0, 3, "V", locale)` scales microvolts and trims fractional zeros. Validate first. `formatUsbPowerType(raw)` and `formatChargeBehaviour(raw)` interpret selections. |
-| devices/reports/power.cpp · local | parseSigned accepts signed decimal readings, parseNonNegative rejects negatives. Validate percentages and zero policy per field before scaling. |
+| devices/powersupplyproperties.h | `formatUsbPowerType(raw)` and `formatChargeBehaviour(raw)` interpret selections. |
+| devices/reports/power.cpp · local | Combined fields still use parseNonNegative and Measurement::formatDecimal for validated custom ranges. Prefer declarations for new fields. |
 | devices/reports/accel.cpp and network.cpp · local | Preserve MHz and Mbps respectively, e.g. `tr("%1 MHz").arg(locale.toString(curFreq))`. A zero clock can mean idle. No general frequency converter exists here. |
 
 ## 11. Sources and tooltips

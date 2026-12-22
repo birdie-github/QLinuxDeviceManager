@@ -1,5 +1,7 @@
 #include "reports/builders.h"
 #include "powersupplyproperties.h"
+#include "propertyreadhelpers.h"
+#include "reports/measurementfield.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -41,6 +43,61 @@ int main(int argc, char **argv)
             ++failures;
         }
     };
+
+    {
+        using namespace Measurement;
+        using PropertyRead::available;
+        using PropertyRead::failure;
+        const auto c = QLocale::c();
+        const QLocale german(QLocale::German, QLocale::Germany);
+        check(decimal(available("-9223372036854775808")) == std::numeric_limits<qint64>::min()
+                  && decimal(available("+9223372036854775807")) == std::numeric_limits<qint64>::max()
+                  && !decimal(available("-9223372036854775809"))
+                  && !decimal(available("9223372036854775808")), "Signed decimal boundaries");
+        check(decimal<quint64>(available("18446744073709551615")) == std::numeric_limits<quint64>::max()
+                  && !decimal<quint64>(available("18446744073709551616"))
+                  && !decimal<quint64>(available("-0")) && !decimal<quint64>(available("+1")),
+              "Unsigned conversion checks sign and overflow");
+        for (const auto *bad : {"", "-", "+", "1.0", " 1", "1 ", "0x10", "1,000", "1e3", "３"})
+            check(!decimal(available(QString::fromUtf8(bad))), "Strict ASCII integer syntax");
+        check(!decimal(available(QString::fromLatin1("1\0x", 3)))
+                  && !decimal<qint64>(available("6"), -5, 5), "Embedded NUL and explicit range");
+
+        Reading r{{"capacity", "Charge", Unit::Percent}, available("100"), "/test/capacity"};
+        check(r.value() == 100 && DeviceReport::measurementText(r, c) == "100%", "Upper percentage limit");
+        r.raw = available("101");
+        check(!r.value() && DeviceReport::measurementText(r, c).contains("101"), "Out-of-range raw value");
+        r.raw = available("-1");
+        check(!r.value(), "Negative percentage");
+        r.raw = available("0");
+        check(r.value() == 0 && DeviceReport::measurementText(r, c) == "0%", "Real zero");
+        r.definition.zero = Zero::Unavailable;
+        check(!r.value() && DeviceReport::measurementText(r, c) == "Unavailable (reported value: 0)",
+              "Sentinel zero cannot enter calculations");
+        r.raw = available("");
+        check(!r.value() && DeviceReport::measurementText(r, c).contains("(empty)"), "Empty success");
+        r.raw = failure(ENOENT);
+        check(!r.visible() && !r.value(), "Missing optional attribute");
+        r.definition.presence = Presence::Required;
+        check(r.visible() && DeviceReport::measurementText(r, c) == "Unavailable", "Required missing field");
+        r.definition.presence = Presence::Optional;
+        for (int error : {EACCES, ENODEV, EIO, ENODATA, EOVERFLOW}) {
+            r.raw = failure(error);
+            check(r.visible() && !r.value() && r.raw.error == error
+                      && DeviceReport::measurementText(r, c) == propertyReadValue(r.raw),
+                  "Optional read failures preserve state and errno");
+        }
+
+        const auto temp = lookup(powerTemperature, {{"temp", available("-125")}}, "/test");
+        DeviceReport::Section section;
+        DeviceReport::addMeasurement(section, temp, german);
+        const auto &field = std::get<DeviceReport::Field>(section.items.at(0));
+        check(temp.value() == -125 && temp.raw.value == "-125" && field.caption == "Temperature"
+                  && field.value == "-12,5 °C" && field.source == "/test/temp"
+                  && field.disclosure == DeviceReport::Disclosure::Local, "Localized signed field and source");
+        const Reading volts{{"voltage_now", "Voltage", Unit::Microvolts}, available("16372000"), {}};
+        check(DeviceReport::measurementText(volts, german) == "16,372 V", "Localized voltage precision");
+    }
 
     // 1. Bracketed sysfs selection parser (usb_type & charge_behaviour).
     {
@@ -101,19 +158,19 @@ int main(int argc, char **argv)
               "Non-default active charge behaviour formatted cleanly");
 
         const QLocale cLocale = QLocale::c();
-        check(formatPowerSupplyDecimal(20000000, 1000000.0, 3, QStringLiteral("V"), cLocale) == QStringLiteral("20 V"),
+        check(Measurement::formatDecimal(20000000, 1000000.0, 3, QStringLiteral("V"), cLocale) == QStringLiteral("20 V"),
               "Trailing fractional zeros stripped for exact integer voltage");
-        check(formatPowerSupplyDecimal(15400000, 1000000.0, 3, QStringLiteral("V"), cLocale) == QStringLiteral("15.4 V"),
+        check(Measurement::formatDecimal(15400000, 1000000.0, 3, QStringLiteral("V"), cLocale) == QStringLiteral("15.4 V"),
               "Trailing fractional zeros stripped while keeping significant decimal");
-        check(formatPowerSupplyDecimal(16372000, 1000000.0, 3, QStringLiteral("V"), cLocale) == QStringLiteral("16.372 V"),
+        check(Measurement::formatDecimal(16372000, 1000000.0, 3, QStringLiteral("V"), cLocale) == QStringLiteral("16.372 V"),
               "Millivolt precision preserved when non-zero");
-        check(formatPowerSupplyDecimal(0, 1000000.0, 3, QStringLiteral("W"), cLocale) == QStringLiteral("0 W"),
+        check(Measurement::formatDecimal(0, 1000000.0, 3, QStringLiteral("W"), cLocale) == QStringLiteral("0 W"),
               "Zero formats as 0 W without trailing zeros");
-        check(formatPowerSupplyDecimal(-1, 1000000.0, 3, QStringLiteral("A"), cLocale) == QStringLiteral("0 A"),
+        check(Measurement::formatDecimal(-1, 1000000.0, 3, QStringLiteral("A"), cLocale) == QStringLiteral("0 A"),
               "Tiny negative rounding to zero does not produce -0 A");
-        check(formatPowerSupplyDecimal(-1250000, 1000000.0, 3, QStringLiteral("A"), cLocale) == QStringLiteral("-1.25 A"),
+        check(Measurement::formatDecimal(-1250000, 1000000.0, 3, QStringLiteral("A"), cLocale) == QStringLiteral("-1.25 A"),
               "Signed negative current preserved");
-        check(formatPowerSupplyDecimal(80, 1.0, 0, QStringLiteral("%"), cLocale) == QStringLiteral("80%"),
+        check(Measurement::formatDecimal(80, 1.0, 0, QStringLiteral("%"), cLocale) == QStringLiteral("80%"),
               "Percentage has no space before %");
     }
 
@@ -134,10 +191,15 @@ int main(int argc, char **argv)
         check(fd >= 0, "Opened synthetic Mains directory");
         if (fd >= 0) {
             const BatteryProperties props = collectPowerSupplyProperties(fd, d);
+            check(findField(DeviceReport::powerTab(props, d).document, "Electrical ratings", "Temperature").isEmpty(),
+                  "Missing adapter temperature omitted");
+            writeTextFile(root + "/temp", "235\n");
             writeTextFile(root + QStringLiteral("/online"), "0\n");
             writeTextFile(root + QStringLiteral("/current_max"), "3000000\n");
             const auto offline = collectPowerSupplyProperties(fd, d);
             close(fd);
+            check(findField(DeviceReport::powerTab(offline, d, QLocale::c()).document,
+                            "Electrical ratings", "Temperature") == "23.5 °C", "Offline adapter temperature");
             check(offline.state.state == ReadState::Available
                       && offline.values.value("online").value == "0"
                       && offline.values.value("current_max").value == "3000000"
@@ -221,6 +283,7 @@ int main(int argc, char **argv)
         writeTextFile(root + QStringLiteral("/energy_full_design"), "70070000\n");
         writeTextFile(root + QStringLiteral("/energy_full"), "69854000\n");
         writeTextFile(root + QStringLiteral("/energy_now"), "55563000\n");
+        writeTextFile(root + "/temp", "-25\n");
         writeTextFile(root + QStringLiteral("/cycle_count"), "9\n");
 
         Device d;
@@ -246,6 +309,8 @@ int main(int argc, char **argv)
                   "Battery charge thresholds and charge behaviour collected");
 
             const auto tab = DeviceReport::powerTab(props, d, QLocale::c());
+            check(findField(tab.document, "Current state", "Temperature") == "-2.5 °C",
+                  "Battery temperature preserves sign");
             check(tab.title == "Battery"
                       && findField(tab.document, QStringLiteral("Current state"), QStringLiteral("Status"))
                           == QStringLiteral("Present · Not charging")

@@ -10,11 +10,6 @@
 using namespace PropertyRead;
 
 namespace {
-QString trPower(const char *text)
-{
-    return QCoreApplication::translate("PropertiesDialog", text);
-}
-
 void normalizeUnsupported(Attribute &attr)
 {
     if (attr.error == EOPNOTSUPP || attr.error == ENOSYS)
@@ -27,39 +22,39 @@ bool sameAttribute(const Attribute &a, const Attribute &b)
 }
 
 constexpr DeviceReport::TokenLabel kSupplyTypes[] = {
-    {"Battery", "Battery"},
-    {"Mains", "AC Mains"},
-    {"UPS", "UPS"},
-    {"USB", "USB"},
-    {"USB_DCP", "USB Dedicated Charging Port (DCP)"},
-    {"USB_CDP", "USB Charging Downstream Port (CDP)"},
-    {"USB_ACA", "USB Accessory Charger Adapter (ACA)"},
-    {"USB_C", "USB Type-C"},
-    {"USB_PD", "USB Power Delivery (PD)"},
-    {"USB_PD_DRP", "USB PD Dual-Role Power (DRP)"},
-    {"BrickID", "Apple BrickID"},
-    {"Wireless", "Wireless"},
-    {"Unknown", "Unknown"},
+    {"Battery", QT_TRANSLATE_NOOP("PropertiesDialog", "Battery")},
+    {"Mains", QT_TRANSLATE_NOOP("PropertiesDialog", "AC Mains")},
+    {"UPS", QT_TRANSLATE_NOOP("PropertiesDialog", "UPS")},
+    {"USB", QT_TRANSLATE_NOOP("PropertiesDialog", "USB")},
+    {"USB_DCP", QT_TRANSLATE_NOOP("PropertiesDialog", "USB Dedicated Charging Port (DCP)")},
+    {"USB_CDP", QT_TRANSLATE_NOOP("PropertiesDialog", "USB Charging Downstream Port (CDP)")},
+    {"USB_ACA", QT_TRANSLATE_NOOP("PropertiesDialog", "USB Accessory Charger Adapter (ACA)")},
+    {"USB_C", QT_TRANSLATE_NOOP("PropertiesDialog", "USB Type-C")},
+    {"USB_PD", QT_TRANSLATE_NOOP("PropertiesDialog", "USB Power Delivery (PD)")},
+    {"USB_PD_DRP", QT_TRANSLATE_NOOP("PropertiesDialog", "USB PD Dual-Role Power (DRP)")},
+    {"BrickID", QT_TRANSLATE_NOOP("PropertiesDialog", "Apple BrickID")},
+    {"Wireless", QT_TRANSLATE_NOOP("PropertiesDialog", "Wireless")},
+    {"Unknown", QT_TRANSLATE_NOOP("PropertiesDialog", "Unknown")},
 };
 
 constexpr DeviceReport::TokenLabel kUsbTypes[] = {
-    {"SDP", "USB SDP (Standard Downstream Port)"},
-    {"DCP", "USB DCP (Dedicated Charging Port)"},
-    {"CDP", "USB CDP (Charging Downstream Port)"},
-    {"ACA", "USB ACA (Accessory Charger Adapter)"},
-    {"C", "USB Type-C"},
-    {"PD", "USB Power Delivery (PD)"},
-    {"PD_DRP", "USB PD Dual-Role Power (DRP)"},
-    {"PD_PPS", "USB PD Programmable Power Supply (PPS)"},
-    {"BrickID", "Apple BrickID"},
-    {"Unknown", "Unknown"},
+    {"SDP", QT_TRANSLATE_NOOP("PropertiesDialog", "USB SDP (Standard Downstream Port)")},
+    {"DCP", QT_TRANSLATE_NOOP("PropertiesDialog", "USB DCP (Dedicated Charging Port)")},
+    {"CDP", QT_TRANSLATE_NOOP("PropertiesDialog", "USB CDP (Charging Downstream Port)")},
+    {"ACA", QT_TRANSLATE_NOOP("PropertiesDialog", "USB ACA (Accessory Charger Adapter)")},
+    {"C", QT_TRANSLATE_NOOP("PropertiesDialog", "USB Type-C")},
+    {"PD", QT_TRANSLATE_NOOP("PropertiesDialog", "USB Power Delivery (PD)")},
+    {"PD_DRP", QT_TRANSLATE_NOOP("PropertiesDialog", "USB PD Dual-Role Power (DRP)")},
+    {"PD_PPS", QT_TRANSLATE_NOOP("PropertiesDialog", "USB PD Programmable Power Supply (PPS)")},
+    {"BrickID", QT_TRANSLATE_NOOP("PropertiesDialog", "Apple BrickID")},
+    {"Unknown", QT_TRANSLATE_NOOP("PropertiesDialog", "Unknown")},
 };
 
 constexpr DeviceReport::TokenLabel kChargeBehaviours[] = {
-    {"auto", "Auto"},
-    {"inhibit-charge", "Inhibit charge"},
-    {"force-discharge", "Force discharge"},
-    {"inhibit-charge-awake", "Inhibit charge (while awake)"},
+    {"auto", QT_TRANSLATE_NOOP("PropertiesDialog", "Auto")},
+    {"inhibit-charge", QT_TRANSLATE_NOOP("PropertiesDialog", "Inhibit charge")},
+    {"force-discharge", QT_TRANSLATE_NOOP("PropertiesDialog", "Force discharge")},
+    {"inhibit-charge-awake", QT_TRANSLATE_NOOP("PropertiesDialog", "Inhibit charge (while awake)")},
 };
 
 QString usbTypeShortName(const QString &token)
@@ -67,7 +62,7 @@ QString usbTypeShortName(const QString &token)
     if (token == QLatin1String("C")) return QStringLiteral("Type-C");
     if (token == QLatin1String("PD_DRP")) return QStringLiteral("PD DRP");
     if (token == QLatin1String("PD_PPS")) return QStringLiteral("PD PPS");
-    if (token == QLatin1String("Unknown")) return trPower("Unknown");
+    if (token == QLatin1String("Unknown")) return QCoreApplication::translate("PropertiesDialog", "Unknown");
     return token;
 }
 
@@ -85,7 +80,7 @@ QString formatSelection(const QString &raw, const DeviceReport::TokenLabel (&lab
     for (const auto &item : parsed.supported)
         names.append(shortName ? shortName(item) : DeviceReport::tokenLabel(labels, item));
     const QString list = names.join(QStringLiteral(", "));
-    return parsed.active.isEmpty() ? list : trPower("%1 (supported: %2)").arg(active, list);
+    return parsed.active.isEmpty() ? list : QCoreApplication::translate("PropertiesDialog", "%1 (supported: %2)").arg(active, list);
 }
 } // namespace
 
@@ -147,14 +142,14 @@ BatteryProperties collectPowerSupplyProperties(int fd, const Device &device,
         "charge_full_design", "charge_full", "charge_now",
         "current_now", "power_now",
         "charge_control_start_threshold", "charge_control_end_threshold", "charge_behaviour",
-        "charge_type", "health", "scope", "temp",
+        "charge_type", "health", "scope", powerTemperature.key,
     };
     static constexpr std::initializer_list<const char *> kSupplyKeys = {
         "usb_type", "scope", "status", "charge_type",
         "voltage_now", "voltage_min", "voltage_max",
         "current_now", "current_max", "power_now",
         "input_current_limit", "input_power_limit",
-        "health", "temp",
+        "health", powerTemperature.key,
     };
     for (const char *key : battery ? kBatteryKeys : kSupplyKeys) {
         if (QThread::currentThread()->isInterruptionRequested()) {
@@ -204,30 +199,4 @@ QString formatUsbPowerType(const QString &raw)
 QString formatChargeBehaviour(const QString &raw)
 {
     return formatSelection(raw, kChargeBehaviours);
-}
-
-QString formatPowerSupplyDecimal(qlonglong rawValue, double divisor, int maxDecimals,
-                                 const QString &unit, const QLocale &locale)
-{
-    QString formatted;
-    if (rawValue == 0) {
-        formatted = locale.toString(0);
-    } else if (divisor == 1.0 || maxDecimals <= 0) {
-        formatted = locale.toString(rawValue);
-    } else {
-        formatted = locale.toString(static_cast<double>(rawValue) / divisor, 'f', maxDecimals);
-        const QString dec = locale.decimalPoint();
-        const QString zero = locale.zeroDigit();
-        if (!dec.isEmpty() && !zero.isEmpty() && formatted.contains(dec)) {
-            while (formatted.endsWith(zero))
-                formatted.chop(zero.size());
-            if (formatted.endsWith(dec))
-                formatted.chop(dec.size());
-            if (formatted == locale.negativeSign() + zero)
-                formatted = zero;
-        }
-    }
-    if (unit.isEmpty()) return formatted;
-    if (unit == QLatin1String("%")) return formatted + unit;
-    return formatted + QLatin1Char(' ') + unit;
 }

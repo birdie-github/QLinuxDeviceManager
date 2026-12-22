@@ -54,6 +54,8 @@ add_library(qldm-core STATIC
     src/core/commonpropertyreader.h src/core/commonpropertyreader.cpp
     src/core/fileread.h src/core/fileread.cpp
     src/core/propertyreadhelpers.h src/core/propertyreadhelpers.cpp
+    src/core/measurement.h src/core/measurement.cpp
+    src/devices/reports/measurementfield.h src/devices/reports/measurementfield.cpp
     src/devices/directoryscan.h src/devices/naturalsort.h
     src/devices/sysfsname.h src/devices/sysfsselection.h
     src/core/systemreport.h src/core/systemreportplatform.cpp

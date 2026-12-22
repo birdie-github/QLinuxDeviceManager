@@ -1,4 +1,5 @@
 #include "builders.h"
+#include "measurementfield.h"
 #include "reports/tokenlabels.h"
 
 #include <cerrno>
@@ -6,33 +7,13 @@
 
 namespace DeviceReport {
 namespace {
-bool isMissing(const Attribute &attr)
-{
-    return attr.state == ReadState::Unavailable && attr.error == ENOENT;
-}
-
-bool isOmissibleOptional(const Attribute &attr)
-{
-    return isMissing(attr)
-        || attr.state == ReadState::Unsupported
-        || attr.state == ReadState::NotApplicable;
-}
-
-bool parseSigned(const Attribute &attr, qlonglong &out)
-{
-    if (attr.state != ReadState::Available) return false;
-    bool ok = false;
-    const qlonglong val = attr.value.trimmed().toLongLong(&ok);
-    if (!ok) return false;
-    out = val;
-    return true;
-}
+using Measurement::isOmissibleOptional;
 
 bool parseNonNegative(const Attribute &attr, qlonglong &out)
 {
-    qlonglong val = 0;
-    if (!parseSigned(attr, val) || val < 0) return false;
-    out = val;
+    const auto value = Measurement::decimal<qint64>(attr, 0);
+    if (!value) return false;
+    out = *value;
     return true;
 }
 
@@ -147,13 +128,14 @@ private:
     {
         const Attribute value = data_.values.value(key);
         if (value.state != ReadState::Available) return readValue(value);
-        qlonglong number = 0;
-        const bool valid = signedReading ? parseSigned(value, number) : parseNonNegative(value, number);
-        if (!valid || (percentRange && (number < 0 || number > 100)))
+        const auto number = Measurement::decimal<qint64>(value,
+            signedReading ? Measurement::signedRange.minimum : 0,
+            percentRange ? 100 : Measurement::signedRange.maximum);
+        if (!number)
             return tr("Malformed reported value: %1").arg(value.value.isEmpty() ? tr("(empty)") : value.value);
         if (zeroIsUnavailable && number == 0)
             return tr("Unavailable (reported value: 0)");
-        return formatPowerSupplyDecimal(number, divisor, maxDecimals, unit, locale_);
+        return Measurement::formatDecimal(*number, divisor, maxDecimals, unit, locale_);
     }
 
     void populateBanner()
@@ -249,12 +231,7 @@ private:
         addBatteryVoltageField(current);
         addBatteryPowerCurrentField(current);
 
-        const Attribute tempAttr = data_.values.value(QStringLiteral("temp"));
-        if (!isOmissibleOptional(tempAttr)) {
-            current.field(tr("Temperature"),
-                     numberValue(QStringLiteral("temp"), 10.0, 1, QStringLiteral("°C"), true),
-                     source(QStringLiteral("temp")));
-        }
+        addMeasurement(current, Measurement::lookup(powerTemperature, data_.values, devicePath_), locale_);
     }
 
     void addBatteryChargeField(Section &current)
@@ -297,17 +274,17 @@ private:
         QString designPart;
         if (hasVMinDesign && hasVMaxDesign && vMinDesign != vMaxDesign) {
             designPart = tr("design %1–%2").arg(
-                formatPowerSupplyDecimal(vMinDesign, 1000000.0, 3, QString(), locale_),
-                formatPowerSupplyDecimal(vMaxDesign, 1000000.0, 3, QStringLiteral("V"), locale_));
+                Measurement::formatDecimal(vMinDesign, 1000000.0, 3, QString(), locale_),
+                Measurement::formatDecimal(vMaxDesign, 1000000.0, 3, QStringLiteral("V"), locale_));
             vSources.append(source(QStringLiteral("voltage_min_design")));
             vSources.append(source(QStringLiteral("voltage_max_design")));
         } else if (hasVMinDesign) {
             designPart = tr("design %1").arg(
-                formatPowerSupplyDecimal(vMinDesign, 1000000.0, 3, QStringLiteral("V"), locale_));
+                Measurement::formatDecimal(vMinDesign, 1000000.0, 3, QStringLiteral("V"), locale_));
             vSources.append(source(QStringLiteral("voltage_min_design")));
         } else if (hasVMaxDesign) {
             designPart = tr("max design %1").arg(
-                formatPowerSupplyDecimal(vMaxDesign, 1000000.0, 3, QStringLiteral("V"), locale_));
+                Measurement::formatDecimal(vMaxDesign, 1000000.0, 3, QStringLiteral("V"), locale_));
             vSources.append(source(QStringLiteral("voltage_max_design")));
         }
 
@@ -383,8 +360,8 @@ private:
             if (fullPos && designPos) {
                 const double pct = 100.0 * static_cast<double>(fullVal) / static_cast<double>(designVal);
                 fdText = tr("%1 / %2 · %3% retention (estimate)").arg(
-                    formatPowerSupplyDecimal(fullVal, divisor, 3, unit, locale_),
-                    formatPowerSupplyDecimal(designVal, divisor, 3, unit, locale_),
+                    Measurement::formatDecimal(fullVal, divisor, 3, unit, locale_),
+                    Measurement::formatDecimal(designVal, divisor, 3, unit, locale_),
                     locale_.toString(pct, 'f', 1));
             } else {
                 QStringList parts;
@@ -534,17 +511,17 @@ private:
         QString rangePart;
         if (minOk && maxOk && vMin > 0 && vMax > 0 && vMin != vMax) {
             rangePart = tr("range %1–%2").arg(
-                formatPowerSupplyDecimal(vMin, 1000000.0, 3, QString(), locale_),
-                formatPowerSupplyDecimal(vMax, 1000000.0, 3, QStringLiteral("V"), locale_));
+                Measurement::formatDecimal(vMin, 1000000.0, 3, QString(), locale_),
+                Measurement::formatDecimal(vMax, 1000000.0, 3, QStringLiteral("V"), locale_));
             vSources.append(source(QStringLiteral("voltage_min")));
             vSources.append(source(QStringLiteral("voltage_max")));
         } else if (maxOk && vMax > 0) {
             rangePart = tr("max %1").arg(
-                formatPowerSupplyDecimal(vMax, 1000000.0, 3, QStringLiteral("V"), locale_));
+                Measurement::formatDecimal(vMax, 1000000.0, 3, QStringLiteral("V"), locale_));
             vSources.append(source(QStringLiteral("voltage_max")));
         } else if (minOk && vMin > 0) {
             rangePart = tr("min %1").arg(
-                formatPowerSupplyDecimal(vMin, 1000000.0, 3, QStringLiteral("V"), locale_));
+                Measurement::formatDecimal(vMin, 1000000.0, 3, QStringLiteral("V"), locale_));
             vSources.append(source(QStringLiteral("voltage_min")));
         }
 
@@ -557,8 +534,8 @@ private:
         } else if (minOk && maxOk && vMin > 0 && vMax > 0 && vMin != vMax) {
             elecGroup.field(tr("Voltage"),
                      QStringLiteral("%1–%2").arg(
-                         formatPowerSupplyDecimal(vMin, 1000000.0, 3, QString(), locale_),
-                         formatPowerSupplyDecimal(vMax, 1000000.0, 3, QStringLiteral("V"), locale_)),
+                         Measurement::formatDecimal(vMin, 1000000.0, 3, QString(), locale_),
+                         Measurement::formatDecimal(vMax, 1000000.0, 3, QStringLiteral("V"), locale_)),
                      combineSources(vSources));
         } else if (!rangePart.isEmpty()) {
             QString capRange = rangePart;
@@ -587,12 +564,12 @@ private:
         QStringList limits;
         if (maxOk && cMax > 0) {
             limits.append(tr("max %1").arg(
-                formatPowerSupplyDecimal(cMax, 1000000.0, 3, QStringLiteral("A"), locale_)));
+                Measurement::formatDecimal(cMax, 1000000.0, 3, QStringLiteral("A"), locale_)));
             cSources.append(source(QStringLiteral("current_max")));
         }
         if (limOk && cInLim > 0) {
             limits.append(tr("input limit %1").arg(
-                formatPowerSupplyDecimal(cInLim, 1000000.0, 3, QStringLiteral("A"), locale_)));
+                Measurement::formatDecimal(cInLim, 1000000.0, 3, QStringLiteral("A"), locale_)));
             cSources.append(source(QStringLiteral("input_current_limit")));
         }
 
@@ -627,7 +604,7 @@ private:
         QString limPart;
         if (limOk && pInLim > 0) {
             limPart = tr("input limit %1").arg(
-                formatPowerSupplyDecimal(pInLim, 1000000.0, 3, QStringLiteral("W"), locale_));
+                Measurement::formatDecimal(pInLim, 1000000.0, 3, QStringLiteral("W"), locale_));
             pSources.append(source(QStringLiteral("input_power_limit")));
         }
         if (!isOmissibleOptional(pNowAttr)) {
@@ -658,19 +635,15 @@ private:
             || !isOmissibleOptional(data_.values.value(QStringLiteral("input_current_limit")));
         const bool hasPower = !isOmissibleOptional(data_.values.value(QStringLiteral("power_now")))
             || !isOmissibleOptional(data_.values.value(QStringLiteral("input_power_limit")));
-        const bool hasTemp = !isOmissibleOptional(data_.values.value(QStringLiteral("temp")));
+        const auto temp = Measurement::lookup(powerTemperature, data_.values, devicePath_);
 
-        if (!hasVoltage && !hasCurrent && !hasPower && !hasTemp) return;
+        if (!hasVoltage && !hasCurrent && !hasPower && !temp.visible()) return;
 
         auto &elecGroup = *result_.group(tr("Electrical ratings"));
         if (hasVoltage) addVoltageRating(elecGroup);
         if (hasCurrent) addCurrentRating(elecGroup);
         if (hasPower) addPowerRating(elecGroup);
-        if (hasTemp) {
-            elecGroup.field(tr("Temperature"),
-                     numberValue(QStringLiteral("temp"), 10.0, 1, QStringLiteral("°C"), true),
-                     source(QStringLiteral("temp")));
-        }
+        addMeasurement(elecGroup, temp, locale_);
     }
 
     void addIdentity()
