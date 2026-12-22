@@ -1,5 +1,6 @@
 #include "builders.h"
 #include "measurementfield.h"
+#include "powerfields.h"
 #include "reports/tokenlabels.h"
 
 #include <cerrno>
@@ -9,18 +10,14 @@ namespace DeviceReport {
 namespace {
 using Measurement::isOmissibleOptional;
 
-bool parseNonNegative(const Attribute &attr, qlonglong &out)
-{
-    const auto value = Measurement::decimal<qint64>(attr, 0);
-    if (!value) return false;
-    out = *value;
-    return true;
-}
+namespace P = PowerFields;
+using Measurement::Reading;
+struct Text { Q_DECLARE_TR_FUNCTIONS(PropertiesDialog) };
 
 QString readValue(const Attribute &value)
 {
     return value.state == ReadState::Unsupported || value.error == EOPNOTSUPP || value.error == ENOSYS
-        ? tr("Query unsupported by the kernel/device")
+        ? Text::tr("Query unsupported by the kernel/device")
         : propertyReadValue(value);
 }
 
@@ -90,7 +87,7 @@ public:
             return std::move(result_);
         }
         if (battery_) {
-            const Attribute present = data_.values.value(QStringLiteral("present"));
+            const Attribute present = raw(P::present);
             const bool absent = present.state == ReadState::Available && present.value == QLatin1String("0");
             addBatteryState(absent);
             if (!absent) {
@@ -106,47 +103,41 @@ public:
     }
 
 private:
-    QString source(const QString &key) const
+    QString source(const char *key) const
     {
-        return devicePath_ + QLatin1Char('/') + key;
+        return devicePath_ + QLatin1Char('/') + QLatin1String(key);
     }
 
-    QString textValue(const QString &key) const
+    Attribute raw(const char *key) const
     {
-        const Attribute value = data_.values.value(key);
-        if (value.state != ReadState::Available) return readValue(value);
-        if (value.value.isEmpty()) return tr("Not reported");
-        if (value.value == QLatin1String("Unknown")) return tr("Unknown (reported)");
-        if (key == QLatin1String("status")) return tokenLabel(kStatusLabels, value.value);
-        if (key == QLatin1String("type")) return formatPowerSupplyType(value.value);
-        return value.value;
+        return data_.values.value(QLatin1String(key), {ReadState::Unavailable, {}, ENOENT});
     }
 
-    QString numberValue(const QString &key, double divisor, int maxDecimals,
-                        const QString &unit, bool signedReading = false,
-                        bool zeroIsUnavailable = false, bool percentRange = false) const
+    Reading reading(Measurement::Definition def) const
     {
-        const Attribute value = data_.values.value(key);
+        return Measurement::lookup(def, data_.values, devicePath_);
+    }
+
+    QString text(const Reading &r) const { return measurementText(r, locale_); }
+
+    QString textValue(const char *key) const
+    {
+        const Attribute value = raw(key);
         if (value.state != ReadState::Available) return readValue(value);
-        const auto number = Measurement::decimal<qint64>(value,
-            signedReading ? Measurement::signedRange.minimum : 0,
-            percentRange ? 100 : Measurement::signedRange.maximum);
-        if (!number)
-            return tr("Malformed reported value: %1").arg(value.value.isEmpty() ? tr("(empty)") : value.value);
-        if (zeroIsUnavailable && number == 0)
-            return tr("Unavailable (reported value: 0)");
-        return Measurement::formatDecimal(*number, divisor, maxDecimals, unit, locale_);
+        if (value.value.isEmpty()) return Text::tr("Not reported");
+        if (value.value == QLatin1String("Unknown")) return Text::tr("Unknown (reported)");
+        return QLatin1String(key) == QLatin1String(P::type) ? formatPowerSupplyType(value.value) : value.value;
     }
 
     void populateBanner()
     {
         if (battery_) {
-            result_.hint = tr(
+            result_.hint = Text::tr(
                 "Readings are reported by the kernel and battery firmware. Capacity retention is an estimate from "
                 "compatible full/design values, not a complete health assessment. Energy and charge units remain separate. "
                 "Reload properties to refresh; no background monitoring or battery settings are changed.");
         } else {
-            result_.hint = tr(
+            result_.hint = Text::tr(
                 "Readings and negotiated power limits are reported by the kernel power supply driver. "
                 "Reload properties to refresh; no background monitoring or power settings are changed.");
         }
@@ -154,27 +145,27 @@ private:
 
     void addCollectionError()
     {
-        auto &current = *result_.group(battery_ ? tr("Current state") : tr("Power supply"));
+        auto &current = *result_.group(battery_ ? Text::tr("Current state") : Text::tr("Power supply"));
         QString state = readValue(data_.state);
         if (data_.state.error == EAGAIN) {
             state = battery_
-                ? tr("Battery type or presence changed during collection; reload properties.")
-                : tr("Power supply type or state changed during collection; reload properties.");
-        } else if (battery_ && data_.state.error == EINVAL && data_.values.contains(QStringLiteral("present"))) {
-            state = tr("Malformed battery presence value: %1")
-                .arg(data_.values.value(QStringLiteral("present")).value);
+                ? Text::tr("Battery type or presence changed during collection; reload properties.")
+                : Text::tr("Power supply type or state changed during collection; reload properties.");
+        } else if (battery_ && data_.state.error == EINVAL && data_.values.contains(P::present)) {
+            state = Text::tr("Malformed battery presence value: %1")
+                .arg(raw(P::present).value);
         }
-        current.field(tr("Collection status"), state,
-                 source(QStringLiteral("type")) + QLatin1Char('\n')
-                     + source(battery_ ? QStringLiteral("present") : QStringLiteral("online")));
-        if (data_.values.contains(QStringLiteral("type")))
-            current.field(tr("Supply type"), textValue(QStringLiteral("type")), source(QStringLiteral("type")));
+        current.field(Text::tr("Collection status"), state,
+                 source(P::type) + QLatin1Char('\n')
+                     + source(battery_ ? P::present : P::online));
+        if (data_.values.contains(P::type))
+            current.field(Text::tr("Supply type"), textValue(P::type), source(P::type));
     }
 
     void appendChargeStatus(QStringList &statusParts, QStringList &statusSources) const
     {
-        const Attribute status = data_.values.value(QStringLiteral("status"));
-        const Attribute chargeType = data_.values.value(QStringLiteral("charge_type"));
+        const Attribute status = raw(P::status);
+        const Attribute chargeType = raw(P::chargeType);
         const QString ctLabel = chargeType.state == ReadState::Available
             ? tokenLabel(kChargeTypeLabels, chargeType.value.trimmed()) : QString();
 
@@ -182,477 +173,310 @@ private:
             && (battery_ || status.value.trimmed() != QLatin1String("Unknown"))) {
             QString st = tokenLabel(kStatusLabels, status.value.trimmed());
             if (!ctLabel.isEmpty()) {
-                st = tr("%1 (%2)").arg(st, ctLabel);
-                statusSources.append(source(QStringLiteral("charge_type")));
+                st = Text::tr("%1 (%2)").arg(st, ctLabel);
+                statusSources.append(source(P::chargeType));
             }
             statusParts.append(st);
-            statusSources.append(source(QStringLiteral("status")));
+            statusSources.append(source(P::status));
         } else if (battery_ && !isOmissibleOptional(status)) {
             statusParts.append(readValue(status));
-            statusSources.append(source(QStringLiteral("status")));
+            statusSources.append(source(P::status));
         } else if (!ctLabel.isEmpty()) {
             statusParts.append(ctLabel);
-            statusSources.append(source(QStringLiteral("charge_type")));
+            statusSources.append(source(P::chargeType));
         }
 
-        const Attribute health = data_.values.value(QStringLiteral("health"));
+        const Attribute health = raw(P::health);
         if (health.state == ReadState::Available && !health.value.trimmed().isEmpty()
             && health.value.trimmed() != QLatin1String("Unknown")) {
-            statusParts.append(tr("Health: %1").arg(tokenLabel(kHealthLabels, health.value.trimmed())));
-            statusSources.append(source(QStringLiteral("health")));
+            statusParts.append(Text::tr("Health: %1").arg(tokenLabel(kHealthLabels, health.value.trimmed())));
+            statusSources.append(source(P::health));
         }
     }
 
     void addBatteryState(bool absent)
     {
-        auto &current = *result_.group(tr("Current state"));
+        auto &current = *result_.group(Text::tr("Current state"));
         if (absent) {
-            current.field(tr("Status"), tr("Absent"), source(QStringLiteral("present")));
+            current.field(Text::tr("Status"), Text::tr("Absent"), source(P::present));
             return;
         }
 
-        const Attribute present = data_.values.value(QStringLiteral("present"));
+        const Attribute present = raw(P::present);
         QStringList statusParts;
         QStringList statusSources;
         if (present.state == ReadState::Available && present.value == QLatin1String("1")) {
-            statusParts.append(tr("Present"));
-            statusSources.append(source(QStringLiteral("present")));
+            statusParts.append(Text::tr("Present"));
+            statusSources.append(source(P::present));
         } else if (!isOmissibleOptional(present) && present.state != ReadState::Available) {
             statusParts.append(readValue(present));
-            statusSources.append(source(QStringLiteral("present")));
+            statusSources.append(source(P::present));
         }
 
         appendChargeStatus(statusParts, statusSources);
-        current.field(tr("Status"),
-                 statusParts.isEmpty() ? tr("Not reported") : statusParts.join(QStringLiteral(" · ")),
+        current.field(Text::tr("Status"),
+                 statusParts.isEmpty() ? Text::tr("Not reported") : statusParts.join(QStringLiteral(" · ")),
                  combineSources(statusSources));
 
         addBatteryChargeField(current);
-        addBatteryVoltageField(current);
+        addVoltage(current);
         addBatteryPowerCurrentField(current);
 
-        addMeasurement(current, Measurement::lookup(powerTemperature, data_.values, devicePath_), locale_);
+        addMeasurement(current, reading(P::temperature), locale_);
     }
 
     void addBatteryChargeField(Section &current)
     {
-        const Attribute capacity = data_.values.value(QStringLiteral("capacity"));
-        const Attribute capLevel = data_.values.value(QStringLiteral("capacity_level"));
+        const auto capacity = reading(P::capacity);
+        const Attribute capLevel = raw(P::level);
         QStringList chargeParts;
         QStringList chargeSources;
-        if (!isOmissibleOptional(capacity)) {
-            chargeParts.append(numberValue(QStringLiteral("capacity"), 1.0, 0, QStringLiteral("%"),
-                                           false, false, true));
-            chargeSources.append(source(QStringLiteral("capacity")));
+        if (capacity.visible()) {
+            chargeParts.append(text(capacity));
+            chargeSources.append(capacity.source);
         }
         if (capLevel.state == ReadState::Available && !capLevel.value.trimmed().isEmpty()) {
             const QString levelRaw = capLevel.value.trimmed();
             if (levelRaw != QLatin1String("Unknown") || chargeParts.isEmpty()) {
                 chargeParts.append(tokenLabel(kCapacityLevelLabels, levelRaw));
-                chargeSources.append(source(QStringLiteral("capacity_level")));
+                chargeSources.append(source(P::level));
             }
         } else if (!isOmissibleOptional(capLevel)) {
             chargeParts.append(readValue(capLevel));
-            chargeSources.append(source(QStringLiteral("capacity_level")));
+            chargeSources.append(source(P::level));
         }
         if (!chargeParts.isEmpty()) {
-            current.field(tr("Charge"), chargeParts.join(QStringLiteral(" · ")),
+            current.field(Text::tr(P::capacity.caption), chargeParts.join(QStringLiteral(" · ")),
                      combineSources(chargeSources));
         }
     }
 
-    void addBatteryVoltageField(Section &current)
+    void addVoltage(Section &group)
     {
-        const Attribute vNowAttr = data_.values.value(QStringLiteral("voltage_now"));
-        const Attribute vMinDesignAttr = data_.values.value(QStringLiteral("voltage_min_design"));
-        const Attribute vMaxDesignAttr = data_.values.value(QStringLiteral("voltage_max_design"));
-        qlonglong vMinDesign = 0, vMaxDesign = 0;
-        const bool hasVMinDesign = parseNonNegative(vMinDesignAttr, vMinDesign) && vMinDesign > 0;
-        const bool hasVMaxDesign = parseNonNegative(vMaxDesignAttr, vMaxDesign) && vMaxDesign > 0;
-
-        QStringList vSources;
-        QString designPart;
-        if (hasVMinDesign && hasVMaxDesign && vMinDesign != vMaxDesign) {
-            designPart = tr("design %1–%2").arg(
-                Measurement::formatDecimal(vMinDesign, 1000000.0, 3, QString(), locale_),
-                Measurement::formatDecimal(vMaxDesign, 1000000.0, 3, QStringLiteral("V"), locale_));
-            vSources.append(source(QStringLiteral("voltage_min_design")));
-            vSources.append(source(QStringLiteral("voltage_max_design")));
-        } else if (hasVMinDesign) {
-            designPart = tr("design %1").arg(
-                Measurement::formatDecimal(vMinDesign, 1000000.0, 3, QStringLiteral("V"), locale_));
-            vSources.append(source(QStringLiteral("voltage_min_design")));
-        } else if (hasVMaxDesign) {
-            designPart = tr("max design %1").arg(
-                Measurement::formatDecimal(vMaxDesign, 1000000.0, 3, QStringLiteral("V"), locale_));
-            vSources.append(source(QStringLiteral("voltage_max_design")));
+        const auto now = reading(P::voltage);
+        const auto low = reading(battery_ ? P::minDesign : P::minVoltage);
+        const auto high = reading(battery_ ? P::maxDesign : P::maxVoltage);
+        const auto min = low.value(), max = high.value();
+        QStringList sources;
+        QString detail;
+        if (min > 0 && max > 0 && min != max) {
+            const auto first = measurementText(low, locale_, UnitSuffix::Omit);
+            const auto last = text(high);
+            if (battery_) detail = Text::tr("design %1–%2").arg(first, last);
+            else if (now.visible()) detail = Text::tr("range %1–%2").arg(first, last);
+            else detail = QStringLiteral("%1–%2").arg(first, last);
+            sources = {low.source, high.source};
+        } else if (battery_ && min > 0) {
+            detail = Text::tr("design %1").arg(text(low));
+            sources.append(low.source);
+        } else if (max > 0) {
+            detail = (battery_ ? Text::tr("max design %1") : Text::tr("max %1")).arg(text(high));
+            sources.append(high.source);
+        } else if (min > 0) {
+            detail = Text::tr("min %1").arg(text(low));
+            sources.append(low.source);
         }
 
-        if (!isOmissibleOptional(vNowAttr)) {
-            const QString liveV = numberValue(QStringLiteral("voltage_now"), 1000000.0, 3, QStringLiteral("V"));
-            vSources.prepend(source(QStringLiteral("voltage_now")));
-            current.field(tr("Voltage"),
-                     designPart.isEmpty() ? liveV : tr("%1 (%2)").arg(liveV, designPart),
-                     combineSources(vSources));
-        } else if (!designPart.isEmpty()) {
-            QString capDesign = designPart;
-            capDesign[0] = capDesign[0].toUpper();
-            current.field(tr("Voltage"), capDesign, combineSources(vSources));
+        if (now.visible()) {
+            sources.prepend(now.source);
+            detail = detail.isEmpty() ? text(now) : Text::tr("%1 (%2)").arg(text(now), detail);
+        } else if (!detail.isEmpty()) {
+            detail[0] = detail[0].toUpper();
+        } else {
+            if (!battery_) addMeasurement(group, high.visible() ? high : low, locale_);
+            return;
+        }
+        group.field(Text::tr(P::voltage.caption), detail, combineSources(sources));
+    }
+
+    void addBatteryPowerCurrentField(Section &group)
+    {
+        const auto power = reading(P::power);
+        const auto current = reading(P::current);
+        if (power.visible() && current.visible()) {
+            group.field(Text::tr("Power / Current"), QStringLiteral("%1 · %2").arg(text(power), text(current)),
+                        combineSources({power.source, current.source,
+                            Text::tr("Driver-reported instantaneous power and current; reported signs are preserved and neither is calculated from the other.")}));
+        } else if (power.visible()) {
+            group.field(Text::tr(P::power.caption), text(power), combineSources({power.source,
+                        Text::tr("Driver-reported instantaneous power; not calculated from voltage and current.")}));
+        } else if (current.visible()) {
+            group.field(Text::tr(P::current.caption), text(current), combineSources({current.source,
+                        Text::tr("Driver-reported instantaneous current; the reported sign is preserved. Charging state is reported separately.")}));
         }
     }
 
-    void addBatteryPowerCurrentField(Section &current)
+    struct CapacityReadings {
+        Reading now, full, design;
+        bool visible() const { return now.visible() || full.visible() || design.visible(); }
+    };
+
+    CapacityReadings readings(const P::Capacity &family) const
     {
-        // Instantaneous power and/or current (preserve reported signs, never derive one from the other).
-        const Attribute powerAttr = data_.values.value(QStringLiteral("power_now"));
-        const Attribute currentAttr = data_.values.value(QStringLiteral("current_now"));
-        const bool hasPower = !isOmissibleOptional(powerAttr);
-        const bool hasCurrent = !isOmissibleOptional(currentAttr);
-        if (hasPower && hasCurrent) {
-            const QString pText = numberValue(QStringLiteral("power_now"), 1000000.0, 3, QStringLiteral("W"), true);
-            const QString cText = numberValue(QStringLiteral("current_now"), 1000000.0, 3, QStringLiteral("A"), true);
-            current.field(tr("Power / Current"), QStringLiteral("%1 · %2").arg(pText, cText),
-                     combineSources({source(QStringLiteral("power_now")), source(QStringLiteral("current_now")),
-                                     tr("Driver-reported instantaneous power and current; reported signs are preserved and neither is calculated from the other.")}));
-        } else if (hasPower) {
-            current.field(tr("Power"),
-                     numberValue(QStringLiteral("power_now"), 1000000.0, 3, QStringLiteral("W"), true),
-                     source(QStringLiteral("power_now")) + QLatin1Char('\n')
-                         + tr("Driver-reported instantaneous power; not calculated from voltage and current."));
-        } else if (hasCurrent) {
-            current.field(tr("Current"),
-                     numberValue(QStringLiteral("current_now"), 1000000.0, 3, QStringLiteral("A"), true),
-                     source(QStringLiteral("current_now")) + QLatin1Char('\n')
-                         + tr("Driver-reported instantaneous current; the reported sign is preserved. Charging state is reported separately."));
-        }
+        return {reading(family.now), reading(family.full), reading(family.design)};
     }
 
-    bool hasCapacityFamily(const QString &prefix) const
+    void addCapacityRows(Section &group, const CapacityReadings &family, const QString &prefix)
     {
-        for (const QString &suffix : {QStringLiteral("_full_design"), QStringLiteral("_full"), QStringLiteral("_now")}) {
-            if (!isOmissibleOptional(data_.values.value(prefix + suffix))) return true;
+        const auto &[now, full, design] = family;
+        if (now.visible()) {
+            const auto caption = prefix.isEmpty() ? Text::tr(now.definition.caption) : Text::tr("%1 remaining").arg(prefix);
+            group.field(caption, text(now), now.source);
         }
-        return false;
-    }
-
-    void addCapacityRows(Section &capGroup, const QString &prefix,
-                         const QString &labelPrefix, double divisor, const QString &unit)
-    {
-        const QString remKey = prefix + QStringLiteral("_now");
-        const QString fullKey = prefix + QStringLiteral("_full");
-        const QString designKey = prefix + QStringLiteral("_full_design");
-
-        if (!isOmissibleOptional(data_.values.value(remKey))) {
-            const QString remCaption = labelPrefix.isEmpty()
-                ? tr("Remaining") : tr("%1 remaining").arg(labelPrefix);
-            capGroup.field(remCaption, numberValue(remKey, divisor, 3, unit), source(remKey));
+        if (!full.visible() && !design.visible()) return;
+        const auto learned = full.value(), rated = design.value();
+        QString value;
+        if (learned && rated) {
+            const double pct = 100.0 * learned.value() / rated.value();
+            value = Text::tr("%1 / %2 · %3% retention (estimate)").arg(
+                text(full), text(design), locale_.toString(pct, 'f', 1));
+        } else {
+            QStringList parts;
+            if (full.visible()) parts.append(Text::tr("Full: %1").arg(text(full)));
+            if (design.visible()) parts.append(Text::tr("Design: %1").arg(text(design)));
+            value = parts.join(QStringLiteral(" · "));
         }
-
-        const Attribute fullAttr = data_.values.value(fullKey);
-        const Attribute designAttr = data_.values.value(designKey);
-        if (!isOmissibleOptional(fullAttr) || !isOmissibleOptional(designAttr)) {
-            const QString fdCaption = labelPrefix.isEmpty()
-                ? tr("Full / Design") : tr("%1 full / design").arg(labelPrefix);
-            qlonglong fullVal = 0, designVal = 0;
-            const bool fullPos = parseNonNegative(fullAttr, fullVal) && fullVal > 0;
-            const bool designPos = parseNonNegative(designAttr, designVal) && designVal > 0;
-            QString fdText;
-            if (fullPos && designPos) {
-                const double pct = 100.0 * static_cast<double>(fullVal) / static_cast<double>(designVal);
-                fdText = tr("%1 / %2 · %3% retention (estimate)").arg(
-                    Measurement::formatDecimal(fullVal, divisor, 3, unit, locale_),
-                    Measurement::formatDecimal(designVal, divisor, 3, unit, locale_),
-                    locale_.toString(pct, 'f', 1));
-            } else {
-                QStringList parts;
-                if (!isOmissibleOptional(fullAttr))
-                    parts.append(tr("Full: %1").arg(numberValue(fullKey, divisor, 3, unit, false, true)));
-                if (!isOmissibleOptional(designAttr))
-                    parts.append(tr("Design: %1").arg(numberValue(designKey, divisor, 3, unit, false, true)));
-                fdText = parts.join(QStringLiteral(" · "));
-            }
-            capGroup.field(fdCaption, fdText,
-                     combineSources({source(fullKey), source(designKey),
-                                     tr("Firmware-reported learned full capacity vs. design capacity. "
-                                             "Retention is 100 × full / design using matching units; not a complete battery health verdict. "
-                                             "Values above 100% are not clamped.")}));
-        }
+        const auto caption = prefix.isEmpty() ? Text::tr(full.definition.caption) : Text::tr("%1 full / design").arg(prefix);
+        group.field(caption, value, combineSources({full.source, design.source,
+                    Text::tr("Firmware-reported learned full capacity vs. design capacity. "
+                       "Retention is 100 × full / design using matching units; not a complete battery health verdict. "
+                       "Values above 100% are not clamped.")}));
     }
 
     void addBatteryCapacity()
     {
-        const bool hasEnergy = hasCapacityFamily(QStringLiteral("energy"));
-        const bool hasCharge = hasCapacityFamily(QStringLiteral("charge"));
-        const bool hasCycles = !isOmissibleOptional(data_.values.value(QStringLiteral("cycle_count")));
-        const QString scopeVal = data_.values.value(QStringLiteral("scope")).value.trimmed();
-
-        if (hasEnergy || hasCharge || hasCycles) {
-            auto &capGroup = *result_.group(tr("Capacity"));
-            const bool both = hasEnergy && hasCharge;
-            if (hasEnergy)
-                addCapacityRows(capGroup, QStringLiteral("energy"), both ? tr("Energy") : QString(), 1000000.0, QStringLiteral("Wh"));
-            if (hasCharge)
-                addCapacityRows(capGroup, QStringLiteral("charge"), both ? tr("Charge") : QString(), 1000.0, QStringLiteral("mAh"));
-            if (hasCycles) {
-                capGroup.field(tr("Cycle count"),
-                         numberValue(QStringLiteral("cycle_count"), 1.0, 0, QString(), false, true),
-                         source(QStringLiteral("cycle_count")) + QLatin1Char('\n')
-                             + tr("Reported full charge/discharge cycles. The kernel ABI defines zero as unavailable."));
-            }
-        } else if (scopeVal != QLatin1String("Device")) {
-            auto &capGroup = *result_.group(tr("Capacity"));
-            capGroup.field(tr("Reported capacities"), tr("Not exposed by kernel/firmware"), devicePath_);
+        const auto energy = readings(P::energy), charge = readings(P::charge);
+        const auto cycles = reading(P::cycles);
+        if (!energy.visible() && !charge.visible() && !cycles.visible()) {
+            if (raw(P::scope).value.trimmed() != QLatin1String("Device"))
+                result_.group(Text::tr("Capacity"))->field(Text::tr("Reported capacities"), Text::tr("Not exposed by kernel/firmware"), devicePath_);
+            return;
         }
+        auto &group = *result_.group(Text::tr("Capacity"));
+        const bool both = energy.visible() && charge.visible();
+        addCapacityRows(group, energy, both ? Text::tr("Energy") : QString());
+        addCapacityRows(group, charge, both ? Text::tr("Charge") : QString());
+        if (cycles.visible())
+            group.field(Text::tr(P::cycles.caption), text(cycles), combineSources({cycles.source,
+                        Text::tr("Reported full charge/discharge cycles. The kernel ABI defines zero as unavailable.")}));
+    }
+
+    void addSelection(Section &group, const char *key, const QString &caption,
+                      QString (*format)(const QString &), const QString &hint = {})
+    {
+        const auto attr = raw(key);
+        if (isOmissibleOptional(attr)) return;
+        const auto value = attr.state == ReadState::Available ? format(attr.value) : readValue(attr);
+        group.field(caption, value.isEmpty() ? Text::tr("Not reported") : value, combineSources({source(key), hint}));
     }
 
     void addChargingControls()
     {
-        const Attribute startThresh = data_.values.value(QStringLiteral("charge_control_start_threshold"));
-        const Attribute endThresh = data_.values.value(QStringLiteral("charge_control_end_threshold"));
-        const Attribute behaviour = data_.values.value(QStringLiteral("charge_behaviour"));
-        const bool hasStart = !isOmissibleOptional(startThresh);
-        const bool hasEnd = !isOmissibleOptional(endThresh);
-        const bool hasBehaviour = !isOmissibleOptional(behaviour);
-        if (!hasStart && !hasEnd && !hasBehaviour) return;
-
-        auto &ctrlGroup = *result_.group(tr("Charging control"));
-        if (hasStart || hasEnd) {
-            QStringList threshParts;
-            QStringList threshSources;
-            if (hasStart) {
-                const QString val = numberValue(QStringLiteral("charge_control_start_threshold"),
-                                                1.0, 0, QStringLiteral("%"), false, false, true);
-                threshParts.append(startThresh.state == ReadState::Available
-                                       ? tr("Start at %1").arg(val)
-                                       : tr("Start: %1").arg(val));
-                threshSources.append(source(QStringLiteral("charge_control_start_threshold")));
+        const auto start = reading(P::start), stop = reading(P::stop);
+        Section group;
+        if (start.visible() || stop.visible()) {
+            QStringList parts, sources;
+            if (start.visible()) {
+                parts.append((start.raw.state == ReadState::Available ? Text::tr("Start at %1") : Text::tr("Start: %1")).arg(text(start)));
+                sources.append(start.source);
             }
-            if (hasEnd) {
-                const QString val = numberValue(QStringLiteral("charge_control_end_threshold"),
-                                                1.0, 0, QStringLiteral("%"), false, false, true);
-                threshParts.append(endThresh.state == ReadState::Available
-                                       ? tr("Stop at %1").arg(val)
-                                       : tr("Stop: %1").arg(val));
-                threshSources.append(source(QStringLiteral("charge_control_end_threshold")));
+            if (stop.visible()) {
+                parts.append((stop.raw.state == ReadState::Available ? Text::tr("Stop at %1") : Text::tr("Stop: %1")).arg(text(stop)));
+                sources.append(stop.source);
             }
-            threshSources.append(tr("Firmware charge control thresholds reported by the kernel (read-only)."));
-            ctrlGroup.field(tr("Charge thresholds"), threshParts.join(QStringLiteral(" · ")),
-                     combineSources(threshSources));
+            sources.append(Text::tr("Firmware charge control thresholds reported by the kernel (read-only)."));
+            group.field(Text::tr(P::start.caption), parts.join(QStringLiteral(" · ")), combineSources(sources));
         }
-        if (hasBehaviour) {
-            QString behText;
-            if (behaviour.state == ReadState::Available) {
-                behText = formatChargeBehaviour(behaviour.value);
-                if (behText.isEmpty()) behText = tr("Not reported");
-            } else {
-                behText = readValue(behaviour);
-            }
-            ctrlGroup.field(tr("Charge behaviour"), behText, source(QStringLiteral("charge_behaviour")));
-        }
+        addSelection(group, P::behaviour, Text::tr("Charge behaviour"), formatChargeBehaviour);
+        if (group.items.isEmpty()) return;
+        group.title = Text::tr("Charging control");
+        result_.sections.push_back(std::move(group));
     }
 
     void addPowerSupplyStatus()
     {
-        auto &supplyGroup = *result_.group(tr("Power supply"));
+        auto &supplyGroup = *result_.group(Text::tr("Power supply"));
 
         QStringList statusParts;
         QStringList statusSources;
-        const Attribute online = data_.values.value(QStringLiteral("online"));
+        const Attribute online = raw(P::online);
         if (online.state == ReadState::Available) {
-            if (online.value == QLatin1String("1")) statusParts.append(tr("Online"));
-            else if (online.value == QLatin1String("0")) statusParts.append(tr("Offline"));
-            else statusParts.append(tr("Malformed reported value: %1").arg(online.value.isEmpty() ? tr("(empty)") : online.value));
-            statusSources.append(source(QStringLiteral("online")));
+            if (online.value == QLatin1String("1")) statusParts.append(Text::tr("Online"));
+            else if (online.value == QLatin1String("0")) statusParts.append(Text::tr("Offline"));
+            else statusParts.append(Text::tr("Malformed reported value: %1").arg(online.value.isEmpty() ? Text::tr("(empty)") : online.value));
+            statusSources.append(source(P::online));
         } else if (!isOmissibleOptional(online)) {
             statusParts.append(readValue(online));
-            statusSources.append(source(QStringLiteral("online")));
+            statusSources.append(source(P::online));
         }
 
         appendChargeStatus(statusParts, statusSources);
-        supplyGroup.field(tr("Status"),
-                 statusParts.isEmpty() ? tr("Not reported") : statusParts.join(QStringLiteral(" · ")),
+        supplyGroup.field(Text::tr("Status"),
+                 statusParts.isEmpty() ? Text::tr("Not reported") : statusParts.join(QStringLiteral(" · ")),
                  combineSources(statusSources));
 
-        const Attribute typeAttr = data_.values.value(QStringLiteral("type"));
+        const Attribute typeAttr = raw(P::type);
         QString typeText = formatPowerSupplyType(typeAttr.value);
-        QStringList typeSources {source(QStringLiteral("type"))};
-        const Attribute scope = data_.values.value(QStringLiteral("scope"));
+        QStringList typeSources {source(P::type)};
+        const Attribute scope = raw(P::scope);
         if (scope.state == ReadState::Available && !scope.value.trimmed().isEmpty()
             && scope.value.trimmed() != QLatin1String("Unknown")) {
             typeText = QStringLiteral("%1 · %2").arg(typeText, tokenLabel(kScopeLabels, scope.value.trimmed()));
-            typeSources.append(source(QStringLiteral("scope")));
+            typeSources.append(source(P::scope));
         }
-        supplyGroup.field(tr("Supply type"), typeText, combineSources(typeSources));
+        supplyGroup.field(Text::tr("Supply type"), typeText, combineSources(typeSources));
 
-        const Attribute usbType = data_.values.value(QStringLiteral("usb_type"));
-        if (!isOmissibleOptional(usbType)) {
-            QString usbText;
-            if (usbType.state == ReadState::Available) {
-                usbText = formatUsbPowerType(usbType.value);
-                if (usbText.isEmpty()) usbText = tr("Not reported");
-            } else {
-                usbText = readValue(usbType);
-            }
-            supplyGroup.field(tr("USB type"), usbText,
-                     source(QStringLiteral("usb_type")) + QLatin1Char('\n')
-                         + tr("Active USB power protocol in brackets; remaining entries are protocols supported by the controller."));
-        }
+        addSelection(supplyGroup, P::usbType, Text::tr("USB type"), formatUsbPowerType,
+                     Text::tr("Active USB power protocol in brackets; remaining entries are protocols supported by the controller."));
     }
 
-    void addVoltageRating(Section &elecGroup)
+    void addRating(Section &group, const Reading &now, const Reading &input, const Reading *maximum = nullptr)
     {
-        const Attribute vNowAttr = data_.values.value(QStringLiteral("voltage_now"));
-        const Attribute vMinAttr = data_.values.value(QStringLiteral("voltage_min"));
-        const Attribute vMaxAttr = data_.values.value(QStringLiteral("voltage_max"));
-        qlonglong vMin = 0, vMax = 0;
-        const bool minOk = parseNonNegative(vMinAttr, vMin);
-        const bool maxOk = parseNonNegative(vMaxAttr, vMax);
-        QStringList vSources;
-        QString rangePart;
-        if (minOk && maxOk && vMin > 0 && vMax > 0 && vMin != vMax) {
-            rangePart = tr("range %1–%2").arg(
-                Measurement::formatDecimal(vMin, 1000000.0, 3, QString(), locale_),
-                Measurement::formatDecimal(vMax, 1000000.0, 3, QStringLiteral("V"), locale_));
-            vSources.append(source(QStringLiteral("voltage_min")));
-            vSources.append(source(QStringLiteral("voltage_max")));
-        } else if (maxOk && vMax > 0) {
-            rangePart = tr("max %1").arg(
-                Measurement::formatDecimal(vMax, 1000000.0, 3, QStringLiteral("V"), locale_));
-            vSources.append(source(QStringLiteral("voltage_max")));
-        } else if (minOk && vMin > 0) {
-            rangePart = tr("min %1").arg(
-                Measurement::formatDecimal(vMin, 1000000.0, 3, QStringLiteral("V"), locale_));
-            vSources.append(source(QStringLiteral("voltage_min")));
+        QStringList limits, sources;
+        if (maximum && maximum->value() > 0) {
+            limits.append(Text::tr("max %1").arg(text(*maximum)));
+            sources.append(maximum->source);
         }
-
-        if (!isOmissibleOptional(vNowAttr)) {
-            const QString nowV = numberValue(QStringLiteral("voltage_now"), 1000000.0, 3, QStringLiteral("V"));
-            vSources.prepend(source(QStringLiteral("voltage_now")));
-            elecGroup.field(tr("Voltage"),
-                     rangePart.isEmpty() ? nowV : tr("%1 (%2)").arg(nowV, rangePart),
-                     combineSources(vSources));
-        } else if (minOk && maxOk && vMin > 0 && vMax > 0 && vMin != vMax) {
-            elecGroup.field(tr("Voltage"),
-                     QStringLiteral("%1–%2").arg(
-                         Measurement::formatDecimal(vMin, 1000000.0, 3, QString(), locale_),
-                         Measurement::formatDecimal(vMax, 1000000.0, 3, QStringLiteral("V"), locale_)),
-                     combineSources(vSources));
-        } else if (!rangePart.isEmpty()) {
-            QString capRange = rangePart;
-            capRange[0] = capRange[0].toUpper();
-            elecGroup.field(tr("Voltage"), capRange, combineSources(vSources));
-        } else if (!isOmissibleOptional(vMaxAttr)) {
-            elecGroup.field(tr("Voltage"),
-                     numberValue(QStringLiteral("voltage_max"), 1000000.0, 3, QStringLiteral("V")),
-                     source(QStringLiteral("voltage_max")));
-        } else {
-            elecGroup.field(tr("Voltage"),
-                     numberValue(QStringLiteral("voltage_min"), 1000000.0, 3, QStringLiteral("V")),
-                     source(QStringLiteral("voltage_min")));
+        if (input.value() > 0) {
+            limits.append(Text::tr("input limit %1").arg(text(input)));
+            sources.append(input.source);
         }
-    }
-
-    void addCurrentRating(Section &elecGroup)
-    {
-        const Attribute cNowAttr = data_.values.value(QStringLiteral("current_now"));
-        const Attribute cMaxAttr = data_.values.value(QStringLiteral("current_max"));
-        const Attribute cInLimAttr = data_.values.value(QStringLiteral("input_current_limit"));
-        qlonglong cMax = 0, cInLim = 0;
-        const bool maxOk = parseNonNegative(cMaxAttr, cMax);
-        const bool limOk = parseNonNegative(cInLimAttr, cInLim);
-        QStringList cSources;
-        QStringList limits;
-        if (maxOk && cMax > 0) {
-            limits.append(tr("max %1").arg(
-                Measurement::formatDecimal(cMax, 1000000.0, 3, QStringLiteral("A"), locale_)));
-            cSources.append(source(QStringLiteral("current_max")));
-        }
-        if (limOk && cInLim > 0) {
-            limits.append(tr("input limit %1").arg(
-                Measurement::formatDecimal(cInLim, 1000000.0, 3, QStringLiteral("A"), locale_)));
-            cSources.append(source(QStringLiteral("input_current_limit")));
-        }
-
-        if (!isOmissibleOptional(cNowAttr)) {
-            const QString nowC = numberValue(QStringLiteral("current_now"), 1000000.0, 3, QStringLiteral("A"), true);
-            cSources.prepend(source(QStringLiteral("current_now")));
-            elecGroup.field(tr("Current"),
-                     limits.isEmpty() ? nowC : tr("%1 (%2)").arg(nowC, limits.join(QStringLiteral(", "))),
-                     combineSources(cSources));
+        QString value;
+        if (now.visible()) {
+            sources.prepend(now.source);
+            if (now.definition.unit == Measurement::Unit::Microwatts)
+                sources.append(Text::tr("Driver-reported instantaneous power; not calculated from voltage and current."));
+            value = limits.isEmpty() ? text(now) : Text::tr("%1 (%2)").arg(text(now), limits.join(QStringLiteral(", ")));
         } else if (!limits.isEmpty()) {
-            QString first = limits.join(QStringLiteral(" · "));
-            first[0] = first[0].toUpper();
-            elecGroup.field(tr("Current"), first, combineSources(cSources));
-        } else if (!isOmissibleOptional(cMaxAttr)) {
-            elecGroup.field(tr("Current"),
-                     numberValue(QStringLiteral("current_max"), 1000000.0, 3, QStringLiteral("A")),
-                     source(QStringLiteral("current_max")));
+            value = limits.join(QStringLiteral(" · "));
+            value[0] = value[0].toUpper();
         } else {
-            elecGroup.field(tr("Current"),
-                     numberValue(QStringLiteral("input_current_limit"), 1000000.0, 3, QStringLiteral("A")),
-                     source(QStringLiteral("input_current_limit")));
+            addMeasurement(group, maximum && maximum->visible() ? *maximum : input, locale_);
+            return;
         }
-    }
-
-    void addPowerRating(Section &elecGroup)
-    {
-        const Attribute pNowAttr = data_.values.value(QStringLiteral("power_now"));
-        const Attribute pInLimAttr = data_.values.value(QStringLiteral("input_power_limit"));
-        qlonglong pInLim = 0;
-        const bool limOk = parseNonNegative(pInLimAttr, pInLim);
-        QStringList pSources;
-        QString limPart;
-        if (limOk && pInLim > 0) {
-            limPart = tr("input limit %1").arg(
-                Measurement::formatDecimal(pInLim, 1000000.0, 3, QStringLiteral("W"), locale_));
-            pSources.append(source(QStringLiteral("input_power_limit")));
-        }
-        if (!isOmissibleOptional(pNowAttr)) {
-            const QString nowP = numberValue(QStringLiteral("power_now"), 1000000.0, 3, QStringLiteral("W"), true);
-            pSources.prepend(source(QStringLiteral("power_now")));
-            pSources.append(tr("Driver-reported instantaneous power; not calculated from voltage and current."));
-            elecGroup.field(tr("Power"),
-                     limPart.isEmpty() ? nowP : tr("%1 (%2)").arg(nowP, limPart),
-                     combineSources(pSources));
-        } else if (!limPart.isEmpty()) {
-            QString capLim = limPart;
-            capLim[0] = capLim[0].toUpper();
-            elecGroup.field(tr("Power"), capLim, combineSources(pSources));
-        } else {
-            elecGroup.field(tr("Power"),
-                     numberValue(QStringLiteral("input_power_limit"), 1000000.0, 3, QStringLiteral("W")),
-                     source(QStringLiteral("input_power_limit")));
-        }
+        group.field(Text::tr(now.definition.caption), value, combineSources(sources));
     }
 
     void addElectricalRatings()
     {
-        const bool hasVoltage = !isOmissibleOptional(data_.values.value(QStringLiteral("voltage_now")))
-            || !isOmissibleOptional(data_.values.value(QStringLiteral("voltage_min")))
-            || !isOmissibleOptional(data_.values.value(QStringLiteral("voltage_max")));
-        const bool hasCurrent = !isOmissibleOptional(data_.values.value(QStringLiteral("current_now")))
-            || !isOmissibleOptional(data_.values.value(QStringLiteral("current_max")))
-            || !isOmissibleOptional(data_.values.value(QStringLiteral("input_current_limit")));
-        const bool hasPower = !isOmissibleOptional(data_.values.value(QStringLiteral("power_now")))
-            || !isOmissibleOptional(data_.values.value(QStringLiteral("input_power_limit")));
-        const auto temp = Measurement::lookup(powerTemperature, data_.values, devicePath_);
-
-        if (!hasVoltage && !hasCurrent && !hasPower && !temp.visible()) return;
-
-        auto &elecGroup = *result_.group(tr("Electrical ratings"));
-        if (hasVoltage) addVoltageRating(elecGroup);
-        if (hasCurrent) addCurrentRating(elecGroup);
-        if (hasPower) addPowerRating(elecGroup);
-        addMeasurement(elecGroup, temp, locale_);
+        Section group;
+        addVoltage(group);
+        const auto maximum = reading(P::maxCurrent);
+        addRating(group, reading(P::current), reading(P::inputCurrent), &maximum);
+        addRating(group, reading(P::power), reading(P::inputPower));
+        addMeasurement(group, reading(P::temperature), locale_);
+        if (group.items.isEmpty()) return;
+        group.title = Text::tr("Electrical ratings");
+        result_.sections.push_back(std::move(group));
     }
 
     void addIdentity()
     {
-        const Attribute mfg = data_.values.value(QStringLiteral("manufacturer"));
-        const Attribute model = data_.values.value(QStringLiteral("model_name"));
-        const Attribute serial = data_.values.value(QStringLiteral("serial_number"));
-        const Attribute tech = data_.values.value(QStringLiteral("technology"));
-        const Attribute scope = data_.values.value(QStringLiteral("scope"));
+        const Attribute mfg = raw(P::manufacturer);
+        const Attribute model = raw(P::model);
+        const Attribute serial = raw(P::serial);
+        const Attribute tech = raw(P::technology);
+        const Attribute scope = raw(P::scope);
 
         Section identity;
 
@@ -662,39 +486,39 @@ private:
         const bool modelErr = !isOmissibleOptional(model) && model.state != ReadState::Available;
 
         if (hasMfgVal && hasModelVal) {
-            identity.field(tr("Manufacturer / Model"),
+            identity.field(Text::tr("Manufacturer / Model"),
                          QStringLiteral("%1 · %2").arg(mfg.value.trimmed(), model.value.trimmed()),
-                         combineSources({source(QStringLiteral("manufacturer")), source(QStringLiteral("model_name"))}));
+                         combineSources({source(P::manufacturer), source(P::model)}));
         } else if (hasMfgVal) {
-            identity.field(tr("Manufacturer"), mfg.value.trimmed(), source(QStringLiteral("manufacturer")));
+            identity.field(Text::tr("Manufacturer"), mfg.value.trimmed(), source(P::manufacturer));
         } else if (hasModelVal) {
-            identity.field(tr("Model"), model.value.trimmed(), source(QStringLiteral("model_name")));
+            identity.field(Text::tr("Model"), model.value.trimmed(), source(P::model));
         } else if (mfgErr || modelErr) {
-            if (mfgErr) identity.field(tr("Manufacturer"), readValue(mfg), source(QStringLiteral("manufacturer")));
-            if (modelErr) identity.field(tr("Model"), readValue(model), source(QStringLiteral("model_name")));
+            if (mfgErr) identity.field(Text::tr("Manufacturer"), readValue(mfg), source(P::manufacturer));
+            if (modelErr) identity.field(Text::tr("Model"), readValue(model), source(P::model));
         }
 
         if (battery_) {
             if (!isOmissibleOptional(tech)
                 && (tech.state != ReadState::Available || !tech.value.trimmed().isEmpty())) {
-                identity.field(tr("Chemistry"), textValue(QStringLiteral("technology")),
-                             source(QStringLiteral("technology")));
+                identity.field(Text::tr("Chemistry"), textValue(P::technology),
+                             source(P::technology));
             }
             if (scope.state == ReadState::Available && !scope.value.trimmed().isEmpty()
                 && scope.value.trimmed() != QLatin1String("Unknown")) {
-                identity.field(tr("Scope"), tokenLabel(kScopeLabels, scope.value.trimmed()),
-                             source(QStringLiteral("scope")));
+                identity.field(Text::tr("Scope"), tokenLabel(kScopeLabels, scope.value.trimmed()),
+                             source(P::scope));
             }
         }
 
         if (!isOmissibleOptional(serial)
             && (serial.state != ReadState::Available || !serial.value.trimmed().isEmpty())) {
-            identity.field(tr("Serial number"), textValue(QStringLiteral("serial_number")),
-                         source(QStringLiteral("serial_number")));
+            identity.field(Text::tr("Serial number"), textValue(P::serial),
+                         source(P::serial));
         }
 
         if (identity.items.isEmpty()) return;
-        identity.title = battery_ ? tr("Battery information") : tr("Supply information");
+        identity.title = battery_ ? Text::tr("Battery information") : Text::tr("Supply information");
         result_.sections.push_back(std::move(identity));
     }
 
@@ -709,7 +533,7 @@ private:
 Tab powerTab(const BatteryProperties &data, const Device &device, const QLocale &locale)
 {
     const bool battery = isPowerSupplyBattery(data, device);
-    return {"power", battery ? tr("Battery") : tr("Power"),
+    return {"power", battery ? Text::tr("Battery") : Text::tr("Power"),
             PowerBuilder(data, device.path, battery, locale).build()};
 }
 } // namespace DeviceReport

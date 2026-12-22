@@ -1,6 +1,7 @@
 #include "commonpropertyreader.h"
 #include "propertyreadhelpers.h"
 #include "acpivendors.h"
+#include "powerfields.h"
 #include <libudev.h>
 #ifdef QLDM_HAVE_KMOD
 #include <libkmod.h>
@@ -176,8 +177,10 @@ void collectCommonDeviceProperties(CommonProperties &result, const CollectDevice
         else if (d.subsystem == "usb") attributes = {"idVendor", "idProduct", "bcdDevice", "manufacturer", "product", "serial", "authorized", "busnum", "devnum", "version", "speed", "modalias"};
         else if (d.subsystem == "input") attributes = {"name", "phys", "uniq", "modalias"};
         else if (d.subsystem == "nvme") attributes = {"model", "serial", "firmware_rev", "state"};
-        else if (d.subsystem == "power_supply") attributes = {"type", "manufacturer", "model_name", "serial_number", "present"};
-        else if (d.subsystem == "net") attributes = {"address", "addr_assign_type", "type", "mtu", "ifindex", "operstate", "flags"};
+        else if (d.subsystem == "power_supply") {
+            attributes.append(QLatin1String(PowerFields::type));
+            for (const auto *key : PowerFields::identity) attributes.append(QLatin1String(key));
+        } else if (d.subsystem == "net") attributes = {"address", "addr_assign_type", "type", "mtu", "ifindex", "operstate", "flags"};
         else if (d.subsystem == "drm" && d.sysname.contains('-')) attributes = {"status", "enabled"};
         else if (d.subsystem == "hdaudio") attributes = {"vendor_name", "chip_name", "vendor_id", "subsystem_id", "revision_id"};
         else if (d.subsystem == "acpi") attributes = {"hid", "uid", "path", "modalias"};

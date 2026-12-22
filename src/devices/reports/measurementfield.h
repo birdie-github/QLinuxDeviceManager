@@ -4,7 +4,9 @@
 #include "measurement.h"
 
 namespace DeviceReport {
-QString measurementText(const Measurement::Reading &reading, const QLocale &locale = QLocale());
+enum class UnitSuffix { Include, Omit };
+QString measurementText(const Measurement::Reading &reading, const QLocale &locale = QLocale(),
+                        UnitSuffix suffix = UnitSuffix::Include);
 void addMeasurement(Content &group, const Measurement::Reading &reading,
                     const QLocale &locale = QLocale());
 }

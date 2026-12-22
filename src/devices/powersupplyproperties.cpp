@@ -1,4 +1,5 @@
 #include "powersupplyproperties.h"
+#include "powerfields.h"
 #include "propertyreadhelpers.h"
 #include "reports/tokenlabels.h"
 
@@ -8,6 +9,7 @@
 #include <initializer_list>
 
 using namespace PropertyRead;
+namespace P = PowerFields;
 
 namespace {
 void normalizeUnsupported(Attribute &attr)
@@ -86,10 +88,10 @@ QString formatSelection(const QString &raw, const DeviceReport::TokenLabel (&lab
 
 bool isPowerSupplyBattery(const BatteryProperties &data, const Device &device)
 {
-    const Attribute liveType = data.values.value(QStringLiteral("type"));
+    const Attribute liveType = data.values.value(QLatin1String(P::type));
     if (liveType.state == ReadState::Available)
         return liveType.value == QLatin1String("Battery");
-    const Attribute invType = device.attributes.value(QStringLiteral("type"));
+    const Attribute invType = device.attributes.value(QLatin1String(P::type));
     if (invType.state == ReadState::Available)
         return invType.value == QLatin1String("Battery");
     return device.properties.value(QStringLiteral("POWER_SUPPLY_TYPE")) == QLatin1String("Battery");
@@ -109,24 +111,24 @@ BatteryProperties collectPowerSupplyProperties(int fd, const Device &device,
         return value;
     };
 
-    const Attribute type = commonOrRead("type");
+    const Attribute type = commonOrRead(P::type);
     supply.applicable = true;
-    supply.values.insert(QStringLiteral("type"), type);
+    supply.values.insert(QLatin1String(P::type), type);
     if (type.state != ReadState::Available) {
         supply.state = type;
         return supply;
     }
 
     supply.state = available(QString());
-    for (const char *key : {"manufacturer", "model_name", "serial_number", "present"})
+    for (const char *key : P::identity)
         supply.values.insert(QLatin1String(key), commonOrRead(key));
 
     const bool battery = type.value == QLatin1String("Battery");
-    const char *stateKey = battery ? "present" : "online";
-    Attribute initial = battery ? supply.values.value(QStringLiteral("present")) : readText(fd, stateKey);
+    const char *stateKey = battery ? P::present : P::online;
+    Attribute initial = battery ? supply.values.value(QLatin1String(P::present)) : readText(fd, stateKey);
     if (!battery) {
         normalizeUnsupported(initial);
-        supply.values.insert(QStringLiteral("online"), initial);
+        supply.values.insert(QLatin1String(P::online), initial);
     } else if (initial.state == ReadState::Available
                && initial.value != QLatin1String("0") && initial.value != QLatin1String("1")) {
         supply.state = failure(EINVAL);
@@ -136,20 +138,18 @@ BatteryProperties collectPowerSupplyProperties(int fd, const Device &device,
     // An offline supply can still report its limits. Only an absent battery skips reads.
     const bool absent = battery && initial.state == ReadState::Available && initial.value == QLatin1String("0");
     static constexpr std::initializer_list<const char *> kBatteryKeys = {
-        "status", "technology", "cycle_count", "capacity", "capacity_level",
-        "voltage_now", "voltage_min_design", "voltage_max_design",
-        "energy_full_design", "energy_full", "energy_now",
-        "charge_full_design", "charge_full", "charge_now",
-        "current_now", "power_now",
-        "charge_control_start_threshold", "charge_control_end_threshold", "charge_behaviour",
-        "charge_type", "health", "scope", powerTemperature.key,
+        P::status, P::technology, P::cycles.key, P::capacity.key, P::level,
+        P::voltage.key, P::minDesign.key, P::maxDesign.key,
+        P::energy.design.key, P::energy.full.key, P::energy.now.key,
+        P::charge.design.key, P::charge.full.key, P::charge.now.key,
+        P::current.key, P::power.key, P::start.key, P::stop.key, P::behaviour,
+        P::chargeType, P::health, P::scope, P::temperature.key,
     };
     static constexpr std::initializer_list<const char *> kSupplyKeys = {
-        "usb_type", "scope", "status", "charge_type",
-        "voltage_now", "voltage_min", "voltage_max",
-        "current_now", "current_max", "power_now",
-        "input_current_limit", "input_power_limit",
-        "health", powerTemperature.key,
+        P::usbType, P::scope, P::status, P::chargeType,
+        P::voltage.key, P::minVoltage.key, P::maxVoltage.key,
+        P::current.key, P::maxCurrent.key, P::power.key, P::inputCurrent.key, P::inputPower.key,
+        P::health, P::temperature.key,
     };
     for (const char *key : battery ? kBatteryKeys : kSupplyKeys) {
         if (QThread::currentThread()->isInterruptionRequested()) {
@@ -163,7 +163,7 @@ BatteryProperties collectPowerSupplyProperties(int fd, const Device &device,
     }
 
     // Re-read both attributes directly so cached identity data cannot mask a change.
-    Attribute afterType = readText(fd, "type");
+    Attribute afterType = readText(fd, P::type);
     Attribute afterState = readText(fd, stateKey);
     normalizeUnsupported(afterType);
     normalizeUnsupported(afterState);

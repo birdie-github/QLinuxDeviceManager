@@ -1,5 +1,6 @@
 #include "reports/builders.h"
 #include "powersupplyproperties.h"
+#include "powerfields.h"
 #include "propertyreadhelpers.h"
 #include "reports/measurementfield.h"
 
@@ -13,16 +14,22 @@
 #include <unistd.h>
 
 namespace {
-QString findField(const DeviceReport::Document &doc, const QString &title, const QString &caption)
+const DeviceReport::Field *lookupField(const DeviceReport::Document &doc, const QString &title, const QString &caption)
 {
     for (const auto &section : doc.sections) {
         if (section.title != title) continue;
         for (const auto &item : section.items) {
             const auto *field = std::get_if<DeviceReport::Field>(&item);
-            if (field && field->caption == caption) return field->value;
+            if (field && field->caption == caption) return field;
         }
     }
-    return {};
+    return nullptr;
+}
+
+QString findField(const DeviceReport::Document &doc, const QString &title, const QString &caption)
+{
+    const auto *field = lookupField(doc, title, caption);
+    return field ? field->value : QString();
 }
 
 bool writeTextFile(const QString &path, const char *content)
@@ -88,7 +95,7 @@ int main(int argc, char **argv)
                   "Optional read failures preserve state and errno");
         }
 
-        const auto temp = lookup(powerTemperature, {{"temp", available("-125")}}, "/test");
+        const auto temp = lookup(PowerFields::temperature, {{"temp", available("-125")}}, "/test");
         DeviceReport::Section section;
         DeviceReport::addMeasurement(section, temp, german);
         const auto &field = std::get<DeviceReport::Field>(section.items.at(0));
@@ -188,7 +195,7 @@ int main(int argc, char **argv)
         d.sysname = QStringLiteral("ADP1");
 
         const int fd = open(QFile::encodeName(root).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-        check(fd >= 0, "Opened synthetic Mains directory");
+        check(fd >= 0, "Opened synthetic power directory");
         if (fd >= 0) {
             const BatteryProperties props = collectPowerSupplyProperties(fd, d);
             check(findField(DeviceReport::powerTab(props, d).document, "Electrical ratings", "Temperature").isEmpty(),
@@ -200,6 +207,9 @@ int main(int argc, char **argv)
             close(fd);
             check(findField(DeviceReport::powerTab(offline, d, QLocale::c()).document,
                             "Electrical ratings", "Temperature") == "23.5 °C", "Offline adapter temperature");
+            check(DeviceReport::powerTab(offline, d, QLocale::c()).document.text(false)
+                      == "Power supply\nStatus: Offline\nSupply type: AC Mains\n\nElectrical ratings\nCurrent: Max 3 A\nTemperature: 23.5 °C",
+                  "Offline adapter copy retains group order and omits missing fields");
             check(offline.state.state == ReadState::Available
                       && offline.values.value("online").value == "0"
                       && offline.values.value("current_max").value == "3000000"
@@ -236,6 +246,7 @@ int main(int argc, char **argv)
         d.sysname = QStringLiteral("ucsi-source-psy-USBC000:001");
 
         const int fd = open(QFile::encodeName(root).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        check(fd >= 0, "Opened synthetic power directory");
         if (fd >= 0) {
             const BatteryProperties props = collectPowerSupplyProperties(fd, d);
             close(fd);
@@ -252,6 +263,17 @@ int main(int argc, char **argv)
                   "USB-C PD negotiated voltage/current limits collected");
 
             const auto tab = DeviceReport::powerTab(props, d, QLocale::c());
+            auto limited = props;
+            limited.values.remove("voltage_now");
+            limited.values["input_current_limit"] = PropertyRead::available("2500000");
+            limited.values["input_power_limit"] = PropertyRead::available("45000000");
+            limited.values["online"] = PropertyRead::available("2");
+            const auto ratings = DeviceReport::powerTab(limited, d, QLocale::c()).document;
+            check(findField(ratings, "Electrical ratings", "Voltage") == "5–20 V"
+                      && findField(ratings, "Electrical ratings", "Current") == "5 A (max 5 A, input limit 2.5 A)"
+                      && findField(ratings, "Electrical ratings", "Power") == "Input limit 45 W"
+                      && findField(ratings, "Power supply", "Status").startsWith("Malformed reported value: 2"),
+                  "Missing live voltage, negotiated limits and malformed online state");
             check(tab.title == "Power"
                       && findField(tab.document, QStringLiteral("Power supply"), QStringLiteral("Status"))
                           == QStringLiteral("Online · Charging (Standard)")
@@ -292,6 +314,7 @@ int main(int argc, char **argv)
         d.sysname = QStringLiteral("BAT0");
 
         const int fd = open(QFile::encodeName(root).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        check(fd >= 0, "Opened synthetic power directory");
         if (fd >= 0) {
             const BatteryProperties props = collectPowerSupplyProperties(fd, d);
             close(fd);
@@ -326,6 +349,37 @@ int main(int argc, char **argv)
                           == QStringLiteral("Start at 75% · Stop at 80%"),
                   "Widget-free battery presentation computes retention, voltage, and charging controls");
 
+            auto unusual = props;
+            using PropertyRead::available;
+            unusual.values["charge_now"] = available("0");
+            unusual.values["charge_full"] = available("5100000");
+            unusual.values["charge_full_design"] = available("5000000");
+            unusual.values["energy_full_design"] = available("0");
+            unusual.values["cycle_count"] = available("0");
+            unusual.values["power_now"] = available("-12500000");
+            unusual.values["current_now"] = available("-1000000");
+            unusual.values["capacity"] = available("101");
+            unusual.values["charge_control_end_threshold"] = PropertyRead::failure(EACCES);
+            const auto mixed = DeviceReport::powerTab(unusual, d, QLocale::c()).document;
+            check(findField(mixed, "Capacity", "Charge remaining") == "0 mAh"
+                      && findField(mixed, "Capacity", "Charge full / design") == "5100 mAh / 5000 mAh · 102.0% retention (estimate)"
+                      && findField(mixed, "Capacity", "Energy full / design") == "Full: 69.854 Wh · Design: Unavailable (reported value: 0)"
+                      && findField(mixed, "Capacity", "Cycle count") == "Unavailable (reported value: 0)",
+                  "Separate energy and charge, preserve real zero and exclude sentinel zeros");
+            check(findField(mixed, "Current state", "Power / Current") == "-12.5 W · -1 A"
+                      && findField(mixed, "Current state", "Charge") == "Malformed reported value: 101 · Normal"
+                      && findField(mixed, "Charging control", "Charge thresholds") == "Start at 75% · Stop: Permission denied",
+                  "Keep signed readings, malformed percentages and denied thresholds visible");
+            for (const auto *key : {"energy_now", "energy_full", "energy_full_design"}) unusual.values.remove(key);
+            unusual.values["charge_full"] = PropertyRead::failure(EACCES);
+            const auto fallback = DeviceReport::powerTab(unusual, d, QLocale::c()).document;
+            check(findField(fallback, "Capacity", "Full / Design") == "Full: Permission denied · Design: 5000 mAh"
+                      && !fallback.text(false).contains("retention") && !fallback.text(false).contains(root),
+                  "Charge-only fallback never estimates retention from failed reads or copies paths");
+            const auto *pair = lookupField(fallback, "Capacity", "Full / Design");
+            check(pair && pair->source.startsWith(root + "/charge_full\n" + root + "/charge_full_design\n"),
+                  "Charge-only source order and explanatory hint");
+
             auto custom = props;
             custom.values.insert("charge_type", {ReadState::Available, "Unknown", 0});
             custom.values.insert("health", {ReadState::Available, "Vendor-Health", 0});
@@ -350,13 +404,24 @@ int main(int argc, char **argv)
         d.sysname = QStringLiteral("BAT1");
 
         const int fd = open(QFile::encodeName(root).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        check(fd >= 0, "Opened synthetic power directory");
         if (fd >= 0) {
             const BatteryProperties props = collectPowerSupplyProperties(fd, d);
             const QHash<QString, Attribute> stale = {
                 {QStringLiteral("sysfs/present"), {ReadState::Available, QStringLiteral("1"), 0}}
             };
             const auto changed = collectPowerSupplyProperties(fd, d, stale);
+            writeTextFile(root + "/present", "invalid\n");
+            const auto bad = collectPowerSupplyProperties(fd, d);
+            d.attributes["type"] = PropertyRead::available("Battery");
+            const auto denied = collectPowerSupplyProperties(fd, d, {{"sysfs/type", PropertyRead::failure(EACCES)}});
             close(fd);
+            check(bad.state.error == EINVAL && !bad.values.contains("capacity")
+                      && findField(DeviceReport::powerTab(bad, d).document, "Current state", "Collection status")
+                          == "Malformed battery presence value: invalid", "Reject malformed presence before dynamic reads");
+            check(denied.state.error == EACCES && isPowerSupplyBattery(denied, d)
+                      && findField(DeviceReport::powerTab(denied, d).document, "Current state", "Collection status")
+                          == "Permission denied", "Inventory fallback selects the tab without hiding a denied live type");
             check(changed.state.error == EAGAIN && changed.values.isEmpty(),
                   "A cached presence mismatch discards the entire battery snapshot");
             check(props.applicable && props.state.state == ReadState::Available,

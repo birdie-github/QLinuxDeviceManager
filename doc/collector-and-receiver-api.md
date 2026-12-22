@@ -133,11 +133,12 @@ optional.read({{"control"}}, "power");
    standalone fixture and device-search-test if dispatch references them.
    Add tests/<family>-properties.cpp. Check optional dependencies separately.
 
-A conventional new family following power thus touches two family files,
+A conventional new family following power touches a snapshot header and source,
+a field definition header,
 two dispatch files, three report files, two build lists and a fixture.
 Generic rendering and copy work automatically. Acquisition and tab predicates
 are manual and repeated for audio, Bluetooth and DRM. Power repeats its
-subsystem check and distributes keys between acquisition and presentation.
+subsystem check but shares field definitions across acquisition and presentation.
 Storage can contribute multiple tabs and USB can supplement another function.
 
 ## 7. Implement a receiver
@@ -230,10 +231,9 @@ Reading live{voltage, PropertyRead::readText(fd, voltage.key),
 DeviceReport::addMeasurement(section, live, locale);
 ```
 
-In production separate the stages. See powerTemperature in
-devices/powersupplyproperties.h. The worker uses its key in the existing
-read loop, preserving cancellation and unsupported normalization. The report
-uses `auto t = Measurement::lookup(powerTemperature, data.values, device.path);`
+In production separate the stages. The power worker reads keys from
+devices/powerfields.h. The report calls
+`auto t = Measurement::lookup(PowerFields::temperature, data.values, device.path);`
 then `DeviceReport::addMeasurement(section, t, locale);`. Lookup assumes flat
 sysfs keys, treating an absent map entry as missing (ENOENT). Supply an explicit
 Reading as above for other sources. Keep key and caption literals alive.
@@ -256,7 +256,10 @@ Reading as above for other sources. Keep key and caption literals alive.
 - Count and Percent display integers. Microvolts, Microamps, Microwatts,
   MicrowattHours and MicroampHours display V, A, W, Wh and mAh respectively
   with up to three decimals. TenthsCelsius displays °C with one. Rounding is
-  for display only. Keep token tables separate (section 8). Verify captions
+  for display only. For the first endpoint of a range use
+  `DeviceReport::measurementText(low, locale, DeviceReport::UnitSuffix::Omit)`
+  to keep the same precision without repeating the unit. The default is Include.
+  Keep token tables separate (section 8). Verify captions
   and labels under PropertiesDialog with lupdate on both headers and sources.
 
 
@@ -266,7 +269,7 @@ Reading as above for other sources. Keep key and caption literals alive.
 | core/commonproperties.h | `formatMemorySize(1536)` displays 1.5 KiB in the C locale. Binary units, localized rounding and one decimal for GiB. Retain raw bytes for arithmetic. |
 | devices/pcielinktext.h | `pcieLinkText(16.0, 8)` shows PCIe Gen 4 and lane count. Only unknown positive finite rates display GT/s. `pcieGenerationLabel(16.0)` identifies Gen 4. Unknown rates have no generation label. Signalling rate is not throughput. |
 | devices/powersupplyproperties.h | `formatUsbPowerType(raw)` and `formatChargeBehaviour(raw)` interpret selections. |
-| devices/reports/power.cpp · local | Combined fields still use parseNonNegative and Measurement::formatDecimal for validated custom ranges. Prefer declarations for new fields. |
+| devices/reports/power.cpp · local | PowerBuilder::addVoltage combines typed values. addCapacityRows computes retention from matching positive raw readings. |
 | devices/reports/accel.cpp and network.cpp · local | Preserve MHz and Mbps respectively, e.g. `tr("%1 MHz").arg(locale.toString(curFreq))`. A zero clock can mean idle. No general frequency converter exists here. |
 
 ## 11. Sources and tooltips
@@ -330,12 +333,65 @@ Check fixture source lists even when a feature is disabled in the GUI build.
 
 ## 14. Working paths to follow
 
-- [Power fixture](../tests/power-supply-properties.cpp) writes fake adapters
-  and batteries, calls [collectPowerSupplyProperties](../src/devices/powersupplyproperties.cpp)
-  and inspects [powerTab](../src/devices/reports/power.cpp) with a fixed locale.
-  Type selects present versus online. An absent battery skips readings while
-  an offline supply can still report limits. The collector rechecks state.
-  The builder chooses energy or charge evidence and groups formatted values.
+### Power supply reference collector
+
+[PowerFields](../src/devices/powerfields.h) owns the literal keys, units,
+ranges, zero policies and numeric captions. The [common reader](../src/core/commonpropertyreader.cpp)
+reads type and the identity list for both purposes. Only explicit properties
+call [collectPowerSupplyProperties](../src/devices/powersupplyproperties.cpp).
+It reuses those results including failures, normalizes unsupported queries,
+checks interruption between dynamic reads and rechecks type and present
+or online directly. Discard inconsistent samples. An absent battery skips
+dynamic reads. An offline adapter can still expose limits.
+
+The following complete example uses the same borrowed descriptor and
+common map as the validated worker callback. It builds the report separately
+from its owned result. In production dispatch already performs both steps.
+Never call this a second time to render a page.
+
+```cpp
+#include "reports/builders.h"
+#include "powerfields.h"
+
+BatteryProperties capturePower(int fd, const Device &device,
+                               const QHash<QString, Attribute> &common)
+{
+    return collectPowerSupplyProperties(fd, device, common);
+}
+
+DeviceReport::Tab renderPower(const BatteryProperties &snapshot,
+                              const Device &device, const QLocale &locale)
+{
+    return DeviceReport::powerTab(snapshot, device, locale);
+}
+```
+
+To add an ordinary measurement follow temperature. Declare it once, include
+its key in each applicable dynamic read sequence, then add it in report order.
+The following is the complete field projection for an existing section.
+
+```cpp
+void appendTemperature(DeviceReport::Section &section, const BatteryProperties &snapshot,
+                       const Device &device, const QLocale &locale)
+{
+    const auto t = Measurement::lookup(PowerFields::temperature, snapshot.values, device.path);
+    DeviceReport::addMeasurement(section, t, locale);
+}
+```
+
+For combined values see [PowerBuilder](../src/devices/reports/power.cpp).
+Use a local Section and append it only when it contains items. Keep current
+and power signed. Treat zero remaining capacity as real, zero full or design
+capacity and zero cycles as unavailable. Each Capacity definition binds three
+keys to one unit. Show both families when available and never divide Wh by mAh.
+Only positive limits qualify as annotations. Preserve the standalone fallback
+when there is no live adapter reading. Use Q_DECLARE_TR_FUNCTIONS(PropertiesDialog)
+for local translation so lupdate uses the same context as runtime.
+The [power fixture](../tests/power-supply-properties.cpp) exercises temporary
+sysfs directories, injected failures, source paths and clipboard output.
+
+### Other examples
+
 - [Network dispatch](../src/devices/networkproperties.cpp) feeds the
   [network report](../src/devices/reports/network.cpp). Trace common net
   attributes separately through [search](../src/devices/devicesearch.cpp). Compare a net device

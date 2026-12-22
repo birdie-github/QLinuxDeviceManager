@@ -2,8 +2,6 @@
 
 #include "device.h"
 #include "sysfsselection.h"
-#include "measurement.h"
-#include <QCoreApplication>
 #include <QHash>
 #include <QString>
 #include <QStringList>
@@ -30,8 +28,3 @@ SysfsSelection parsePowerSupplySelection(const QString &raw);
 QString formatPowerSupplyType(const QString &raw);
 QString formatUsbPowerType(const QString &raw);
 QString formatChargeBehaviour(const QString &raw);
-
-inline constexpr Measurement::Definition powerTemperature{
-    "temp", QT_TRANSLATE_NOOP("PropertiesDialog", "Temperature"), Measurement::Unit::TenthsCelsius,
-    Measurement::signedRange
-};
