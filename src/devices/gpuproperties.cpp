@@ -59,32 +59,6 @@ Fn loadSymbol(void *handle, const char *name)
     return fn;
 }
 
-bool parseDevNumbers(const QString &raw, unsigned int &majorOut, unsigned int &minorOut)
-{
-    const QStringList parts = raw.trimmed().split(QLatin1Char(':'));
-    if (parts.size() != 2) return false;
-    bool okMajor = false, okMinor = false;
-    const unsigned int maj = parts.at(0).toUInt(&okMajor, 10);
-    const unsigned int min = parts.at(1).toUInt(&okMinor, 10);
-    if (!okMajor || !okMinor) return false;
-    majorOut = maj;
-    minorOut = min;
-    return true;
-}
-
-bool isDrmAdapterNode(const QString &name)
-{
-    for (const QLatin1String prefix : {QLatin1String("card"), QLatin1String("renderD")}) {
-        if (!name.startsWith(prefix) || name.size() <= prefix.size()) continue;
-        bool allDigits = true;
-        for (qsizetype i = prefix.size(); i < name.size(); ++i) {
-            if (!name.at(i).isDigit()) { allDigits = false; break; }
-        }
-        if (allDigits) return true;
-    }
-    return false;
-}
-
 QJsonArray toJsonArray(const QStringList &list)
 {
     QJsonArray arr;
@@ -546,7 +520,7 @@ QJsonObject queryVaapi(const QString &renderNode, const QString &renderDevNum)
     }
 
     unsigned int expectedMajor = 0, expectedMinor = 0;
-    const bool hasExpected = parseDevNumbers(renderDevNum, expectedMajor, expectedMinor);
+    const bool hasExpected = DrmNodeInfo::parseDevNumbers(renderDevNum, expectedMajor, expectedMinor);
     const QByteArray encoded = QFile::encodeName(renderNode);
     Descriptor drmFd(open(encoded.constData(), O_RDWR | O_CLOEXEC));
     if (drmFd.fd < 0) drmFd.fd = open(encoded.constData(), O_RDONLY | O_CLOEXEC);
@@ -748,7 +722,7 @@ GpuProperties collectGpuProperties(int fd, const Device &device)
         if (!entries.error) {
             QStringList names;
             for (const QString &name : entries.names) {
-                if (isDrmAdapterNode(name)) names.append(name);
+                if (DrmNodeInfo::acceptsName(name, DrmNodeInfo::Kind::Graphics)) names.append(name);
             }
             std::sort(names.begin(), names.end(),
                       [](const QString &a, const QString &b) { return naturalCompare(a, b) < 0; });

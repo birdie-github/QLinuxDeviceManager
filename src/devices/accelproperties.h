@@ -74,8 +74,7 @@ struct AccelProperties {
 // /dev/accel/accel* DRM ioctls.
 AccelProperties collectAccelProperties(int fd, const Device &device);
 
-// Pure formatting and parsing helpers (unit-tested directly).
-bool parseAccelDevNumbers(const QString &raw, unsigned int &majorOut, unsigned int &minorOut);
+// Pure formatting helpers (unit-tested directly).
 QString formatIvpuApiVersion(quint64 raw);
 QString formatAccelPowerMode(int mode);
 QString formatAccelBusyTime(quint64 busyUs);

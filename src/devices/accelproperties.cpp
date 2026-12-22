@@ -37,15 +37,6 @@
 using namespace PropertyRead;
 
 namespace {
-bool isAccelNodeName(const QString &name)
-{
-    if (!name.startsWith(QLatin1String("accel")) || name.size() <= 5) return false;
-    for (qsizetype i = 5; i < name.size(); ++i) {
-        if (!name.at(i).isDigit()) return false;
-    }
-    return true;
-}
-
 void readSysfsHostAttributes(AccelProperties &result, int hostFd, const QString &hostPath)
 {
     const OptionalSysfs sys{hostFd, hostPath, result.sysfs, result.sources};
@@ -265,7 +256,7 @@ void queryAccelDeviceNode(AccelProperties &result, const Device &device)
     }
     const AccelNodeInfo &primary = result.nodes.first();
     unsigned int expectedMajor = 0, expectedMinor = 0;
-    const bool hasExpectedDev = parseAccelDevNumbers(primary.devNumber, expectedMajor, expectedMinor);
+    const bool hasExpectedDev = DrmNodeInfo::parseDevNumbers(primary.devNumber, expectedMajor, expectedMinor);
 
     const QByteArray encoded = QFile::encodeName(primary.devNode);
     Descriptor nodeFd(open(encoded.constData(), O_RDONLY | O_CLOEXEC | O_NONBLOCK));
@@ -331,7 +322,7 @@ AccelProperties collectAccelProperties(int fd, const Device &device)
             if (!entries.error) {
                 QStringList names;
                 for (const QString &name : entries.names) {
-                    if (isAccelNodeName(name)) names.append(name);
+                    if (DrmNodeInfo::acceptsName(name, DrmNodeInfo::Kind::Compute)) names.append(name);
                 }
                 std::sort(names.begin(), names.end(),
                           [](const QString &a, const QString &b) { return naturalCompare(a, b) < 0; });
@@ -351,19 +342,6 @@ AccelProperties collectAccelProperties(int fd, const Device &device)
         queryAccelDeviceNode(result, device);
 
     return result;
-}
-
-bool parseAccelDevNumbers(const QString &raw, unsigned int &majorOut, unsigned int &minorOut)
-{
-    const QStringList parts = raw.trimmed().split(QLatin1Char(':'));
-    if (parts.size() != 2) return false;
-    bool okMajor = false, okMinor = false;
-    const unsigned int maj = parts.at(0).toUInt(&okMajor, 10);
-    const unsigned int min = parts.at(1).toUInt(&okMinor, 10);
-    if (!okMajor || !okMinor) return false;
-    majorOut = maj;
-    minorOut = min;
-    return true;
 }
 
 QString formatIvpuApiVersion(quint64 raw)

@@ -32,13 +32,26 @@ int main(int argc, char **argv)
     };
 
     // 1. Pure formatting / parsing helpers.
+    using Kind = DrmNodeInfo::Kind;
+    check(DrmNodeInfo::acceptsName("card0", Kind::Graphics)
+              && DrmNodeInfo::acceptsName("renderD128", Kind::Graphics)
+              && !DrmNodeInfo::acceptsName("card0-HDMI-A-1", Kind::Graphics)
+              && !DrmNodeInfo::acceptsName("renderD", Kind::Graphics)
+              && !DrmNodeInfo::acceptsName("accel0", Kind::Graphics),
+          "Graphics discovery accepts only numbered card and render nodes");
+    check(DrmNodeInfo::acceptsName("accel10", Kind::Compute)
+              && !DrmNodeInfo::acceptsName("accel", Kind::Compute)
+              && !DrmNodeInfo::acceptsName("accel0x", Kind::Compute)
+              && !DrmNodeInfo::acceptsName("card0", Kind::Compute),
+          "Compute discovery accepts only numbered accelerator nodes");
+
     unsigned int maj = 0, min = 0;
-    check(parseAccelDevNumbers(QStringLiteral("261:0"), maj, min) && maj == 261 && min == 0,
-          "parseAccelDevNumbers parses valid MAJOR:MINOR");
-    check(!parseAccelDevNumbers(QStringLiteral("261"), maj, min),
-          "parseAccelDevNumbers rejects missing colon");
-    check(!parseAccelDevNumbers(QStringLiteral("abc:0"), maj, min),
-          "parseAccelDevNumbers rejects non-numeric input");
+    check(DrmNodeInfo::parseDevNumbers(QStringLiteral("261:0"), maj, min) && maj == 261 && min == 0,
+          "DrmNodeInfo::parseDevNumbers parses valid MAJOR:MINOR");
+    check(!DrmNodeInfo::parseDevNumbers(QStringLiteral("261"), maj, min),
+          "DrmNodeInfo::parseDevNumbers rejects missing colon");
+    check(!DrmNodeInfo::parseDevNumbers(QStringLiteral("abc:0"), maj, min),
+          "DrmNodeInfo::parseDevNumbers rejects non-numeric input");
 
     check(formatIvpuApiVersion((3ULL << 16) | 27ULL) == QStringLiteral("3.27"),
           "formatIvpuApiVersion decodes major.minor");
