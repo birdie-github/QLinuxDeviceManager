@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
+#include <cerrno>
 #include <cstdio>
 #include <fcntl.h>
 #include <linux/input.h>
@@ -160,10 +161,33 @@ int main(int argc, char **argv)
             check(props.vendor.value == QStringLiteral("06cb") && props.product.value == QStringLiteral("cfc6"),
                   "Collected vendor/product");
             check(props.phys.value == QStringLiteral("i2c-SYNA3517:00"), "Collected phys");
+            check(props.sources.value("vendor") == root + "/id/vendor"
+                      && props.sources.value("phys") == root + "/phys"
+                      && props.sources.value("cap/ev") == root + "/capabilities/ev",
+                  "Identity, root and capability sources match their sysfs paths");
+            check(props.uniq.state == ReadState::Available && props.uniq.value.isEmpty(),
+                  "An empty readable identifier is distinct from a missing one");
             check(props.handlers
                       == QStringList({QStringLiteral("event2"), QStringLiteral("event10"),
                                       QStringLiteral("mouse0")}),
                   "Collected and naturally sorted kernel handlers without non-handler dirs");
+        }
+
+        QDir dir(root);
+        check(dir.rename("id", "old-id") && dir.rename("capabilities", "old-capabilities"),
+              "Moved synthetic directories out of the collector's view");
+        const int missingFd = open(QFile::encodeName(root).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        check(missingFd >= 0, "Reopened input fixture");
+        if (missingFd >= 0) {
+            const auto missing = collectInputProperties(missingFd, d);
+            close(missingFd);
+            for (const auto &id : {missing.bustype, missing.vendor, missing.product, missing.version})
+                check(id.state == ReadState::Unavailable && id.error == ENOENT, "Missing ID directory");
+            check(missing.capabilities.size() == 9, "Missing capabilities retain every expected key");
+            for (const auto &cap : missing.capabilities)
+                check(cap.state == ReadState::Unavailable && cap.error == ENOENT, "Missing capability directory");
+            check(missing.phys.state == ReadState::Available && missing.sources.value("cap/key") == root + "/capabilities/key",
+                  "Missing directories preserve provenance and independent root reads");
         }
 
         // Event child node (event4) must not be marked applicable.

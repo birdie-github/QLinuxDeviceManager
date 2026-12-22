@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <fcntl.h>
+#include <initializer_list>
 #include <linux/input.h>
 
 using namespace PropertyRead;
@@ -63,37 +64,33 @@ InputProperties collectInputProperties(int fd, const Device &device)
         return result;
     result.applicable = true;
 
-    Descriptor idDir(openat(fd, "id", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-    if (idDir.fd >= 0) {
-        result.bustype = readText(idDir.fd, "bustype");
-        result.vendor = readText(idDir.fd, "vendor");
-        result.product = readText(idDir.fd, "product");
-        result.version = readText(idDir.fd, "version");
-    } else {
-        const Attribute err = failure(errno);
-        result.bustype = result.vendor = result.product = result.version = err;
-    }
-    result.sources.insert(QStringLiteral("bustype"), device.path + QStringLiteral("/id/bustype"));
-    result.sources.insert(QStringLiteral("vendor"), device.path + QStringLiteral("/id/vendor"));
-    result.sources.insert(QStringLiteral("product"), device.path + QStringLiteral("/id/product"));
-    result.sources.insert(QStringLiteral("version"), device.path + QStringLiteral("/id/version"));
-
-    result.phys = readText(fd, "phys");
-    result.sources.insert(QStringLiteral("phys"), device.path + QStringLiteral("/phys"));
-    result.uniq = readText(fd, "uniq");
-    result.sources.insert(QStringLiteral("uniq"), device.path + QStringLiteral("/uniq"));
-    result.properties = readText(fd, "properties");
-    result.sources.insert(QStringLiteral("properties"), device.path + QStringLiteral("/properties"));
+    // Keep source paths and read states even for missing or empty attributes.
+    struct Field { const char *name; Attribute &value; };
+    const auto readFields = [&](const char *subdir, std::initializer_list<Field> fields) {
+        Descriptor child(subdir ? openat(fd, subdir, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW) : -1);
+        const int error = subdir && child.fd < 0 ? errno : 0;
+        const int directory = subdir ? child.fd : fd;
+        const QString base = subdir ? device.path + '/' + QLatin1String(subdir) : device.path;
+        for (const auto &field : fields) {
+            const auto key = QString::fromLatin1(field.name);
+            field.value = error ? failure(error) : readText(directory, field.name);
+            result.sources.insert(key, base + '/' + key);
+        }
+    };
+    readFields("id", {{"bustype", result.bustype}, {"vendor", result.vendor},
+                      {"product", result.product}, {"version", result.version}});
+    readFields(nullptr, {{"phys", result.phys}, {"uniq", result.uniq}, {"properties", result.properties}});
 
     static constexpr const char *kCapKeys[] = {"ev", "key", "rel", "abs", "msc", "led", "snd", "ff", "sw"};
     Descriptor capDir(openat(fd, "capabilities", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    const int capError = capDir.fd < 0 ? errno : 0;
     for (const char *key : kCapKeys) {
         if (QThread::currentThread()->isInterruptionRequested()) break;
         const QString name = QLatin1String(key);
         const QString source = device.path + QStringLiteral("/capabilities/") + name;
         result.sources.insert(QStringLiteral("cap/") + name, source);
         if (capDir.fd >= 0) result.capabilities.insert(name, readText(capDir.fd, key));
-        else result.capabilities.insert(name, failure(errno));
+        else result.capabilities.insert(name, failure(capError));
     }
 
     const DirectoryNames entries = boundedDirectoryNames(device.path, 64);
