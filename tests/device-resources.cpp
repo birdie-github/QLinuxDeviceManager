@@ -44,6 +44,10 @@ int main()
             && pnp.items[1].allocation == Allocation::Assigned, "PnP IRQ zero can be legitimate");
     require(pnp.items[2].flags == 0x00200000, "PnP windows must retain their explicit marker");
     require(pnp.items[3].allocation == Allocation::Disabled, "Disabled PnP IRQs must not become IRQ zero");
+    require(parsePnpResources("state = active\nirq 4294967295", "fixture").issues.isEmpty()
+            && !parsePnpResources("state = active\nirq 4294967296", "fixture").issues.isEmpty()
+            && !parsePnpResources("state = active\ndma 00000000001", "fixture").issues.isEmpty(),
+            "Resource indices retain their unsigned range and ten-digit limit");
     const DeviceResources inactive = parsePnpResources("state = disabled\nio 0x60-0x64\n", "fixture/resources");
     require(inactive.items.size() == 1 && inactive.items[0].allocation == Allocation::Disabled,
             "Disabled PnP device assignments must not be shown as active");

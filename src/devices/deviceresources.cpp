@@ -1,4 +1,5 @@
 #include "deviceresources.h"
+#include "measurement.h"
 #include "directoryscan.h"
 #include "fileread.h"
 #include <QRegularExpression>
@@ -52,13 +53,10 @@ bool hexNumber(const QString &text, quint64 &value)
     value = text.toULongLong(&ok, 16);
     return ok;
 }
-bool decimalNumber(const QString &text, quint64 &value)
+std::optional<uint> resourceNumber(const QString &text)
 {
-    static const QRegularExpression decimal(QStringLiteral("^[0-9]{1,10}$"));
-    if (!decimal.match(text).hasMatch()) return false;
-    bool ok = false;
-    value = text.toULongLong(&ok, 10);
-    return ok && value <= 0xffffffffULL;
+    if (text.size() > 10) return {};
+    return Measurement::decimalText<uint>(text);
 }
 void append(DeviceResources &target, const DeviceResources &source)
 {
@@ -132,7 +130,8 @@ DeviceResources parsePnpResources(const QString &text, const QString &source)
         if (value == "disabled") r.allocation = DeviceResource::Allocation::Disabled;
         else if (r.type == DeviceResource::Type::Irq || r.type == DeviceResource::Type::Dma) {
             if (value == "-1") r.allocation = DeviceResource::Allocation::Unassigned;
-            else if (!decimalNumber(value, r.start)) { result.items.clear(); issue(result, source, EINVAL); return result; }
+            else if (const auto number = resourceNumber(value)) r.start = *number;
+            else { result.items.clear(); issue(result, source, EINVAL); return result; }
             r.end = r.start;
         } else {
             const auto addresses = range.match(value);
@@ -182,8 +181,8 @@ DeviceResources collectDeviceResources(int deviceFd, const Device &device)
                 const QString filename = QString::fromUtf8(entry->d_name);
                 if (filename == "." || filename == "..") continue;
                 if (++examined > vectorLimit) { issue(result, device.path + "/msi_irqs", EOVERFLOW); break; }
-                quint64 number = 0;
-                if (!decimalNumber(filename, number) || number == 0) {
+                const auto number = resourceNumber(filename);
+                if (!number || !*number) {
                     issue(result, device.path + "/msi_irqs", EINVAL); continue;
                 }
                 msiObserved = true;
@@ -197,7 +196,7 @@ DeviceResources collectDeviceResources(int deviceFd, const Device &device)
                 if (value != "msi" && value != "msix") { issue(result, source, EINVAL); continue; }
                 DeviceResource r;
                 r.type = DeviceResource::Type::Irq;
-                r.start = r.end = number;
+                r.start = r.end = *number;
                 r.mode = value;
                 r.source = source;
                 vectors.append(r);
@@ -213,12 +212,12 @@ DeviceResources collectDeviceResources(int deviceFd, const Device &device)
         const Attribute irq = readMetadata(deviceFd, "irq", 32);
         if (irq.state != ReadState::Available) recordReadError(result, device.path + "/irq", irq);
         else {
-            quint64 number = 0;
-            if (!decimalNumber(irq.value.trimmed(), number)) issue(result, device.path + "/irq", EINVAL);
-            else if (number != 0) {
+            const auto number = resourceNumber(irq.value.trimmed());
+            if (!number) issue(result, device.path + "/irq", EINVAL);
+            else if (*number != 0) {
                 DeviceResource r;
                 r.type = DeviceResource::Type::Irq;
-                r.start = r.end = number;
+                r.start = r.end = *number;
                 r.mode = "reported";
                 r.source = device.path + "/irq";
                 result.items.append(r);
