@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QLocale>
 #include <QTemporaryDir>
+#include <cerrno>
 #include <cstdio>
 #include <fcntl.h>
 #include <unistd.h>
@@ -116,7 +117,15 @@ int main(int argc, char **argv)
         check(fd >= 0, "Opened synthetic Mains directory");
         if (fd >= 0) {
             const BatteryProperties props = collectPowerSupplyProperties(fd, d);
+            writeTextFile(root + QStringLiteral("/online"), "0\n");
+            writeTextFile(root + QStringLiteral("/current_max"), "3000000\n");
+            const auto offline = collectPowerSupplyProperties(fd, d);
             close(fd);
+            check(offline.state.state == ReadState::Available
+                      && offline.values.value("online").value == "0"
+                      && offline.values.value("current_max").value == "3000000"
+                      && !offline.values.contains("capacity"),
+                  "Offline supplies retain reported limits and omit battery fields");
             check(props.applicable, "Mains supply is applicable");
             check(props.state.state == ReadState::Available, "Mains supply collection succeeded");
             check(!isPowerSupplyBattery(props, d), "Mains supply is not classified as a battery");
@@ -261,7 +270,13 @@ int main(int argc, char **argv)
         const int fd = open(QFile::encodeName(root).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
         if (fd >= 0) {
             const BatteryProperties props = collectPowerSupplyProperties(fd, d);
+            const QHash<QString, Attribute> stale = {
+                {QStringLiteral("sysfs/present"), {ReadState::Available, QStringLiteral("1"), 0}}
+            };
+            const auto changed = collectPowerSupplyProperties(fd, d, stale);
             close(fd);
+            check(changed.state.error == EAGAIN && changed.values.isEmpty(),
+                  "A cached presence mismatch discards the entire battery snapshot");
             check(props.applicable && props.state.state == ReadState::Available,
                   "Absent battery still succeeds");
             check(props.values.value(QStringLiteral("capacity_level")).state == ReadState::NotApplicable

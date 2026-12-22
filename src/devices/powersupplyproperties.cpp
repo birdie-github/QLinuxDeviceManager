@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QThread>
 #include <cerrno>
+#include <initializer_list>
 
 using namespace PropertyRead;
 
@@ -101,86 +102,57 @@ BatteryProperties collectPowerSupplyProperties(int fd, const Device &device,
     for (const char *key : {"manufacturer", "model_name", "serial_number", "present"})
         supply.values.insert(QLatin1String(key), commonOrRead(key));
 
-    const bool battery = (type.value == QLatin1String("Battery"));
-    if (battery) {
-        const Attribute present = supply.values.value(QStringLiteral("present"));
-        if (present.state == ReadState::Available
-            && present.value != QLatin1String("0") && present.value != QLatin1String("1")) {
-            supply.state = failure(EINVAL);
-            return supply;
-        }
-        const bool absent = present.state == ReadState::Available && present.value == QLatin1String("0");
-        static constexpr const char *kBatteryKeys[] = {
-            "status", "technology", "cycle_count", "capacity", "capacity_level",
-            "voltage_now", "voltage_min_design", "voltage_max_design",
-            "energy_full_design", "energy_full", "energy_now",
-            "charge_full_design", "charge_full", "charge_now",
-            "current_now", "power_now",
-            "charge_control_start_threshold", "charge_control_end_threshold", "charge_behaviour",
-            "charge_type", "health", "scope", "temp",
-        };
-        for (const char *key : kBatteryKeys) {
-            if (QThread::currentThread()->isInterruptionRequested()) {
-                supply.state = failure(ECANCELED);
-                supply.values.clear();
-                return supply;
-            }
-            Attribute value = absent ? Attribute {ReadState::NotApplicable, {}, 0} : readText(fd, key);
-            normalizeUnsupported(value);
-            supply.values.insert(QLatin1String(key), value);
-        }
-
-        // A power_supply node can remain while a removable battery disappears.
-        // Reject changed presence/type evidence rather than presenting mixed values.
-        Attribute afterType = readText(fd, "type");
-        Attribute afterPresent = readText(fd, "present");
-        normalizeUnsupported(afterType);
-        normalizeUnsupported(afterPresent);
-        if (!sameAttribute(type, afterType) || !sameAttribute(present, afterPresent)) {
-            supply.values.clear();
-            if (afterType.state != ReadState::Available) supply.state = afterType;
-            else if (!sameAttribute(present, afterPresent) && afterPresent.state != ReadState::Available)
-                supply.state = afterPresent;
-            else supply.state = failure(EAGAIN);
-            normalizeUnsupported(supply.state);
-        }
+    const bool battery = type.value == QLatin1String("Battery");
+    const char *stateKey = battery ? "present" : "online";
+    Attribute initial = battery ? supply.values.value(QStringLiteral("present")) : readText(fd, stateKey);
+    if (!battery) {
+        normalizeUnsupported(initial);
+        supply.values.insert(QStringLiteral("online"), initial);
+    } else if (initial.state == ReadState::Available
+               && initial.value != QLatin1String("0") && initial.value != QLatin1String("1")) {
+        supply.state = failure(EINVAL);
         return supply;
     }
 
-    // Non-battery power supply (AC Mains, USB / USB-C PD, Wireless, UPS, etc.).
-    Attribute online = readText(fd, "online");
-    normalizeUnsupported(online);
-    supply.values.insert(QStringLiteral("online"), online);
-
-    static constexpr const char *kSupplyKeys[] = {
+    // An offline supply can still report its limits. Only an absent battery skips reads.
+    const bool absent = battery && initial.state == ReadState::Available && initial.value == QLatin1String("0");
+    static constexpr std::initializer_list<const char *> kBatteryKeys = {
+        "status", "technology", "cycle_count", "capacity", "capacity_level",
+        "voltage_now", "voltage_min_design", "voltage_max_design",
+        "energy_full_design", "energy_full", "energy_now",
+        "charge_full_design", "charge_full", "charge_now",
+        "current_now", "power_now",
+        "charge_control_start_threshold", "charge_control_end_threshold", "charge_behaviour",
+        "charge_type", "health", "scope", "temp",
+    };
+    static constexpr std::initializer_list<const char *> kSupplyKeys = {
         "usb_type", "scope", "status", "charge_type",
         "voltage_now", "voltage_min", "voltage_max",
         "current_now", "current_max", "power_now",
         "input_current_limit", "input_power_limit",
         "health", "temp",
     };
-    for (const char *key : kSupplyKeys) {
+    for (const char *key : battery ? kBatteryKeys : kSupplyKeys) {
         if (QThread::currentThread()->isInterruptionRequested()) {
             supply.state = failure(ECANCELED);
             supply.values.clear();
             return supply;
         }
-        Attribute value = readText(fd, key);
+        Attribute value = absent ? Attribute {ReadState::NotApplicable, {}, 0} : readText(fd, key);
         normalizeUnsupported(value);
         supply.values.insert(QLatin1String(key), value);
     }
 
-    // Reject snapshots where supply type or online state flipped mid-read so
-    // an Offline state is never paired with active negotiated voltage/current.
+    // Re-read both attributes directly so cached identity data cannot mask a change.
     Attribute afterType = readText(fd, "type");
-    Attribute afterOnline = readText(fd, "online");
+    Attribute afterState = readText(fd, stateKey);
     normalizeUnsupported(afterType);
-    normalizeUnsupported(afterOnline);
-    if (!sameAttribute(type, afterType) || !sameAttribute(online, afterOnline)) {
+    normalizeUnsupported(afterState);
+    const bool stateChanged = !sameAttribute(initial, afterState);
+    if (!sameAttribute(type, afterType) || stateChanged) {
         supply.values.clear();
         if (afterType.state != ReadState::Available) supply.state = afterType;
-        else if (!sameAttribute(online, afterOnline) && afterOnline.state != ReadState::Available)
-            supply.state = afterOnline;
+        else if (stateChanged && afterState.state != ReadState::Available) supply.state = afterState;
         else supply.state = failure(EAGAIN);
         normalizeUnsupported(supply.state);
     }
