@@ -57,28 +57,41 @@ StorageDisplayField display(const StorageField &field)
 {
     return {tr(field.label), storageFieldValue(field), field.source};
 }
-// Aliases describe the same fact on this exact block entity. Preserve all sources;
-// disagreeing available values are visible rather than silently overwritten.
-void fact(QVector<StorageDisplayField> &output, const StorageEntity &entity,
-          const char *caption, const QStringList &keys, QString *summary = nullptr)
+// Alias order determines the summary. Details retain distinct values and all sources.
+struct StorageFact {
+    QStringList sources;
+    QStringList values;
+    QString text;
+    bool found = false;
+};
+
+StorageFact collectFact(const StorageEntity &entity, const QStringList &keys)
 {
-    QStringList values, sources;
+    StorageFact result;
     const StorageField *fallback = nullptr;
     for (const QString &key : keys) for (const StorageField &field : entity.fields) {
         if (field.id != key) continue;
         if (!fallback) fallback = &field;
-        if (!sources.contains(field.source)) sources.append(field.source);
+        if (!result.sources.contains(field.source)) result.sources.append(field.source);
         if (field.value.state == ReadState::Available && !field.value.value.isEmpty()) {
             const QString text = storageFieldValue(field);
-            if (!values.contains(text)) values.append(text);
+            if (!result.values.contains(text)) result.values.append(text);
         }
     }
-    // The summary follows alias priority. Details retain all conflicting values.
-    if (summary && !values.isEmpty()) *summary = values.first();
-    if (!fallback) return;
-    QString text = values.isEmpty() ? storageFieldValue(*fallback) : values.join("\n");
-    if (values.size() > 1) text = tr("Conflicting metadata:") + '\n' + text;
-    output.append({tr(caption), text, sources.join('\n')});
+    if (!fallback) return result;
+    result.found = true;
+    result.text = result.values.isEmpty() ? storageFieldValue(*fallback) : result.values.join('\n');
+    if (result.values.size() > 1) result.text.prepend(tr("Conflicting metadata:") + '\n');
+    return result;
+}
+
+void fact(QVector<StorageDisplayField> &output, const StorageEntity &entity,
+          const char *caption, const QStringList &keys, QString *summary = nullptr)
+{
+    const auto result = collectFact(entity, keys);
+    if (!result.found) return;
+    if (summary && !result.values.isEmpty()) *summary = result.values.first();
+    output.append({tr(caption), result.text, result.sources.join('\n')});
 }
 QString ataAttributeName(const QString &identifier)
 {
@@ -318,28 +331,6 @@ QString rawAvailable(const StorageEntity &entity, const QString &id, QStringList
     return {};
 }
 
-QString collectFactText(const StorageEntity &entity, const QStringList &keys, QStringList &sources, bool &found)
-{
-    QStringList values;
-    const StorageField *fallback = nullptr;
-    for (const QString &key : keys) {
-        for (const StorageField &f : entity.fields) {
-            if (f.id != key) continue;
-            found = true;
-            if (!fallback) fallback = &f;
-            if (!sources.contains(f.source)) sources.append(f.source);
-            if (f.value.state == ReadState::Available && !f.value.value.isEmpty()) {
-                const QString text = storageFieldValue(f);
-                if (!values.contains(text)) values.append(text);
-            }
-        }
-    }
-    if (!fallback) return {};
-    if (values.isEmpty()) return storageFieldValue(*fallback);
-    if (values.size() > 1) return tr("Conflicting metadata:") + '\n' + values.join('\n');
-    return values.constFirst();
-}
-
 void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const StorageEntity &entity,
                          const QString &groupPrefix = QString())
 {
@@ -351,29 +342,23 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const StorageEnti
     QVector<StorageDisplayField> idFields;
     idFields.append({tr("Device"), name(entity), entity.id});
 
-    QStringList modelSources, vendorSources;
-    bool hasModel = false, hasVendor = false;
-    const QString modelText = collectFactText(entity,
-        {"model", "hardware/model", "mmc/name", "ID_MODEL", "org.freedesktop.UDisks2.Drive/Model"}, modelSources, hasModel);
-    const QString vendorText = collectFactText(entity,
-        {"hardware/vendor", "ID_VENDOR", "org.freedesktop.UDisks2.Drive/Vendor"}, vendorSources, hasVendor);
-    const QString unavailable = tr("Unavailable");
-    if (hasModel || hasVendor) {
-        QString combined;
-        const bool modelOk = hasModel && !modelText.isEmpty() && modelText != unavailable;
-        const bool vendorOk = hasVendor && !vendorText.isEmpty() && vendorText != unavailable
-            && !vendorText.startsWith(tr("Conflicting metadata:"));
-        if (modelOk && vendorOk && !modelText.contains(vendorText, Qt::CaseInsensitive))
-            combined = vendorText + QStringLiteral(" · ") + modelText;
-        else if (modelOk)
-            combined = modelText;
-        else if (vendorOk)
-            combined = vendorText;
-        else
-            combined = hasModel ? modelText : vendorText;
-        QStringList allSources = modelSources;
-        for (const QString &s : vendorSources) if (!allSources.contains(s)) allSources.append(s);
-        idFields.append({tr("Model"), combined, allSources.join('\n')});
+    const auto model = collectFact(entity,
+        {"model", "hardware/model", "mmc/name", "ID_MODEL", "org.freedesktop.UDisks2.Drive/Model"});
+    const auto vendor = collectFact(entity,
+        {"hardware/vendor", "ID_VENDOR", "org.freedesktop.UDisks2.Drive/Vendor"});
+    if (vendor.values.size() > 1) {
+        if (model.found) idFields.append({tr("Model"), model.text, model.sources.join('\n')});
+        idFields.append({tr("Vendor"), vendor.text, vendor.sources.join('\n')});
+    } else if (model.found || vendor.found) {
+        QString combined = model.found ? model.text : vendor.text;
+        if (!vendor.values.isEmpty()) {
+            if (model.values.isEmpty()) combined = vendor.text;
+            else if (!model.text.contains(vendor.text, Qt::CaseInsensitive))
+                combined = vendor.text + QStringLiteral(" · ") + model.text;
+        }
+        QStringList sources = model.sources;
+        for (const QString &source : vendor.sources) if (!sources.contains(source)) sources.append(source);
+        idFields.append({tr("Model"), combined, sources.join('\n')});
     }
 
     QStringList mmcRevSources;

@@ -695,6 +695,26 @@ int main(int argc, char **argv)
         check(volumes == expected && drives == expected,
               "Volumes and health-drive choices share natural display-name ordering");
     }
+    {
+        StorageProperties identity;
+        identity.applicable = true;
+        identity.entities = {nativeBlock};
+        auto &fields = identity.entities.front().fields;
+        fields.append(sf("model", "Unavailable"));
+        fields.append(sf("hardware/vendor", "Acme"));
+        const auto single = storagePresentation(identity, nativeBlock.id);
+        check(storageGroupsText(single.overviewGroups).contains("Model: Acme · Unavailable"),
+              "A literal model name matching the placeholder is still available");
+        fields.append(sf("ID_VENDOR", "Other"));
+        const auto conflict = storagePresentation(identity, nativeBlock.id);
+        bool foundVendor = false;
+        for (const auto &group : conflict.overviewGroups)
+            for (const auto &field : group.fields)
+                if (field.label == "Vendor")
+                    foundVendor = field.value == "Conflicting metadata:\nAcme\nOther"
+                        && field.source == "fixture:hardware/vendor\nfixture:ID_VENDOR";
+        check(foundVendor, "Conflicting vendors retain both values and sources alongside the model");
+    }
     auto presented = storagePresentation(storage, nativeBlock.id);
     check(presented.volumes.size() == 1 && presented.volumes.front().name == "/dev/sda — data",
           "An exact native/service block mapping produces one recognizable volume");
