@@ -1,4 +1,6 @@
 #include "measurement.h"
+#include <cerrno>
+#include <utility>
 
 namespace Measurement {
 bool isOmissibleOptional(const Attribute &raw)
@@ -7,42 +9,41 @@ bool isOmissibleOptional(const Attribute &raw)
         || raw.state == ReadState::Unsupported || raw.state == ReadState::NotApplicable;
 }
 
+static bool shouldDisplay(const Definition &def, const Attribute &raw)
+{
+    return def.presence == Presence::Required || !isOmissibleOptional(raw);
+}
+
+Reading::Reading(Definition def, Attribute attribute, QString origin)
+    : definition(def), raw(std::move(attribute)), source(std::move(origin)),
+      parsed_(decimal(raw))
+{
+}
+
 bool Reading::visible() const
 {
-    return definition.presence == Presence::Required || !isOmissibleOptional(raw);
+    return shouldDisplay(definition, raw);
+}
+
+bool Reading::unavailableZero() const
+{
+    return definition.zero == Zero::Unavailable && parsed_ == 0;
 }
 
 std::optional<qint64> Reading::value() const
 {
-    auto n = decimal<qint64>(raw, definition.range.minimum, definition.range.maximum);
-    if (!n || (definition.zero == Zero::Unavailable && *n == 0)) return {};
-    if (definition.unit == Unit::Percent && (*n < 0 || *n > 100)) return {};
+    if (!parsed_ || unavailableZero()) return {};
+    const auto n = *parsed_;
+    if (n < definition.range.minimum || n > definition.range.maximum) return {};
+    if (definition.unit == Unit::Percent && (n < 0 || n > 100)) return {};
     return n;
 }
 
-QString formatDecimal(qint64 rawValue, double divisor, int maxDecimals,
-                      const QString &unit, const QLocale &locale)
+Reading lookup(Definition def, const QHash<QString, Attribute> &values, const QString &path)
 {
-    QString formatted;
-    if (rawValue == 0) {
-        formatted = locale.toString(0);
-    } else if (divisor == 1.0 || maxDecimals <= 0) {
-        formatted = locale.toString(rawValue);
-    } else {
-        formatted = locale.toString(static_cast<double>(rawValue) / divisor, 'f', maxDecimals);
-        const QString dec = locale.decimalPoint();
-        const QString zero = locale.zeroDigit();
-        if (!dec.isEmpty() && !zero.isEmpty() && formatted.contains(dec)) {
-            while (formatted.endsWith(zero))
-                formatted.chop(zero.size());
-            if (formatted.endsWith(dec))
-                formatted.chop(dec.size());
-            if (formatted == locale.negativeSign() + zero)
-                formatted = zero;
-        }
-    }
-    if (unit.isEmpty()) return formatted;
-    if (unit == QLatin1String("%")) return formatted + unit;
-    return formatted + QLatin1Char(' ') + unit;
+    const QString key = QString::fromLatin1(def.key);
+    auto raw = values.value(key, {ReadState::Unavailable, {}, ENOENT});
+    auto source = shouldDisplay(def, raw) ? path + '/' + key : QString();
+    return {def, std::move(raw), std::move(source)};
 }
 }

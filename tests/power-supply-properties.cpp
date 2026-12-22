@@ -70,27 +70,32 @@ int main(int argc, char **argv)
         check(!decimal(available(QString::fromLatin1("1\0x", 3)))
                   && !decimal<qint64>(available("6"), -5, 5), "Embedded NUL and explicit range");
 
-        Reading r{{"capacity", "Charge", Unit::Percent}, available("100"), "/test/capacity"};
-        check(r.value() == 100 && DeviceReport::measurementText(r, c) == "100%", "Upper percentage limit");
-        r.raw = available("101");
-        check(!r.value() && DeviceReport::measurementText(r, c).contains("101"), "Out-of-range raw value");
-        r.raw = available("-1");
-        check(!r.value(), "Negative percentage");
-        r.raw = available("0");
-        check(r.value() == 0 && DeviceReport::measurementText(r, c) == "0%", "Real zero");
-        r.definition.zero = Zero::Unavailable;
-        check(!r.value() && DeviceReport::measurementText(r, c) == "Unavailable (reported value: 0)",
+        auto percent = PowerFields::capacity;
+        const auto charge = [&](const char *value) {
+            return Reading{percent, available(value), "/test/capacity"};
+        };
+        check(charge("100").value() == 100 && DeviceReport::measurementText(charge("100"), c) == "100%",
+              "Upper percentage limit");
+        check(!charge("101").value() && DeviceReport::measurementText(charge("101"), c).contains("101"),
+              "Out-of-range raw value");
+        check(!charge("-1").value(), "Negative percentage");
+        const auto zero = charge("0");
+        percent.zero = Zero::Unavailable;
+        check(zero.value() == 0 && DeviceReport::measurementText(zero, c) == "0%", "Real zero");
+        check(!charge("0").value() && DeviceReport::measurementText(charge("0"), c) == "Unavailable (reported value: 0)",
               "Sentinel zero cannot enter calculations");
-        r.raw = available("");
-        check(!r.value() && DeviceReport::measurementText(r, c).contains("(empty)"), "Empty success");
-        r.raw = failure(ENOENT);
-        check(!r.visible() && !r.value(), "Missing optional attribute");
-        r.definition.presence = Presence::Required;
-        check(r.visible() && DeviceReport::measurementText(r, c) == "Unavailable", "Required missing field");
-        r.definition.presence = Presence::Optional;
+        check(!charge("").value() && DeviceReport::measurementText(charge(""), c).contains("(empty)"), "Empty success");
+        const auto missing = lookup(percent, {}, "/test");
+        check(!missing.visible() && !missing.value() && missing.source.isEmpty() && missing.raw.error == ENOENT,
+              "Missing optional attribute retains errno without constructing a path");
+        percent.presence = Presence::Required;
+        const auto required = lookup(percent, {}, "/test");
+        check(required.visible() && DeviceReport::measurementText(required, c) == "Unavailable"
+                  && required.source == "/test/capacity", "Required missing field");
+        percent.presence = Presence::Optional;
         for (int error : {EACCES, ENODEV, EIO, ENODATA, EOVERFLOW}) {
-            r.raw = failure(error);
-            check(r.visible() && !r.value() && r.raw.error == error
+            const auto r = lookup(percent, {{"capacity", failure(error)}}, "/test");
+            check(r.visible() && !r.value() && r.raw.error == error && r.source == "/test/capacity"
                       && DeviceReport::measurementText(r, c) == propertyReadValue(r.raw),
                   "Optional read failures preserve state and errno");
         }
@@ -164,21 +169,19 @@ int main(int argc, char **argv)
                   == QStringLiteral("Inhibit charge (supported: Auto, Inhibit charge)"),
               "Non-default active charge behaviour formatted cleanly");
 
-        const QLocale cLocale = QLocale::c();
-        check(Measurement::formatDecimal(20000000, 1000000.0, 3, QStringLiteral("V"), cLocale) == QStringLiteral("20 V"),
-              "Trailing fractional zeros stripped for exact integer voltage");
-        check(Measurement::formatDecimal(15400000, 1000000.0, 3, QStringLiteral("V"), cLocale) == QStringLiteral("15.4 V"),
-              "Trailing fractional zeros stripped while keeping significant decimal");
-        check(Measurement::formatDecimal(16372000, 1000000.0, 3, QStringLiteral("V"), cLocale) == QStringLiteral("16.372 V"),
-              "Millivolt precision preserved when non-zero");
-        check(Measurement::formatDecimal(0, 1000000.0, 3, QStringLiteral("W"), cLocale) == QStringLiteral("0 W"),
-              "Zero formats as 0 W without trailing zeros");
-        check(Measurement::formatDecimal(-1, 1000000.0, 3, QStringLiteral("A"), cLocale) == QStringLiteral("0 A"),
-              "Tiny negative rounding to zero does not produce -0 A");
-        check(Measurement::formatDecimal(-1250000, 1000000.0, 3, QStringLiteral("A"), cLocale) == QStringLiteral("-1.25 A"),
-              "Signed negative current preserved");
-        check(Measurement::formatDecimal(80, 1.0, 0, QStringLiteral("%"), cLocale) == QStringLiteral("80%"),
-              "Percentage has no space before %");
+        const auto display = [](Measurement::Definition def, const char *raw) {
+            return DeviceReport::measurementText({def, PropertyRead::available(raw), {}}, QLocale::c());
+        };
+        using namespace PowerFields;
+        check(display(voltage, "20000000") == "20 V", "Exact integer voltage");
+        check(display(voltage, "15400000") == "15.4 V", "Trim fractional zeros");
+        check(display(voltage, "16372000") == "16.372 V", "Preserve millivolts");
+        check(display(power, "0") == "0 W", "Zero watts");
+        check(display(current, "-1") == "0 A", "Avoid negative zero");
+        check(display(current, "-1250000") == "-1.25 A", "Signed current");
+        check(display(maxCurrent, "-1250000") == "Malformed reported value: -1250000",
+              "Current limits do not inherit signed live readings");
+        check(display(capacity, "80") == "80%", "Percentage spacing");
     }
 
     // 3. Synthetic sysfs collection: AC Mains adapter.
@@ -379,6 +382,19 @@ int main(int argc, char **argv)
             const auto *pair = lookupField(fallback, "Capacity", "Full / Design");
             check(pair && pair->source.startsWith(root + "/charge_full\n" + root + "/charge_full_design\n"),
                   "Charge-only source order and explanatory hint");
+
+            unusual.values.remove("charge_full_design");
+            unusual.values["manufacturer"] = PropertyRead::failure(EACCES);
+            unusual.values["model_name"] = available("Model X");
+            const auto partial = DeviceReport::powerTab(unusual, d, QLocale::c()).document;
+            const auto *single = lookupField(partial, "Capacity", "Full / Design");
+            check(single && single->value == "Full: Permission denied"
+                      && single->source.startsWith(root + "/charge_full\n")
+                      && !single->source.contains("charge_full_design"),
+                  "A missing counterpart contributes no tooltip path");
+            check(findField(partial, "Battery information", "Manufacturer") == "Permission denied"
+                      && findField(partial, "Battery information", "Model") == "Model X",
+                  "A valid model does not hide a manufacturer read failure");
 
             auto custom = props;
             custom.values.insert("charge_type", {ReadState::Available, "Unknown", 0});

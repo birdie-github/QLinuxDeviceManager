@@ -3,13 +3,41 @@
 #include <QCoreApplication>
 
 namespace DeviceReport {
+namespace {
+QString formatDecimal(qint64 rawValue, double divisor, int maxDecimals,
+                      const QString &unit, const QLocale &locale)
+{
+    QString formatted;
+    if (rawValue == 0) {
+        formatted = locale.toString(0);
+    } else if (divisor == 1.0 || maxDecimals <= 0) {
+        formatted = locale.toString(rawValue);
+    } else {
+        formatted = locale.toString(static_cast<double>(rawValue) / divisor, 'f', maxDecimals);
+        const QString dec = locale.decimalPoint();
+        const QString zero = locale.zeroDigit();
+        if (!dec.isEmpty() && !zero.isEmpty() && formatted.contains(dec)) {
+            while (formatted.endsWith(zero))
+                formatted.chop(zero.size());
+            if (formatted.endsWith(dec))
+                formatted.chop(dec.size());
+            if (formatted == locale.negativeSign() + zero)
+                formatted = zero;
+        }
+    }
+    if (unit.isEmpty()) return formatted;
+    if (unit == QLatin1String("%")) return formatted + unit;
+    return formatted + QLatin1Char(' ') + unit;
+}
+}
+
 QString measurementText(const Measurement::Reading &reading, const QLocale &locale, UnitSuffix suffix)
 {
     using namespace Measurement;
     if (reading.raw.state != ReadState::Available) return propertyReadValue(reading.raw);
     const auto n = reading.value();
     if (!n) {
-        if (reading.definition.zero == Zero::Unavailable && decimal(reading.raw) == 0)
+        if (reading.unavailableZero())
             return QCoreApplication::translate("PropertiesDialog", "Unavailable (reported value: 0)");
         return QCoreApplication::translate("PropertiesDialog", "Malformed reported value: %1")
             .arg(reading.raw.value.isEmpty() ? QCoreApplication::translate("PropertiesDialog", "(empty)")

@@ -1,8 +1,6 @@
 #pragma once
 
 #include "device.h"
-#include <QLocale>
-#include <cerrno>
 #include <limits>
 #include <optional>
 #include <type_traits>
@@ -54,22 +52,22 @@ struct Definition {
 
 bool isOmissibleOptional(const Attribute &raw);
 
+// Keep the parsed quantity and its original evidence together.
 struct Reading {
-    Definition definition;
-    Attribute raw;
-    QString source;
+    Reading(Definition def, Attribute attribute, QString origin);
+
+    const Definition definition;
+    const Attribute raw;
+    const QString source;
 
     bool visible() const;
+    bool unavailableZero() const;
     std::optional<qint64> value() const;
+
+private:
+    const std::optional<qint64> parsed_;
 };
 
 // Resolve a flat sysfs snapshot without probing again.
-inline Reading lookup(Definition def, const QHash<QString, Attribute> &values, const QString &path)
-{
-    const QString key = QString::fromLatin1(def.key);
-    return {def, values.value(key, {ReadState::Unavailable, {}, ENOENT}), path + '/' + key};
-}
-
-QString formatDecimal(qint64 raw, double divisor, int precision, const QString &suffix,
-                      const QLocale &locale);
+Reading lookup(Definition def, const QHash<QString, Attribute> &values, const QString &path);
 }

@@ -2,6 +2,7 @@
 
 #include "document.h"
 #include "measurement.h"
+#include <QLocale>
 
 namespace DeviceReport {
 enum class UnitSuffix { Include, Omit };

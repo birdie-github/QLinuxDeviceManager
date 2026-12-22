@@ -237,6 +237,10 @@ devices/powerfields.h. The report calls
 then `DeviceReport::addMeasurement(section, t, locale);`. Lookup assumes flat
 sysfs keys, treating an absent map entry as missing (ENOENT). Supply an explicit
 Reading as above for other sources. Keep key and caption literals alive.
+A Reading owns immutable evidence and parses once on construction. Construct
+another Reading for a new sample or policy. Lookup leaves the source empty
+for omitted fields, so a partial pair names only the displayed contributors.
+Required missing fields and visible failures retain their paths.
 
 - `t.raw` retains the Attribute including errno. `t.value()` returns an optional
   qint64 in original units. Check before arithmetic. `decimal<quint64>(attr)`
@@ -248,6 +252,7 @@ Reading as above for other sources. Keep key and caption literals alive.
   temperature, power or current, or Range{low, high} in raw units. Percent
   additionally requires 0–100. Zero::Valid is the default. Zero::Unavailable
   displays the reported zero and excludes it from calculations.
+  Use unavailableZero() to distinguish this case from malformed input.
 - Presence::Optional skips only ENOENT with Unavailable, Unsupported and
   NotApplicable. Presence::Required displays these too. Call visible() before
   creating an otherwise empty group. Both show denied, removed, malformed and
@@ -259,7 +264,9 @@ Reading as above for other sources. Keep key and caption literals alive.
   for display only. For the first endpoint of a range use
   `DeviceReport::measurementText(low, locale, DeviceReport::UnitSuffix::Omit)`
   to keep the same precision without repeating the unit. The default is Include.
-  Keep token tables separate (section 8). Verify captions
+  Use measurementText for display. Divisors, precision and suffix placement
+  are private to the report formatter. Keep token tables separate (section 8).
+  Verify captions
   and labels under PropertiesDialog with lupdate on both headers and sources.
 
 
@@ -271,6 +278,29 @@ Reading as above for other sources. Keep key and caption literals alive.
 | devices/powersupplyproperties.h | `formatUsbPowerType(raw)` and `formatChargeBehaviour(raw)` interpret selections. |
 | devices/reports/power.cpp · local | PowerBuilder::addVoltage combines typed values. addCapacityRows computes retention from matching positive raw readings. |
 | devices/reports/accel.cpp and network.cpp · local | Preserve MHz and Mbps respectively, e.g. `tr("%1 MHz").arg(locale.toString(curFreq))`. A zero clock can mean idle. No general frequency converter exists here. |
+
+### Where the power pattern fits
+
+Use a Definition for one signed integer with a fixed scale and a
+PropertiesDialog caption. Flat lookup assumes that the map key is also the
+file name. When only the numeric conversion matches, use decimal directly.
+For example, these are migration candidates, not changes to the collectors.
+
+- In devices/reports/accel.cpp, parse each candidate with
+  `Measurement::decimal<quint64>(attr)`. Try freq/current before npu_current_freq
+  and use the selected key in data.sources. A successful zero means idle
+  and must stop fallback. Keep the MHz range, ioctl fallback, vendor clocks
+  and node identity checks local. OptionalSysfs deliberately drops failures,
+  so a missing key here cannot establish ENOENT.
+- In devices/storage/topology.cpp, check the read state first, then use
+  `Measurement::decimal<quint64>(capacity, 0, std::numeric_limits<quint64>::max() / 512)`
+  before multiplying by 512. Preserve raw read failures and the existing
+  EOVERFLOW mapping for invalid available data. Retain the sector source,
+  Storage translation context, byte projection and separate copy policy.
+  Never narrow these unsigned quantities to fit a Reading.
+
+Both paths currently use Qt unsigned conversion. Check acceptance of signs
+and whitespace against fixtures before switching to the stricter parser.
 
 ## 11. Sources and tooltips
 

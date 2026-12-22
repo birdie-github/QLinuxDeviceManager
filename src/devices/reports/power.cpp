@@ -489,13 +489,11 @@ private:
             identity.field(Text::tr("Manufacturer / Model"),
                          QStringLiteral("%1 · %2").arg(mfg.value.trimmed(), model.value.trimmed()),
                          combineSources({source(P::manufacturer), source(P::model)}));
-        } else if (hasMfgVal) {
-            identity.field(Text::tr("Manufacturer"), mfg.value.trimmed(), source(P::manufacturer));
-        } else if (hasModelVal) {
-            identity.field(Text::tr("Model"), model.value.trimmed(), source(P::model));
-        } else if (mfgErr || modelErr) {
-            if (mfgErr) identity.field(Text::tr("Manufacturer"), readValue(mfg), source(P::manufacturer));
-            if (modelErr) identity.field(Text::tr("Model"), readValue(model), source(P::model));
+        } else {
+            if (hasMfgVal || mfgErr)
+                identity.field(Text::tr("Manufacturer"), readValue(mfg).trimmed(), source(P::manufacturer));
+            if (hasModelVal || modelErr)
+                identity.field(Text::tr("Model"), readValue(model).trimmed(), source(P::model));
         }
 
         if (battery_) {
