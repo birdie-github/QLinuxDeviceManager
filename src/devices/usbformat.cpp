@@ -129,42 +129,34 @@ constexpr TokenLabel kPdoKindLabels[] = {
     {"battery", QT_TRANSLATE_NOOP("PropertiesDialog", "Battery")},
 };
 
-uint pdoPeakPowerMw(const UsbTypeCPdo &pdo)
+struct PdoSummary {
+    quint64 powerMw;
+    QString text;
+};
+
+PdoSummary summarizePdo(const UsbTypeCPdo &pdo)
 {
-    if (pdo.maxPowerMw > 0) return pdo.maxPowerMw;
-    const uint mv = pdo.voltageMv > 0 ? pdo.voltageMv : pdo.maxVoltageMv;
-    return static_cast<uint>((static_cast<quint64>(mv) * pdo.maxCurrentMa) / 1000ULL);
+    const uint mv = pdo.voltageMv ? pdo.voltageMv : pdo.maxVoltageMv;
+    const quint64 powerMw = pdo.maxPowerMw ? pdo.maxPowerMw
+        : static_cast<quint64>(mv) * pdo.maxCurrentMa / 1000;
+    QString text;
+    if (pdo.minVoltageMv && pdo.maxVoltageMv && pdo.minVoltageMv != pdo.maxVoltageMv) {
+        text = QStringLiteral("%1–%2 V").arg(formatCleanDecimal(pdo.minVoltageMv / 1000.0),
+                                           formatCleanDecimal(pdo.maxVoltageMv / 1000.0));
+    } else if (mv) {
+        text = formatCleanDecimal(mv / 1000.0) + QStringLiteral(" V");
+    }
+    if (!text.isEmpty() && pdo.maxCurrentMa)
+        text += QStringLiteral(" / %1 A").arg(formatCleanDecimal(pdo.maxCurrentMa / 1000.0));
+    if (powerMw) {
+        const QString watts = formatCleanDecimal(powerMw / 1000.0, 1) + QStringLiteral(" W");
+        text = text.isEmpty() ? watts : QStringLiteral("%1 (%2)").arg(text, watts);
+    }
+    return {powerMw, text.isEmpty() ? pdo.name : text};
 }
 
-QString formatPdoSummary(const UsbTypeCPdo &pdo)
+QString formatPdoLine(const QString &direction, const UsbTypeCPdo &pdo, const QString &summary)
 {
-    const uint powerMw = pdoPeakPowerMw(pdo);
-    const QString watts = powerMw > 0 ? formatCleanDecimal(powerMw / 1000.0, 1) + QLatin1String(" W") : QString();
-    if (pdo.minVoltageMv > 0 && pdo.maxVoltageMv > 0 && pdo.minVoltageMv != pdo.maxVoltageMv) {
-        const QString range = QStringLiteral("%1–%2 V")
-            .arg(formatCleanDecimal(pdo.minVoltageMv / 1000.0, 2),
-                 formatCleanDecimal(pdo.maxVoltageMv / 1000.0, 2));
-        if (pdo.maxCurrentMa > 0) {
-            const QString amps = formatCleanDecimal(pdo.maxCurrentMa / 1000.0, 2) + QLatin1String(" A");
-            return watts.isEmpty() ? QStringLiteral("%1 / %2").arg(range, amps)
-                                   : QStringLiteral("%1 / %2 (%3)").arg(range, amps, watts);
-        }
-        return watts.isEmpty() ? range : QStringLiteral("%1 (%2)").arg(range, watts);
-    }
-    const uint mv = pdo.voltageMv > 0 ? pdo.voltageMv : pdo.maxVoltageMv;
-    if (mv > 0 && pdo.maxCurrentMa > 0) {
-        const QString volts = formatCleanDecimal(mv / 1000.0, 2) + QLatin1String(" V");
-        const QString amps = formatCleanDecimal(pdo.maxCurrentMa / 1000.0, 2) + QLatin1String(" A");
-        return watts.isEmpty() ? QStringLiteral("%1 / %2").arg(volts, amps)
-                               : QStringLiteral("%1 / %2 (%3)").arg(volts, amps, watts);
-    }
-    if (!watts.isEmpty()) return watts;
-    return pdo.name;
-}
-
-QString formatPdoLine(const QString &direction, const UsbTypeCPdo &pdo)
-{
-    const QString summary = formatPdoSummary(pdo);
     const QString kind = usbLabel(kPdoKindLabels, pdo.kind);
     return kind.isEmpty()
         ? tr("%1 PDO %2: %3").arg(direction).arg(pdo.position).arg(summary)
@@ -351,18 +343,13 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
                     ? tr("Supported")
                     : tr("USB PD %1").arg(tc.partnerPdRevision));
                 const auto appendPeak = [&](const QVector<UsbTypeCPdo> &pdos, const QString &dirLabel) {
-                    if (pdos.isEmpty()) return;
-                    const UsbTypeCPdo *best = &pdos.first();
-                    uint bestPower = pdoPeakPowerMw(*best);
-                    for (const UsbTypeCPdo &pdo : pdos) {
-                        const uint p = pdoPeakPowerMw(pdo);
-                        if (p > bestPower) {
-                            bestPower = p;
-                            best = &pdo;
-                        }
-                        sources.append(formatPdoLine(dirLabel, pdo));
+                    PdoSummary peak{};
+                    for (const auto &pdo : pdos) {
+                        const auto summary = summarizePdo(pdo);
+                        sources.append(formatPdoLine(dirLabel, pdo, summary.text));
+                        if (summary.powerMw > peak.powerMw) peak = summary;
                     }
-                    parts.append(tr("%1 up to %2").arg(dirLabel, formatPdoSummary(*best)));
+                    if (peak.powerMw) parts.append(tr("%1 up to %2").arg(dirLabel, peak.text));
                 };
                 appendPeak(tc.partnerSourcePdos, tr("Source"));
                 appendPeak(tc.partnerSinkPdos, tr("Sink"));

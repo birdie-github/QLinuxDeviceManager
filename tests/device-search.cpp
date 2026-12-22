@@ -1307,6 +1307,21 @@ int main(int argc, char **argv)
               && tcTooltips.contains("Supported data roles: host, device")
               && tcTooltips.contains(tcPort.path + "/power_role") && tcTooltips.contains(tcPort.path + "/data_role"),
               "Both USB-C roles retain supported options and source paths");
+        auto profiles = tcData;
+        profiles.typec.partnerSourcePdos = {{"1:fixed_supply", "fixed_supply", 1, 5000, 0, 0, 0, 0}};
+        profiles.typec.partnerSinkPdos = {
+            {"1:battery", "battery", 1, 0, 5000, 15000, 0, 45000},
+            {"2:programmable_supply", "programmable_supply", 2, 0, 3300, 11000, 3000, 0}
+        };
+        QStringList profileSources;
+        const auto profileText = usbReportText(profiles, {}, {}, tcPort.path, &profileSources);
+        const auto profileTips = profileSources.join('\n');
+        check(!profileText.contains("Source up to") && profileTips.contains("Source PDO 1: 5 V [Fixed]"),
+              "Voltage-only profiles remain visible without implying a peak power");
+        check(profileText.contains("Sink up to 5–15 V (45 W)")
+              && profileTips.contains("Sink PDO 2: 3.3–11 V / 3 A (33 W) [PPS]"),
+              "Reported battery power and calculated PPS power compete within the sink list");
+
         auto unknownFlags = tcData;
         unknownFlags.typec.powerRole = "source";
         unknownFlags.typec.dataRole = "host";
