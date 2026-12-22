@@ -46,7 +46,7 @@ void link(StorageProperties &result, const QString &from, const QString &to, con
 void collectNvmeControllerAttrs(StorageEntity &entity, const QString &ctrlDir);
 void collectSataLinkAttrs(StorageEntity &entity, const QString &scsiDir);
 void collectOpticalAttrs(StorageEntity &entity, const QString &path, const QString &devName,
-                         const Attribute &devNumber, udev_device *raw, bool allowDeviceOpen);
+                         const Attribute &devNumber, udev_device *raw, CollectionPurpose purpose);
 
 // Native topology & entity collectors (topology.cpp)
 bool collectNativeTopology(const Device &device, StorageProperties &result, QSet<QString> &wanted,
@@ -54,7 +54,7 @@ bool collectNativeTopology(const Device &device, StorageProperties &result, QSet
 QString nativeIdentity(const QString &path);
 Attribute collectMountPoints(StorageProperties &result, QMap<QString, QStringList> &mountPoints);
 StorageEntity collectNativeEntity(udev *context, const QString &path, const Attribute &mounts,
-                                  const QMap<QString, QStringList> &mountPoints, bool probeOptical);
+                                  const QMap<QString, QStringList> &mountPoints, CollectionPurpose purpose);
 
 #ifdef QLDM_HAVE_DBUS
 // UDisks2 service mapping (udisks.cpp)

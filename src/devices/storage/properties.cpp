@@ -72,7 +72,7 @@ void link(StorageProperties &result, const QString &from, const QString &to, con
 }
 } // namespace StorageInternal
 
-StorageProperties collectStorageProperties(const Device &device, bool cachedService)
+StorageProperties collectStorageProperties(const Device &device, CollectionPurpose purpose)
 {
     using namespace StorageInternal;
 
@@ -96,7 +96,7 @@ StorageProperties collectStorageProperties(const Device &device, bool cachedServ
     for (const QString &path : selected) {
         if (QThread::currentThread()->isInterruptionRequested())
             return result;
-        result.entities.append(collectNativeEntity(context.get(), path, mounts, mountPoints, cachedService));
+        result.entities.append(collectNativeEntity(context.get(), path, mounts, mountPoints, purpose));
     }
     for (const StorageLink &edge : nativeLinks)
         if (wanted.contains(edge.from) && wanted.contains(edge.to))
@@ -115,10 +115,9 @@ StorageProperties collectStorageProperties(const Device &device, bool cachedServ
                      QT_TRANSLATE_NOOP("Storage", "Controller namespace / partition"), "sysfs ancestry");
     }
 #ifdef QLDM_HAVE_DBUS
-    if (cachedService && !QThread::currentThread()->isInterruptionRequested())
+    if (purpose == CollectionPurpose::Properties && !QThread::currentThread()->isInterruptionRequested())
         addService(result, wanted, device.path);
 #else
-    Q_UNUSED(cachedService);
     field(result.notes, "service", QT_TRANSLATE_NOOP("Storage", "UDisks2 metadata"),
           {ReadState::Unsupported, {}, 0}, "QtDBus not enabled in this build");
 #endif

@@ -45,6 +45,42 @@ int main(int argc, char **argv)
         if (!ok) { std::fprintf(stderr, "%s\n", message); ++failures; }
     };
     {
+        QTemporaryDir fixture;
+        check(fixture.isValid(), "Create network fixture");
+        if (fixture.isValid()) {
+            // Longer than IFNAMSIZ so both paths stop before socket access.
+            Device device;
+            device.category = "network";
+            device.path = fixture.path();
+            const QString name = "fixture-interface-0";
+            const QString base = "net/" + name;
+            check(QDir(device.path).mkpath(base), "Create interface directory");
+            const auto writeAttribute = [&](const QString &key, const QByteArray &value) {
+                QFile file(fixture.filePath(base + '/' + key));
+                check(file.open(QIODevice::WriteOnly) && file.write(value) == value.size(),
+                      "Write network fixture attribute");
+            };
+            writeAttribute("ifindex", "42");
+            writeAttribute("type", "1");
+            writeAttribute("mtu", "1500");
+            const int fd = open(QFile::encodeName(device.path).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+            for (auto purpose : {CollectionPurpose::DeepSearch, CollectionPurpose::Properties}) {
+                QVector<NetworkProperties> interfaces;
+                const auto status = collectNetworkInterfaces(fd, device, purpose, interfaces);
+                check(status.state == ReadState::Available && interfaces.size() == 1
+                      && interfaces.first().name == name && interfaces.first().mtu.value == "1500"
+                      && interfaces.first().addressState.error == EINVAL,
+                      "Both purposes discover child interfaces and retain basic data and errors");
+                check(interfaces.size() == 1 && interfaces.first().ethernet.applicable
+                      == (purpose == CollectionPurpose::Properties),
+                      "Only explicit properties attempt Ethernet details");
+                check(collectDeviceProperties(device, purpose).state == ReadState::Removed,
+                      "Both purposes reject a stale incarnation before hardware queries");
+            }
+            if (fd >= 0) close(fd);
+        }
+    }
+    {
         check(bluetoothControllerName("hci0") && bluetoothControllerName("hci12")
               && !bluetoothControllerName("hci0:256") && !bluetoothControllerName("hci"),
               "Only local HCI controllers qualify for the Bluetooth tab");

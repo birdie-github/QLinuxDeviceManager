@@ -147,7 +147,7 @@ void DeepSearchWorker::run()
             document = cached->document;
             unavailable = cached->unavailable;
         } else {
-            const DeviceProperties properties = collectDeviceProperties(record.device, false);
+            const DeviceProperties properties = collectDeviceProperties(record.device, CollectionPurpose::DeepSearch);
             if (isInterruptionRequested()) return;
             unavailable = properties.state != ReadState::Available || !properties.resources.issues.isEmpty();
             for (const Attribute &value : properties.values)

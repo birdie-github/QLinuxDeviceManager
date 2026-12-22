@@ -1,5 +1,6 @@
 #pragma once
 
+#include "collectionpurpose.h"
 #include "device.h"
 #include <QStringList>
 
@@ -41,9 +42,8 @@ struct StorageProperties {
     QVector<StorageField> notes;
 };
 
-// Worker only. cachedService=false is used by deep search to avoid repeated
-// service snapshots; it still searches native metadata and storage relations.
-StorageProperties collectStorageProperties(const Device &device, bool cachedService);
+// Both purposes include native topology. Only Properties may open optical nodes or query UDisks2.
+StorageProperties collectStorageProperties(const Device &device, CollectionPurpose purpose);
 
 // Edge-case storage helpers (MMC/SD/eMMC and optical drives).
 struct OpticalDriveInfo {

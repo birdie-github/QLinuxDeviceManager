@@ -1,8 +1,7 @@
 # Collector and receiver API
 
-This guide describes the implementation at ad9b8b3. The [migration plan](TASKS.md)
-contains proposals. Collection purposes, a typed unit declaration API and a
-registration catalogue are **not** available at this baseline.
+This guide tracks the current implementation. The [migration plan](TASKS.md)
+contains proposals. Typed unit declarations and a registration catalogue remain proposals.
 
 See [architecture](architecture.md) for refresh and identity, [implementation](implementation.md)
 for protocol limits and builds, [Bluetooth](bluetooth.md) for controller details
@@ -15,7 +14,7 @@ and [TUI](TUI.md) for the experimental frontend.
    model calls `reconcile(next, previous, generation)` from `devices/device.h`.
    A path can be reused. Carry the generation through asynchronous requests.
    `connectionParents(devices)` projects ancestry without changing inventory.
-2. PropertiesReader calls `collectDeviceProperties(device)`. Its common reader
+2. PropertiesReader calls `collectDeviceProperties(device, CollectionPurpose::Properties)`. Its common reader
    validates the instance and lends a directory descriptor to a callback.
    Family collectors return owned data in DeviceProperties. EFI instead uses
    readEfiSnapshot and checks instanceValidated before accepting bytes.
@@ -87,7 +86,7 @@ optional.read({{"control"}}, "power");
 - devices/systemproperties.h · `parseCpuList(text, cpus)` validates CPU
   ranges into a QSet of integers. `parseCpuInstructionSets(cpuinfo)` returns
   an Attribute. Feed these captured text, never translated labels.
-- devices/deviceproperties.cpp · local networkProperties handles direct net
+- devices/networkproperties.h · collectNetworkInterfaces handles direct net
   devices and related interfaces. networkInterface validates nonzero ifindex,
   reads type and checks phy80211 and wireless before Ethernet-specific queries.
   Type 1 alone does not distinguish Ethernet from Wi-Fi.
@@ -220,9 +219,27 @@ Check QThread interruption between queries and during long loops. Return
 owned snapshots, never borrowed descriptors or widgets. Preserve request IDs.
 DeepSearchWorker owns a bounded cache keyed by path with generation checks,
 cleared on revision changes. Cache search documents, not live device handles.
-Search passes false to collectDeviceProperties. It keeps common reads, resources,
-native storage and basic networking while skipping expensive family calls
-and UDisks2 service enrichment. Keep cached SMART distinct from fresh probes.
+
+### Collection purposes
+
+Pass an explicit value from devices/collectionpurpose.h to the worker API in
+devices/deviceproperties.h. Inventory and system information have independent
+entry points (section 1). The TUI uses the common reader directly.
+
+- `collectDeviceProperties(device, CollectionPurpose::DeepSearch)` collects
+  common data, resources, native storage topology, mounts and metadata, plus
+  interface discovery, addresses and the existing permanent MAC lookup for
+  type 1. EFI uses its separate validated snapshot for both purposes.
+- `CollectionPurpose::Properties` also permits PCIe, USB, power, camera,
+  DRM monitor and desktop display queries, Bluetooth, audio, input, accelerator
+  and GPU collection. Only this path requests Ethernet or Wi-Fi details.
+  Keep additional expensive calls below the early return in the callback.
+- Forward purpose unchanged to collectNetworkInterfaces (fresh output vector,
+  separate discovery status) and collectStorageProperties in devices/storageproperties.h.
+  Only Properties allows verified optical node opens and UDisks2 enrichment
+  with QtDBus. SMART reads use cached service data without requesting updates
+  or tests. Without QtDBus both paths retain the unsupported service note.
+  Storage rechecks related identities after enrichment.
 
 ## 13. Synthetic fixtures
 
@@ -244,7 +261,7 @@ Check fixture source lists even when a feature is disabled in the GUI build.
   Type selects present versus online. An absent battery skips readings while
   an offline supply can still report limits. The collector rechecks state.
   The builder chooses energy or charge evidence and groups formatted values.
-- [Network dispatch](../src/devices/deviceproperties.cpp) feeds the
+- [Network dispatch](../src/devices/networkproperties.cpp) feeds the
   [network report](../src/devices/reports/network.cpp) and the separate
   [search projection](../src/devices/devicesearch.cpp). Compare a net device
   with a parent exposing several interfaces.
@@ -259,7 +276,7 @@ Check fixture source lists even when a feature is disabled in the GUI build.
 Do not add a bespoke widget for an ordinary field, duplicate a mapping in
 search, or equate applicability with successful acquisition. Avoid retaining
 references into growing Qt vectors. Do not reuse a path alone as identity,
-treat the storage flag as narrowly scoped or parse already localized text.
+default to expensive collection or parse already localized text.
 
 ## 16. Review checklist
 

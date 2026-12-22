@@ -159,7 +159,7 @@ Attribute collectMountPoints(StorageProperties &result, QMap<QString, QStringLis
 }
 
 StorageEntity collectNativeEntity(udev *context, const QString &path, const Attribute &mounts,
-                                  const QMap<QString, QStringList> &mountPoints, bool probeOptical)
+                                  const QMap<QString, QStringList> &mountPoints, CollectionPurpose purpose)
 {
     StorageEntity entity;
     entity.id = path;
@@ -297,7 +297,7 @@ StorageEntity collectNativeEntity(udev *context, const QString &path, const Attr
     if (!partition) {
         const char *devNode = raw ? udev_device_get_property_value(raw.get(), "DEVNAME") : nullptr;
         collectOpticalAttrs(entity, path, devNode ? QString::fromUtf8(devNode) : QString(),
-                            number, raw.get(), probeOptical);
+                            number, raw.get(), purpose);
     }
     const QStringList points = mountPoints.value(number.value);
     Attribute mountState;

@@ -1,4 +1,8 @@
 #include "networkproperties.h"
+#include "directoryscan.h"
+#include "propertyreadhelpers.h"
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <QByteArray>
 #include <QStringList>
 #include <QThread>
@@ -66,7 +70,7 @@ Attribute permanentAddress(const QByteArray &name)
 }
 }
 
-NetworkProperties collectNetworkProperties(const QString &name, unsigned int index, bool ethernet)
+static NetworkProperties interfaceAddresses(const QString &name, unsigned int index, bool ethernet)
 {
     NetworkProperties result;
     const QByteArray encoded = name.toUtf8();
@@ -149,4 +153,92 @@ QString formatNetworkAddressWithPrefix(const NetworkAddress &address)
         }
     }
     return address.address + '/' + QString::number(prefix);
+}
+
+namespace {
+NetworkProperties networkInterface(int fd, const QString &path, const QString &name, CollectionPurpose purpose)
+{
+    const Attribute index = PropertyRead::readText(fd, "ifindex");
+    const Attribute type = PropertyRead::readText(fd, "type");
+    bool valid = false;
+    const unsigned int number = index.value.toUInt(&valid);
+    NetworkProperties result;
+    if (index.state == ReadState::Available && valid && number)
+        result = interfaceAddresses(name, number, type.state == ReadState::Available && type.value == "1");
+    else result.addressState = result.permanentAddress = index.state == ReadState::Available ? PropertyRead::failure(EINVAL) : index;
+    result.name = name;
+    result.path = path;
+    result.linkType = type;
+    if (type.state != ReadState::Available) result.permanentAddress = type;
+    PropertyRead::readFields(fd, {{"address", result.currentAddress}, {"addr_assign_type", result.assignmentType},
+                    {"mtu", result.mtu}});
+    if (purpose == CollectionPurpose::Properties && type.state == ReadState::Available && type.value == "1") {
+        // ARPHRD_ETHER describes MAC framing and includes Wi-Fi. Check both
+        // kernel wireless markers before issuing Ethernet-only ethtool queries.
+        bool wireless = false;
+        int scopeError = 0;
+        for (const char *marker : {"phy80211", "wireless"}) {
+            struct stat entry {};
+            if (fstatat(fd, marker, &entry, AT_SYMLINK_NOFOLLOW) == 0) wireless = true;
+            else if (errno != ENOENT) scopeError = errno;
+        }
+        if (wireless && index.state == ReadState::Available && valid && number
+            && !QThread::currentThread()->isInterruptionRequested()) {
+            result.wireless = collectWirelessProperties(name, number, path);
+        } else if (!wireless && scopeError) {
+            result.ethernet.scope = PropertyRead::failure(scopeError);
+            result.ethernet.source = path + "/phy80211; " + path + "/wireless";
+        } else if (!wireless && index.state == ReadState::Available && valid && number
+            && !QThread::currentThread()->isInterruptionRequested()) {
+            result.ethernet = collectEthernetProperties(name, number, path);
+        }
+    }
+    const Attribute afterIndex = PropertyRead::readText(fd, "ifindex");
+    const bool indexChanged = index.state == ReadState::Available
+        && (afterIndex.state != ReadState::Available || afterIndex.value != index.value);
+    if (indexChanged || result.addressState.state == ReadState::Removed || result.permanentAddress.state == ReadState::Removed
+        || result.ethernet.scope.state == ReadState::Removed) {
+        result.addresses.clear();
+        const Attribute error = indexChanged
+            ? (afterIndex.state != ReadState::Available ? afterIndex : PropertyRead::failure(EAGAIN)) : PropertyRead::failure(ENODEV);
+        result.addressState = result.permanentAddress = result.currentAddress
+            = result.assignmentType = result.mtu = error;
+        if (result.ethernet.applicable || result.ethernet.scope.state != ReadState::NotApplicable)
+            result.ethernet.invalidate(error);
+        if (result.wireless.applicable) result.wireless.invalidate(error);
+    }
+    return result;
+}
+} // namespace
+
+Attribute collectNetworkInterfaces(int fd, const Device &device, CollectionPurpose purpose,
+                                   QVector<NetworkProperties> &interfaces)
+{
+    if (device.subsystem == "net") {
+        interfaces.append(networkInterface(fd, device.path, device.sysname, purpose));
+        return PropertyRead::available(QString());
+    }
+    if (device.category != "network") return {};
+    // A single net interface is represented by its PCI function in the device
+    // tree. Read only that function's direct net directory, never ancestor ports.
+    PropertyRead::Descriptor directory(openat(fd, "net", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    if (directory.fd < 0) return PropertyRead::failure(errno);
+    const QString path = device.path + "/net";
+    const DirectoryNames entries = boundedDirectoryNames(path, 256);
+    if (entries.error) return PropertyRead::failure(entries.error);
+    for (const QString &name : entries.names) {
+        if (QThread::currentThread()->isInterruptionRequested()) break;
+        const QByteArray encoded = name.toUtf8();
+        PropertyRead::Descriptor interface(openat(directory.fd, encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+        if (interface.fd < 0) {
+            const Attribute error = PropertyRead::failure(errno);
+            NetworkProperties unavailable;
+            unavailable.name = name;
+            unavailable.path = path + '/' + name;
+            unavailable.addressState = unavailable.permanentAddress = unavailable.currentAddress
+                = unavailable.assignmentType = unavailable.linkType = unavailable.mtu = error;
+            interfaces.append(unavailable);
+        } else interfaces.append(networkInterface(interface.fd, path + '/' + name, name, purpose));
+    }
+    return PropertyRead::available(QString());
 }

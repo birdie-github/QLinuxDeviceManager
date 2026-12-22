@@ -84,7 +84,7 @@ void collectSataLinkAttrs(StorageEntity &entity, const QString &scsiDir)
 }
 
 void collectOpticalAttrs(StorageEntity &entity, const QString &path, const QString &devName,
-                         const Attribute &devNumber, udev_device *raw, bool allowDeviceOpen)
+                         const Attribute &devNumber, udev_device *raw, CollectionPurpose purpose)
 {
     const QString sysname = QFileInfo(path).fileName();
     static const QRegularExpression srRe(QStringLiteral("^sr[0-9]+$"));
@@ -100,7 +100,7 @@ void collectOpticalAttrs(StorageEntity &entity, const QString &path, const QStri
 
     // Issue read-only CDROM_GET_CAPABILITY on the verified /dev/srN node.
     // O_NONBLOCK ensures empty trays never block or fail with ENOMEDIUM.
-    if (allowDeviceOpen && devName.startsWith(QLatin1String("/dev/"))
+    if (purpose == CollectionPurpose::Properties && devName.startsWith(QLatin1String("/dev/"))
         && devNumber.state == ReadState::Available) {
         const QStringList nums = devNumber.value.split(QLatin1Char(':'));
         bool majOk = false, minOk = false;

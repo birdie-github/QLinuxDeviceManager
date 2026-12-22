@@ -1,5 +1,6 @@
 #pragma once
 
+#include "collectionpurpose.h"
 #include "device.h"
 #include "ethernetproperties.h"
 #include "wirelessproperties.h"
@@ -26,4 +27,6 @@ struct NetworkProperties {
 };
 
 QString formatNetworkAddressWithPrefix(const NetworkAddress &address);
-NetworkProperties collectNetworkProperties(const QString &name, unsigned int index, bool ethernet);
+// Append to a fresh list using the borrowed device fd. Return discovery status.
+Attribute collectNetworkInterfaces(int fd, const Device &device, CollectionPurpose purpose,
+                                   QVector<NetworkProperties> &interfaces);

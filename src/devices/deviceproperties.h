@@ -1,5 +1,6 @@
 #pragma once
 
+#include "collectionpurpose.h"
 #include "commonproperties.h"
 #include "usbproperties.h"
 #include "deviceresources.h"
@@ -41,7 +42,7 @@ struct DeviceProperties : CommonProperties {
 };
 
 // Worker-thread collector shared by Properties and deep search. No GUI objects.
-DeviceProperties collectDeviceProperties(const Device &device, bool cachedStorageService = true);
+DeviceProperties collectDeviceProperties(const Device &device, CollectionPurpose purpose);
 
 // One window-owned worker, shared by successive dialogs. Requests serialize.
 class PropertiesReader final : public QThread {
