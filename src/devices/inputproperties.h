@@ -46,30 +46,31 @@ InputProperties collectInputProperties(int fd, const Device &device);
 
 // Pure parsing and decoding helpers for Linux input sysfs bitmasks and IDs.
 // Kernel prints bitmaps as space-separated hex unsigned-long words, MSB word first.
+inline constexpr int inputWordBits = static_cast<int>(sizeof(unsigned long) * 8);
 bool parseInputBitmask(const QString &raw, QVector<quint64> &words,
-                       int bitsPerWord = static_cast<int>(sizeof(unsigned long) * 8));
+                       int bitsPerWord = inputWordBits);
 bool inputBitSet(const QVector<quint64> &words, int bit,
-                 int bitsPerWord = static_cast<int>(sizeof(unsigned long) * 8));
+                 int bitsPerWord = inputWordBits);
 int inputBitCount(const QVector<quint64> &words);
 
 QString inputBusTypeName(unsigned int busType);
 QStringList inputPropertyNames(const QVector<quint64> &words,
-                               int bitsPerWord = static_cast<int>(sizeof(unsigned long) * 8));
+                               int bitsPerWord = inputWordBits);
 QStringList inputEventTypeNames(const QVector<quint64> &words,
-                                int bitsPerWord = static_cast<int>(sizeof(unsigned long) * 8));
+                                int bitsPerWord = inputWordBits);
 InputKeyCapabilities decodeInputKeyCapabilities(const QVector<quint64> &words,
-                                                int bitsPerWord = static_cast<int>(sizeof(unsigned long) * 8));
+                                                int bitsPerWord = inputWordBits);
 QStringList inputRelAxisNames(const QVector<quint64> &words,
-                              int bitsPerWord = static_cast<int>(sizeof(unsigned long) * 8));
+                              int bitsPerWord = inputWordBits);
 InputAbsCapabilities decodeInputAbsCapabilities(const QVector<quint64> &words,
-                                                int bitsPerWord = static_cast<int>(sizeof(unsigned long) * 8));
+                                                int bitsPerWord = inputWordBits);
 QStringList inputLedNames(const QVector<quint64> &words,
-                          int bitsPerWord = static_cast<int>(sizeof(unsigned long) * 8));
+                          int bitsPerWord = inputWordBits);
 QStringList inputSwitchNames(const QVector<quint64> &words,
-                             int bitsPerWord = static_cast<int>(sizeof(unsigned long) * 8));
+                             int bitsPerWord = inputWordBits);
 QStringList inputForceFeedbackNames(const QVector<quint64> &words,
-                                    int bitsPerWord = static_cast<int>(sizeof(unsigned long) * 8));
+                                    int bitsPerWord = inputWordBits);
 QStringList inputSoundNames(const QVector<quint64> &words,
-                            int bitsPerWord = static_cast<int>(sizeof(unsigned long) * 8));
+                            int bitsPerWord = inputWordBits);
 QStringList inputMiscNames(const QVector<quint64> &words,
-                           int bitsPerWord = static_cast<int>(sizeof(unsigned long) * 8));
+                           int bitsPerWord = inputWordBits);

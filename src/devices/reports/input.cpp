@@ -84,42 +84,29 @@ Document input(const DeviceProperties &snapshot)
     }
 
     auto *caps = doc.group(tr("Capabilities"));
-    int capRows = 0;
-    const auto addCapField = [&](const QString &caption, const QString &text, const QString &source) {
-        caps->field(caption, text, source);
-        ++capRows;
-    };
-
-    const auto parseCap = [&](const Attribute &attr, QVector<quint64> &words) -> bool {
+    QVector<quint64> words;
+    const auto parseCap = [&](const Attribute &attr) {
         return attr.state == ReadState::Available && parseInputBitmask(attr.value, words);
     };
-
-    QVector<quint64> words;
-    if (parseCap(data.properties, words)) {
-        const QStringList propNames = inputPropertyNames(words);
-        if (!propNames.isEmpty()) {
-            addCapField(tr("Device properties"), propNames.join(QStringLiteral(" · ")),
-                        data.sources.value(QStringLiteral("properties")));
-        }
-    }
-
-    const Attribute evAttr = data.capabilities.value(QStringLiteral("ev"));
-    if (parseCap(evAttr, words)) {
-        const QStringList evNames = inputEventTypeNames(words);
-        if (!evNames.isEmpty()) {
-            addCapField(tr("Event types"), evNames.join(QStringLiteral(" · ")),
-                        data.sources.value(QStringLiteral("cap/ev")));
-        }
-    }
+    const auto addNames = [&](const QString &key, const QString &caption, auto decode,
+                              const QString &separator = QStringLiteral(" · ")) {
+        const bool properties = key == "properties";
+        if (!parseCap(properties ? data.properties : data.capabilities.value(key))) return;
+        const auto names = decode(words, inputWordBits);
+        if (!names.isEmpty())
+            caps->field(caption, names.join(separator), data.sources.value(properties ? key : "cap/" + key));
+    };
+    addNames("properties", tr("Device properties"), inputPropertyNames);
+    addNames("ev", tr("Event types"), inputEventTypeNames);
 
     const Attribute keyAttr = data.capabilities.value(QStringLiteral("key"));
-    if (parseCap(keyAttr, words)) {
+    if (parseCap(keyAttr)) {
         const InputKeyCapabilities keys = decodeInputKeyCapabilities(words);
         const QString keySource = data.sources.value(QStringLiteral("cap/key"));
         bool emittedKeyInfo = false;
 
         if (keys.hasAlphaKeys) {
-            addCapField(tr("Keys"),
+            caps->field(tr("Keys"),
                         tr("%1 keys (standard keyboard layout)").arg(locale.toString(keys.keyboardKeys)),
                         keySource);
             emittedKeyInfo = true;
@@ -128,10 +115,10 @@ Document input(const DeviceProperties &snapshot)
             if (keys.unnamedKeyboardKeys > 0) {
                 text += tr(" (+%1 other)").arg(locale.toString(keys.unnamedKeyboardKeys));
             }
-            addCapField(tr("Keys"), text, keySource);
+            caps->field(tr("Keys"), text, keySource);
             emittedKeyInfo = true;
         } else if (keys.keyboardKeys > 0) {
-            addCapField(tr("Keys"), tr("%1 keys").arg(locale.toString(keys.keyboardKeys)), keySource);
+            caps->field(tr("Keys"), tr("%1 keys").arg(locale.toString(keys.keyboardKeys)), keySource);
             emittedKeyInfo = true;
         }
 
@@ -155,82 +142,37 @@ Document input(const DeviceProperties &snapshot)
 
         if (!buttonParts.isEmpty()) {
             const bool hasGestures = !keys.touchGestures.isEmpty() || keys.maxFingers > 0;
-            addCapField(hasGestures ? tr("Buttons & gestures") : tr("Buttons"),
+            caps->field(hasGestures ? tr("Buttons & gestures") : tr("Buttons"),
                         buttonParts.join(QStringLiteral(" · ")), keySource);
             emittedKeyInfo = true;
         }
 
         if (!emittedKeyInfo && keys.totalKeys > 0) {
-            addCapField(tr("Keys / Buttons"),
+            caps->field(tr("Keys / Buttons"),
                         tr("%1 supported codes").arg(locale.toString(keys.totalKeys)), keySource);
         }
     }
 
-    const Attribute relAttr = data.capabilities.value(QStringLiteral("rel"));
-    if (parseCap(relAttr, words)) {
-        const QStringList relNames = inputRelAxisNames(words);
-        if (!relNames.isEmpty()) {
-            addCapField(tr("Relative axes"), relNames.join(QStringLiteral(", ")),
-                        data.sources.value(QStringLiteral("cap/rel")));
-        }
-    }
+    addNames("rel", tr("Relative axes"), inputRelAxisNames, QStringLiteral(", "));
 
     const Attribute absAttr = data.capabilities.value(QStringLiteral("abs"));
-    if (parseCap(absAttr, words)) {
+    if (parseCap(absAttr)) {
         const InputAbsCapabilities abs = decodeInputAbsCapabilities(words);
         const QString absSource = data.sources.value(QStringLiteral("cap/abs"));
         if (!abs.axes.isEmpty())
-            addCapField(tr("Absolute axes"), abs.axes.join(QStringLiteral(", ")), absSource);
+            caps->field(tr("Absolute axes"), abs.axes.join(QStringLiteral(", ")), absSource);
         if (!abs.multiTouchAxes.isEmpty())
-            addCapField(tr("Multi-touch axes"), abs.multiTouchAxes.join(QStringLiteral(", ")), absSource);
+            caps->field(tr("Multi-touch axes"), abs.multiTouchAxes.join(QStringLiteral(", ")), absSource);
     }
 
-    const Attribute ledAttr = data.capabilities.value(QStringLiteral("led"));
-    if (parseCap(ledAttr, words)) {
-        const QStringList ledNames = inputLedNames(words);
-        if (!ledNames.isEmpty()) {
-            addCapField(tr("LEDs"), ledNames.join(QStringLiteral(" · ")),
-                        data.sources.value(QStringLiteral("cap/led")));
-        }
-    }
+    addNames("led", tr("LEDs"), inputLedNames);
+    addNames("sw", tr("Switches"), inputSwitchNames);
+    addNames("ff", tr("Force feedback"), inputForceFeedbackNames);
+    addNames("snd", tr("Sound"), inputSoundNames);
+    addNames("msc", tr("Miscellaneous"), inputMiscNames);
 
-    const Attribute swAttr = data.capabilities.value(QStringLiteral("sw"));
-    if (parseCap(swAttr, words)) {
-        const QStringList swNames = inputSwitchNames(words);
-        if (!swNames.isEmpty()) {
-            addCapField(tr("Switches"), swNames.join(QStringLiteral(" · ")),
-                        data.sources.value(QStringLiteral("cap/sw")));
-        }
-    }
-
-    const Attribute ffAttr = data.capabilities.value(QStringLiteral("ff"));
-    if (parseCap(ffAttr, words)) {
-        const QStringList ffNames = inputForceFeedbackNames(words);
-        if (!ffNames.isEmpty()) {
-            addCapField(tr("Force feedback"), ffNames.join(QStringLiteral(" · ")),
-                        data.sources.value(QStringLiteral("cap/ff")));
-        }
-    }
-
-    const Attribute sndAttr = data.capabilities.value(QStringLiteral("snd"));
-    if (parseCap(sndAttr, words)) {
-        const QStringList sndNames = inputSoundNames(words);
-        if (!sndNames.isEmpty()) {
-            addCapField(tr("Sound"), sndNames.join(QStringLiteral(" · ")),
-                        data.sources.value(QStringLiteral("cap/snd")));
-        }
-    }
-
-    const Attribute mscAttr = data.capabilities.value(QStringLiteral("msc"));
-    if (parseCap(mscAttr, words)) {
-        const QStringList mscNames = inputMiscNames(words);
-        if (!mscNames.isEmpty()) {
-            addCapField(tr("Miscellaneous"), mscNames.join(QStringLiteral(" · ")),
-                        data.sources.value(QStringLiteral("cap/msc")));
-        }
-    }
-
-    if (capRows == 0) {
+    if (caps->items.isEmpty()) {
+        const auto evAttr = data.capabilities.value(QStringLiteral("ev"));
         caps->field(tr("Status"),
               evAttr.state == ReadState::Available ? tr("No advertised capabilities") : propertyReadValue(evAttr),
               data.sources.value(QStringLiteral("cap/ev")));

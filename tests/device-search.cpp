@@ -91,6 +91,18 @@ int main(int argc, char **argv)
               "PCIe distinguishes invalid syntax from unknown maximum width");
     }
     {
+        DeviceProperties snapshot;
+        snapshot.input.applicable = true;
+        snapshot.input.capabilities["led"] = {ReadState::Available, "3"};
+        snapshot.input.capabilities["snd"] = {ReadState::Available, "2"};
+        snapshot.input.sources["cap/led"] = "led-path";
+        const auto doc = DeviceReport::input(snapshot);
+        const auto &items = doc.sections.back().items;
+        check(items.size() == 2 && std::get<DeviceReport::Field>(items.first()).source == "led-path"
+              && doc.text().contains("LEDs: Num Lock · Caps Lock") && doc.text().contains("Sound: Bell"),
+              "Input capability names retain ordering, separator and source");
+    }
+    {
         using DeviceReport::Placement;
         DeviceProperties s;
         auto &d = s.device;
