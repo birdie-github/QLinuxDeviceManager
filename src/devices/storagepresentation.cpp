@@ -404,21 +404,24 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
     QStringList idParts, idTip, idSources;
     const QString nsid = overview.value(QStringLiteral("nsid"), idSources);
     if (!nsid.isEmpty()) idParts.append(tr("NSID %1").arg(nsid));
-    const QString wwid = overview.value(QStringLiteral("wwid"), idSources);
-    const QString eui = overview.value(QStringLiteral("eui"), idSources);
-    const QString nguid = overview.value(QStringLiteral("nguid"), idSources);
-    const QString wwn = overview.value(QStringLiteral("org.freedesktop.UDisks2.Drive/WWN"), idSources);
-    const QString scsiWwid = overview.value(QStringLiteral("scsi/wwid"), idSources);
+    // Priority follows declaration order. Retain all sources, even for duplicate IDs.
+    static constexpr struct { const char *key; const char *label; } identifiers[] = {
+        {"wwid", QT_TRANSLATE_NOOP("Storage", "WWID: %1")},
+        {"eui", QT_TRANSLATE_NOOP("Storage", "EUI-64: %1")},
+        {"nguid", QT_TRANSLATE_NOOP("Storage", "NGUID: %1")},
+        {"org.freedesktop.UDisks2.Drive/WWN", QT_TRANSLATE_NOOP("Storage", "WWN: %1")},
+        {"scsi/wwid", QT_TRANSLATE_NOOP("Storage", "SCSI WWID: %1")},
+    };
+    QStringList seenIds;
+    for (const auto &identifier : identifiers) {
+        const QString value = overview.value(QLatin1String(identifier.key), idSources);
+        if (value.isEmpty() || seenIds.contains(value)) continue;
+        if (seenIds.isEmpty()) idParts.append(value);
+        else idTip.append(tr(identifier.label).arg(value));
+        seenIds.append(value);
+    }
     const QString subsysNqn = overview.value(QStringLiteral("nvme/subsysnqn"), idSources);
-    const QString primaryId = !wwid.isEmpty() ? wwid
-        : !eui.isEmpty() ? eui
-        : !nguid.isEmpty() ? nguid
-        : !wwn.isEmpty() ? wwn : scsiWwid;
-    if (!primaryId.isEmpty()) idParts.append(primaryId);
-    if (!subsysNqn.isEmpty()) idTip.append(tr("Subsystem NQN: %1").arg(subsysNqn));
-    if (!eui.isEmpty() && eui != primaryId) idTip.append(tr("EUI-64: %1").arg(eui));
-    if (!nguid.isEmpty() && nguid != primaryId) idTip.append(tr("NGUID: %1").arg(nguid));
-    if (!wwn.isEmpty() && wwn != primaryId) idTip.append(tr("WWN: %1").arg(wwn));
+    if (!subsysNqn.isEmpty()) idTip.prepend(tr("Subsystem NQN: %1").arg(subsysNqn));
     if (!idParts.isEmpty() || !subsysNqn.isEmpty()) {
         const QString displayId = !idParts.isEmpty() ? idParts.join(QStringLiteral(" · ")) : subsysNqn;
         idFields.append({tr("Identifiers"), displayId, idSources.join('\n'), idTip.join('\n')});

@@ -904,6 +904,22 @@ int main(int argc, char **argv)
                     identifierSources = field.source == "fixture:nsid\nfixture:eui";
         check(identifierSources, "Duplicate IDs keep only the first available value's source in lookup order");
 
+        {
+            auto multipleIds = nvmeProp;
+            auto &fields = multipleIds.entities.front().fields;
+            fields.append(sf("wwid", "primary"));
+            fields.append(sf("nguid", "002538b123456789"));
+            fields.append(sf("scsi/wwid", "alternate"));
+            const auto ids = storagePresentation(multipleIds, nvmeBlock.id);
+            bool checkedIds = false;
+            for (const auto &group : ids.overviewGroups)
+                for (const auto &field : group.fields)
+                    if (field.label == "Identifiers")
+                        checkedIds = field.value == "NSID 1 · primary"
+                            && field.tooltip == "EUI-64: 002538b123456789\nSCSI WWID: alternate"
+                            && field.source == "fixture:nsid\nfixture:wwid\nfixture:eui\nfixture:nguid\nfixture:scsi/wwid";
+            check(checkedIds, "Identifier priority and unique alternate values preserve all source paths");
+        }
         const auto nvmeWithSpeed = [&](const QString &speed) {
             auto snapshot = nvmeProp;
             for (auto &field : snapshot.entities.front().fields)
