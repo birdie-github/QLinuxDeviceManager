@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "sysfsselection.h"
 #include "cpumetadata.h"
 #include "secureboot.h"
 
@@ -19,34 +20,12 @@
 #endif
 
 namespace SystemInternal {
-Attribute available(const QString &value)
-{
-    return {ReadState::Available, value, 0};
-}
-
-Attribute failed(int error)
-{
-    return {error == EACCES || error == EPERM ? ReadState::PermissionDenied
-        : error == ENOENT ? ReadState::Unavailable : ReadState::Error, {}, error};
-}
-
 Attribute readSystemBytes(const QString &path, int limit, QByteArray &bytes)
 {
-    if (QThread::currentThread()->isInterruptionRequested()) return failed(ECANCELED);
-    const int fd = open(path.toUtf8().constData(), O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return failed(errno);
-    int error = 0;
-    while (bytes.size() <= limit) {
-        char buffer[4096];
-        const ssize_t n = read(fd, buffer, qMin<int>(sizeof(buffer), limit + 1 - bytes.size()));
-        if (n < 0) { if (errno == EINTR) continue; error = errno; break; }
-        if (!n) break;
-        bytes.append(buffer, static_cast<int>(n));
-        if (QThread::currentThread()->isInterruptionRequested()) { error = ECANCELED; break; }
-    }
-    close(fd);
-    if (error) return failed(error);
-    if (bytes.size() > limit) return failed(EOVERFLOW);
+    if (QThread::currentThread()->isInterruptionRequested()) return systemFailure(ECANCELED);
+    PropertyRead::Descriptor file(open(path.toUtf8().constData(), O_RDONLY | O_CLOEXEC));
+    if (file.fd < 0) return systemFailure(errno);
+    if (const int error = PropertyRead::readBounded(file.fd, limit, bytes)) return systemFailure(error);
     return available({});
 }
 
@@ -78,18 +57,13 @@ bool unsignedDecimal(const QString &text, qulonglong &value)
 
 QString parseBracketedToken(const QString &text, QStringList *allTokens)
 {
-    QString active;
-    if (allTokens) allTokens->clear();
-    for (const QString &raw : text.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts)) {
-        if (raw.size() >= 3 && raw.startsWith(QLatin1Char('[')) && raw.endsWith(QLatin1Char(']'))) {
-            const QString token = raw.mid(1, raw.size() - 2);
-            if (active.isEmpty()) active = token;
-            if (allTokens && !allTokens->contains(token)) allTokens->append(token);
-        } else {
-            if (allTokens && !allTokens->contains(raw)) allTokens->append(raw);
-        }
+    const auto selection = SysfsSelection::parseTokens(
+        text.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts), SysfsSelection::Marker::First);
+    if (allTokens) {
+        *allTokens = selection.supported;
+        allTokens->removeDuplicates();
     }
-    return active;
+    return selection.active;
 }
 
 QString decodeChassisType(int code)
@@ -146,14 +120,14 @@ Attribute parseOsName(const QString &text)
         const QChar quote = value.isEmpty() ? QChar() : value.front();
         const bool quoted = quote == '\'' || quote == '"';
         if (quoted) {
-            if (value.size() < 2 || value.back() != quote) return failed(EINVAL);
+            if (value.size() < 2 || value.back() != quote) return systemFailure(EINVAL);
             value = value.mid(1, value.size() - 2);
         }
         for (int i = 0; i < value.size(); ++i) {
             const QChar c = value.at(i);
-            if (quoted && c == quote) return failed(EINVAL);
+            if (quoted && c == quote) return systemFailure(EINVAL);
             if (c == '\\' && quote != '\'') {
-                if (++i >= value.size()) return failed(EINVAL);
+                if (++i >= value.size()) return systemFailure(EINVAL);
                 const QChar next = value.at(i);
                 if (quote == '"' && next != '"' && next != '\\' && next != '$' && next != '`') decoded += '\\';
                 decoded += next;
@@ -169,41 +143,39 @@ SystemProperties collectSystemProperties()
     using namespace SystemInternal;
 
     SystemProperties result;
-    const auto put = [&](const QString &key, const Attribute &value, const QString &source) {
-        result.values.insert(key, value); result.sources.insert(key, source);
-    };
+    using PropertyRead::put;
     const QString hostname = QSysInfo::machineHostName();
-    put("hostname", hostname.isEmpty() ? Attribute() : available(hostname), "gethostname");
+    put(result, "hostname", hostname.isEmpty() ? Attribute() : available(hostname), "gethostname");
     QString osPath = "/etc/os-release";
     Attribute os = readText(osPath, 65536);
     if (os.error == ENOENT) { osPath = "/usr/lib/os-release"; os = readText(osPath, 65536); }
-    put("os", os.state == ReadState::Available ? parseOsName(os.value) : os, osPath + ": PRETTY_NAME");
+    put(result, "os", os.state == ReadState::Available ? parseOsName(os.value) : os, osPath + ": PRETTY_NAME");
     struct utsname kernel {};
     if (uname(&kernel) == 0) {
-        put("architecture", available(QString::fromLocal8Bit(kernel.machine)), "uname.machine (kernel architecture)");
-        put("kernel", available(QString::fromLocal8Bit(kernel.sysname) + ' ' + QString::fromLocal8Bit(kernel.release)), "uname.sysname, release");
-        put("build", available(QString::fromLocal8Bit(kernel.version)), "uname.version");
+        put(result, "architecture", available(QString::fromLocal8Bit(kernel.machine)), "uname.machine (kernel architecture)");
+        put(result, "kernel", available(QString::fromLocal8Bit(kernel.sysname) + ' ' + QString::fromLocal8Bit(kernel.release)), "uname.sysname, release");
+        put(result, "build", available(QString::fromLocal8Bit(kernel.version)), "uname.version");
     } else {
-        const Attribute error = failed(errno);
-        for (const char *key : {"architecture", "kernel", "build"}) put(QLatin1String(key), error, "uname");
+        const Attribute error = systemFailure(errno);
+        for (const char *key : {"architecture", "kernel", "build"}) put(result, QLatin1String(key), error, "uname");
     }
     const Attribute cpu = readCpuInfo();
     QStringList models = parseCpuModels(cpu.value).values();
     models.removeDuplicates(); models.sort(Qt::CaseInsensitive);
-    put("cpu", cpu.state == ReadState::Available ? models.isEmpty() ? Attribute() : available(models.join('\n')) : cpu, "/proc/cpuinfo: per-processor model fields");
-    put("instruction_sets", cpu.state == ReadState::Available ? parseCpuInstructionSets(cpu.value) : cpu,
+    put(result, "cpu", cpu.state == ReadState::Available ? models.isEmpty() ? Attribute() : available(models.join('\n')) : cpu, "/proc/cpuinfo: per-processor model fields");
+    put(result, "instruction_sets", cpu.state == ReadState::Available ? parseCpuInstructionSets(cpu.value) : cpu,
         "/proc/cpuinfo: per-processor flags, Features or isa; kernel-exposed instruction sets and CPU features");
     const auto identity = cpu.state == ReadState::Available ? parseCpuIdentity(cpu.value) : QHash<QString, Attribute>();
     for (const auto &field : cpuIdentityFields) {
         const QString key = QLatin1String(field.key);
-        put(key, cpu.state == ReadState::Available ? identity.value(key) : cpu,
+        put(result, key, cpu.state == ReadState::Available ? identity.value(key) : cpu,
             QStringLiteral("/proc/cpuinfo: per-processor %1").arg(QLatin1String(field.procName)));
     }
     if (cpu.state == ReadState::Available) {
         const auto extra = parseCpuExtraInfo(cpu.value);
-        if (extra.contains("cpu_vendor")) put("cpu_vendor", extra.value("cpu_vendor"), "/proc/cpuinfo: vendor_id");
-        if (extra.contains("cpu_address_sizes")) put("cpu_address_sizes", extra.value("cpu_address_sizes"), "/proc/cpuinfo: address sizes");
-        if (extra.contains("cpu_clflush")) put("cpu_clflush", extra.value("cpu_clflush"), "/proc/cpuinfo: clflush size");
+        if (extra.contains("cpu_vendor")) put(result, "cpu_vendor", extra.value("cpu_vendor"), "/proc/cpuinfo: vendor_id");
+        if (extra.contains("cpu_address_sizes")) put(result, "cpu_address_sizes", extra.value("cpu_address_sizes"), "/proc/cpuinfo: address sizes");
+        if (extra.contains("cpu_clflush")) put(result, "cpu_clflush", extra.value("cpu_clflush"), "/proc/cpuinfo: clflush size");
     }
     gpuResizableBar(result);
     result.sources["gpu_rebar"] = "/sys/bus/pci/devices: display-controller class, resourceN_resize supported-size bitmaps, resource allocation metadata; BIOS setting is not exposed";
@@ -225,16 +197,16 @@ SystemProperties collectSystemProperties()
         const qulonglong kib = parts.value(0).toULongLong(&ok);
         total = ok && kib && parts.size() == 2 && parts.at(1) == "kB"
             && kib <= std::numeric_limits<qulonglong>::max() / 1024
-            ? available(QString::number(kib * 1024)) : failed(EINVAL);
+            ? available(QString::number(kib * 1024)) : systemFailure(EINVAL);
         break;
     }
-    put("memory", total, "/proc/meminfo: MemTotal; usable physical RAM, not installed DIMM capacity");
+    put(result, "memory", total, "/proc/meminfo: MemTotal; usable physical RAM, not installed DIMM capacity");
     const Attribute uptime = readText("/proc/uptime");
     bool valid = false;
     const double seconds = uptime.value.section(' ', 0, 0).toDouble(&valid);
-    put("uptime", uptime.state != ReadState::Available ? uptime
+    put(result, "uptime", uptime.state != ReadState::Available ? uptime
         : valid && std::isfinite(seconds) && seconds >= 0 && seconds < 1e12
-            ? available(QString::number(static_cast<qulonglong>(seconds))) : failed(EINVAL), "/proc/uptime");
+            ? available(QString::number(static_cast<qulonglong>(seconds))) : systemFailure(EINVAL), "/proc/uptime");
     for (const auto &field : {qMakePair("manufacturer", "sys_vendor"), qMakePair("model", "product_name"),
                              qMakePair("product_version", "product_version"), qMakePair("product_family", "product_family"),
                              qMakePair("product_sku", "product_sku"), qMakePair("chassis_type", "chassis_type"),
@@ -248,25 +220,25 @@ SystemProperties collectSystemProperties()
             && val.state == ReadState::Available && val.value == QLatin1String("255.255")) {
             val = Attribute {};
         }
-        put(QLatin1String(field.first), val, "/sys/class/dmi/id/" + QString::fromLatin1(field.second));
+        put(result, QLatin1String(field.first), val, "/sys/class/dmi/id/" + QString::fromLatin1(field.second));
     }
     const Attribute efiBits = readText(QStringLiteral("/sys/firmware/efi/fw_platform_size"), 32);
     if (efiBits.state == ReadState::Available && (efiBits.value == QLatin1String("64") || efiBits.value == QLatin1String("32")))
-        put(QStringLiteral("efi_bits"), efiBits, QStringLiteral("/sys/firmware/efi/fw_platform_size"));
+        put(result, QStringLiteral("efi_bits"), efiBits, QStringLiteral("/sys/firmware/efi/fw_platform_size"));
     const Attribute biosRom = collectBiosSmbiosRom();
     if (biosRom.state == ReadState::Available)
-        put(QStringLiteral("firmware_rom_bytes"), biosRom, QStringLiteral("/sys/firmware/dmi/entries/0-*/raw: SMBIOS Type 0 flash ROM size"));
+        put(result, QStringLiteral("firmware_rom_bytes"), biosRom, QStringLiteral("/sys/firmware/dmi/entries/0-*/raw: SMBIOS Type 0 flash ROM size"));
     collectPlatformCapabilities(result);
     result.expansionSlots = collectExpansionSlots();
     if (!QThread::currentThread()->isInterruptionRequested())
         result.dmi = collectSmbiosTable();
-    put("tpm_kernel", kernelTpmIdentity(), "/sys/class/tpm/tpm*/{tpm_version_major,pcr-*}: TPM devices and active PCR banks registered by Linux");
-    put("tpm_firmware", firmwareTpmIdentity(), "/sys/firmware/dmi/entries/43-*/raw: SMBIOS Type 43 vendor ID, specification version and description");
+    put(result, "tpm_kernel", kernelTpmIdentity(), "/sys/class/tpm/tpm*/{tpm_version_major,pcr-*}: TPM devices and active PCR banks registered by Linux");
+    put(result, "tpm_firmware", firmwareTpmIdentity(), "/sys/firmware/dmi/entries/43-*/raw: SMBIOS Type 43 vendor ID, specification version and description");
     struct stat efi {};
     const int status = stat("/sys/firmware/efi", &efi);
-    put("boot", status == 0 ? S_ISDIR(efi.st_mode) ? available("uefi") : failed(ENOTDIR) : errno == ENOENT ? available("not-exposed") : failed(errno), "/sys/firmware/efi directory presence");
+    put(result, "boot", status == 0 ? S_ISDIR(efi.st_mode) ? available("uefi") : systemFailure(ENOTDIR) : errno == ENOENT ? available("not-exposed") : systemFailure(errno), "/sys/firmware/efi directory presence");
     const SecureBootInformation secureBoot = collectSecureBootInformation();
-    put("secure_boot", secureBoot.state, secureBoot.stateSource);
+    put(result, "secure_boot", secureBoot.state, secureBoot.stateSource);
     result.mok = secureBoot.mok;
     result.sources["mok"] = secureBoot.mokSource;
     Attribute hypervisor = readText("/sys/hypervisor/type");
@@ -284,7 +256,7 @@ SystemProperties collectSystemProperties()
         }
     }
 #endif
-    put("virtualization", hypervisor, hypervisorSource);
+    put(result, "virtualization", hypervisor, hypervisorSource);
     return result;
 }
 

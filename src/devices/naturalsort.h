@@ -1,5 +1,6 @@
 #pragma once
-#include <QString>
+#include <QStringList>
+#include <algorithm>
 
 // Compare decimal runs by magnitude without integer conversion or locale-dependent
 // collation. Device names can contain several runs (e.g. nvme0n10p2).
@@ -31,4 +32,10 @@ inline int naturalCompare(const QString &a, const QString &b)
     }
     if (i == a.size() && j == b.size()) return 0;
     return i == a.size() ? -1 : 1;
+}
+
+inline void naturalSort(QStringList &names)
+{
+    std::sort(names.begin(), names.end(),
+              [](const QString &a, const QString &b) { return naturalCompare(a, b) < 0; });
 }

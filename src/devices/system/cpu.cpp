@@ -5,11 +5,8 @@
 #include <QStringList>
 #include <algorithm>
 #include <cerrno>
-#include <fcntl.h>
 #include <functional>
 #include <limits>
-#include <sys/stat.h>
-#include <unistd.h>
 #include <utility>
 
 namespace {
@@ -47,9 +44,9 @@ void cpuTopology(SystemProperties &result)
     const bool havePresent = present.state == ReadState::Available && parseCpuList(present.value, cpus);
     const bool haveOnline = online.state == ReadState::Available && parseCpuList(online.value, active);
     result.values["logical"] = havePresent ? available(QString::number(cpus.size()))
-        : present.state == ReadState::Available ? failed(EINVAL) : present;
+        : present.state == ReadState::Available ? systemFailure(EINVAL) : present;
     result.values["online"] = haveOnline ? available(QString::number(active.size()))
-        : online.state == ReadState::Available ? failed(EINVAL) : online;
+        : online.state == ReadState::Available ? systemFailure(EINVAL) : online;
     result.values["smt"] = readText(base + "/smt/control");
     result.sources["smt"] = base + "/smt/control";
     const QString pmuBase = "/sys/bus/event_source/devices/";
@@ -74,7 +71,7 @@ void cpuTopology(SystemProperties &result)
             qlonglong packageId, coreId, dieId;
             if (!number(package, packageId) || !number(core, coreId)) {
                 topologyError = package.state != ReadState::Available ? package
-                    : core.state != ReadState::Available ? core : failed(ENODATA);
+                    : core.state != ReadState::Available ? core : systemFailure(ENODATA);
                 topologyComplete = false;
                 break; // No apparently complete count from partial topology.
             }
@@ -93,7 +90,7 @@ void cpuTopology(SystemProperties &result)
                 qulonglong khz = 0;
                 if (maximum.state == ReadState::Available
                     && (!unsignedDecimal(maximum.value, khz) || khz == 0 || khz > 1000000000))
-                    maximum = failed(EINVAL);
+                    maximum = systemFailure(EINVAL);
                 const int kind = !haveKinds ? 0 : performance.contains(cpu) ? 1 : efficiency.contains(cpu) ? 2 : 0;
                 records.append({cpu, QString::number(packageId), coreIdentity, kind, maximum});
             }
@@ -106,7 +103,7 @@ void cpuTopology(SystemProperties &result)
 
     if (!haveOnline || !havePresent || !(active - cpus).isEmpty()) {
         result.values["caches"] = result.values["core_groups"] = result.values["cache_topology"] =
-            !haveOnline ? result.values.value("online") : !havePresent ? result.values.value("logical") : failed(EAGAIN);
+            !haveOnline ? result.values.value("online") : !havePresent ? result.values.value("logical") : systemFailure(EAGAIN);
         return;
     }
 
@@ -119,13 +116,8 @@ void cpuTopology(SystemProperties &result)
     bool complete = true;
     for (int cpu : active) {
         const QString path = base + QStringLiteral("/cpu%1/cache").arg(cpu);
-        struct stat st {};
-        if (stat(path.toUtf8().constData(), &st) != 0) { cacheError = failed(errno); complete = false; break; }
-        const int cacheFd = open(path.toUtf8().constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-        if (cacheFd < 0) { cacheError = failed(errno); complete = false; break; }
-        close(cacheFd);
         const DirectoryNames indexes = boundedDirectoryNames(path, 16384 - entries, {"index*"});
-        if (indexes.error) { cacheError = failed(indexes.error); complete = false; break; }
+        if (indexes.error) { cacheError = systemFailure(indexes.error); complete = false; break; }
         if (indexes.names.isEmpty()) { complete = false; break; }
         for (const QString &index : indexes.names) {
             ++entries;
@@ -147,7 +139,7 @@ void cpuTopology(SystemProperties &result)
                 || amount > std::numeric_limits<qulonglong>::max() / scale
                 || !parseCpuList(sharing.value, siblings) || !siblings.contains(cpu)
                 || (type.value != "Data" && type.value != "Instruction" && type.value != "Unified")) {
-                cacheError = failed(EINVAL); complete = false; break;
+                cacheError = systemFailure(EINVAL); complete = false; break;
             }
             QList<int> sorted = siblings.values();
             std::sort(sorted.begin(), sorted.end());
@@ -157,10 +149,10 @@ void cpuTopology(SystemProperties &result)
             const QString key = kind + ':' + ids.join(',');
             const qulonglong bytes = amount * scale;
             if (seen.contains(key)) {
-                if (seen.value(key) != bytes) { cacheError = failed(EAGAIN); complete = false; break; }
+                if (seen.value(key) != bytes) { cacheError = systemFailure(EAGAIN); complete = false; break; }
             } else {
                 sharingEntries += siblings.size();
-                if (sharingEntries > 65536) { cacheError = failed(EOVERFLOW); complete = false; break; }
+                if (sharingEntries > 65536) { cacheError = systemFailure(EOVERFLOW); complete = false; break; }
                 seen.insert(key, bytes);
                 const auto geometry = [&](const char *name) -> qulonglong {
                     qlonglong value = 0;
@@ -171,7 +163,7 @@ void cpuTopology(SystemProperties &result)
                 auto &total = totals[kind];
                 if (bytes > static_cast<qulonglong>(std::numeric_limits<qlonglong>::max())
                     || total.first > static_cast<qulonglong>(std::numeric_limits<qlonglong>::max()) - bytes) {
-                    cacheError = failed(EOVERFLOW); complete = false; break;
+                    cacheError = systemFailure(EOVERFLOW); complete = false; break;
                 }
                 total.first += bytes;
                 ++total.second;
@@ -193,7 +185,7 @@ void cpuTopology(SystemProperties &result)
     // Detect observed hotplug during collection rather than publish mixed counts.
     if (readText(base + "/present").value != present.value || readText(base + "/online").value != online.value) {
         for (const char *key : {"logical", "online", "sockets", "cores", "caches", "core_groups", "cache_topology"})
-            result.values[QLatin1String(key)] = failed(EAGAIN);
+            result.values[QLatin1String(key)] = systemFailure(EAGAIN);
         result.cpuGroups.clear();
         result.cpuCaches.clear();
     }
@@ -384,14 +376,14 @@ void collectCpuVulnerabilities(SystemProperties &result)
     result.cpuVulnerabilities.source = root + "/*";
     const DirectoryNames entries = boundedDirectoryNames(root, 128);
     if (entries.error) {
-        result.cpuVulnerabilities.status = failed(entries.error);
+        result.cpuVulnerabilities.status = systemFailure(entries.error);
         return;
     }
     if (entries.names.isEmpty()) return;
     for (const QString &name : entries.names) {
         if (QThread::currentThread()->isInterruptionRequested()) {
             result.cpuVulnerabilities.entries.clear();
-            result.cpuVulnerabilities.status = failed(ECANCELED);
+            result.cpuVulnerabilities.status = systemFailure(ECANCELED);
             return;
         }
         const Attribute text = readText(root + '/' + name, 1024);
@@ -447,14 +439,14 @@ CpuSmbiosSockets collectCpuSmbiosSockets()
     result.source = root + "/4-*/raw: SMBIOS Type 4 processor socket, external clock, max speed and voltage";
     const DirectoryNames entries = boundedDirectoryNames(root, 64, {QStringLiteral("4-*")});
     if (entries.error) {
-        result.status = failed(entries.error);
+        result.status = systemFailure(entries.error);
         return result;
     }
     if (entries.names.isEmpty()) return result;
     for (const QString &entry : entries.names) {
         if (QThread::currentThread()->isInterruptionRequested()) {
             result.records.clear();
-            result.status = failed(ECANCELED);
+            result.status = systemFailure(ECANCELED);
             return result;
         }
         QByteArray raw;
@@ -479,7 +471,7 @@ Attribute parseCpuInstructionSets(const QString &cpuinfo)
 
     // Reuse the bounded /proc/cpuinfo snapshot, never claim a union of features
     // is supported on every CPU. Preserve kernel tokens, including non-ISA flags.
-    if (cpuinfo.size() > 4 * 1024 * 1024) return failed(EOVERFLOW);
+    if (cpuinfo.size() > 4 * 1024 * 1024) return systemFailure(EOVERFLOW);
     QMap<int, QString> processors;
     QHash<QString, QString> record;
     Attribute error;
@@ -488,8 +480,8 @@ Attribute parseCpuInstructionSets(const QString &cpuinfo)
         if (!record.contains("processor")) return;
         bool ok = false;
         const int id = record.value("processor").toInt(&ok);
-        if (!ok || id < 0 || processors.contains(id)) { error = failed(EINVAL); complete = false; return; }
-        if (processors.size() >= 4096) { error = failed(EOVERFLOW); complete = false; return; }
+        if (!ok || id < 0 || processors.contains(id)) { error = systemFailure(EINVAL); complete = false; return; }
+        if (processors.size() >= 4096) { error = systemFailure(EOVERFLOW); complete = false; return; }
         QString features;
         for (const char *key : {"flags", "Features", "isa"}) {
             if (!record.value(QLatin1String(key)).isEmpty()) {
@@ -499,13 +491,13 @@ Attribute parseCpuInstructionSets(const QString &cpuinfo)
         }
         if (features.isEmpty()) { complete = false; return; }
         QStringList tokens = features.split(' ', Qt::SkipEmptyParts);
-        if (tokens.size() > 4096) { error = failed(EOVERFLOW); complete = false; return; }
+        if (tokens.size() > 4096) { error = systemFailure(EOVERFLOW); complete = false; return; }
         tokens.removeDuplicates();
         tokens.sort(Qt::CaseSensitive);
         processors.insert(id, tokens.join(' '));
     };
     for (const QString &line : cpuinfo.split('\n')) {
-        if (QThread::currentThread()->isInterruptionRequested()) return failed(ECANCELED);
+        if (QThread::currentThread()->isInterruptionRequested()) return systemFailure(ECANCELED);
         if (line.trimmed().isEmpty()) { commit(); record.clear(); continue; }
         const int colon = line.indexOf(':');
         if (colon < 0) continue;

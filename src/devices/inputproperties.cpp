@@ -54,7 +54,7 @@ InputProperties collectInputProperties(int fd, const Device &device)
 
     // Keep source paths and read states even for missing or empty attributes.
     const auto readGroup = [&](const char *subdir, std::initializer_list<TextField<Attribute>> fields) {
-        Descriptor child(subdir ? openat(fd, subdir, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW) : -1);
+        auto child = subdir ? openDirectoryAt(fd, subdir) : Descriptor(-1);
         const int error = subdir && child.fd < 0 ? errno : 0;
         readFields(subdir ? child.fd : fd, fields, error);
         const QString base = subdir ? device.path + '/' + QLatin1String(subdir) : device.path;
@@ -68,7 +68,7 @@ InputProperties collectInputProperties(int fd, const Device &device)
     readGroup(nullptr, {{"phys", result.phys}, {"uniq", result.uniq}, {"properties", result.properties}});
 
     static constexpr const char *kCapKeys[] = {"ev", "key", "rel", "abs", "msc", "led", "snd", "ff", "sw"};
-    Descriptor capDir(openat(fd, "capabilities", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    auto capDir = PropertyRead::openDirectoryAt(fd, "capabilities");
     const int capError = capDir.fd < 0 ? errno : 0;
     for (const char *key : kCapKeys) {
         if (QThread::currentThread()->isInterruptionRequested()) break;
@@ -85,8 +85,7 @@ InputProperties collectInputProperties(int fd, const Device &device)
             if (isNumberedSysfsName(name, {"event", "mouse", "js", "kbd", "ts"}))
                 result.handlers.append(name);
         }
-        std::sort(result.handlers.begin(), result.handlers.end(),
-                  [](const QString &a, const QString &b) { return naturalCompare(a, b) < 0; });
+        naturalSort(result.handlers);
         result.sources.insert(QStringLiteral("handlers"), device.path);
     }
 

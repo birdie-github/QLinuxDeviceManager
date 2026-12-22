@@ -51,7 +51,11 @@ add_library(qldm-core STATIC
     src/core/inventory.h src/core/inventory.cpp src/core/connectionparents.cpp
     src/core/typeprojection.h src/core/typeprojection.cpp
     src/core/commonproperties.h src/core/commonproperties.cpp
-    src/core/commonpropertyreader.h src/core/commonpropertyreader.cpp src/core/propertyreadhelpers.h
+    src/core/commonpropertyreader.h src/core/commonpropertyreader.cpp
+    src/core/fileread.h src/core/fileread.cpp
+    src/core/propertyreadhelpers.h src/core/propertyreadhelpers.cpp
+    src/devices/directoryscan.h src/devices/naturalsort.h
+    src/devices/sysfsname.h src/devices/sysfsselection.h
     src/core/systemreport.h src/core/systemreportplatform.cpp
     src/core/systemreportprocessor.cpp src/core/systemreportmemory.cpp
     src/devices/secureboot.h src/devices/secureboot.cpp
@@ -215,8 +219,7 @@ if(BUILD_TESTING)
     add_executable(monitor-properties-test tests/monitor-properties.cpp
         src/devices/monitorproperties.cpp src/devices/monitorproperties.h
         src/devices/displayidentity.cpp src/devices/displayidentity.h)
-    target_include_directories(monitor-properties-test PRIVATE src/devices)
-    target_link_libraries(monitor-properties-test PRIVATE Qt6::Core)
+    target_link_libraries(monitor-properties-test PRIVATE qldm-core)
     if(DISPLAY_INFO AND TARGET PkgConfig::DISPLAY_INFO)
         target_link_libraries(monitor-properties-test PRIVATE PkgConfig::DISPLAY_INFO)
         target_compile_definitions(monitor-properties-test PRIVATE QLDM_HAVE_DISPLAY_INFO)
@@ -228,6 +231,9 @@ if(BUILD_TESTING)
         endif()
     endif()
     add_test(NAME monitor-properties COMMAND monitor-properties-test)
+    add_executable(property-read-test tests/property-read.cpp)
+    target_link_libraries(property-read-test PRIVATE qldm-core)
+    add_test(NAME property-read COMMAND property-read-test)
     add_executable(directory-scan-test tests/directory-scan.cpp src/devices/directoryscan.h)
     target_include_directories(directory-scan-test PRIVATE src/devices)
     target_link_libraries(directory-scan-test PRIVATE Qt6::Core)
@@ -319,7 +325,7 @@ endif()
 # Apply the declared Qt baseline's API checks to project executables and fixture targets.
 foreach(qldm_target IN ITEMS qlinuxdevicemanager monitor-state-test device-events-test
         device-rules-test device-resources-test device-search-test system-properties-test system-report-test
-        directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test power-supply-properties-test storage-media-test network-properties-test camera-properties-test smbios-test report-export-test)
+        property-read-test directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test power-supply-properties-test storage-media-test network-properties-test camera-properties-test smbios-test report-export-test)
     if(TARGET ${qldm_target})
         target_compile_definitions(${qldm_target} PRIVATE QT_ENABLE_STRICT_MODE_UP_TO=${APP_QT_STRICT_VERSION})
     endif()

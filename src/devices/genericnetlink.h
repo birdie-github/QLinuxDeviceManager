@@ -1,4 +1,5 @@
 #pragma once
+#include "fileread.h"
 // Bounded single-reply generic-netlink transport shared by Ethernet and Wi-Fi.
 #include <QByteArray>
 #include <QElapsedTimer>
@@ -75,16 +76,11 @@ inline void appendAttribute(QByteArray &bytes, int type, const QByteArray &value
 // A private, nonblocking request socket; no dumps or notification subscriptions.
 class Query {
 public:
-    Query() : fd_(socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC | SOCK_NONBLOCK, NETLINK_GENERIC))
+    Query() : socket_(socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC | SOCK_NONBLOCK, NETLINK_GENERIC))
     {
         timer_.start();
-        if (fd_ < 0)
+        if (socket_.fd < 0)
             error_ = errno;
-    }
-    ~Query()
-    {
-        if (fd_ >= 0)
-            close(fd_);
     }
     Query(const Query &) = delete;
     Query &operator=(const Query &) = delete;
@@ -95,7 +91,7 @@ public:
     bool request(__u16 family, __u8 command, __u8 replyCommand, const QByteArray &requestAttributes,
                  NetlinkAttributes &result)
     {
-        if (fd_ < 0)
+        if (socket_.fd < 0)
             return false;
         error_ = 0;
         if (timer_.elapsed() >= budgetMs) {
@@ -130,7 +126,7 @@ private:
         std::memcpy(message.data() + NLMSG_HDRLEN, &generic, sizeof(generic));
         sockaddr_nl kernel{};
         kernel.nl_family = AF_NETLINK;
-        const ssize_t sent = sendto(fd_, message.constData(), static_cast<size_t>(message.size()), 0,
+        const ssize_t sent = sendto(socket_.fd, message.constData(), static_cast<size_t>(message.size()), 0,
                                     reinterpret_cast<const sockaddr *>(&kernel), sizeof(kernel));
         if (sent != message.size()) {
             error_ = sent < 0 ? errno : EIO;
@@ -202,7 +198,7 @@ private:
                 error_ = ECANCELED;
                 return false;
             }
-            pollfd ready{fd_, POLLIN, 0};
+            pollfd ready{socket_.fd, POLLIN, 0};
             const int remaining = budgetMs - static_cast<int>(timer_.elapsed());
             const int status = poll(&ready, 1, qMin(50, qMax(0, remaining)));
             if (status < 0) {
@@ -219,7 +215,7 @@ private:
             }
             sockaddr_nl sender{};
             socklen_t size = sizeof(sender);
-            const ssize_t count = recvfrom(fd_, buffer.data(), replyLimit, MSG_TRUNC,
+            const ssize_t count = recvfrom(socket_.fd, buffer.data(), replyLimit, MSG_TRUNC,
                                            reinterpret_cast<sockaddr *>(&sender), &size);
             if (count < 0) {
                 if (errno == EAGAIN || errno == EINTR)
@@ -243,7 +239,7 @@ private:
         return false;
     }
 
-    int fd_;
+    PropertyRead::Descriptor socket_;
     int error_ = 0;
     __u32 sequence_ = 0;
     QElapsedTimer timer_;

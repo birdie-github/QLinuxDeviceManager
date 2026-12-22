@@ -1,4 +1,6 @@
 #include "deviceresources.h"
+#include "directoryscan.h"
+#include "fileread.h"
 #include <QRegularExpression>
 #include <QStringList>
 #include <QThread>
@@ -33,26 +35,8 @@ void issue(DeviceResources &result, const QString &source, int error)
 }
 Attribute readMetadata(int parent, const char *name, int limit = inputLimit)
 {
-    const int fd = openat(parent, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0) return failure(errno);
     QByteArray bytes;
-    char buffer[4096];
-    int error = 0;
-    while (bytes.size() <= limit) {
-        if (QThread::currentThread()->isInterruptionRequested()) { error = ECANCELED; break; }
-        const int wanted = qMin(static_cast<int>(sizeof(buffer)), limit + 1 - static_cast<int>(bytes.size()));
-        const ssize_t count = read(fd, buffer, wanted);
-        if (count < 0) {
-            if (errno == EINTR) continue;
-            error = errno;
-            break;
-        }
-        if (!count) break;
-        bytes.append(buffer, static_cast<int>(count));
-    }
-    close(fd);
-    if (error) return failure(error);
-    if (bytes.size() > limit) return failure(EOVERFLOW);
+    if (const int error = PropertyRead::readBoundedAt(parent, name, limit, bytes)) return failure(error);
     return {ReadState::Available, QString::fromUtf8(bytes), 0};
 }
 void recordReadError(DeviceResources &result, const QString &source, const Attribute &value)
@@ -183,11 +167,9 @@ DeviceResources collectDeviceResources(int deviceFd, const Device &device)
     const int fd = openat(deviceFd, "msi_irqs", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     bool msiObserved = false;
     if (fd >= 0) {
-        DIR *raw = fdopendir(fd);
-        if (!raw) { const int error = errno; close(fd); issue(result, device.path + "/msi_irqs", error); }
+        auto entries = directoryStream(fd);
+        if (!entries) issue(result, device.path + "/msi_irqs", errno);
         else {
-            const auto closeDirectory = [](DIR *directory) { closedir(directory); };
-            std::unique_ptr<DIR, decltype(closeDirectory)> entries(raw, closeDirectory);
             QVector<DeviceResource> vectors;
             int examined = 0;
             while (!QThread::currentThread()->isInterruptionRequested()) {

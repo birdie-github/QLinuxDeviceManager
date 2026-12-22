@@ -1,12 +1,9 @@
 #include "acpivendors.h"
-#include <QFile>
+#include "fileread.h"
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QStringDecoder>
 #include <QStringList>
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 AcpiVendorRegistry AcpiVendorRegistry::parse(const QString &text, const QString &source)
 {
@@ -70,20 +67,8 @@ AcpiVendorRegistry loadRegistry()
         const QFileInfo entry(path);
         if (!entry.exists() && !entry.isSymLink()) continue;
         constexpr qint64 limit = 1024 * 1024;
-        const int fd = open(QFile::encodeName(path).constData(), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
-        if (fd < 0) return {};
-        struct stat info {};
-        if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size > limit) {
-            close(fd);
-            return {};
-        }
-        QFile file;
-        if (!file.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
-            close(fd);
-            return {};
-        }
-        const QByteArray bytes = file.read(limit + 1);
-        if (file.error() != QFileDevice::NoError || bytes.size() > limit) return {};
+        QByteArray bytes;
+        if (!PropertyRead::readRegistryFile(path, limit, bytes)) return {};
         QStringDecoder decoder(QStringDecoder::Utf8);
         const QString text = decoder(bytes);
         if (decoder.hasError()) return {};

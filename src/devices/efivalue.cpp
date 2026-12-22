@@ -1,4 +1,5 @@
 #include "efivalue.h"
+#include "fileread.h"
 #include "commonproperties.h"
 #include <QCoreApplication>
 #include <QThread>
@@ -32,48 +33,35 @@ EfiSnapshot readEfiSnapshot(const Device &device)
             : code == ENOENT || code == ENODEV ? ReadState::Removed : ReadState::Error;
         return {{state, {}, code}, {}, false, false};
     };
-    const auto identity = [](const struct stat &info) {
-        return QStringLiteral("%1:%2").arg(qulonglong(info.st_dev)).arg(qulonglong(info.st_ino));
-    };
+    using PropertyRead::inodeIdentity;
     if (device.subsystem != "efivarfs") return {{ReadState::NotApplicable, {}, 0}, {}, false, false};
     const auto path = device.path.toUtf8();
     struct stat before {};
     if (lstat(path.constData(), &before) != 0) return failure(errno);
-    if (identity(before) != device.incarnation) return failure(ENODEV);
+    if (inodeIdentity(before) != device.incarnation) return failure(ENODEV);
     if (!S_ISREG(before.st_mode) || !(before.st_mode & S_IROTH)) return failure(EACCES);
     const int fd = open(path.constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0) return failure(errno);
-    struct Close { int fd; ~Close() { close(fd); } } closeFile {fd};
+    PropertyRead::Descriptor closeFile(fd);
     struct stat opened {};
     if (fstat(fd, &opened) != 0) return failure(errno);
-    if (identity(opened) != device.incarnation) return failure(ENODEV);
+    if (inodeIdentity(opened) != device.incarnation) return failure(ENODEV);
     if (!S_ISREG(opened.st_mode) || !(opened.st_mode & S_IROTH)) return failure(EACCES);
 
     EfiSnapshot result;
     constexpr int limit = 65536;
-    while (result.bytes.size() <= limit) {
-        if (QThread::currentThread()->isInterruptionRequested()) return failure(ECANCELED);
-        char buffer[4096];
-        const auto count = read(fd, buffer, qMin<int>(sizeof(buffer), limit + 1 - result.bytes.size()));
-        if (count < 0) {
-            if (errno == EINTR) continue;
-            result = failure(errno);
-            break;
-        }
-        if (!count) break;
-        result.bytes.append(buffer, count);
-    }
+    const int error = PropertyRead::readBounded(fd, limit, result.bytes, &result.truncated);
+    if (error == ECANCELED) return failure(error);
+    if (error) result = failure(error);
 
     struct stat after {};
     if (lstat(path.constData(), &after) != 0) return failure(errno);
-    if (identity(after) != device.incarnation) return failure(ENODEV);
+    if (inodeIdentity(after) != device.incarnation) return failure(ENODEV);
     if (!S_ISREG(after.st_mode) || !(after.st_mode & S_IROTH)) return failure(EACCES);
     if (QThread::currentThread()->isInterruptionRequested()) return failure(ECANCELED);
     result.instanceValidated = true;
     if (result.status.error) return result;
     result.status = {ReadState::Available, {}, 0};
-    result.truncated = result.bytes.size() > limit;
-    result.bytes.truncate(limit);
     return result;
 }
 

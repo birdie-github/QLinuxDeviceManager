@@ -77,7 +77,7 @@ StorageObjects serviceSnapshot(StorageProperties &result)
               source);
         return {};
     }
-    field(result.notes, "service", QT_TRANSLATE_NOOP("Storage", "UDisks2 metadata"), ok("cached"), source);
+    field(result.notes, "service", QT_TRANSLATE_NOOP("Storage", "UDisks2 metadata"), available("cached"), source);
     return objects;
 }
 
@@ -106,14 +106,14 @@ void addServiceFields(StorageEntity &entity, const StorageInterfaces &interfaces
         if (rpmOk && rpm >= 0) {
             field(entity.fields, prefix + QStringLiteral("Drive/RotationRate"),
                   QT_TRANSLATE_NOOP("Storage", "Drive rotation rate"),
-                  ok(QString::number(rpm)),
+                  available(QString::number(rpm)),
                   entity.id + QStringLiteral(" : ") + prefix + QStringLiteral("Drive.RotationRate"),
                   Format::Count);
         }
         const QString wwn = driveProps.value(QStringLiteral("WWN")).toString().trimmed();
         if (!wwn.isEmpty() && wwn.size() <= textLimit) {
             field(entity.fields, prefix + QStringLiteral("Drive/WWN"),
-                  QT_TRANSLATE_NOOP("Storage", "World Wide Name (WWN)"), ok(wwn),
+                  QT_TRANSLATE_NOOP("Storage", "World Wide Name (WWN)"), available(wwn),
                   entity.id + QStringLiteral(" : ") + prefix + QStringLiteral("Drive.WWN"));
         }
     }
@@ -167,7 +167,7 @@ void serviceField(StorageEntity &entity, const QVariantMap &properties, const QS
         if (text.size() > textLimit)
             data = failure(EOVERFLOW);
         else if (!(format == Format::Text && text.isEmpty()) && (!zeroUnknown || value.toDouble() != 0))
-            data = ok(text);
+            data = available(text);
     }
     field(entity.fields, interface + '/' + QLatin1String(key), label, data,
           entity.id + " : " + interface + '.' + QLatin1String(key), format);

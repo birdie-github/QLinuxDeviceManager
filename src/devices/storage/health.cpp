@@ -84,7 +84,7 @@ QDBusMessage healthReply(const QString &path, const QString &iface, QElapsedTime
     }
     if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().size() != 1)
         return fail(failure(EINVAL));
-    state = ok(QString());
+    state = available(QString());
     return reply;
 }
 
@@ -122,7 +122,7 @@ void nvmeAttributes(StorageEntity &entity, QElapsedTimer &budget)
             if (value.metaType().id() != type)
                 data = failure(EINVAL);
             else if (!zeroUnknown || value.toULongLong() != 0)
-                data = ok(QString::number(value.toULongLong()));
+                data = available(QString::number(value.toULongLong()));
         }
         field(entity.fields, iface + "/SmartGetAttributes/" + QLatin1String(key), label, data,
               source + " : " + QLatin1String(key), format);
@@ -171,7 +171,7 @@ void nvmeAttributes(StorageEntity &entity, QElapsedTimer &budget)
     if (sensors.isValid()) {
         if (sensors.metaType().id() == qMetaTypeId<QList<quint16>>()) {
             temperatures = sensors.value<QList<quint16>>();
-            sensorState = temperatures.size() > 8 ? failure(EOVERFLOW) : ok(QString());
+            sensorState = temperatures.size() > 8 ? failure(EOVERFLOW) : available(QString());
         } else if (sensors.metaType().id() != qMetaTypeId<QDBusArgument>())
             sensorState = failure(EINVAL);
         else {
@@ -188,7 +188,7 @@ void nvmeAttributes(StorageEntity &entity, QElapsedTimer &budget)
                 if (!array.atEnd())
                     sensorState = failure(EOVERFLOW);
                 else
-                    sensorState = ok(QString());
+                    sensorState = available(QString());
                 array.endArray();
             }
         }
@@ -196,7 +196,7 @@ void nvmeAttributes(StorageEntity &entity, QElapsedTimer &budget)
     for (int i = 0; i < 8; ++i) {
         Attribute data = sensorState.state == ReadState::Available ? Attribute() : sensorState;
         if (sensorState.state == ReadState::Available && i < temperatures.size() && temperatures.at(i) != 0)
-            data = ok(QString::number(temperatures.at(i)));
+            data = available(QString::number(temperatures.at(i)));
         field(entity.fields, iface + "/SmartGetAttributes/temp_sensors/" + QString::number(i + 1), labels[i],
               data, source + QStringLiteral(" : temp_sensors[%1]").arg(i), Format::Kelvin);
     }
@@ -317,7 +317,7 @@ void addServiceHealth(StorageEntity &entity, const StorageInterfaces &interfaces
                         if (count.metaType().id() != type || count.toLongLong() < -1)
                             data = failure(EINVAL);
                         else if (count.toLongLong() >= 0)
-                            data = ok(QString::number(count.toLongLong()));
+                            data = available(QString::number(count.toLongLong()));
                     }
                     field(entity.fields, prefix + "Drive.Ata/" + QLatin1String(pair.first), pair.second, data,
                           entity.id + " : " + prefix + "Drive.Ata." + QLatin1String(pair.first),

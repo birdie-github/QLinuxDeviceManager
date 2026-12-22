@@ -10,23 +10,6 @@
 #include <memory>
 
 namespace StorageInternal {
-Attribute ok(const QString &text)
-{
-    return {ReadState::Available, text, 0};
-}
-
-Attribute failure(int error)
-{
-    ReadState state = ReadState::Error;
-    if (error == EACCES || error == EPERM)
-        state = ReadState::PermissionDenied;
-    else if (error == ENOENT || error == ENODATA)
-        state = ReadState::Unavailable;
-    else if (error == ENODEV)
-        state = ReadState::Removed;
-    return {state, {}, error};
-}
-
 Attribute textFile(const QString &path, int limit)
 {
     QFile file(path);
@@ -38,7 +21,7 @@ Attribute textFile(const QString &path, int limit)
         return failure(EIO);
     if (bytes.size() > limit)
         return failure(EOVERFLOW);
-    return ok(QString::fromUtf8(bytes).trimmed());
+    return available(QString::fromUtf8(bytes).trimmed());
 }
 
 void field(QVector<StorageField> &fields, const QString &id, const char *label, const Attribute &value,

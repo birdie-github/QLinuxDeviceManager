@@ -1,4 +1,5 @@
 #include "cameraproperties.h"
+#include "fileread.h"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
@@ -37,19 +38,7 @@ QString trCamera(const char *text)
     return QCoreApplication::translate("PropertiesDialog", text);
 }
 
-struct Descriptor {
-    int fd;
-    explicit Descriptor(int value) : fd(value)
-    {
-    }
-    ~Descriptor()
-    {
-        if (fd >= 0)
-            close(fd);
-    }
-    Descriptor(const Descriptor &) = delete;
-    Descriptor &operator=(const Descriptor &) = delete;
-};
+using PropertyRead::Descriptor;
 
 Attribute failure(int error)
 {
@@ -557,8 +546,7 @@ HelperReply runCameraHelper(int directory, const QString &devicePath, const QStr
     if (error) {
         return {{}, error};
     }
-    close(output.fd);
-    output.fd = -1;
+    output.reset();
     QElapsedTimer timer;
     timer.start();
     QByteArray bytes;

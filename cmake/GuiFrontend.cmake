@@ -63,7 +63,6 @@ add_executable(qlinuxdevicemanager
     src/devices/storage/media.cpp
     src/devices/storage/udisks.cpp
     src/devices/storage/health.cpp
-    src/devices/directoryscan.h src/devices/naturalsort.h
     src/devices/storagepresentation.h src/devices/storagepresentation.cpp
 
 

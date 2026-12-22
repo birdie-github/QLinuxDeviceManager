@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QStringList>
+#include <utility>
 
 // Sysfs lists mark the current choice with brackets, e.g. "C [PD] PD_PPS".
 struct SysfsSelection {
@@ -11,8 +12,13 @@ struct SysfsSelection {
 
     static SysfsSelection parse(const QString &raw, Marker marker = Marker::Last)
     {
+        return parseTokens(raw.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts), marker);
+    }
+
+    static SysfsSelection parseTokens(QStringList tokens, Marker marker)
+    {
         SysfsSelection result;
-        result.supported = raw.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        result.supported = std::move(tokens);
         for (QString &token : result.supported) {
             if (token.size() <= 2 || !token.startsWith(QLatin1Char('[')) || !token.endsWith(QLatin1Char(']')))
                 continue;

@@ -58,12 +58,15 @@ global names. Examples assume the indicated input variables already exist.
 | Header and scope | Example and contract |
 | --- | --- |
 | core/commonpropertyreader.h | `CommonProperties s; s.device = d; collectCommonDeviceProperties(s);` uses a fresh snapshot. An optional synchronous callback receives borrowed fd and devnode before final checks. |
-| core/propertyreadhelpers.h · PropertyRead | `Descriptor owner(openat(fd, name, O_RDONLY \| O_CLOEXEC \| O_NOFOLLOW));` owns and closes a nonnegative descriptor, cannot be copied. Check owner.fd and capture errno immediately. Never wrap the borrowed parent as an owner. |
-| Same · PropertyRead | `readText(fd, "type")` reads at most 4096 bytes plus an overflow probe, refuses a final symlink and trims UTF-8. Empty success remains available. `linkTarget(fd, "driver")` reads link text, which can be relative. |
+| core/fileread.h · PropertyRead | `auto owner = openDirectoryAt(fd, "power");` refuses a final directory symlink, owns and closes a nonnegative descriptor, cannot be copied. Check owner.fd and capture errno immediately. Never wrap the borrowed parent as an owner. |
+| Same · PropertyRead | `QByteArray data; int error = readBoundedAt(fd, "edid", limit, data);` opens relative to a borrowed directory with O_NOFOLLOW. Zero means success. `readBounded(file.fd, limit, data)` borrows an open descriptor. Both append, count existing bytes against the limit, retry EINTR and roll back appended bytes on failure or interruption. |
+| Same · PropertyRead | `bool cut; int error = readBounded(fd, limit, data, &cut);` explicitly accepts a truncated prefix. Otherwise overflow returns EOVERFLOW. Check error before using data. `inodeIdentity(st)` formats device and inode. Keep the initialization stamp and final validation where required. |
+| Same · PropertyRead | `readRegistryFile(path, 65536, bytes)` replaces bytes on success for optional regular lookup files. It follows links, checks size before and during the read and ignores worker interruption for static initialization. Keep diagnostic loaders separate. |
+| core/propertyreadhelpers.h · PropertyRead | `readText(fd, "type")` reads at most 4096 bytes plus an overflow probe, refuses a final symlink and trims UTF-8. Empty success remains available. `linkTarget(fd, "driver")` reads link text, which can be relative. `linkName(fd, "driver")` extracts just the basename. Retain the original target for binding comparisons. |
 | Same · PropertyRead | `readFields(fd, {{"mtu", mtu}}, openError)` fills Attribute references, propagating a nonzero open error. The QString overload and `readTextValue(fd, "type")` collapse failures to empty. Use only where loss is intentional. |
-| Same · PropertyRead | `put(s, "sysfs/type", attr, path)` records a value and its source. `available(text)` and `failure(errno)` construct results. |
-| devices/directoryscan.h | `boundedDirectoryNames(path, 64, {"card*"})` returns sorted, non-hidden directory names including resolvable directory links. Check error first. Overflow, cancellation and I/O errors discard partial lists. Bounds apply to matches. |
-| devices/sysfsname.h and devices/naturalsort.h | `isNumberedSysfsName(name, {"card", "renderD"})` requires a nonempty digit suffix. Use `naturalCompare(a, b) < 0` for numeric ordering instead of the scan's lexical order. |
+| Same · PropertyRead | `put(s, "sysfs/type", attr, path)` updates both maps on any snapshot with matching values and sources members, including failures. `available(text)` and `failure(errno)` construct results. |
+| devices/directoryscan.h | `boundedDirectoryNames(path, 64, {"card*"})` returns sorted, non-hidden directory names including resolvable directory links. Check error first. Overflow, cancellation and I/O errors discard partial lists. Bounds apply to matches. For specialized MSI and EFI enumeration, `directoryStream(fd)` consumes an owned descriptor even on failure. Keep their entry limits and per-file checks. |
+| devices/sysfsname.h and devices/naturalsort.h | `isNumberedSysfsName(name, {"card", "renderD"})` requires a nonempty digit suffix. Use `naturalSort(names)` or `naturalCompare(a, b) < 0` for numeric ordering instead of the scan's lexical order. |
 | devices/system/internal.h · SystemInternal | `readText("/proc/meminfo", 65536)` treats trimmed empty text as unavailable. `QByteArray bytes; auto status = readSystemBytes(path, limit, bytes);` appends to the buffer. Use fresh storage and ignore bytes on failure. This path reader follows links. Keep it within system collection. |
 
 ## 5. Mapping, parsing and discovery examples
@@ -85,7 +88,7 @@ optional.read({{"control"}}, "power");
   SysfsSelection::Marker::First for first wins. No marker leaves active empty.
 - devices/systemproperties.h · `parseBracketedToken(raw, &tokens)` keeps the
   first marked token and removes duplicates from the output list.
-  SysfsSelection retains duplicates even with Marker::First.
+  SysfsSelection retains duplicates even with Marker::First. Its parseTokens overload accepts an already split list for callers with their own whitespace rules.
 - devices/drmnode.h · `DrmNodeInfo::read(fd, name, path, kind)` reads dev and
   uevent. First filter with `DrmNodeInfo::acceptsName(name, kind)`. The returned
   node path can be a fallback. Verify device numbers before trusting a node.
@@ -196,6 +199,9 @@ Keep token comparisons independent of locale.
 devices/device.h defines Attribute and ReadState. PropertyRead::failure
 maps EACCES/EPERM to PermissionDenied, ENODEV to Removed, ENOENT/ENODATA
 to Unavailable and other errors to Error. Preserve the original errno.
+PropertyRead::systemFailure is for system files and Secure Boot. Only ENOENT
+maps to Unavailable there. ENODEV and ENODATA remain errors. Resource reads
+treat ENODEV as removal but preserve ENODATA as an error.
 An absent device directory can instead mean removal. A missing optional
 attribute, a disconnected camera and an unsupported ioctl need distinct
 interpretations. Never infer healthy, absent or zero from a failed read.
@@ -274,7 +280,7 @@ Inject denied Attributes for deterministic permissions under root. Test missing,
 empty, malformed, overflow, zero, removal and cancellation separately. Set
 QLocale::c() for deterministic expectations and test another decimal separator.
 
-See tests/directory-scan.cpp, device-search.cpp, storage-media.cpp,
+See tests/property-read.cpp, tests/directory-scan.cpp, device-search.cpp, storage-media.cpp,
 system-properties.cpp, system-report.cpp and report-export.cpp under tests/.
 Check fixture source lists even when a feature is disabled in the GUI build.
 

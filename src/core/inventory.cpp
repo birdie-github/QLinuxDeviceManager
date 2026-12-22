@@ -1,4 +1,5 @@
 #include "inventory.h"
+#include "propertyreadhelpers.h"
 #include <QCoreApplication>
 #include "cpumetadata.h"
 #include "devicepresentation.h"
@@ -25,32 +26,14 @@ QString text(const char *value)
 }
 Attribute readAttribute(const QString &path)
 {
-    Attribute result;
-    const QByteArray encoded = path.toUtf8();
-    const int fd = open(encoded.constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0) {
-        result.error = errno;
-        result.state = errno == EACCES || errno == EPERM ? ReadState::PermissionDenied
-            : errno == ENOENT ? ReadState::Unavailable : ReadState::Error;
-        return result;
-    }
-    char buffer[4097];
-    ssize_t count;
-    do { count = read(fd, buffer, sizeof(buffer)); } while (count < 0 && errno == EINTR);
-    const int readError = errno;
-    close(fd);
-    if (count < 0) {
-        result.error = readError;
-        result.state = readError == ENODEV ? ReadState::Removed
-            : readError == EACCES || readError == EPERM ? ReadState::PermissionDenied : ReadState::Error;
-    } else if (count > 4096) {
-        result.error = EOVERFLOW;
-        result.state = ReadState::Error;
-    } else {
-        result.state = ReadState::Available;
-        result.value = QString::fromUtf8(buffer, static_cast<int>(count)).trimmed();
-    }
-    return result;
+    PropertyRead::Descriptor file(open(path.toUtf8().constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
+    if (file.fd < 0) return PropertyRead::systemFailure(errno);
+    QByteArray bytes;
+    const int error = PropertyRead::readBounded(file.fd, PropertyRead::attributeLimit, bytes);
+    if (!error) return PropertyRead::available(QString::fromUtf8(bytes).trimmed());
+    // Once opened, a failed inventory read is not an absent optional field.
+    return {error == ENODEV ? ReadState::Removed
+        : error == EACCES || error == EPERM ? ReadState::PermissionDenied : ReadState::Error, {}, error};
 }
 }
 Inventory collectInventory(const std::function<bool()> &cancelled)
@@ -136,9 +119,7 @@ Inventory collectInventory(const std::function<bool()> &cancelled)
         struct stat info {};
         const QByteArray path = d.path.toUtf8();
         if (stat(path.constData(), &info) != 0) { ++result.skipped; continue; }
-        d.incarnation = QStringLiteral("%1:%2:%3")
-            .arg(static_cast<qulonglong>(info.st_dev)).arg(static_cast<qulonglong>(info.st_ino))
-            .arg(d.properties.value("USEC_INITIALIZED"));
+        d.incarnation = PropertyRead::inodeIdentity(info) + ':' + d.properties.value("USEC_INITIALIZED");
         // Only documented text metadata on this device, never on a guessed parent.
         QString attribute;
         if (d.subsystem == "input" || d.subsystem == "video4linux") attribute = "name";
@@ -169,10 +150,9 @@ Inventory collectInventory(const std::function<bool()> &cancelled)
         if (!attribute.isEmpty()) d.attributes.insert(attribute, readAttribute(d.path + '/' + attribute));
         if (d.subsystem == "pci" || d.subsystem == "pnp") {
             DeviceResources resources;
-            const int fd = open(path.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-            if (fd >= 0) {
-                resources = collectDeviceResources(fd, d);
-                close(fd);
+            auto directory = PropertyRead::openDirectoryAt(AT_FDCWD, path.constData());
+            if (directory.fd >= 0) {
+                resources = collectDeviceResources(directory.fd, d);
             } else {
                 const int error = errno;
                 resources.issues.append({d.path, {error == EACCES || error == EPERM
@@ -182,10 +162,9 @@ Inventory collectInventory(const std::function<bool()> &cancelled)
             d.resources = std::make_shared<const DeviceResources>(std::move(resources));
         }
         if (usbPropertyKindFor(d) != UsbPropertyKind::None) {
-            const int fd = open(path.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-            const int error = fd < 0 ? errno : 0;
-            auto usb = collectUsbProperties(fd, d, error);
-            if (fd >= 0) close(fd);
+            auto directory = PropertyRead::openDirectoryAt(AT_FDCWD, path.constData());
+            const int error = directory.fd < 0 ? errno : 0;
+            auto usb = collectUsbProperties(directory.fd, d, error);
             d.usb = std::make_shared<const UsbProperties>(std::move(usb));
         }
         nameDevice(d);

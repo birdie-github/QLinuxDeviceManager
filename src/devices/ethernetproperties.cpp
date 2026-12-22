@@ -1,4 +1,5 @@
 #include "ethernetproperties.h"
+#include "propertyreadhelpers.h"
 #include "genericnetlink.h"
 #include "naturalsort.h"
 #include <QByteArray>
@@ -27,11 +28,7 @@
 namespace {
 constexpr unsigned int bitLimit = 4096;
 
-Attribute available(const QString &value)
-{
-    return {ReadState::Available, value, 0};
-}
-
+using PropertyRead::available;
 Attribute failure(int error)
 {
     ReadState state = ReadState::Error;
@@ -435,10 +432,7 @@ void collectModuleInfo(const QString &name, const QByteArray &encodedName, Ether
 {
     const int sock = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
     if (sock < 0) return;
-    struct SocketGuard {
-        int fd;
-        ~SocketGuard() { if (fd >= 0) close(fd); }
-    } guard{sock};
+    PropertyRead::Descriptor guard(sock);
 
     ifreq ifr{};
     std::memcpy(ifr.ifr_name, encodedName.constData(), static_cast<size_t>(encodedName.size()));
@@ -558,8 +552,7 @@ void collectEthernetPtpInfo(const QString &netPath, EthernetProperties &result)
     }
     if (validEntries.isEmpty())
         return;
-    std::sort(validEntries.begin(), validEntries.end(),
-              [](const QString &a, const QString &b) { return naturalCompare(a, b) < 0; });
+    naturalSort(validEntries);
 
     const QString ptpName = validEntries.first();
     const QString ptpPath = ptpRoot + QLatin1Char('/') + ptpName;

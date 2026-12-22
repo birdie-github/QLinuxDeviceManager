@@ -1,4 +1,6 @@
 #include "efivariables.h"
+#include "directoryscan.h"
+#include "fileread.h"
 #include <QFile>
 #include <QHash>
 #include <QResource>
@@ -126,10 +128,8 @@ void appendEfiVariables(Inventory &inventory)
     const QByteArray encoded = directory.toUtf8();
     const int fd = open(encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) return; // EFI/efivarfs may be absent or unavailable to this account.
-    DIR *raw = fdopendir(fd);
-    if (!raw) { close(fd); return; }
-    const auto closeDirectory = [](DIR *directory) { closedir(directory); };
-    std::unique_ptr<DIR, decltype(closeDirectory)> entries(raw, closeDirectory);
+    auto entries = directoryStream(fd);
+    if (!entries) return;
     QVector<Device> variables;
     int examined = 0;
     while (!QThread::currentThread()->isInterruptionRequested()) {
@@ -157,8 +157,7 @@ void appendEfiVariables(Inventory &inventory)
         d.name = name;
         d.nameSource = "UEFI variable filename; contents not read";
         d.properties.insert("EFI_VENDOR_GUID", guid);
-        d.incarnation = QStringLiteral("%1:%2").arg(static_cast<qulonglong>(info.st_dev))
-            .arg(static_cast<qulonglong>(info.st_ino));
+        d.incarnation = PropertyRead::inodeIdentity(info);
         variables.append(std::move(d));
     }
     std::sort(variables.begin(), variables.end(), [](const Device &a, const Device &b) { return a.path < b.path; });

@@ -1,4 +1,5 @@
 #include "wirelessproperties.h"
+#include "propertyreadhelpers.h"
 #include "genericnetlink.h"
 #include "propertytext.h"
 #include <QCoreApplication>
@@ -25,7 +26,7 @@
 
 namespace {
 using namespace GenericNetlink;
-Attribute available(const QString &value) { return {ReadState::Available, value, 0}; }
+using PropertyRead::available;
 Attribute failure(int error)
 {
     return {error == EPERM || error == EACCES ? ReadState::PermissionDenied
@@ -65,11 +66,7 @@ template <typename T> Attribute number(const NetlinkAttributes &items, int type)
     if (!valid || (bytes && !readNumber(bytes, value))) return failure(EPROTO);
     return bytes ? available(QString::number(value)) : Attribute {};
 }
-void put(WirelessProperties &result, const char *key, const Attribute &value, const QString &source)
-{
-    result.values.insert(QLatin1String(key), value);
-    result.sources.insert(QLatin1String(key), source);
-}
+using PropertyRead::put;
 bool matching(const NetlinkAttributes &items, unsigned int index)
 {
     __u32 value = 0;

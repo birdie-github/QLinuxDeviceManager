@@ -1,4 +1,5 @@
 #include "displaybackend.h"
+#include "fileread.h"
 #include "displayidentity.h"
 #include "directoryscan.h"
 #include <QElapsedTimer>
@@ -356,13 +357,7 @@ static DisplayProperties x11Direct(const QString &connector, const QString &kern
 namespace {
 constexpr int reportLimit = 65536;
 constexpr int processBudgetMs = 3000; // Includes connection setup and XCB cleanup.
-struct Descriptor {
-    int fd;
-    ~Descriptor() { if (fd >= 0) close(fd); }
-    Descriptor(const Descriptor &) = delete;
-    Descriptor &operator=(const Descriptor &) = delete;
-    explicit Descriptor(int value) : fd(value) {}
-};
+using PropertyRead::Descriptor;
 QJsonObject encodeAttribute(const Attribute &attribute)
 {
     return {{"state", static_cast<int>(attribute.state)}, {"value", attribute.value}, {"error", attribute.error}};
@@ -468,7 +463,7 @@ DisplayProperties x11(const QString &connector, const QString &kernelPath)
     if (!code) code = posix_spawn(&child, executable.constData(), &actions, nullptr, arguments, environ);
     posix_spawn_file_actions_destroy(&actions);
     if (code) return failed(code);
-    close(output.fd); output.fd = -1;
+    output.reset();
     QByteArray bytes;
     bool eof = false, exited = false;
     int exitStatus = 0;

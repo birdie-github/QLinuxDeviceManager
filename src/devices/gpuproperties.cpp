@@ -637,8 +637,7 @@ HelperReply runGpuHelper(const QString &pciBdf, const QString &renderNode, const
     posix_spawn_file_actions_destroy(&actions);
     if (error) return {{}, error};
 
-    close(output.fd);
-    output.fd = -1;
+    output.reset();
 
     QElapsedTimer timer;
     timer.start();
@@ -714,7 +713,7 @@ GpuProperties collectGpuProperties(int fd, const Device &device)
 
     // Collect direct DRM cardN / renderDN nodes from sysfs.
     const QString drmDirPath = device.path + QStringLiteral("/drm");
-    Descriptor drmDir(openat(fd, "drm", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    auto drmDir = PropertyRead::openDirectoryAt(fd, "drm");
     QString renderNode;
     QString renderDevNum;
     if (drmDir.fd >= 0) {
@@ -724,12 +723,10 @@ GpuProperties collectGpuProperties(int fd, const Device &device)
             for (const QString &name : entries.names) {
                 if (DrmNodeInfo::acceptsName(name, DrmNodeInfo::Kind::Graphics)) names.append(name);
             }
-            std::sort(names.begin(), names.end(),
-                      [](const QString &a, const QString &b) { return naturalCompare(a, b) < 0; });
+            naturalSort(names);
             for (const QString &name : names) {
                 const QByteArray encoded = QFile::encodeName(name);
-                Descriptor nodeDir(openat(drmDir.fd, encoded.constData(),
-                                          O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+                auto nodeDir = PropertyRead::openDirectoryAt(drmDir.fd, encoded.constData());
                 if (nodeDir.fd < 0) continue;
                 auto node = DrmNodeInfo::read(nodeDir.fd, name, drmDirPath + QLatin1Char('/') + name,
                                               DrmNodeInfo::Kind::Graphics);

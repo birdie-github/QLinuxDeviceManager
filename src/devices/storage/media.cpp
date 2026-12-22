@@ -108,19 +108,18 @@ void collectOpticalAttrs(StorageEntity &entity, const QString &path, const QStri
         const uint expectedMin = nums.value(1).toUInt(&minOk);
         if (nums.size() == 2 && majOk && minOk) {
             const QByteArray encodedNode = QFile::encodeName(devName);
-            const int fd = open(encodedNode.constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
-            if (fd >= 0) {
+            PropertyRead::Descriptor node(open(encodedNode.constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW));
+            if (node.fd >= 0) {
                 struct stat st{};
-                if (fstat(fd, &st) == 0 && S_ISBLK(st.st_mode)
+                if (fstat(node.fd, &st) == 0 && S_ISBLK(st.st_mode)
                     && major(st.st_rdev) == expectedMaj && minor(st.st_rdev) == expectedMin) {
-                    const int res = ioctl(fd, CDROM_GET_CAPABILITY, 0);
+                    const int res = ioctl(node.fd, CDROM_GET_CAPABILITY, 0);
                     if (res >= 0) {
                         caps = static_cast<quint32>(res);
                         haveCaps = true;
                         capsSource = devName + QStringLiteral(": CDROM_GET_CAPABILITY");
                     }
                 }
-                close(fd);
             }
         }
     }
@@ -139,13 +138,13 @@ void collectOpticalAttrs(StorageEntity &entity, const QString &path, const QStri
             if (parsed.speed > 0) {
                 field(entity.fields, QStringLiteral("optical/speed"),
                       QT_TRANSLATE_NOOP("Storage", "Optical drive speed"),
-                      ok(QString::number(parsed.speed)),
+                      available(QString::number(parsed.speed)),
                       QStringLiteral("/proc/sys/dev/cdrom/info"), Format::Count);
             }
             if (parsed.slotCount > 1) {
                 field(entity.fields, QStringLiteral("optical/slots"),
                       QT_TRANSLATE_NOOP("Storage", "Optical drive slots"),
-                      ok(QString::number(parsed.slotCount)),
+                      available(QString::number(parsed.slotCount)),
                       QStringLiteral("/proc/sys/dev/cdrom/info"), Format::Count);
             }
         }
@@ -154,7 +153,7 @@ void collectOpticalAttrs(StorageEntity &entity, const QString &path, const QStri
     if (haveCaps) {
         field(entity.fields, QStringLiteral("optical/capabilities"),
               QT_TRANSLATE_NOOP("Storage", "CD-ROM capability mask"),
-              ok(QStringLiteral("0x%1").arg(caps, 0, 16)), capsSource);
+              available(QStringLiteral("0x%1").arg(caps, 0, 16)), capsSource);
     }
 
     // Collect cached udev cdrom_id profiles (covers DVD-RW, DVD+R/RW/DL, BD-ROM/R/RE, HD DVD).
@@ -177,7 +176,7 @@ void collectOpticalAttrs(StorageEntity &entity, const QString &path, const QStri
         if (!profiles.isEmpty()) {
             field(entity.fields, QStringLiteral("optical/profiles"),
                   QT_TRANSLATE_NOOP("Storage", "Optical media profiles"),
-                  ok(profiles.join(QLatin1Char(','))),
+                  available(profiles.join(QLatin1Char(','))),
                   QStringLiteral("udev: ID_CDROM_* on ") + path);
         }
     }
@@ -196,7 +195,7 @@ void collectMmcDeviceAttrs(StorageEntity &entity, const QString &mmcDir)
               QT_TRANSLATE_NOOP("Storage", "Native transport"), type, mmcDir + QStringLiteral("/type"));
     } else {
         field(entity.fields, QStringLiteral("native-transport"),
-              QT_TRANSLATE_NOOP("Storage", "Native transport"), ok(QStringLiteral("MMC")),
+              QT_TRANSLATE_NOOP("Storage", "Native transport"), available(QStringLiteral("MMC")),
               mmcDir + QStringLiteral("/subsystem"));
     }
     optionalNative(entity, QStringLiteral("mmc/name"), mmcDir + QStringLiteral("/name"),

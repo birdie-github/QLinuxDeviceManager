@@ -62,7 +62,7 @@ QString extCapabilityName(quint32 id)
 
 void collectLinkPower(int directoryFd, const QString &path, PcieLinkPower &out)
 {
-    Descriptor linkDir(openat(directoryFd, "link", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    auto linkDir = PropertyRead::openDirectoryAt(directoryFd, "link");
     if (linkDir.fd < 0) return;
     struct Entry {
         const char *file;

@@ -14,107 +14,12 @@
 #include <unistd.h>
 
 namespace PropertyRead {
-constexpr int textLimit = 4096;
-Attribute failure(int error)
-{
-    Attribute a;
-    a.error = error;
-    a.state = error == EACCES || error == EPERM ? ReadState::PermissionDenied
-        : error == ENODEV ? ReadState::Removed
-        : error == ENOENT || error == ENODATA ? ReadState::Unavailable : ReadState::Error;
-    return a;
-}
-Attribute available(const QString &value) { return {ReadState::Available, value, 0}; }
 Attribute boundedText(const char *value)
 {
     if (!value) return {};
-    const size_t length = strnlen(value, textLimit + 1);
-    return length > textLimit ? failure(EOVERFLOW)
+    const size_t length = strnlen(value, attributeLimit + 1);
+    return length > attributeLimit ? failure(EOVERFLOW)
         : available(QString::fromUtf8(value, static_cast<int>(length)));
-}
-QByteArray readBytes(int fd, int limit, int &error)
-{
-    QByteArray bytes;
-    char buffer[4096];
-    error = 0;
-    while (bytes.size() <= limit && !QThread::currentThread()->isInterruptionRequested()) {
-        const int wanted = qMin(static_cast<int>(sizeof(buffer)), limit + 1 - static_cast<int>(bytes.size()));
-        const ssize_t count = read(fd, buffer, wanted);
-        if (count < 0) {
-            if (errno == EINTR) continue;
-            error = errno;
-            return {};
-        }
-        if (count == 0) break;
-        bytes.append(buffer, static_cast<int>(count));
-    }
-    if (QThread::currentThread()->isInterruptionRequested()) { error = ECANCELED; return {}; }
-    return bytes;
-}
-Attribute readText(int directory, const char *name)
-{
-    Descriptor file(openat(directory, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
-    if (file.fd < 0) return failure(errno);
-    int error = 0;
-    const QByteArray bytes = readBytes(file.fd, textLimit, error);
-    if (error) return failure(error);
-    if (bytes.size() > textLimit) return failure(EOVERFLOW);
-    return available(QString::fromUtf8(bytes).trimmed());
-}
-QString readTextValue(int directory, const char *name)
-{
-    const Attribute attr = readText(directory, name);
-    return attr.state == ReadState::Available ? attr.value : QString();
-}
-void readFields(int directory, std::initializer_list<TextField<QString>> fields)
-{
-    for (const auto &field : fields)
-        field.destination = readTextValue(directory, field.name);
-}
-void readFields(int directory, std::initializer_list<TextField<Attribute>> fields, int openError)
-{
-    for (const auto &field : fields)
-        field.destination = openError ? failure(openError) : readText(directory, field.name);
-}
-Attribute linkTarget(int directory, const char *name)
-{
-    char buffer[textLimit + 1];
-    const ssize_t size = readlinkat(directory, name, buffer, sizeof(buffer));
-    if (size < 0) return failure(errno);
-    if (size > textLimit) return failure(EOVERFLOW);
-    return available(QString::fromUtf8(buffer, static_cast<int>(size)));
-}
-
-void OptionalSysfs::read(std::initializer_list<Field> fields, const char *subdir) const
-{
-    auto *thread = QThread::currentThread();
-    if (thread->isInterruptionRequested()) return;
-    Descriptor child(subdir ? openat(directory, subdir, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW) : -1);
-    const int fd = subdir ? child.fd : directory;
-    if (fd < 0) return;
-    const QString base = subdir ? path + '/' + QLatin1String(subdir) : path;
-    for (const auto &field : fields) {
-        if (thread->isInterruptionRequested()) return;
-        const bool link = field.kind == Kind::LinkName;
-        auto attr = link ? linkTarget(fd, field.name) : readText(fd, field.name);
-        if (attr.state != ReadState::Available) continue;
-        if (link) attr.value = QFileInfo(attr.value).fileName();
-        if (attr.value.isEmpty()) continue;
-        const QString key = prefix + QLatin1String(field.key ? field.key : field.name);
-        values.insert(key, attr);
-        sources.insert(key, base + '/' + QLatin1String(field.name));
-    }
-}
-
-QString inodeIdentity(const struct stat &info)
-{
-    return QStringLiteral("%1:%2").arg(static_cast<qulonglong>(info.st_dev))
-        .arg(static_cast<qulonglong>(info.st_ino));
-}
-void put(CommonProperties &result, const QString &id, const Attribute &value, const QString &source)
-{
-    result.values.insert(id, value);
-    result.sources.insert(id, source);
 }
 void sysfs(CommonProperties &result, int fd, const char *key)
 {
@@ -127,9 +32,7 @@ using namespace PropertyRead;
 namespace {
 void moduleMetadata(CommonProperties &result, int driverFd)
 {
-    Attribute owner = linkTarget(driverFd, "module");
-    // ENOENT is absent evidence, not evidence of a built-in driver.
-    if (owner.state == ReadState::Available) owner.value = QFileInfo(owner.value).fileName();
+    Attribute owner = linkName(driverFd, "module");
     put(result, "module/name", owner, result.values.value("driver/path").value + "/module");
     const QStringList fields {"filename", "version", "description", "author", "license", "firmware"};
     for (const QString &key : fields)
@@ -189,7 +92,7 @@ void moduleMetadata(CommonProperties &result, int driverFd)
             if (previous.state == ReadState::Error) continue;
             if (value.state == ReadState::Available && previous.state == ReadState::Available) {
                 value.value = previous.value + '\n' + value.value;
-                if (value.value.toUtf8().size() > textLimit) value = failure(EOVERFLOW);
+                if (value.value.toUtf8().size() > attributeLimit) value = failure(EOVERFLOW);
             }
             put(result, "module/" + key, value,
                 filename.state == ReadState::Available ? filename.value + ": .modinfo/" + key
@@ -211,7 +114,7 @@ void collectCommonDeviceProperties(CommonProperties &result, const CollectDevice
         return;
     }
     const QByteArray path = d.path.toUtf8();
-    Descriptor deviceFd(open(path.constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_DIRECTORY));
+    auto deviceFd = openDirectoryAt(AT_FDCWD, path.constData());
     if (deviceFd.fd < 0) {
         result.error = errno;
         result.state = errno == ENOENT || errno == ENODEV ? ReadState::Removed : failure(errno).state;
@@ -264,9 +167,7 @@ void collectCommonDeviceProperties(CommonProperties &result, const CollectDevice
             // Follow this one documented kernel link, never a guessed parent driver.
             Descriptor driverFd(openat(deviceFd.fd, "driver", O_RDONLY | O_DIRECTORY | O_CLOEXEC));
             if (driverFd.fd >= 0) {
-                const Attribute subsystem = linkTarget(deviceFd.fd, "subsystem");
-                put(result, "driver/bus", subsystem.state == ReadState::Available
-                    ? available(QFileInfo(subsystem.value).fileName()) : subsystem, d.path + "/subsystem");
+                put(result, "driver/bus", linkName(deviceFd.fd, "subsystem"), d.path + "/subsystem");
                 moduleMetadata(result, driverFd.fd);
             } else put(result, "module/name", failure(errno), driverPath.value + "/module");
         }

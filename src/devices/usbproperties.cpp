@@ -34,7 +34,7 @@ QVector<UsbTypeCAltMode> readAltModes(int dirFd, const QString &dirPath, const Q
     for (const QString &name : entries.names) {
         if (QThread::currentThread()->isInterruptionRequested()) break;
         const QByteArray encoded = name.toUtf8();
-        Descriptor child(openat(dirFd, encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+        auto child = PropertyRead::openDirectoryAt(dirFd, encoded.constData());
         if (child.fd < 0) continue;
         const QString svid = readTextValue(child.fd, "svid");
         if (svid.isEmpty()) continue;
@@ -44,7 +44,7 @@ QVector<UsbTypeCAltMode> readAltModes(int dirFd, const QString &dirPath, const Q
         mode.description = readTextValue(child.fd, "description");
         QString active = readTextValue(child.fd, "active");
         if (mode.description.isEmpty() || active.isEmpty()) {
-            Descriptor m1(openat(child.fd, "mode1", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+            auto m1 = PropertyRead::openDirectoryAt(child.fd, "mode1");
             if (m1.fd >= 0) {
                 if (mode.description.isEmpty()) mode.description = readTextValue(m1.fd, "description");
                 if (active.isEmpty()) active = readTextValue(m1.fd, "active");
@@ -69,7 +69,7 @@ QVector<UsbTypeCPdo> readPdoDirectory(int pdFd, const QString &pdPath, const cha
         {"maximum_power", "mW", &UsbTypeCPdo::maxPowerMw},
     };
     QVector<UsbTypeCPdo> pdos;
-    Descriptor capDir(openat(pdFd, subdir, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    auto capDir = PropertyRead::openDirectoryAt(pdFd, subdir);
     if (capDir.fd < 0) return pdos;
     const QString capPath = pdPath + QLatin1Char('/') + QLatin1String(subdir);
     const DirectoryNames entries = boundedDirectoryNames(capPath, 16);
@@ -82,7 +82,7 @@ QVector<UsbTypeCPdo> readPdoDirectory(int pdFd, const QString &pdPath, const cha
         const uint pos = name.left(colon).toUInt(&posOk);
         if (!posOk) continue;
         const QByteArray encoded = name.toUtf8();
-        Descriptor pdoDir(openat(capDir.fd, encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+        auto pdoDir = PropertyRead::openDirectoryAt(capDir.fd, encoded.constData());
         if (pdoDir.fd < 0) continue;
         UsbTypeCPdo pdo;
         pdo.name = name;
@@ -100,7 +100,7 @@ QVector<UsbTypeCPdo> readPdoDirectory(int pdFd, const QString &pdPath, const cha
 }
 void readPhysicalLocation(int portFd, UsbTypeCInfo &info)
 {
-    Descriptor locDir(openat(portFd, "physical_location", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    auto locDir = PropertyRead::openDirectoryAt(portFd, "physical_location");
     if (locDir.fd < 0) return;
     const QString panel = readTextValue(locDir.fd, "panel");
     const QString vert = readTextValue(locDir.fd, "vertical_position");
@@ -154,7 +154,7 @@ UsbProperties collectTypeCProperties(int fd, const Device &device, int openError
 
     const QString partnerName = device.sysname + QLatin1String("-partner");
     const QByteArray partnerEncoded = partnerName.toUtf8();
-    Descriptor partnerFd(openat(fd, partnerEncoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    auto partnerFd = PropertyRead::openDirectoryAt(fd, partnerEncoded.constData());
     if (partnerFd.fd >= 0) {
         tc.partnerPresent = true;
         tc.partnerPath = device.path + QLatin1Char('/') + partnerName;
@@ -166,14 +166,14 @@ UsbProperties collectTypeCProperties(int fd, const Device &device, int openError
         const QString pdPath = QFileInfo(tc.partnerPath + QLatin1String("/usb_power_delivery")).canonicalFilePath();
         if (pdPath.startsWith(QLatin1String("/sys/devices/"))) {
             const QByteArray pdEncoded = pdPath.toUtf8();
-            Descriptor pdFd(open(pdEncoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+            auto pdFd = openDirectoryAt(AT_FDCWD, pdEncoded.constData());
             if (pdFd.fd >= 0) collectUsbPdCapabilities(pdFd.fd, pdPath, tc);
         }
     }
 
     const QString cableName = device.sysname + QLatin1String("-cable");
     const QByteArray cableEncoded = cableName.toUtf8();
-    Descriptor cableFd(openat(fd, cableEncoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    auto cableFd = PropertyRead::openDirectoryAt(fd, cableEncoded.constData());
     if (cableFd.fd >= 0) {
         tc.cablePresent = true;
         tc.cablePath = device.path + QLatin1Char('/') + cableName;
@@ -230,7 +230,7 @@ UsbProperties collectThunderboltProperties(int fd, const Device &device, int ope
         for (const QString &portName : portEntries.names) {
             if (QThread::currentThread()->isInterruptionRequested()) break;
             const QByteArray encoded = portName.toUtf8();
-            Descriptor portFd(openat(fd, encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+            auto portFd = PropertyRead::openDirectoryAt(fd, encoded.constData());
             if (portFd.fd < 0) continue;
             tb.usb4Ports.append({portName, readTextValue(portFd.fd, "link")});
         }
@@ -244,7 +244,7 @@ UsbProperties collectThunderboltProperties(int fd, const Device &device, int ope
     const QString domainPath = findThunderboltDomainPath(device.path);
     if (!domainPath.isEmpty()) {
         const QByteArray domainEncoded = domainPath.toUtf8();
-        Descriptor domainFd(open(domainEncoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+        auto domainFd = openDirectoryAt(AT_FDCWD, domainEncoded.constData());
         if (domainFd.fd >= 0) {
             tb.domainPath = domainPath;
             tb.domainSecurity = readTextValue(domainFd.fd, "security");
@@ -280,9 +280,9 @@ UsbProperties collectUsbDeviceProperties(int fd, const Device &device, int openE
         if (attr.state == ReadState::Available && !attr.value.isEmpty())
             usb.values.insert(QLatin1String(key), attr);
     }
-    const Attribute connector = linkTarget(fd, "port/connector");
+    const Attribute connector = linkName(fd, "port/connector");
     if (connector.state == ReadState::Available && !connector.value.isEmpty()) {
-        const QString portName = QFileInfo(connector.value).fileName();
+        const QString &portName = connector.value;
         if (isNumberedSysfsName(portName, {"port"}))
             usb.values.insert(QStringLiteral("typec_port"), available(portName));
     }
@@ -300,7 +300,7 @@ UsbProperties collectUsbDeviceProperties(int fd, const Device &device, int openE
         interface.name = name;
         interface.path = device.path + '/' + name;
         const QByteArray encoded = name.toUtf8();
-        Descriptor child(openat(fd, encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+        auto child = PropertyRead::openDirectoryAt(fd, encoded.constData());
         struct stat before {};
         const int readError = child.fd < 0 ? errno : (fstat(child.fd, &before) != 0 ? errno : 0);
         if (readError) {

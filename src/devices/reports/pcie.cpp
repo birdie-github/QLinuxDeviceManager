@@ -1,16 +1,13 @@
 #include "pcie.h"
+#include "fileread.h"
 #include "builders.h"
 #include "gpulinksample.h"
 #include "pcielinktext.h"
 #include "propertytext.h"
-#include <QFile>
 #include <QLocale>
 #include <QStandardPaths>
 #include <cerrno>
 #include <cmath>
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 namespace {
 struct PcieTermEntry {
@@ -31,14 +28,8 @@ const QHash<QString, PcieTermEntry> &pcieTerms()
         paths.append(QStringLiteral(QLDM_INSTALLED_PCIE_TERMS));
 #endif
         for (const QString &path : paths) {
-            const int fd = open(QFile::encodeName(path).constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-            if (fd < 0) continue;
-            struct stat info {};
-            if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size > 65536) { close(fd); continue; }
-            QFile file;
-            if (!file.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) { close(fd); continue; }
-            const QByteArray bytes = file.read(65537);
-            if (bytes.size() > 65536 || file.error() != QFileDevice::NoError) continue;
+            QByteArray bytes;
+            if (!PropertyRead::readRegistryFile(path, 65536, bytes)) continue;
             QHash<QString, PcieTermEntry> entries;
             bool valid = true;
             for (const QString &line : QString::fromUtf8(bytes).split('\n')) {

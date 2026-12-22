@@ -10,6 +10,21 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+// Take ownership even if fdopendir fails. Preserve its errno across close.
+struct CloseDirectory {
+    void operator()(DIR *directory) const { closedir(directory); }
+};
+inline std::unique_ptr<DIR, CloseDirectory> directoryStream(int fd)
+{
+    std::unique_ptr<DIR, CloseDirectory> stream(fdopendir(fd));
+    if (!stream) {
+        const int error = errno;
+        close(fd);
+        errno = error;
+    }
+    return stream;
+}
+
 struct DirectoryNames {
     QStringList names;
     int error = 0;
@@ -27,10 +42,8 @@ inline DirectoryNames boundedDirectoryNames(const QString &path, qsizetype limit
     const QByteArray encoded = QFile::encodeName(path.isEmpty() ? QStringLiteral(".") : path);
     const int fd = open(encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (fd < 0) return {{}, errno};
-    DIR *raw = fdopendir(fd);
-    if (!raw) { const int error = errno; close(fd); return {{}, error}; }
-    const auto closeDirectory = [](DIR *directory) { closedir(directory); };
-    std::unique_ptr<DIR, decltype(closeDirectory)> directory(raw, closeDirectory);
+    auto directory = directoryStream(fd);
+    if (!directory) return {{}, errno};
     DirectoryNames result;
     for (;;) {
         if (QThread::currentThread()->isInterruptionRequested()) return {{}, ECANCELED};

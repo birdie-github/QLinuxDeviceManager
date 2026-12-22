@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "fileread.h"
 #include "directoryscan.h"
 
 #include <QDir>
@@ -22,7 +23,7 @@ void metadata(StorageEntity &entity, udev_device *raw, const char *key, const ch
     const char *value = raw ? udev_device_get_property_value(raw, key) : nullptr;
     const Attribute data = !value                                      ? Attribute()
                            : strnlen(value, textLimit + 1) > textLimit ? failure(EOVERFLOW)
-                                                                       : ok(QString::fromUtf8(value));
+                                                                       : available(QString::fromUtf8(value));
     field(entity.fields, QLatin1String(key), label, data,
           QStringLiteral("udev: %1 on %2").arg(QLatin1String(key), entity.id));
 }
@@ -134,16 +135,14 @@ QString nativeIdentity(const QString &path)
     struct stat info{};
     if (lstat(path.toUtf8().constData(), &info) != 0)
         return QString();
-    return QStringLiteral("%1:%2")
-        .arg(static_cast<qulonglong>(info.st_dev))
-        .arg(static_cast<qulonglong>(info.st_ino));
+    return PropertyRead::inodeIdentity(info);
 }
 
 Attribute collectMountPoints(StorageProperties &result, QMap<QString, QStringList> &mountPoints)
 {
     const Attribute mounts = textFile("/proc/self/mountinfo", 4 * 1024 * 1024);
     field(result.notes, "mountinfo", QT_TRANSLATE_NOOP("Storage", "Mount metadata"),
-          mounts.state == ReadState::Available ? ok("application-namespace") : mounts,
+          mounts.state == ReadState::Available ? available("application-namespace") : mounts,
           "/proc/self/mountinfo");
     if (mounts.state == ReadState::Available) {
         for (const QString &line : mounts.value.split('\n')) {
@@ -175,7 +174,7 @@ StorageEntity collectNativeEntity(udev *context, const QString &path, const Attr
         const quint64 sectors = capacity.value.toULongLong(&valid);
         capacity = !valid || sectors > std::numeric_limits<quint64>::max() / 512
                        ? failure(EOVERFLOW)
-                       : ok(QString::number(sectors * 512));
+                       : available(QString::number(sectors * 512));
     }
     field(entity.fields, "capacity", QT_TRANSLATE_NOOP("Storage", "Block capacity"), capacity,
           path + "/size (512-byte units)", Format::Bytes);
@@ -228,7 +227,7 @@ StorageEntity collectNativeEntity(udev *context, const QString &path, const Attr
             if (rpm && rpm[0] != '\0' && strnlen(rpm, 32) < 32) {
                 field(entity.fields, QStringLiteral("ID_ATA_ROTATION_RATE_RPM"),
                       QT_TRANSLATE_NOOP("Storage", "ATA rotation rate"),
-                      ok(QString::fromUtf8(rpm)),
+                      available(QString::fromUtf8(rpm)),
                       QStringLiteral("udev: ID_ATA_ROTATION_RATE_RPM on ") + entity.id, Format::Count);
             }
         }
@@ -267,14 +266,14 @@ StorageEntity collectNativeEntity(udev *context, const QString &path, const Attr
         const QString subName = QFileInfo(subsystem).fileName();
         if (subName == "nvme") {
             field(entity.fields, "native-transport", QT_TRANSLATE_NOOP("Storage", "Native transport"),
-                  ok("NVMe"), hardware + "/subsystem");
+                  available("NVMe"), hardware + "/subsystem");
             collectNvmeControllerAttrs(entity, hardware);
         } else if (subName == "mmc") {
             collectMmcDeviceAttrs(entity, hardware);
         } else if (raw && udev_device_get_property_value(raw.get(), "ID_ATA_SATA") &&
                    QByteArray(udev_device_get_property_value(raw.get(), "ID_ATA_SATA")) == "1") {
             field(entity.fields, "native-transport", QT_TRANSLATE_NOOP("Storage", "Native transport"),
-                  ok("SATA"), "udev: ID_ATA_SATA on " + path);
+                  available("SATA"), "udev: ID_ATA_SATA on " + path);
         }
         if (subName == "scsi") {
             optionalNative(entity, QStringLiteral("scsi/queue_depth"),
@@ -306,10 +305,10 @@ StorageEntity collectNativeEntity(udev *context, const QString &path, const Attr
     else if (number.state != ReadState::Available)
         mountState = number;
     else if (points.isEmpty())
-        mountState = ok("no-observed-mount");
+        mountState = available("no-observed-mount");
     else {
         const QString joined = points.join('\n');
-        mountState = joined.size() > textLimit ? failure(EOVERFLOW) : ok(joined);
+        mountState = joined.size() > textLimit ? failure(EOVERFLOW) : available(joined);
     }
     field(entity.fields, "mounts", QT_TRANSLATE_NOOP("Storage", "Mount points (application namespace)"),
           mountState, "/proc/self/mountinfo : " + number.value);

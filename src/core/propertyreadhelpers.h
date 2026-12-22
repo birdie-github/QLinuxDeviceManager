@@ -1,20 +1,15 @@
 #pragma once
 #include "commonproperties.h"
+#include "fileread.h"
 #include <initializer_list>
-#include <sys/stat.h>
-#include <unistd.h>
 
 namespace PropertyRead {
-struct Descriptor {
-    int fd = -1;
-    explicit Descriptor(int value) : fd(value) {}
-    ~Descriptor() { if (fd >= 0) close(fd); }
-    Descriptor(const Descriptor &) = delete;
-    Descriptor &operator=(const Descriptor &) = delete;
-};
+inline constexpr int attributeLimit = 4096;
 Attribute failure(int error);
-Attribute available(const QString &value);
+Attribute systemFailure(int error);
+inline Attribute available(const QString &value) { return {ReadState::Available, value, 0}; }
 Attribute readText(int directory, const char *name);
+Attribute linkName(int directory, const char *name);
 Attribute linkTarget(int directory, const char *name);
 
 // Attribute destinations keep read states. QString destinations collapse missing values to empty text.
@@ -45,5 +40,10 @@ struct OptionalSysfs {
     void read(std::initializer_list<Field> fields, const char *subdir = nullptr) const;
 };
 
-void put(CommonProperties &result, const QString &id, const Attribute &value, const QString &source);
+template<typename Snapshot>
+void put(Snapshot &result, const QString &id, const Attribute &value, const QString &source)
+{
+    result.values.insert(id, value);
+    result.sources.insert(id, source);
+}
 }

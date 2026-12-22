@@ -1,4 +1,5 @@
 #include "enumerator.h"
+#include "fileread.h"
 #include "inventory.h"
 #include "monitorstate.h"
 #include <libudev.h>
@@ -103,9 +104,7 @@ void Enumerator::run()
             // already-observed instance, never a newly reused path's inode.
             struct stat identity {};
             if (action != "remove" && stat(path.toUtf8().constData(), &identity) == 0)
-                observation.incarnation = QStringLiteral("%1:%2:%3")
-                    .arg(static_cast<qulonglong>(identity.st_dev)).arg(static_cast<qulonglong>(identity.st_ino))
-                    .arg(observation.initialized);
+                observation.incarnation = PropertyRead::inodeIdentity(identity) + ':' + observation.initialized;
             const QString previous = text(udev_device_get_property_value(event.get(), "DEVPATH_OLD"));
             if (previous.startsWith("/devices/")) observation.oldPath = "/sys" + previous;
             history.observe(std::move(observation));

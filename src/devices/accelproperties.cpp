@@ -316,7 +316,7 @@ AccelProperties collectAccelProperties(int fd, const Device &device)
     } else {
         readSysfsHostAttributes(result, fd, device.path);
         const QString accelDirPath = device.path + QStringLiteral("/accel");
-        Descriptor accelDir(openat(fd, "accel", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+        auto accelDir = PropertyRead::openDirectoryAt(fd, "accel");
         if (accelDir.fd >= 0) {
             const DirectoryNames entries = boundedDirectoryNames(accelDirPath, 16);
             if (!entries.error) {
@@ -324,12 +324,10 @@ AccelProperties collectAccelProperties(int fd, const Device &device)
                 for (const QString &name : entries.names) {
                     if (DrmNodeInfo::acceptsName(name, DrmNodeInfo::Kind::Compute)) names.append(name);
                 }
-                std::sort(names.begin(), names.end(),
-                          [](const QString &a, const QString &b) { return naturalCompare(a, b) < 0; });
+                naturalSort(names);
                 for (const QString &name : names) {
                     const QByteArray encoded = QFile::encodeName(name);
-                    Descriptor nodeDir(openat(accelDir.fd, encoded.constData(),
-                                              O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+                    auto nodeDir = PropertyRead::openDirectoryAt(accelDir.fd, encoded.constData());
                     if (nodeDir.fd >= 0)
                         result.nodes.append(DrmNodeInfo::read(
                             nodeDir.fd, name, accelDirPath + QLatin1Char('/') + name, DrmNodeInfo::Kind::Compute));

@@ -46,10 +46,11 @@ Attribute permanentAddress(const QByteArray &name)
     // all zeroes when no permanent address is known; that is unavailable evidence.
     const int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
     if (fd < 0) return failure(errno);
+    PropertyRead::Descriptor guard(fd);
     constexpr unsigned int addressLimit = 32; // Linux MAX_ADDR_LEN.
     std::unique_ptr<ethtool_perm_addr, decltype(&std::free)> query(
         static_cast<ethtool_perm_addr *>(std::calloc(1, sizeof(ethtool_perm_addr) + addressLimit)), &std::free);
-    if (!query) { close(fd); return failure(ENOMEM); }
+    if (!query) return failure(ENOMEM);
     query->cmd = ETHTOOL_GPERMADDR;
     query->size = addressLimit;
     ifreq request {};
@@ -57,7 +58,6 @@ Attribute permanentAddress(const QByteArray &name)
     request.ifr_data = reinterpret_cast<char *>(query.get());
     const int status = ioctl(fd, SIOCETHTOOL, &request);
     const int error = errno;
-    close(fd);
     if (status < 0) return failure(error);
     // This collector requests MAC addresses only for Ethernet-style interfaces.
     if (query->size != 6) return {};
@@ -226,7 +226,7 @@ Attribute collectNetworkInterfaces(int fd, const Device &device, CollectionPurpo
     if (device.category != "network") return {};
     // A single net interface is represented by its PCI function in the device
     // tree. Read only that function's direct net directory, never ancestor ports.
-    PropertyRead::Descriptor directory(openat(fd, "net", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    auto directory = PropertyRead::openDirectoryAt(fd, "net");
     if (directory.fd < 0) return PropertyRead::failure(errno);
     const QString path = device.path + "/net";
     const DirectoryNames entries = boundedDirectoryNames(path, 256);
@@ -236,7 +236,7 @@ Attribute collectNetworkInterfaces(int fd, const Device &device, CollectionPurpo
     for (const QString &name : entries.names) {
         if (thread->isInterruptionRequested()) return PropertyRead::failure(ECANCELED);
         const QByteArray encoded = name.toUtf8();
-        PropertyRead::Descriptor interface(openat(directory.fd, encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+        auto interface = PropertyRead::openDirectoryAt(directory.fd, encoded.constData());
         if (interface.fd < 0) {
             const Attribute error = PropertyRead::failure(errno);
             NetworkProperties unavailable;

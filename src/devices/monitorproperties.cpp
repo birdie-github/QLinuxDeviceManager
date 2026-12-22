@@ -1,4 +1,5 @@
 #include "monitorproperties.h"
+#include "propertyreadhelpers.h"
 #include "directoryscan.h"
 #include "displayidentity.h"
 #include <QByteArray>
@@ -36,36 +37,14 @@ struct Report {
     Attribute state;
     QByteArray bytes;
 };
-Attribute failure(int error)
-{
-    return {error == EACCES || error == EPERM ? ReadState::PermissionDenied
-        : error == ENODEV ? ReadState::Removed
-        : error == ENOENT || error == ENODATA ? ReadState::Unavailable : ReadState::Error, {}, error};
-}
-Attribute available(const QString &text) { return {ReadState::Available, text, 0}; }
+using PropertyRead::failure;
+using PropertyRead::available;
+
 Report readReport(int directory, const char *name, int limit)
 {
-    const int fd = openat(directory, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0) return {failure(errno), {}};
     Report result;
-    char buffer[4096];
-    int error = 0;
-    while (result.bytes.size() <= limit) {
-        if (QThread::currentThread()->isInterruptionRequested()) { error = ECANCELED; break; }
-        const int wanted = qMin(static_cast<int>(sizeof(buffer)), limit + 1 - static_cast<int>(result.bytes.size()));
-        const ssize_t count = read(fd, buffer, wanted);
-        if (count < 0) {
-            if (errno == EINTR) continue;
-            error = errno;
-            break;
-        }
-        if (count == 0) break;
-        result.bytes.append(buffer, static_cast<int>(count));
-    }
-    close(fd);
-    if (!error && result.bytes.size() > limit) error = EOVERFLOW;
-    result.state = error ? failure(error) : Attribute {ReadState::Available, {}, 0};
-    if (error) result.bytes.clear();
+    const int error = PropertyRead::readBoundedAt(directory, name, limit, result.bytes);
+    result.state = error ? failure(error) : available({});
     return result;
 }
 bool sameReport(const Report &a, const Report &b)
@@ -678,13 +657,14 @@ void collectConnectorBacklight(MonitorProperties &result, const QString &connect
         if (QFileInfo(entryPath + "/device").canonicalFilePath() != canonicalConnector) continue;
         const QString canonicalBl = QFileInfo(entryPath).canonicalFilePath();
         if (!canonicalBl.startsWith("/sys/devices/")) continue;
-        const int fd = open(QFile::encodeName(canonicalBl).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+        auto backlight = PropertyRead::openDirectoryAt(AT_FDCWD, QFile::encodeName(canonicalBl).constData());
+        const int fd = backlight.fd;
         if (fd < 0) continue;
         const Report maxReport = readReport(fd, "max_brightness", 64);
         Report curReport = readReport(fd, "actual_brightness", 64);
         if (curReport.state.state != ReadState::Available) curReport = readReport(fd, "brightness", 64);
         const Report typeReport = readReport(fd, "type", 64);
-        close(fd);
+        backlight.reset();
         if (QFileInfo(entryPath + "/device").canonicalFilePath() != canonicalConnector) continue;
         bool maxOk = false, curOk = false;
         const qint64 maxVal = maxReport.state.state == ReadState::Available

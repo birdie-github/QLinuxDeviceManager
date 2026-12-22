@@ -1,4 +1,5 @@
 #include "bluetoothproperties.h"
+#include "propertyreadhelpers.h"
 #include "naturalsort.h"
 #include "propertytext.h"
 #include <QCoreApplication>
@@ -40,7 +41,7 @@ Q_DECLARE_METATYPE(BluezObjects)
 
 namespace {
 QString tr(const char *text) { return QCoreApplication::translate("Bluetooth", text); }
-Attribute available(const QString &text) { return {ReadState::Available, text, 0}; }
+using PropertyRead::available;
 Attribute failure(int error)
 {
     return {error == EACCES || error == EPERM ? ReadState::PermissionDenied
@@ -48,23 +49,13 @@ Attribute failure(int error)
         : error == EOPNOTSUPP || error == EAFNOSUPPORT || error == EPROTONOSUPPORT ? ReadState::Unsupported
         : error == ENOENT || error == ENODATA ? ReadState::Unavailable : ReadState::Error, {}, error};
 }
-void put(BluetoothProperties &result, const QString &key, const Attribute &value, const QString &source)
-{
-    result.values.insert(key, value);
-    result.sources.insert(key, source);
-}
+using PropertyRead::put;
 Attribute readText(const QString &path)
 {
-    const int fd = open(QFile::encodeName(path).constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0) return failure(errno);
-    char buffer[257];
-    ssize_t count;
-    do { count = read(fd, buffer, sizeof(buffer)); } while (count < 0 && errno == EINTR);
-    const int error = errno;
-    close(fd);
-    if (count < 0) return failure(error);
-    if (count > 256) return failure(EOVERFLOW);
-    return available(QString::fromUtf8(buffer, count).trimmed());
+    QByteArray bytes;
+    const auto name = QFile::encodeName(path);
+    const int error = PropertyRead::readBoundedAt(AT_FDCWD, name.constData(), 256, bytes);
+    return error ? failure(error) : available(QString::fromUtf8(bytes).trimmed());
 }
 QString address(const QByteArray &bytes)
 {
@@ -94,14 +85,8 @@ QString serviceName(const QString &uuid)
         paths.append(QStringLiteral(QLDM_INSTALLED_BLUETOOTH_SERVICES));
 #endif
         for (const QString &path : paths) {
-            const int fd = open(QFile::encodeName(path).constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-            if (fd < 0) continue;
-            struct stat info {};
-            if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size > 65536) { close(fd); continue; }
-            QFile file;
-            if (!file.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) { close(fd); continue; }
-            const QByteArray bytes = file.read(65537);
-            if (bytes.size() > 65536 || file.error() != QFileDevice::NoError) continue;
+            QByteArray bytes;
+            if (!PropertyRead::readRegistryFile(path, 65536, bytes)) continue;
             QHash<QString, QString> entries;
             const QRegularExpression entry(QStringLiteral("^([0-9a-fA-F]{4})\\t([^\\t]{1,256})$"));
             bool valid = true;
@@ -145,7 +130,7 @@ void managementInfo(quint16 index, BluetoothProperties &result)
     static_assert(sizeof(HciAddress) == 6, "Linux sockaddr_hci ABI");
     const int fd = socket(AF_BLUETOOTH, SOCK_RAW | SOCK_NONBLOCK | SOCK_CLOEXEC, 1 /* BTPROTO_HCI */);
     if (fd < 0) { result.managementState = failure(errno); return; }
-    struct Close { int fd; ~Close() { close(fd); } } closer {fd};
+    PropertyRead::Descriptor closer(fd);
     const HciAddress local {AF_BLUETOOTH, 0xffff, 3 /* HCI_CHANNEL_CONTROL */};
     if (bind(fd, reinterpret_cast<const sockaddr *>(&local), sizeof(local)) < 0) {
         result.managementState = failure(errno); return;

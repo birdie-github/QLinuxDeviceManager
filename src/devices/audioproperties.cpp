@@ -215,18 +215,8 @@ QString readBoundedProcFile(const QString &path, int limit)
     const PropertyRead::Descriptor fd(open(encoded.constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
     if (fd.fd < 0) return {};
     QByteArray bytes;
-    char buffer[4096];
-    while (bytes.size() <= limit && !QThread::currentThread()->isInterruptionRequested()) {
-        const int wanted = qMin(static_cast<int>(sizeof(buffer)), limit + 1 - static_cast<int>(bytes.size()));
-        const ssize_t count = read(fd.fd, buffer, static_cast<size_t>(wanted));
-        if (count < 0) {
-            if (errno == EINTR) continue;
-            return {};
-        }
-        if (count == 0) break;
-        bytes.append(buffer, static_cast<int>(count));
-    }
-    if (bytes.size() > limit) bytes.truncate(limit);
+    bool truncated = false;
+    if (PropertyRead::readBounded(fd.fd, limit, bytes, &truncated)) return {};
     return QString::fromUtf8(bytes);
 }
 

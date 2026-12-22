@@ -1,4 +1,5 @@
 #include "secureboot.h"
+#include "propertyreadhelpers.h"
 #include <QSslCertificate>
 #include <QSslSocket>
 #include <QDateTime>
@@ -11,30 +12,15 @@
 
 namespace {
 constexpr int Limit = 1024 * 1024;
-Attribute failure(int error)
-{
-    return {error == EACCES || error == EPERM ? ReadState::PermissionDenied
-        : error == ENOENT ? ReadState::Unavailable : ReadState::Error, {}, error};
-}
 Attribute readBinary(const QString &path, QByteArray &bytes, bool efivar)
 {
     bytes.clear();
-    if (QThread::currentThread()->isInterruptionRequested()) return failure(ECANCELED);
-    const int fd = open(path.toUtf8().constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0) return failure(errno);
-    int error = 0;
-    while (bytes.size() <= Limit) {
-        char buffer[4096];
-        const ssize_t n = read(fd, buffer, qMin<int>(sizeof(buffer), Limit + 1 - bytes.size()));
-        if (n < 0) { if (errno == EINTR) continue; error = errno; break; }
-        if (!n) break;
-        bytes.append(buffer, static_cast<int>(n));
-        if (QThread::currentThread()->isInterruptionRequested()) { error = ECANCELED; break; }
-    }
-    close(fd);
-    if (!error && bytes.size() > Limit) error = EOVERFLOW;
+    if (QThread::currentThread()->isInterruptionRequested()) return PropertyRead::systemFailure(ECANCELED);
+    PropertyRead::Descriptor file(open(path.toUtf8().constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
+    if (file.fd < 0) return PropertyRead::systemFailure(errno);
+    int error = PropertyRead::readBounded(file.fd, Limit, bytes);
     if (!error && efivar && bytes.size() < 4) error = EINVAL;
-    if (error) { bytes.clear(); return failure(error); }
+    if (error) { bytes.clear(); return PropertyRead::systemFailure(error); }
     if (efivar) bytes.remove(0, 4);
     return {ReadState::Available, {}, 0};
 }
@@ -66,13 +52,13 @@ QString certificateName(const QSslCertificate &certificate, bool issuer)
 }
 Attribute parseSecureBoot(const QByteArray &payload)
 {
-    if (payload.size() != 1 || (payload[0] != 0 && payload[0] != 1)) return failure(EINVAL);
+    if (payload.size() != 1 || (payload[0] != 0 && payload[0] != 1)) return PropertyRead::systemFailure(EINVAL);
     return {ReadState::Available, payload[0] == 1 ? QStringLiteral("enabled") : QStringLiteral("disabled"), 0};
 }
 MokCertificates parseMokCertificates(const QByteArray &payload)
 {
     MokCertificates result;
-    const auto invalid = [](int error) { MokCertificates r; r.status = failure(error); return r; };
+    const auto invalid = [](int error) { MokCertificates r; r.status = PropertyRead::systemFailure(error); return r; };
     if (payload.size() > Limit) return invalid(EOVERFLOW);
     // EFI_CERT_X509_GUID in EFI's little-endian GUID representation.
     const QByteArray x509 = QByteArray::fromHex("a159c0a5e494a74a87b5ab155c2bf072");
@@ -136,7 +122,7 @@ SecureBootInformation collectSecureBootInformation()
         QByteArray extra;
         const Attribute split = readBinary(base + "MokListRT1-605dab50-e046-4300-abb6-3dd810dd8b23", extra, true);
         if (mok.state == ReadState::Available && (split.state == ReadState::Available || split.error != ENOENT))
-            mok = failure(EOVERFLOW);
+            mok = PropertyRead::systemFailure(EOVERFLOW);
     }
     result.mok = mok.state == ReadState::Available ? parseMokCertificates(bytes) : MokCertificates {mok, {}, 0};
     return result;

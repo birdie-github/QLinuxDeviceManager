@@ -1,4 +1,5 @@
 #include "device.h"
+#include "sysfsname.h"
 #include "functionnames.h"
 #include "devicelabel.h"
 
@@ -8,10 +9,7 @@
 namespace {
 bool isTypecPortName(const QString &name)
 {
-    if (!name.startsWith(QLatin1String("port")) || name.size() <= 4) return false;
-    for (qsizetype i = 4; i < name.size(); ++i)
-        if (!name.at(i).isDigit()) return false;
-    return true;
+    return isNumberedSysfsName(name, {"port"});
 }
 } // namespace
 

@@ -1,4 +1,5 @@
 #pragma once
+#include "propertyreadhelpers.h"
 
 #include "storageproperties.h"
 #include <QMap>
@@ -31,8 +32,8 @@ inline constexpr int healthQueryBudgetMs = 2500;
 using Format = StorageField::Format;
 
 // Shared field & sysfs helpers (properties.cpp)
-Attribute ok(const QString &text);
-Attribute failure(int error);
+using PropertyRead::available;
+using PropertyRead::failure;
 Attribute textFile(const QString &path, int limit = textLimit);
 void field(QVector<StorageField> &fields, const QString &id, const char *label, const Attribute &value,
            const QString &source, Format format = Format::Text);

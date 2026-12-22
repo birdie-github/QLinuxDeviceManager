@@ -4,10 +4,8 @@
 #include <QRegularExpression>
 #include <QStringList>
 #include <cerrno>
-#include <fcntl.h>
 #include <limits>
 #include <sys/stat.h>
-#include <unistd.h>
 #include <utility>
 
 namespace {
@@ -16,12 +14,12 @@ using namespace SystemInternal;
 Attribute parseFirmwareTpm(const QByteArray &raw)
 {
     constexpr int minimumLength = 0x1b;
-    if (raw.size() < minimumLength + 2 || raw.at(0) != 43) return failed(EPROTO);
+    if (raw.size() < minimumLength + 2 || raw.at(0) != 43) return systemFailure(EPROTO);
     const auto byte = [&](int index) { return static_cast<unsigned char>(raw.at(index)); };
     const int length = byte(1);
-    if (length < minimumLength || length + 2 > raw.size()) return failed(EPROTO);
+    if (length < minimumLength || length + 2 > raw.size()) return systemFailure(EPROTO);
     const auto end = raw.indexOf(QByteArray(2, '\0'), length);
-    if (end < 0) return failed(EPROTO);
+    if (end < 0) return systemFailure(EPROTO);
     const auto printable = [](const QByteArray &bytes) {
         QString text;
         for (const char c : bytes) {
@@ -82,7 +80,7 @@ Attribute kernelTpmIdentity()
 {
     const QString root = QStringLiteral("/sys/class/tpm");
     const auto devices = boundedDirectoryNames(root, 64, {QStringLiteral("tpm[0-9]*")});
-    if (devices.error) return failed(devices.error);
+    if (devices.error) return systemFailure(devices.error);
     static const QRegularExpression deviceName(QStringLiteral("^tpm[0-9]+$"));
     const auto pcrBankLabel = [](const QString &dir) -> QString {
         const QString suffix = dir.mid(4).toLower();
@@ -122,7 +120,7 @@ Attribute firmwareTpmIdentity()
 {
     const QString root = QStringLiteral("/sys/firmware/dmi/entries");
     const auto entries = boundedDirectoryNames(root, 64, {QStringLiteral("43-*")});
-    if (entries.error) return failed(entries.error);
+    if (entries.error) return systemFailure(entries.error);
     QStringList lines;
 
     for (const auto &entry : entries.names) {
@@ -141,14 +139,14 @@ ExpansionSlots collectExpansionSlots()
     ExpansionSlots result;
     const QString dmi = QStringLiteral("/sys/firmware/dmi/entries");
     const auto entries = boundedDirectoryNames(dmi, 256, {QStringLiteral("9-*")});
-    if (entries.error) result.firmwareStatus = failed(entries.error);
+    if (entries.error) result.firmwareStatus = systemFailure(entries.error);
     else if (!entries.names.isEmpty()) result.firmwareStatus = available({});
     for (const auto &entry : entries.names) {
         QByteArray raw;
         const auto status = readSystemBytes(dmi + '/' + entry + "/raw", 4096, raw);
         ExpansionSlot slot;
         if (status.state != ReadState::Available) result.firmwareStatus = status;
-        else if (!parseExpansionSlot(raw, slot)) result.firmwareStatus = failed(EPROTO);
+        else if (!parseExpansionSlot(raw, slot)) result.firmwareStatus = systemFailure(EPROTO);
         else {
             if (!slot.address.isEmpty())
                 slot.currentLinkWidth = readText("/sys/bus/pci/devices/" + slot.address + "/current_link_width");
@@ -159,7 +157,7 @@ ExpansionSlots collectExpansionSlots()
 
     const QString pci = QStringLiteral("/sys/bus/pci/slots");
     const auto kernel = boundedDirectoryNames(pci, 256);
-    if (kernel.error) result.kernelStatus = failed(kernel.error);
+    if (kernel.error) result.kernelStatus = systemFailure(kernel.error);
     else if (!kernel.names.isEmpty()) result.kernelStatus = available({});
     const QRegularExpression addressFormat(QStringLiteral(
         "^[0-9a-f]{4,8}:[0-9a-f]{2}(?::[0-1][0-9a-f](?:\\.[0-7])?)?$"));
@@ -167,7 +165,7 @@ ExpansionSlots collectExpansionSlots()
         const auto value = readText(pci + '/' + name + "/address", 64);
         const QString address = value.value.toLower();
         if (value.state != ReadState::Available) result.kernelStatus = value;
-        else if (!addressFormat.match(address).hasMatch()) result.kernelStatus = failed(EPROTO);
+        else if (!addressFormat.match(address).hasMatch()) result.kernelStatus = systemFailure(EPROTO);
         else {
             ExpansionSlot *match = nullptr;
             for (auto &record : result.records) {
@@ -192,29 +190,26 @@ ExpansionSlots collectExpansionSlots()
 void gpuResizableBar(SystemProperties &result)
 {
     const QString base = "/sys/bus/pci/devices";
-    const int fd = open(base.toUtf8().constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (fd < 0) { result.gpuRebarStatus = failed(errno); return; }
-    close(fd);
     const DirectoryNames devices = boundedDirectoryNames(base, 4096);
-    if (devices.error) { result.gpuRebarStatus = failed(devices.error); return; }
+    if (devices.error) { result.gpuRebarStatus = systemFailure(devices.error); return; }
     for (const QString &name : devices.names) {
         if (QThread::currentThread()->isInterruptionRequested()) {
-            result.gpuRebar.clear(); result.gpuRebarStatus = failed(ECANCELED); return;
+            result.gpuRebar.clear(); result.gpuRebarStatus = systemFailure(ECANCELED); return;
         }
         const QString path = base + '/' + name;
         struct stat before {};
         if (stat(path.toUtf8().constData(), &before) != 0) {
-            result.gpuRebar.clear(); result.gpuRebarStatus = failed(errno); return;
+            result.gpuRebar.clear(); result.gpuRebarStatus = systemFailure(errno); return;
         }
         const Attribute cls = readText(path + "/class", 32);
         bool ok = false;
         const uint code = cls.value.toUInt(&ok, 16);
         if (cls.state != ReadState::Available || !ok || code > 0xffffff) {
-            result.gpuRebar.clear(); result.gpuRebarStatus = cls.state == ReadState::Available ? failed(EINVAL) : cls; return;
+            result.gpuRebar.clear(); result.gpuRebarStatus = cls.state == ReadState::Available ? systemFailure(EINVAL) : cls; return;
         }
         if (code >> 16 != 0x03) continue; // PCI display controllers only; no GPU-ID database.
         if (result.gpuRebar.size() >= 64) {
-            result.gpuRebar.clear(); result.gpuRebarStatus = failed(EOVERFLOW); return;
+            result.gpuRebar.clear(); result.gpuRebarStatus = systemFailure(EOVERFLOW); return;
         }
         GpuResizableBar gpu;
         gpu.pciAddress = name;
@@ -225,13 +220,13 @@ void gpuResizableBar(SystemProperties &result)
             struct stat attribute {};
             if (stat(bitmapPath.toUtf8().constData(), &attribute) != 0) {
                 if (errno == ENOENT) continue;
-                gpu.status = failed(errno);
+                gpu.status = systemFailure(errno);
                 break;
             }
             const Attribute bitmap = readText(bitmapPath, 32);
             haveCapability = true; // Existing sysfs attribute is positive evidence, even if unreadable.
             gpu.supportedSizes[bar] = bitmap.state == ReadState::Available ? parseResizableBarSizes(bitmap.value)
-                : bitmap.state == ReadState::Unavailable ? failed(ENODATA) : bitmap;
+                : bitmap.state == ReadState::Unavailable ? systemFailure(ENODATA) : bitmap;
             if (resources.state == ReadState::Unavailable && resources.error == 0)
                 resources = readText(path + "/resource", 65536);
             gpu.currentSizes[bar] = resources.state == ReadState::Available
@@ -253,20 +248,20 @@ void gpuResizableBar(SystemProperties &result)
             for (auto it = gpu.supportedSizes.cbegin(); it != gpu.supportedSizes.cend(); ++it) {
                 Attribute bitmap = readText(path + QStringLiteral("/resource%1_resize").arg(it.key()), 32);
                 if (bitmap.state == ReadState::Available) bitmap = parseResizableBarSizes(bitmap.value);
-                else if (bitmap.state == ReadState::Unavailable && bitmap.error == 0) bitmap = failed(ENODATA);
+                else if (bitmap.state == ReadState::Unavailable && bitmap.error == 0) bitmap = systemFailure(ENODATA);
                 if (bitmap.state != it.value().state || bitmap.error != it.value().error || bitmap.value != it.value().value)
                     stable = false;
             }
         }
         if (!stable) {
-            gpu.status = failed(EAGAIN);
+            gpu.status = systemFailure(EAGAIN);
             gpu.supportedSizes.clear(); gpu.currentSizes.clear();
         }
         result.gpuRebar.append(std::move(gpu));
     }
     const DirectoryNames after = boundedDirectoryNames(base, 4096);
     if (after.error || after.names != devices.names) {
-        result.gpuRebar.clear(); result.gpuRebarStatus = failed(after.error ? after.error : EAGAIN); return;
+        result.gpuRebar.clear(); result.gpuRebarStatus = systemFailure(after.error ? after.error : EAGAIN); return;
     }
     result.gpuRebarStatus = available(QString::number(result.gpuRebar.size()));
 }
@@ -363,14 +358,14 @@ Attribute parseResizableBarSizes(const QString &text)
 {
     using namespace SystemInternal;
 
-    if (text.isEmpty() || text.size() > 16) return failed(EINVAL);
+    if (text.isEmpty() || text.size() > 16) return systemFailure(EINVAL);
     for (QChar c : text)
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return failed(EINVAL);
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return systemFailure(EINVAL);
     bool ok = false;
     const qulonglong bitmap = text.toULongLong(&ok, 16);
-    if (!ok || !bitmap) return failed(EINVAL);
+    if (!ok || !bitmap) return systemFailure(EINVAL);
     // bit n means 2^(n+20) bytes. Do not shift beyond a 64-bit size.
-    if (bitmap >> 44) return failed(EOVERFLOW);
+    if (bitmap >> 44) return systemFailure(EOVERFLOW);
     return available(QString::number(bitmap, 16));
 }
 
@@ -378,28 +373,28 @@ Attribute parseResizableBarAllocation(const QString &resources, int bar)
 {
     using namespace SystemInternal;
 
-    if (bar < 0 || bar >= 6 || resources.size() > 65536) return failed(EINVAL);
+    if (bar < 0 || bar >= 6 || resources.size() > 65536) return systemFailure(EINVAL);
     const QStringList lines = resources.split('\n');
-    if (bar >= lines.size()) return failed(EINVAL);
+    if (bar >= lines.size()) return systemFailure(EINVAL);
     const QStringList fields = lines[bar].simplified().split(' ');
-    if (fields.size() != 3) return failed(EINVAL);
+    if (fields.size() != 3) return systemFailure(EINVAL);
     qulonglong values[3] {};
     for (int i = 0; i < 3; ++i) {
         QString text = fields[i];
         if (text.startsWith("0x", Qt::CaseInsensitive)) text.remove(0, 2);
-        if (text.isEmpty() || text.size() > 16) return failed(EINVAL);
+        if (text.isEmpty() || text.size() > 16) return systemFailure(EINVAL);
         for (QChar c : text)
-            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return failed(EINVAL);
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return systemFailure(EINVAL);
         bool ok = false;
         values[i] = text.toULongLong(&ok, 16);
-        if (!ok) return failed(EINVAL);
+        if (!ok) return systemFailure(EINVAL);
     }
     const qulonglong start = values[0], end = values[1], flags = values[2];
     if ((flags & 0x1f00) != 0x200) return {}; // No reported memory resource.
     if (flags & 0x30000000) return {}; // Unassigned or disabled resource, not a BIOS ReBAR verdict.
     if (start == 0 && end == 0) return {}; // Empty/masked addresses never mean a one-byte BAR.
-    if (end < start) return failed(EINVAL);
-    if (end - start == std::numeric_limits<qulonglong>::max()) return failed(EOVERFLOW);
+    if (end < start) return systemFailure(EINVAL);
+    if (end - start == std::numeric_limits<qulonglong>::max()) return systemFailure(EOVERFLOW);
     return available(QString::number(end - start + 1));
 }
 
