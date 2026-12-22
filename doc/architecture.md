@@ -1,5 +1,7 @@
 # QLinuxDeviceManager architecture
 
+See the [collector and receiver API guide](collector-and-receiver-api.md) for implementation examples.
+
 This document describes inventory ownership, workers, device identity and tree
 projections. See the [README](../README.md) for everyday use and the
 [implementation and build reference](implementation.md) for current property

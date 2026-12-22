@@ -1,5 +1,7 @@
 # QLinuxDeviceManager: implementation and build reference
 
+See the [collector and receiver API guide](collector-and-receiver-api.md) for implementation examples.
+
 This document covers data sources, collection limits, interpretation rules,
 optional dependencies and building from source. For an introduction, download
 instructions and everyday use, see the [README](../README.md).

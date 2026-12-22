@@ -1,0 +1,271 @@
+# Collector and receiver API
+
+This guide describes the implementation at ad9b8b3. The [migration plan](TASKS.md)
+contains proposals. Collection purposes, a typed unit declaration API and a
+registration catalogue are **not** available at this baseline.
+
+See [architecture](architecture.md) for refresh and identity, [implementation](implementation.md)
+for protocol limits and builds, [Bluetooth](bluetooth.md) for controller details
+and [TUI](TUI.md) for the experimental frontend.
+
+## 1. Data flow
+
+1. The GUI Enumerator calls `collectInventory(cancelled)` from `core/inventory.h`.
+   The synchronous inventory uses udev, names and classifies devices. The GUI
+   model calls `reconcile(next, previous, generation)` from `devices/device.h`.
+   A path can be reused. Carry the generation through asynchronous requests.
+   `connectionParents(devices)` projects ancestry without changing inventory.
+2. PropertiesReader calls `collectDeviceProperties(device)`. Its common reader
+   validates the instance and lends a directory descriptor to a callback.
+   Family collectors return owned data in DeviceProperties. EFI instead uses
+   readEfiSnapshot and checks instanceValidated before accepting bytes.
+3. DeviceReport::commonReports builds General, Driver and Details.
+   DeviceReport::tabs selects additional reports. PropertiesDialog passes their
+   documents to DocumentPage. ReportDialog coordinates copying. Events has
+   its own lifecycle. Deep search builds a separate, cheaper projection.
+4. SystemPropertiesReader uses collectSystemProperties independently.
+   DeviceReport::System::build maps SystemPage to documents. Export consumes
+   system data and a tree snapshot. Adding a device tab does not export it.
+
+## 2. Responsibilities and dependencies
+
+Keep file and protocol access in workers, interpretation in pure helpers or
+report builders, and widget state and interactive actions in the GUI.
+Root CMakeLists.txt builds qldm-core with public Qt Core and private Network,
+udev and optional kmod dependencies. It includes common acquisition and
+system reports. The Final Cut TUI links that library and uses the common
+reader for device properties. Full device dispatch has extra dependencies
+such as V4L2. Keep those out of shared headers unless genuinely required.
+
+## 3. Source map
+
+Paths below start at src/. Headers without a namespace qualifier expose
+global names. Examples assume the indicated input variables already exist.
+
+| Location | Change here |
+| --- | --- |
+| core/ | Inventory, common snapshot, reader, property entries and system projections |
+| devices/ | Device rules, family snapshots, dispatch, search and protocol helpers |
+| devices/storage/ and devices/system/ | Multi-file acquisition and interpretation |
+| devices/reports/ and its system/ directory | Document model, tab selection and builders |
+| ui/ and ui/report/ | Dialogs, rendering, clipboard coordination and export |
+| tui/ | Terminal adaptation of the supported subset |
+
+## 4. Acquisition reference
+
+| Header and scope | Example and contract |
+| --- | --- |
+| core/commonpropertyreader.h | `CommonProperties s; s.device = d; collectCommonDeviceProperties(s);` uses a fresh snapshot. An optional synchronous callback receives borrowed fd and devnode before final checks. |
+| core/propertyreadhelpers.h · PropertyRead | `Descriptor owner(openat(fd, name, O_RDONLY \| O_CLOEXEC \| O_NOFOLLOW));` owns and closes a nonnegative descriptor, cannot be copied. Check owner.fd and capture errno immediately. Never wrap the borrowed parent as an owner. |
+| Same · PropertyRead | `readText(fd, "type")` reads at most 4096 bytes plus an overflow probe, refuses a final symlink and trims UTF-8. Empty success remains available. `linkTarget(fd, "driver")` reads link text, which can be relative. |
+| Same · PropertyRead | `readFields(fd, {{"mtu", mtu}}, openError)` fills Attribute references, propagating a nonzero open error. The QString overload and `readTextValue(fd, "type")` collapse failures to empty. Use only where loss is intentional. |
+| Same · PropertyRead | `put(s, "sysfs/type", attr, path)` records a value and its source. `available(text)` and `failure(errno)` construct results. |
+| devices/directoryscan.h | `boundedDirectoryNames(path, 64, {"card*"})` returns sorted, non-hidden directory names including resolvable directory links. Check error first. Overflow, cancellation and I/O errors discard partial lists. Bounds apply to matches. |
+| devices/sysfsname.h and devices/naturalsort.h | `isNumberedSysfsName(name, {"card", "renderD"})` requires a nonempty digit suffix. Use `naturalCompare(a, b) < 0` for numeric ordering instead of the scan's lexical order. |
+| devices/system/internal.h · SystemInternal | `readText("/proc/meminfo", 65536)` treats trimmed empty text as unavailable. `QByteArray bytes; auto status = readSystemBytes(path, limit, bytes);` appends to the buffer. Use fresh storage and ignore bytes on failure. This path reader follows links. Keep it within system collection. |
+
+## 5. Mapping, parsing and discovery examples
+
+In PropertyRead, OptionalSysfs maps optional nonempty fields to parallel
+value and source maps. It silently skips failed reads and failed subdirectory
+opens. Use readFields instead when absence or permissions need explaining.
+
+```cpp
+using namespace PropertyRead;
+OptionalSysfs optional{fd, device.path, values, sources};
+optional.read({{"model_name", "model"},
+               {"driver", "driverName", OptionalSysfs::Kind::LinkName}});
+optional.read({{"control"}}, "power");
+```
+
+- devices/sysfsselection.h · `SysfsSelection::parse("USB [PD]")` returns
+  active PD and both supported tokens. Last marked wins by default. Pass
+  SysfsSelection::Marker::First for first wins. No marker leaves active empty.
+- devices/inputproperties.h · `parseInputBitmask(raw, words, 32)` decodes
+  kernel words. Only after success call `inputBitSet(words, bit, 32)` with
+  the same width. The default is native unsigned long width.
+- devices/systemproperties.h · `parseCpuList(text, cpus)` validates CPU
+  ranges into a QSet of integers. `parseCpuInstructionSets(cpuinfo)` returns
+  an Attribute. Feed these captured text, never translated labels.
+- devices/deviceproperties.cpp · local networkProperties handles direct net
+  devices and related interfaces. networkInterface validates nonzero ifindex,
+  reads type and checks phy80211 and wireless before Ethernet-specific queries.
+  Type 1 alone does not distinguish Ethernet from Wi-Fi.
+
+## 6. Add a conventional collector
+
+1. Check devices/device.cpp classification and naming, devices/devicelabel.cpp
+   and core/inventory.cpp. Reuse a subsystem or category where possible.
+   Only extend inventory for data needed during discovery.
+2. Add devices/<family>properties.h and .cpp with an owned snapshot,
+   applicability, status and a collector. Include the header and store the
+   snapshot in devices/deviceproperties.h. Reuse common values when valid.
+3. Add a guarded call in devices/deviceproperties.cpp inside the validated
+   callback. Decide explicitly whether search can afford it. Respect interruption
+   and reject stale data if final validation fails.
+4. Declare the builder in devices/reports/builders.h, implement it in
+   devices/reports/<family>.cpp and select it in devices/reports/builders.cpp.
+   Give Tab a stable ID, translated title, document and appropriate Placement.
+   Declaration order breaks ties. Preserve a page for applicable failures.
+5. List sources in cmake/GuiFrontend.cmake and root CMakeLists.txt for the
+   standalone fixture and device-search-test if dispatch references them.
+   Add tests/<family>-properties.cpp. Check optional dependencies separately.
+
+A conventional new family following power thus touches two family files,
+two dispatch files, three report files, two build lists and a fixture.
+Generic rendering and copy work automatically. Acquisition and tab predicates
+are manual and repeated for audio, Bluetooth and DRM. Power repeats its
+subsystem check and distributes keys between acquisition and presentation.
+Storage can contribute multiple tabs and USB can supplement another function.
+
+## 7. Implement a receiver
+
+1. Choose the input by purpose. Use an existing Document for presentation,
+   SearchDocument for matches, and an explicit projection for publication.
+   Never probe hardware from a renderer.
+2. In devices/reports/document.h, DeviceReport::Document defaults to Report.
+   Handle Selector and Summary entries, Rows and Values explicitly. Respect
+   notice, emptyText, preferredId and advanced visibility. Walk sections,
+   ordered Field/Table variants, subgroups, selected records and footers.
+   Keep stable IDs separate from titles and provide Action fallback text.
+3. For GUI reuse ui/documentpage.h · `page->display(std::move(tab.document))`.
+   Route actionRequested to the owner. Preserve PCIe testing on integrated
+   GPUs. For plain copy use `doc.text(false)` or the page's copyText() for
+   current UI state. A non-null Field::copyText replaces the caption/value
+   line. An empty Row::copyText falls back to tab-separated cells. Check
+   copySource, copyNote and advanced visibility separately.
+4. For search use devices/devicesearch.h · `searchDocumentMatch(deviceSearchDocument(record, snapshot), query)`.
+   devicesearch.cpp separately projects storage relationships, EFI, resources
+   and status. Adding a field to a tab does not make it searchable.
+5. For publication see ui/reportexport.h · `buildReportHtml(data, options)`
+   and `buildReportText(data, options)`. Review ui/report/sections.cpp and
+   redaction.cpp. Field disclosure defaults to Local. reportField opts in,
+   Private requires privacy handling. Tables need reportTitle and rows for
+   export projection. Mark privateColumns. Test both redaction settings.
+   Never publish clipboard overrides, hints, sources or actions implicitly.
+
+## 8. Declarative fields and translation
+
+devices/reports/tokenlabels.h · DeviceReport::tokenLabel compares case
+sensitively by default. Unknown values survive unless an unknown pattern
+is provided. A matched null label suppresses output.
+
+```cpp
+using namespace DeviceReport;
+static constexpr TokenLabel labels[] = {
+    {"on", QT_TRANSLATE_NOOP("PropertiesDialog", "Enabled")}
+};
+Document doc;
+auto *group = doc.group(QCoreApplication::translate("PropertiesDialog", "State"));
+group->field(caption, tokenLabel(labels, raw, Qt::CaseInsensitive), source);
+Table table({nameHeader, valueHeader});
+Row row;
+row.cells = {name, value};
+table.rows.append(row);
+group->table(std::move(table));
+```
+
+Use literal extraction markers for stored labels and translate at display
+time in the same context. System pages use SystemDialog via
+DeviceReport::System::tr in devices/reports/system/pages.h.
+Keep token comparisons independent of locale.
+
+## 9. Failures and unavailable hardware
+
+devices/device.h defines Attribute and ReadState. PropertyRead::failure
+maps EACCES/EPERM to PermissionDenied, ENODEV to Removed, ENOENT/ENODATA
+to Unavailable and other errors to Error. Preserve the original errno.
+An absent device directory can instead mean removal. A missing optional
+attribute, a disconnected camera and an unsupported ioctl need distinct
+interpretations. Never infer healthy, absent or zero from a failed read.
+
+core/commonproperties.h · `propertyReadValue(attr)` distinguishes empty
+success from failure. Use `administrativeReadValue(attr)` and
+`administrativeReadHint(attr)` only for known administrative restrictions.
+devices/propertytext.h · `propertyEntries(snapshot, removed)` supplies
+common and device details. Use `detailsPropertyStatus(entry)` for status.
+Keep fallback evidence identifiable, as isPowerSupplyBattery does when
+live type is unavailable.
+
+## 10. Measurements and localization
+
+| Header or local implementation | Example and limits |
+| --- | --- |
+| devices/system/internal.h · SystemInternal | `number(attr, n)` requires available, convertible, nonnegative signed input. `unsignedDecimal(text, u)` accepts 1–20 ASCII digits and checks conversion overflow. Ignore outputs on failure. |
+| core/commonproperties.h | `formatMemorySize(1536)` displays 1.5 KiB in the C locale. Binary units, localized rounding and one decimal for GiB. Retain raw bytes for arithmetic. |
+| devices/pcielinktext.h | `pcieLinkText(16.0, 8)` formats GT/s and lanes. `pcieGenerationLabel(16.0)` identifies Gen 4. Unknown rates have no generation label. Signalling rate is not throughput. |
+| devices/powersupplyproperties.h | `formatPowerSupplyDecimal(4200000, 1000000.0, 3, "V", locale)` scales microvolts and trims fractional zeros. Validate first. `formatUsbPowerType(raw)` and `formatChargeBehaviour(raw)` interpret selections. |
+| devices/reports/power.cpp · local | parseSigned accepts signed decimal readings, parseNonNegative rejects negatives. Validate percentages and zero policy per field before scaling. |
+| devices/reports/accel.cpp and network.cpp · local | Preserve MHz and Mbps respectively, e.g. `tr("%1 MHz").arg(locale.toString(curFreq))`. A zero clock can mean idle. No general frequency converter exists here. |
+
+## 11. Sources and tooltips
+
+core/commonproperties.h · `combineSources({a, b, a})` drops blank lines
+provided as separate inputs and exact duplicates, retaining order and joining
+with newlines. Supply the actual contributing paths to field(). Field source
+and copySource have separate roles. Table rows support hint and per-cell
+CellInfo hints and notices. ui/reportwidgets.h · `propertyToolTip(source)`
+escapes HTML, converts newlines and suppresses whitespace-only hints.
+Pass plain text to this helper.
+
+## 12. Workers, cancellation and caches
+
+The common reader checks fstat identity against Device::incarnation, rechecks
+driver binding where applicable and compares the final path identity. Binding
+churn can yield EAGAIN. Cancellation yields ECANCELED and failed final
+validation clears common maps. Family snapshots need their own invalidation
+where consumers could still use them. See audio and Bluetooth in dispatch.
+
+Check QThread interruption between queries and during long loops. Return
+owned snapshots, never borrowed descriptors or widgets. Preserve request IDs.
+DeepSearchWorker owns a bounded cache keyed by path with generation checks,
+cleared on revision changes. Cache search documents, not live device handles.
+Search passes false to collectDeviceProperties. It keeps common reads, resources,
+native storage and basic networking while skipping expensive family calls
+and UDisks2 service enrichment. Keep cached SMART distinct from fresh probes.
+
+## 13. Synthetic fixtures
+
+Use QTemporaryDir and QFile for sysfs fixtures. Open the directory, call the
+family collector, then assert state, source, document fields and copy text.
+Inject denied Attributes for deterministic permissions under root. Test missing,
+empty, malformed, overflow, zero, removal and cancellation separately. Set
+QLocale::c() for deterministic expectations and test another decimal separator.
+
+See tests/directory-scan.cpp, device-search.cpp, storage-media.cpp,
+system-properties.cpp, system-report.cpp and report-export.cpp under tests/.
+Check fixture source lists even when a feature is disabled in the GUI build.
+
+## 14. Working paths to follow
+
+- [Power fixture](../tests/power-supply-properties.cpp) writes fake adapters
+  and batteries, calls [collectPowerSupplyProperties](../src/devices/powersupplyproperties.cpp)
+  and inspects [powerTab](../src/devices/reports/power.cpp) with a fixed locale.
+  Type selects present versus online. An absent battery skips readings while
+  an offline supply can still report limits. The collector rechecks state.
+  The builder chooses energy or charge evidence and groups formatted values.
+- [Network dispatch](../src/devices/deviceproperties.cpp) feeds the
+  [network report](../src/devices/reports/network.cpp) and the separate
+  [search projection](../src/devices/devicesearch.cpp). Compare a net device
+  with a parent exposing several interfaces.
+- [System pages](../src/devices/reports/system/pages.h) expose
+  `DeviceReport::System::build(SystemPage::Ram, snapshot)` with table layout
+  by default and MemoryLayout::Records for alternate presentation. Compare
+  the [export projection](../src/ui/report/sections.cpp) and
+  [system fixture](../tests/system-report.cpp).
+
+## 15. Mistakes to avoid
+
+Do not add a bespoke widget for an ordinary field, duplicate a mapping in
+search, or equate applicability with successful acquisition. Avoid retaining
+references into growing Qt vectors. Do not reuse a path alone as identity,
+treat the storage flag as narrowly scoped or parse already localized text.
+
+## 16. Review checklist
+
+- Verify callers, target membership, optional builds and translation extraction.
+- Compare acquisition costs, bounds, stale results and cancellation by caller.
+- Check raw units, ranges, unknown tokens, permissions and source attribution.
+- Compare tab IDs, order, selection, tooltips, actions and both copy modes.
+- Check search invalidation and HTML/TXT privacy with synthetic secrets.
+- Update fixtures and this guide when contracts change.
