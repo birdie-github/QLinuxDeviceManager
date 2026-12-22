@@ -19,7 +19,7 @@ Always work from the latest `main`.
 | [002 — Collection purposes](#task-002) | 001 | Complete | 0a8f251 · see notes |
 | [003 — Acquisition and sources](#task-003) | 002 | Complete | 83fae5f · see notes |
 | [004 — Typed properties and measurements](#task-004) | 003 | Complete | 5bb29f8 · see notes |
-| [005 — Power supply reference collector](#task-005) | 004 | Pending | |
+| [005 — Power supply reference collector](#task-005) | 004 | Complete | d7e3e91 · see notes |
 | [006 — Independent evaluation](#task-006) | 005 | Pending | |
 | [007 — Applicability and dispatch](#task-007) | 006 | Pending | |
 | [008 — Broader migration](#task-008) | 007 | Pending | |
@@ -358,3 +358,23 @@ Focused lupdate 5.15.15 extraction found 27 PropertiesDialog strings after
 marking the token tables. Verify with Qt 6. No local build or runtime tests.
 Run power-supply-properties and check Battery and Power temperatures, missing
 fields, decimal separator, source tooltips and clipboard text.
+
+**005** — See guide sections 10 and 14. PowerFields shares identity keys
+with the common reader and keeps signed live readings separate from limits.
+Capacity families bind matching units, with zero excluded only for learned
+and design values and cycle count. The report keeps combined logic local.
+Against ad9b8b3 the two power implementations went from 975 to 741 lines.
+Power headers went from 33 to 83 (824 family lines total). Shared measurement
+and measurementfield files went from 0 to 177, including 6 added in 005.
+Sharing identity adds 3 net lines to the common reader in 005. Combined
+cost is 1008 to 1004 lines excluding unrelated acquisition changes, build
+lists, docs and fixtures. The primary gain is eliminating repeated rules.
+
+Compared ordered common, battery and adapter keys (5/23/14), callers, targets,
+guide links, diffs and tree hashes. Focused lupdate 5.15.15 preserved all
+125 distinct strings and now extracts them under PropertiesDialog. Verify
+with Qt 6. No local build or runtime tests. Run power-supply-properties.
+Check Battery status, retention, thresholds, signed readings, tooltips and
+copy order, AC online/offline and USB-C PD selection, ranges and input limits.
+Reload after connection changes. For 006 review the cost of eager source
+strings and repeated value parsing in combined fields.
