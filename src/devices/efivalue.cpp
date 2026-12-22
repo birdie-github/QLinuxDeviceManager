@@ -1,4 +1,5 @@
 #include "efivalue.h"
+#include "devicematch.h"
 #include "fileread.h"
 #include "commonproperties.h"
 #include <QCoreApplication>
@@ -34,7 +35,7 @@ EfiSnapshot readEfiSnapshot(const Device &device)
         return {{state, {}, code}, {}, false, false};
     };
     using PropertyRead::inodeIdentity;
-    if (device.subsystem != "efivarfs") return {{ReadState::NotApplicable, {}, 0}, {}, false, false};
+    if (!DeviceMatch::efi(device)) return {{ReadState::NotApplicable, {}, 0}, {}, false, false};
     const auto path = device.path.toUtf8();
     struct stat before {};
     if (lstat(path.constData(), &before) != 0) return failure(errno);

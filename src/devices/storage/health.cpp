@@ -21,6 +21,7 @@
 #include <QTimer>
 #include <QVariant>
 #include <cerrno>
+#include <limits>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <utility>
@@ -291,10 +292,21 @@ void addServiceHealth(StorageEntity &entity, const StorageInterfaces &interfaces
             copy("Drive.Ata", "SmartEnabled", QT_TRANSLATE_NOOP("Storage", "ATA SMART enabled"),
                  Format::Boolean);
         }
-        serviceField(entity, health, prefix + iface, "SmartUpdated",
-                     QT_TRANSLATE_NOOP("Storage", "Cached health updated"), Format::Epoch, true);
-        // Missing/zero timestamps invalidate every health assessment field.
-        if (health.value("SmartUpdated").toULongLong() != 0) {
+        // Validate the D-Bus uint64 once before exposing any cached assessment.
+        const QVariant updated = health.value("SmartUpdated");
+        Attribute stamp;
+        if (updated.isValid()) {
+            if (updated.metaType().id() != QMetaType::ULongLong)
+                stamp = failure(EINVAL);
+            else if (const auto seconds = updated.toULongLong()) {
+                stamp = seconds > quint64(std::numeric_limits<qint64>::max() / 1000)
+                    ? failure(EOVERFLOW) : available(QString::number(seconds));
+            }
+        }
+        field(entity.fields, prefix + iface + "/SmartUpdated",
+              QT_TRANSLATE_NOOP("Storage", "Cached health updated"), stamp,
+              entity.id + " : " + prefix + iface + ".SmartUpdated", Format::Epoch);
+        if (stamp.state == ReadState::Available) {
             serviceField(entity, health, prefix + iface, "SmartTemperature",
                          QT_TRANSLATE_NOOP("Storage", "Cached temperature"), Format::Kelvin, true);
             if (ata) {

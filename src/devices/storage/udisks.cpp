@@ -160,14 +160,25 @@ void serviceField(StorageEntity &entity, const QVariantMap &properties, const QS
 {
     const QVariant value = properties.value(QLatin1String(key));
     Attribute data;
+    const bool boolean = format == Format::Boolean || format == Format::Removable || format == Format::AtaHealth;
+    // A failed QVariant conversion can look like a healthy drive or no warnings.
     if (value.isValid()) {
-        QString text = format == Format::NvmeHealth ? value.toStringList().join('\n') : value.toString();
-        if (format == Format::Boolean || format == Format::Removable || format == Format::AtaHealth)
-            text = value.toBool() ? "1" : "0";
-        if (text.size() > textLimit)
+        if (boolean) {
+            data = value.metaType().id() == QMetaType::Bool
+                ? available(value.toBool() ? "1" : "0") : failure(EINVAL);
+        } else if (format == Format::NvmeHealth) {
+            const auto warnings = value.toStringList();
+            if (value.metaType().id() != QMetaType::QStringList || warnings.contains(QString()))
+                data = failure(EINVAL);
+            else
+                data = available(warnings.join('\n'));
+        } else {
+            data = available(value.toString());
+        }
+        if (data.value.size() > textLimit)
             data = failure(EOVERFLOW);
-        else if (!(format == Format::Text && text.isEmpty()) && (!zeroUnknown || value.toDouble() != 0))
-            data = available(text);
+        else if ((format == Format::Text && data.value.isEmpty()) || (zeroUnknown && value.toDouble() == 0))
+            data = {};
     }
     field(entity.fields, interface + '/' + QLatin1String(key), label, data,
           entity.id + " : " + interface + '.' + QLatin1String(key), format);

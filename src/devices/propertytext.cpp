@@ -1,4 +1,5 @@
 #include "measurement.h"
+#include "devicematch.h"
 #include "propertytext.h"
 #include "efivalue.h"
 #include "devicelabel.h"
@@ -7,6 +8,7 @@
 #include <QDateTime>
 #include <QLocale>
 #include <cerrno>
+#include <cmath>
 #include <limits>
 
 QString detailsPropertyStatus(const PropertyEntry &entry)
@@ -65,13 +67,14 @@ QString storageFieldValue(const StorageField &field)
         const auto seconds = Measurement::decimal<quint64>(value, 1, std::numeric_limits<qint64>::max() / 1000);
         if (!seconds) return QCoreApplication::translate("Storage", "Unavailable");
         const QDateTime time = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(*seconds));
-        return time.isValid() ? time.toString(Qt::ISODate) : QCoreApplication::translate("Storage", "Unavailable");
+        const QString iso = time.toString(Qt::ISODate);
+        return !iso.isEmpty() ? iso : QCoreApplication::translate("Storage", "Unavailable");
     }
     case Format::Kelvin: {
         bool valid = false;
         const double kelvin = value.value.toDouble(&valid);
         const int precision = field.id.startsWith("org.freedesktop.UDisks2.NVMe.Controller/") ? 0 : 1;
-        return valid && kelvin > 0 ? QCoreApplication::translate("Storage", "%1 °C").arg(QLocale().toString(kelvin - 273.15, 'f', precision)) : QCoreApplication::translate("Storage", "Unavailable");
+        return valid && std::isfinite(kelvin) && kelvin > 0 ? QCoreApplication::translate("Storage", "%1 °C").arg(QLocale().toString(kelvin - 273.15, 'f', precision)) : QCoreApplication::translate("Storage", "Unavailable");
     }
     case Format::Percent:
     case Format::Hours:
@@ -113,7 +116,7 @@ QVector<PropertyEntry> propertyEntries(const DeviceProperties &snapshot, bool re
 {
     auto entries = commonPropertyEntries(snapshot, removed);
     const Device &d = snapshot.device;
-    const bool efi = d.subsystem == "efivarfs";
+    const bool efi = DeviceMatch::efi(d);
     const auto add = [&](const QString &id, const QString &label, const QString &value,
                            const QString &source = QString(), bool advanced = false,
                            ReadState state = ReadState::Available, int error = 0) {

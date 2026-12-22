@@ -14,6 +14,9 @@
 #include "resourceformat.h"
 #include "propertytext.h"
 #include "storagepresentation.h"
+#ifdef QLDM_HAVE_DBUS
+#include "storage/internal.h"
+#endif
 #include "reports/shared.h"
 #include "networkproperties.h"
 #include "bluetoothproperties.h"
@@ -941,11 +944,49 @@ int main(int argc, char **argv)
         return std::get<DeviceReport::Field>(section.items.at(index));
     };
     // Storage presentation stays independent of widgets and live services.
+#ifdef QLDM_HAVE_DBUS
+    {
+        using Format = StorageField::Format;
+        const auto read = [](Format format, const QVariant &value) {
+            StorageEntity entity;
+            StorageInternal::serviceField(entity, {{"key", value}}, "fixture", "key", "Fixture", format);
+            return entity.fields.last().value;
+        };
+        const auto clear = read(Format::NvmeHealth, QStringList{});
+        const auto passing = read(Format::AtaHealth, false);
+        check(clear.state == ReadState::Available && clear.value.isEmpty()
+              && passing.state == ReadState::Available && passing.value == "0",
+              "Typed empty warnings and false failure predictions are valid");
+        check(read(Format::AtaHealth, 0).error == EINVAL && read(Format::NvmeHealth, 0).error == EINVAL
+              && read(Format::NvmeHealth, QStringList{""}).error == EINVAL
+              && read(Format::Boolean, 0).error == EINVAL && read(Format::Removable, 0).error == EINVAL
+              && read(Format::AtaHealth, QVariant()).state == ReadState::Unavailable,
+              "Malformed service data cannot become false or no warnings");
+        const auto invalidStamp = [&check](const QVariant &stamp, int error) {
+            StorageEntity entity;
+            QElapsedTimer budget;
+            budget.start();
+            StorageInterfaces interfaces;
+            interfaces["NVMe.Controller"].insert("SmartUpdated", stamp);
+            StorageInternal::addServiceHealth(entity, interfaces, {}, budget);
+            check(entity.fields.size() == 2 && entity.fields.first().value.error == error
+                  && entity.fields.last().id == "health"
+                  && entity.fields.last().value.state == ReadState::Unavailable,
+                  "Invalid timestamps suppress health assessment");
+        };
+        invalidStamp(QVariant::fromValue(quint64(0)), 0);
+        invalidStamp(-1, EINVAL);
+        invalidStamp(QVariant::fromValue(std::numeric_limits<quint64>::max()), EOVERFLOW);
+    }
+#endif
     StorageProperties storage;
     storage.applicable = true;
     const auto sf = [](const QString &id, const QString &value, StorageField::Format format = StorageField::Format::Text) {
         return StorageField {id, "Fixture", {ReadState::Available, value, 0}, "fixture:" + id, format};
     };
+    check(storageFieldValue(sf("updated", "300000000000", StorageField::Format::Epoch)) == "Unavailable"
+          && storageFieldValue(sf("temperature", "inf", StorageField::Format::Kelvin)) == "Unavailable",
+          "Unprintable dates and non-finite temperatures remain unavailable");
     {
         StorageProperties card;
         card.applicable = true;
