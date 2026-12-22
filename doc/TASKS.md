@@ -23,7 +23,7 @@ Always work from the latest `main`.
 | [006 — Independent evaluation](#task-006) | 005 | Complete | 16cc1b1 · see notes |
 | [007 — Applicability and dispatch](#task-007) | 006 | Complete | 02ee754 · see notes |
 | [008 — Broader migration](#task-008) | 007 | Complete | 51b0433 through e16673a · see notes |
-| [009 — Receiver integration](#task-009) | 008 | Pending | |
+| [009 — Receiver integration](#task-009) | 008 | Complete | b44a034 · see notes |
 | [010 — Final audit and specification](#task-010) | 009 | Pending | |
 
 ## How to run one task
@@ -441,3 +441,17 @@ monitor-properties and the remaining family tests.
    CPU topology, cache and RAM, display diagonal, PPI and brightness.
 4. Check USB configuration and PD, ALSA rates, Bluetooth, input masks
    and IRQs. Unsigned fields reject signs and internal whitespace.
+
+**009** — b44a034 builds volume and health entries and SMART rows directly.
+Guide section 7 explains why grouped storage facts, native search and the
+standalone disclosure projection remain separate. System producers own
+page order, summaries and DMI eligibility. No new probes or dependencies.
+
+Checked callers, CMake targets, fixture changes, diff whitespace and GitHub
+blobs. Compared search worker and matching code, disclosure loop, tab and
+export order. Focused lupdate 5.15.15 retained source strings and moved
+16 SMART strings to their runtime PropertiesDialog context. Verify Qt 6
+extraction. No local build or runtime tests. Run device-search, storage-media,
+device-resources, system-report and report-export. Check volume aliases,
+selected drive, SMART hints and copy sources, deep search after refresh
+and HTML/TXT with privacy on and off. Smoke-test PCIe/GPU and Events.

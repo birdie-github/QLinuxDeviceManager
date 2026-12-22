@@ -198,14 +198,51 @@ choices visible at the two call sites. Rendering and copying remain automatic.
    Selector and Summary entries also need their own copyText. Check
    copySource, copyNote and advanced visibility separately.
 4. For search use devices/devicesearch.h · `searchDocumentMatch(deviceSearchDocument(record, snapshot), query)`.
-   devicesearch.cpp separately projects storage relationships, EFI, resources
-   and status. Adding a field to a tab does not make it searchable.
-5. For publication see ui/reportexport.h · `buildReportHtml(data, options)`
-   and `buildReportText(data, options)`. Review ui/report/sections.cpp and
-   redaction.cpp. Field disclosure defaults to Local. reportField opts in,
-   Private requires privacy handling. Tables need reportTitle and rows for
-   export projection. Mark privateColumns. Test both redaction settings.
-   Never publish clipboard overrides, hints, sources or actions implicitly.
+   Add searchable facts with `appendSearchField(doc, label, value, source)`
+   from devices/searchdocument.h. Empty values and sources are skipped
+   independently. Match order determines the reason shown. Keep inventory
+   before the validity guard and all live facts after it. Index qualified
+   property labels with spaces. The EFI entry already includes printable
+   bytes and truncation. Add compact hex only on success. resourceformat.h
+   supplies resource interpretation and pnpDisabledNotice even without rows.
+   Numeric aliases, raw IRQ mode, error numbers and paths are search terms.
+   Adding a field to a tab does not make it searchable.
+5. For publication use ui/reportexport.h · `buildReportHtml(data, options)`
+   and `buildReportText(data, options)`. Both use buildSystemSections in
+   ui/report/sections.cpp. A new format should reuse its ReportSection
+   output and the same redactor and treeRowLabel from ui/report/internal.h.
+   Escape values for the target format. Keep the tree query private when
+   redacting. Check both privacy settings in tests/report-export.cpp.
+
+### Receiver boundaries
+
+- devices/storagepresentation.h · `storagePresentation(snapshot.storage, path)`
+  resolves exact block aliases and preferred drive identity. Move volumes
+  and health directly into Document::entries. Each SMART Row owns its cells,
+  source hint, interpreted cell notice and copy block. StorageDisplayField
+  and StorageDisplayGroup keep raw copy sources separate from explanatory
+  hints and allow ordered grouping before creating sections. Use
+  appendStorageGroups for the overview. appendStorageSearch instead visits
+  supplied notes, entities and original link endpoints in order, sharing
+  field formatting. Section 12 limits acquisition to native data for search.
+- devices/reports/system/standalone.h · System::forEachStandalonePage
+  supplies an explicit list of IDs, headings, documents and empty-page
+  policies. Consume synchronously. The producer adds certificate and CPU
+  vulnerability summaries, checks DMI availability and formats sensitive
+  DMI segments before publication. Pass the public certificate predicate.
+  Empty power pages are omitted after filtering.
+- ReportInternal::appendDisclosedContent walks sections and subgroups only.
+  Disclosure defaults to Local. Use reportField to include a display value,
+  or mark a field Private for structural redaction. Tables require reportTitle
+  and rows. Mark privateColumns by zero-based index. Never implicitly publish
+  sources, hints, copy overrides, actions, records, footers or selectors.
+  Standalone documents still contain local data until this projection runs.
+- GUI DocumentPage owns selection and action signals. Keep PCIe sampling,
+  GPU actions and Events lifecycle with the GUI. The TUI renderer in
+  tui/report.cpp uses action fallbacks and terminal-specific wrapping.
+  Its common device subset and RAM record layout need no GUI dispatch.
+  Search and storage presentation use Qt Core types in the GUI and fixture
+  source lists. The standalone producer needs no widgets or export code.
 
 ## 8. Declarative fields and translation
 
