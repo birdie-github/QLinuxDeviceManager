@@ -18,7 +18,7 @@ Always work from the latest `main`.
 | [001 — Baseline and API inventory](#task-001) | — | Complete | [Guide](collector-and-receiver-api.md) · 6580351 · see notes |
 | [002 — Collection purposes](#task-002) | 001 | Complete | 0a8f251 · see notes |
 | [003 — Acquisition and sources](#task-003) | 002 | Complete | 83fae5f · see notes |
-| [004 — Typed properties and measurements](#task-004) | 003 | Pending | |
+| [004 — Typed properties and measurements](#task-004) | 003 | Complete | 5bb29f8 · see notes |
 | [005 — Power supply reference collector](#task-005) | 004 | Pending | |
 | [006 — Independent evaluation](#task-006) | 005 | Pending | |
 | [007 — Applicability and dispatch](#task-007) | 006 | Pending | |
@@ -347,3 +347,14 @@ Run property-read and directory-scan alongside collector fixtures. Check
 refresh and deep search, USB and network sources, monitor modes, PCI resources,
 EFI truncation and System Information (cache, ReBAR, Secure Boot).
 For 004 build on PropertyRead and preserve Attribute state through parsing.
+
+**004** — See guide section 10 and powerTemperature for the shared definition,
+raw Attribute, signed quantity and local report field. Full-width unsigned
+parsing is available separately. Keep combined calculations in the builder.
+For 005 replace the remaining numberValue calls and key lists. The strict
+parser expects reader-trimmed ASCII. Confirmed unchanged power key order,
+callers, core and fixture target membership, whitespace and GitHub tree hash.
+Focused lupdate 5.15.15 extraction found 27 PropertiesDialog strings after
+marking the token tables. Verify with Qt 6. No local build or runtime tests.
+Run power-supply-properties and check Battery and Power temperatures, missing
+fields, decimal separator, source tooltips and clipboard text.
