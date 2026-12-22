@@ -881,6 +881,19 @@ int main(int argc, char **argv)
               && nvmeText.contains("TRIM / Discard supported · Write-back cache · Scheduler: none"),
               "Grouped NVMe overview formats link, queues, capabilities and omits identical Drive capacity");
 
+        const auto nvmeWithSpeed = [&](const QString &speed) {
+            auto snapshot = nvmeProp;
+            for (auto &field : snapshot.entities.front().fields)
+                if (field.id == "nvme/pcie_cur_speed") field.value.value = speed;
+            return storageGroupsText(storagePresentation(snapshot, nvmeBlock.id).overviewGroups);
+        };
+        check(nvmeWithSpeed("128.0 GT/s PCIe").contains("PCIe Gen 7 x4"),
+              "NVMe uses the shared PCIe generation mapping");
+        check(nvmeWithSpeed("8 GT/s").contains("PCIe Gen 3 x4"),
+              "NVMe accepts integer signalling rates without a PCIe suffix");
+        check(nvmeWithSpeed("8.01 GT/s PCIe").contains("8.01 GT/s PCIe x4"),
+              "Unknown PCIe rates remain visible without rounding");
+
         // Grouped SATA HDD overview: 512e sector size, SATA III link, NCQ depth and RPM.
         StorageProperties sataProp;
         sataProp.applicable = true;

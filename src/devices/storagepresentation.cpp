@@ -1,4 +1,5 @@
 #include "storagepresentation.h"
+#include "pcielinktext.h"
 #include "propertytext.h"
 #include "naturalsort.h"
 #include <QCoreApplication>
@@ -242,24 +243,15 @@ QString relation(const StorageLink &link)
     if (link.source.endsWith(".VolumeGroup")) return tr("Volume group");
     return tr(link.label);
 }
-QString pcieGenFromSpeed(const QString &speed)
-{
-    const QString s = speed.trimmed();
-    if (s.startsWith(QLatin1String("2.5 GT/s"))) return QStringLiteral("Gen 1");
-    if (s.startsWith(QLatin1String("5.0 GT/s")) || s.startsWith(QLatin1String("5 GT/s"))) return QStringLiteral("Gen 2");
-    if (s.startsWith(QLatin1String("8.0 GT/s")) || s.startsWith(QLatin1String("8 GT/s"))) return QStringLiteral("Gen 3");
-    if (s.startsWith(QLatin1String("16.0 GT/s")) || s.startsWith(QLatin1String("16 GT/s"))) return QStringLiteral("Gen 4");
-    if (s.startsWith(QLatin1String("32.0 GT/s")) || s.startsWith(QLatin1String("32 GT/s"))) return QStringLiteral("Gen 5");
-    if (s.startsWith(QLatin1String("64.0 GT/s")) || s.startsWith(QLatin1String("64 GT/s"))) return QStringLiteral("Gen 6");
-    return {};
-}
-
 QString formatPcieLinkSummary(const QString &speed, const QString &width)
 {
-    if (speed.isEmpty() || speed.compare(QLatin1String("Unknown"), Qt::CaseInsensitive) == 0)
+    const QString raw = speed.trimmed();
+    if (raw.isEmpty() || raw.compare(QLatin1String("Unknown"), Qt::CaseInsensitive) == 0)
         return {};
-    const QString gen = pcieGenFromSpeed(speed);
-    QString text = gen.isEmpty() ? speed : QStringLiteral("PCIe ") + gen;
+    static const QRegularExpression ratePattern(QStringLiteral("^([0-9]+(?:\\.[0-9]+)?) GT/s(?: PCIe)?$"));
+    const auto match = ratePattern.match(raw);
+    QString text = match.hasMatch() ? pcieGenerationLabel(match.captured(1).toDouble()) : QString();
+    if (text.isEmpty()) text = raw;
     bool ok = false;
     const uint lanes = width.toUInt(&ok);
     if (ok && lanes > 0) text += QStringLiteral(" x%1").arg(lanes);
@@ -268,32 +260,29 @@ QString formatPcieLinkSummary(const QString &speed, const QString &width)
 
 QString formatSataLinkSpeed(const QString &speed)
 {
+    static constexpr struct { const char *rate; const char *label; } speeds[] = {
+        {"6.0 Gbps", "6.0 Gbps (SATA III)"}, {"3.0 Gbps", "3.0 Gbps (SATA II)"},
+        {"1.5 Gbps", "1.5 Gbps (SATA I)"},
+    };
     const QString s = speed.trimmed();
-    if (s.startsWith(QLatin1String("6.0 Gbps"))) return tr("6.0 Gbps (SATA III)");
-    if (s.startsWith(QLatin1String("3.0 Gbps"))) return tr("3.0 Gbps (SATA II)");
-    if (s.startsWith(QLatin1String("1.5 Gbps"))) return tr("1.5 Gbps (SATA I)");
+    for (const auto &entry : speeds)
+        if (s.startsWith(QLatin1String(entry.rate))) return tr(entry.label);
     return s;
 }
 
 QString normalizeTransportToken(const QString &raw)
 {
-    const QString lower = raw.trimmed().toLower();
-    if (lower == QLatin1String("nvme")) return QStringLiteral("NVMe");
-    if (lower == QLatin1String("sata")) return QStringLiteral("SATA");
-    if (lower == QLatin1String("ata")) return QStringLiteral("ATA");
-    if (lower == QLatin1String("usb")) return QStringLiteral("USB");
-    if (lower == QLatin1String("scsi")) return QStringLiteral("SCSI");
-    if (lower == QLatin1String("mmc")) return QStringLiteral("MMC");
-    if (lower == QLatin1String("sd")) return QStringLiteral("SD");
-    if (lower == QLatin1String("sdcombo")) return QStringLiteral("SD Combo");
-    if (lower == QLatin1String("sdio")) return QStringLiteral("SDIO");
-    if (lower == QLatin1String("ieee1394")) return QStringLiteral("FireWire");
-    if (lower == QLatin1String("virtio")) return QStringLiteral("Virtio");
-    if (lower == QLatin1String("pcie") || lower == QLatin1String("pci")) return QStringLiteral("PCIe");
-    if (lower == QLatin1String("tcp")) return QStringLiteral("TCP");
-    if (lower == QLatin1String("rdma")) return QStringLiteral("RDMA");
-    if (lower == QLatin1String("fc")) return QStringLiteral("Fibre Channel");
-    return raw.trimmed();
+    static constexpr struct { const char *token; const char *name; } transports[] = {
+        {"nvme", "NVMe"}, {"sata", "SATA"}, {"ata", "ATA"}, {"usb", "USB"},
+        {"scsi", "SCSI"}, {"mmc", "MMC"}, {"sd", "SD"}, {"sdcombo", "SD Combo"},
+        {"sdio", "SDIO"}, {"ieee1394", "FireWire"}, {"virtio", "Virtio"}, {"pcie", "PCIe"},
+        {"pci", "PCIe"}, {"tcp", "TCP"}, {"rdma", "RDMA"}, {"fc", "Fibre Channel"},
+    };
+    const QString token = raw.trimmed();
+    for (const auto &entry : transports)
+        if (token.compare(QLatin1String(entry.token), Qt::CaseInsensitive) == 0)
+            return QString::fromLatin1(entry.name);
+    return token;
 }
 
 QString parseActiveScheduler(const QString &raw, QStringList &all)
