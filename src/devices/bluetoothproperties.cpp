@@ -1,3 +1,5 @@
+#include "measurement.h"
+#include <iterator>
 #include "bluetoothproperties.h"
 #include "devicematch.h"
 #include "propertyreadhelpers.h"
@@ -404,7 +406,7 @@ QString bluetoothSettingName(int bit)
         QT_TRANSLATE_NOOP("Bluetooth", "Isochronous broadcaster"), QT_TRANSLATE_NOOP("Bluetooth", "Synchronized receiver"),
         QT_TRANSLATE_NOOP("Bluetooth", "Link-layer privacy"), QT_TRANSLATE_NOOP("Bluetooth", "PAST sender"),
         QT_TRANSLATE_NOOP("Bluetooth", "PAST receiver"), QT_TRANSLATE_NOOP("Bluetooth", "Shorter connection interval")};
-    return bit >= 0 && bit < 26 ? tr(names[bit]) : QString::number(bit);
+    return bit >= 0 && static_cast<size_t>(bit) < std::size(names) ? tr(names[bit]) : QString::number(bit);
 }
 QString bluetoothPropertyText(const QString &key, const Attribute &value)
 {
@@ -419,22 +421,23 @@ QString bluetoothPropertyText(const QString &key, const Attribute &value)
         return output.isEmpty() ? tr("None reported") : output.join('\n');
     }
     if (key == "Version" || key == "ManagementVersion") {
-        bool valid = false;
-        const uint code = text.toUInt(&valid);
+        const auto code = Measurement::decimal<uint>(value);
         static const char *const versions[] = {"1.0b", "1.1", "1.2", "2.0 + EDR", "2.1 + EDR", "3.0 + HS",
             "4.0", "4.1", "4.2", "5.0", "5.1", "5.2", "5.3", "5.4", "6.0", "6.1", "6.2"};
-        return valid && code < 17 ? QString::fromLatin1(versions[code]) : tr("Unknown Core version code %1").arg(text);
+        return code && *code < std::size(versions) ? QString::fromLatin1(versions[*code]) : tr("Unknown Core version code %1").arg(text);
     }
-    if (key == "Manufacturer" || key == "ManagementManufacturer") return company(text.toUShort());
+    if (key == "Manufacturer" || key == "ManagementManufacturer") {
+        const auto id = Measurement::decimal<uint>(value, 0, 0xffff);
+        return id ? company(static_cast<quint16>(*id)) : text;
+    }
     if (key == "RSSI" || key == "TxPower") return tr("%1 dBm").arg(text);
     if (key == "AddressType") return text == "public" ? tr("Public") : text == "random" ? tr("Random") : text;
     if (key == "Class" || key == "ManagementClass") {
-        bool valid = false;
-        const uint code = text.toUInt(&valid);
-        const QString hex = QStringLiteral("0x%1").arg(code, 6, 16, QLatin1Char('0'));
-        if (!valid) return text;
+        const auto code = Measurement::decimal<uint>(value);
+        if (!code) return text;
+        const QString hex = QStringLiteral("0x%1").arg(*code, 6, 16, QLatin1Char('0'));
         QString kind;
-        switch ((code >> 8) & 31) {
+        switch ((*code >> 8) & 31) {
         case 1: kind = tr("Computer"); break; case 2: kind = tr("Phone"); break;
         case 3: kind = tr("Network access point"); break; case 4: kind = tr("Audio/video"); break;
         case 5: kind = tr("Peripheral"); break; case 6: kind = tr("Imaging"); break;
@@ -443,7 +446,10 @@ QString bluetoothPropertyText(const QString &key, const Attribute &value)
         }
         return kind + " (" + hex + ')';
     }
-    if (key == "Appearance") return QStringLiteral("0x%1").arg(text.toUInt(), 4, 16, QLatin1Char('0'));
+    if (key == "Appearance") {
+        const auto code = Measurement::decimal<uint>(value, 0, 0xffff);
+        return code ? QStringLiteral("0x%1").arg(*code, 4, 16, QLatin1Char('0')) : text;
+    }
     if (key == "Roles") {
         QStringList roles;
         for (const QString &role : text.split('\n', Qt::SkipEmptyParts))

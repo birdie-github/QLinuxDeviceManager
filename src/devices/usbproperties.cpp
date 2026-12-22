@@ -1,3 +1,4 @@
+#include "measurement.h"
 #include "usbproperties.h"
 #include "directoryscan.h"
 #include "sysfsname.h"
@@ -22,9 +23,7 @@ uint parseMilliValue(const QString &raw, QLatin1String unit)
 {
     QString s = raw.trimmed();
     if (s.endsWith(unit, Qt::CaseInsensitive)) s.chop(unit.size());
-    bool ok = false;
-    const uint value = s.trimmed().toUInt(&ok);
-    return ok ? value : 0;
+    return Measurement::decimalText<uint>(s.trimmed()).value_or(0);
 }
 QVector<UsbTypeCAltMode> readAltModes(int dirFd, const QString &dirPath, const QString &prefix)
 {
@@ -333,14 +332,13 @@ UsbProperties collectUsbDeviceProperties(int fd, const Device &device, int openE
     }
     // A listing failure must not become a successful empty/partial result.
     const Attribute count = usb.values.value("bNumInterfaces");
-    bool validCount = false;
-    const uint expected = count.value.toUInt(&validCount);
+    const auto expected = Measurement::decimal<uint>(count, 0, 255);
     if (!unconfigured && !names.error && names.names.isEmpty() && count.state != ReadState::Available)
         usb.interfaceState = count;
     if (!unconfigured && !names.error && count.state == ReadState::Available
-        && (!validCount || expected > 255 || expected != static_cast<uint>(names.names.size()))) {
+        && (!expected || *expected != static_cast<uint>(names.names.size()))) {
         usb.interfaces.clear();
-        usb.interfaceState = failure(validCount && expected <= 255 ? EAGAIN : EINVAL);
+        usb.interfaceState = failure(expected ? EAGAIN : EINVAL);
     }
     // Configuration changes invalidate both its declarations and interface list.
     const Attribute afterConfiguration = readText(fd, "bConfigurationValue");

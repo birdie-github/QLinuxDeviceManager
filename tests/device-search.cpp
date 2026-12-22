@@ -78,6 +78,10 @@ int main(int argc, char **argv)
         check(driver.value == "Max " + QLocale().toString(43) + " MHz" && driver.source == "driver", "Rounded ioctl clock has its own source");
     }
     {
+        check(bluetoothPropertyText("Manufacturer", {ReadState::Available, "65536"}) == "65536"
+              && bluetoothPropertyText("Appearance", {ReadState::Available, "bad"}) == "bad"
+              && bluetoothPropertyText("Appearance", {ReadState::Available, "0"}) == "0x0000",
+              "Invalid Bluetooth codes retain their spelling instead of selecting code zero");
         PcieProperties pcie;
         pcie.applicable = true;
         pcie.values["sysfs/current_link_width"] = {ReadState::Available, "+4"};
@@ -1431,6 +1435,18 @@ int main(int argc, char **argv)
 
                 check(config.open(QIODevice::WriteOnly) && config.write("1") == 1, "Activated USB configuration");
                 config.close();
+                check(collectUsbProperties(fd, usbDevice).interfaceState.error == ENOENT,
+                      "An empty listing with a missing count preserves the failure");
+                QFile count(fixture.filePath("bNumInterfaces"));
+                const auto setCount = [&](const QByteArray &value) {
+                    check(count.open(QIODevice::WriteOnly) && count.write(value) == value.size(), "Write interface count");
+                    count.close();
+                };
+                setCount("+0");
+                check(collectUsbProperties(fd, usbDevice).interfaceState.error == EINVAL, "Malformed USB count");
+                setCount("1");
+                check(collectUsbProperties(fd, usbDevice).interfaceState.error == EAGAIN, "USB listing changed");
+                setCount("0");
                 const auto active = collectUsbProperties(fd, usbDevice);
                 close(fd);
                 check(active.values.value("bConfigurationValue").value == "1"

@@ -1,3 +1,4 @@
+#include "measurement.h"
 #include "audioproperties.h"
 #include "devicematch.h"
 #include "directoryscan.h"
@@ -457,6 +458,11 @@ void collectAlsaCards(const Device &device, AudioProperties &result)
             result.alsaCards.append(std::move(card));
     }
 }
+
+std::optional<uint> pcmRate(const QString &token)
+{
+    return Measurement::decimalText<uint>(token, 8000, 768000);
+}
 } // namespace
 
 void parseHdaCodecProc(const QString &text, HdaCodecIdentity &codec)
@@ -537,10 +543,8 @@ void parseHdaCodecProc(const QString &text, HdaCodecIdentity &codec)
             const int colon = trimmed.indexOf(QLatin1Char(':'));
             if (colon >= 0) {
                 for (const QString &tok : trimmed.mid(colon + 1).split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
-                    bool ok = false;
-                    const quint32 hz = tok.toUInt(&ok, 10);
-                    if (ok && hz >= 8000u && hz <= 768000u && !codec.pcmRates.contains(hz))
-                        codec.pcmRates.append(hz);
+                    if (const auto hz = pcmRate(tok); hz && !codec.pcmRates.contains(*hz))
+                        codec.pcmRates.append(*hz);
                 }
             }
             continue;
@@ -619,9 +623,7 @@ QString parseAlsaHwParams(const QString &text)
             channels = t.mid(9).trimmed();
         } else if (t.startsWith(QLatin1String("rate:"))) {
             const QString rateToken = t.mid(5).trimmed().section(QLatin1Char(' '), 0, 0);
-            bool ok = false;
-            const quint32 val = rateToken.toUInt(&ok, 10);
-            if (ok && val >= 8000u && val <= 768000u) rateHz = val;
+            if (const auto hz = pcmRate(rateToken)) rateHz = *hz;
         }
     }
     QStringList parts;
@@ -678,10 +680,8 @@ QVector<AlsaUsbStream> parseAlsaUsbStreamProc(const QString &text)
             const QString rest = t.mid(6).trimmed();
             static const QRegularExpression separator(QStringLiteral("[,\\s\\-]+"));
             for (const QString &part : rest.split(separator, Qt::SkipEmptyParts)) {
-                bool ok = false;
-                const quint32 hz = part.toUInt(&ok, 10);
-                if (ok && hz >= 8000u && hz <= 768000u && !current->rates.contains(hz))
-                    current->rates.append(hz);
+                if (const auto hz = pcmRate(part); hz && !current->rates.contains(*hz))
+                    current->rates.append(*hz);
             }
         }
     }

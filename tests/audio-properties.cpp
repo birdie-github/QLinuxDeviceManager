@@ -93,6 +93,9 @@ int main(int argc, char **argv)
               && longName == QStringLiteral("HP-HPOmniBook7Laptop16_bh0xxx-8E60"),
           "ALSA card0 entry parsed from /proc/asound/cards");
 
+    check(!parseAlsaHwParams("rate: 8000").isEmpty() && !parseAlsaHwParams("rate: 768000").isEmpty()
+          && parseAlsaHwParams("rate: 7999").isEmpty() && parseAlsaHwParams("rate: 768001").isEmpty()
+          && parseAlsaHwParams("rate: +48000").isEmpty(), "ALSA rates use inclusive unsigned bounds");
     check(parseAlsaHwParams(QStringLiteral("closed\n")).isEmpty(), "Closed hw_params yields empty");
     check(parseAlsaHwParams(QStringLiteral(
               "access: MMAP_INTERLEAVED\n"
