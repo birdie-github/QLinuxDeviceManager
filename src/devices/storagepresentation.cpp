@@ -350,6 +350,21 @@ public:
         return number;
     }
 
+    // A positive flag wins. Missing or malformed flags cannot establish a negative.
+    std::optional<bool> anyFlag(std::initializer_list<const char *> keys, QStringList &sources) const
+    {
+        std::optional<bool> result;
+        for (const char *key : keys) {
+            const auto *field = find(QLatin1String(key));
+            if (!field) continue;
+            const auto &raw = field->value.value;
+            if (raw != "0" && raw != "1") continue;
+            if (!sources.contains(field->source)) sources.append(field->source);
+            result = result.value_or(false) || raw == "1";
+        }
+        return result;
+    }
+
     enum class Format { Text, Unsigned };
     struct Part { const char *key; const char *pattern; Format format = Format::Text; };
 
@@ -570,35 +585,30 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
         || srNameRe.match(QFileInfo(entity.id).fileName()).hasMatch();
 
     QStringList mediaParts, mediaSources;
-    const QString rotational = overview.value(QStringLiteral("queue/rotational"), mediaSources);
-    const QString udisksRpm = overview.value(QStringLiteral("org.freedesktop.UDisks2.Drive/RotationRate"), mediaSources);
-    const QString ataRpm = overview.value(QStringLiteral("ID_ATA_ROTATION_RATE_RPM"), mediaSources);
-    const qulonglong rpmVal = !udisksRpm.isEmpty() ? udisksRpm.toULongLong() : ataRpm.toULongLong();
+    const auto rotational = overview.anyFlag({"queue/rotational"}, mediaSources);
+    auto rpm = overview.unsignedValue(QStringLiteral("org.freedesktop.UDisks2.Drive/RotationRate"), mediaSources);
+    const bool nonRotating = rpm && *rpm == 0;
+    if (!rpm) rpm = overview.unsignedValue(QStringLiteral("ID_ATA_ROTATION_RATE_RPM"), mediaSources);
     if (isOptical) {
         mediaParts.append(tr("Optical drive"));
-    } else if (rpmVal > 0) {
-        mediaParts.append(tr("Rotational HDD · %1 RPM").arg(QLocale().toString(rpmVal)));
-    } else if (rotational == QLatin1String("1")) {
+    } else if (rpm && *rpm > 0) {
+        mediaParts.append(tr("Rotational HDD · %1 RPM").arg(QLocale().toString(*rpm)));
+    } else if (rotational.value_or(false)) {
         mediaParts.append(tr("Rotational HDD"));
-    } else if (rotational == QLatin1String("0") || udisksRpm == QLatin1String("0")) {
+    } else if (rotational.has_value() || nonRotating) {
         mediaParts.append(tr("Solid-state (non-rotational)"));
     }
 
-    const QString kernRem = overview.value(QStringLiteral("removable"), mediaSources);
-    const QString udisksRem = overview.value(QStringLiteral("org.freedesktop.UDisks2.Drive/Removable"), mediaSources);
-    const QString mediaRem = overview.value(QStringLiteral("org.freedesktop.UDisks2.Drive/MediaRemovable"), mediaSources);
-    const QString mediaAvail = overview.value(QStringLiteral("org.freedesktop.UDisks2.Drive/MediaAvailable"), mediaSources);
-    const bool isRemovable = kernRem == QLatin1String("1") || udisksRem == QLatin1String("1") || mediaRem == QLatin1String("1");
-    const bool isFixed = !isRemovable && (kernRem == QLatin1String("0") || udisksRem == QLatin1String("0") || mediaRem == QLatin1String("0"));
-    if (isRemovable) {
+    const auto removable = overview.anyFlag({"removable", "org.freedesktop.UDisks2.Drive/Removable",
+                                             "org.freedesktop.UDisks2.Drive/MediaRemovable"}, mediaSources);
+    if (removable.value_or(false)) {
         mediaParts.append(tr("Removable"));
-        if (mediaAvail == QLatin1String("1")) mediaParts.append(tr("Media present"));
-        else if (mediaAvail == QLatin1String("0")) mediaParts.append(tr("No media"));
-    } else if (isFixed) {
+        const auto present = overview.anyFlag({"org.freedesktop.UDisks2.Drive/MediaAvailable"}, mediaSources);
+        if (present.has_value()) mediaParts.append(*present ? tr("Media present") : tr("No media"));
+    } else if (removable.has_value()) {
         mediaParts.append(tr("Fixed"));
     }
-    const QString ro = overview.value(QStringLiteral("ro"), mediaSources);
-    if (ro == QLatin1String("1")) mediaParts.append(tr("Read-only"));
+    if (overview.anyFlag({"ro"}, mediaSources).value_or(false)) mediaParts.append(tr("Read-only"));
     if (!mediaParts.isEmpty())
         ifaceFields.append({tr("Media"), mediaParts.join(QStringLiteral(" · ")), mediaSources.join('\n')});
 

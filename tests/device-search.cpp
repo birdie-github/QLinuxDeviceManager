@@ -1021,6 +1021,24 @@ int main(int argc, char **argv)
               && sataText.contains("Sector size: 512 B logical / 4096 B physical (512e)"),
               "Grouped SATA overview formats negotiated link speed, NCQ depth, RPM and 512e geometry");
 
+        const auto mediaSummary = [&](const QString &rate, const QString &kernelFlag, const QString &mediaFlag) {
+            auto snapshot = sataProp;
+            auto &fields = snapshot.entities.front().fields;
+            for (auto &field : fields)
+                if (field.id == "removable") field.value.value = kernelFlag;
+            fields.append(sf("org.freedesktop.UDisks2.Drive/RotationRate", rate));
+            fields.append(sf("org.freedesktop.UDisks2.Drive/MediaRemovable", mediaFlag));
+            fields.append(sf("org.freedesktop.UDisks2.Drive/MediaAvailable", "0"));
+            fields.append(sf("ro", "1"));
+            return storageGroupsText(storagePresentation(snapshot, sataBlock.id).overviewGroups);
+        };
+        check(mediaSummary("invalid", "0", "1").contains("Media: Rotational HDD · 7200 RPM · Removable · No media · Read-only"),
+              "Invalid UDisks RPM falls back to ATA and removable media overrides the fixed flag");
+        check(mediaSummary("5400", "1", "0").contains("Media: Rotational HDD · 5400 RPM · Removable"),
+              "Valid UDisks RPM takes priority and a later zero does not clear removable status");
+        check(mediaSummary("0", "", "invalid").contains("Media: Rotational HDD · Read-only"),
+              "Explicit zero suppresses the ATA fallback and unknown flags do not imply fixed media");
+
         QLocale::setDefault(previousLocale);
     }
     Device storageDevice = device;

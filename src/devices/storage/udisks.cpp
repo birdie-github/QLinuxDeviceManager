@@ -101,11 +101,12 @@ void addServiceFields(StorageEntity &entity, const StorageInterfaces &interfaces
         copy("Drive", "MediaAvailable", QT_TRANSLATE_NOOP("Storage", "Drive media available"),
              Format::Boolean);
         const QVariantMap driveProps = interfaces.value(prefix + QStringLiteral("Drive"));
-        const QVariant rpm = driveProps.value(QStringLiteral("RotationRate"));
-        if (rpm.isValid() && rpm.toLongLong() >= 0) {
+        bool rpmOk = false;
+        const auto rpm = driveProps.value(QStringLiteral("RotationRate")).toLongLong(&rpmOk);
+        if (rpmOk && rpm >= 0) {
             field(entity.fields, prefix + QStringLiteral("Drive/RotationRate"),
                   QT_TRANSLATE_NOOP("Storage", "Drive rotation rate"),
-                  ok(QString::number(rpm.toLongLong())),
+                  ok(QString::number(rpm)),
                   entity.id + QStringLiteral(" : ") + prefix + QStringLiteral("Drive.RotationRate"),
                   Format::Count);
         }
