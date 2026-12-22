@@ -21,7 +21,7 @@ Always work from the latest `main`.
 | [004 — Typed properties and measurements](#task-004) | 003 | Complete | 5bb29f8 · see notes |
 | [005 — Power supply reference collector](#task-005) | 004 | Complete | d7e3e91 · see notes |
 | [006 — Independent evaluation](#task-006) | 005 | Complete | 16cc1b1 · see notes |
-| [007 — Applicability and dispatch](#task-007) | 006 | Pending | |
+| [007 — Applicability and dispatch](#task-007) | 006 | Complete | 02ee754 · see notes |
 | [008 — Broader migration](#task-008) | 007 | Pending | |
 | [009 — Receiver integration](#task-009) | 008 | Pending | |
 | [010 — Final audit and specification](#task-010) | 009 | Pending | |
@@ -401,3 +401,17 @@ lupdate 5.15.15 matched all 125 PropertiesDialog strings. No local build
 or runtime tests. Verify Qt 6 extraction and run power-supply-properties.
 Check battery retention, identity, partial tooltips and copy, AC offline
 limits and USB-C voltage ranges, current limits and localized decimals.
+
+**007** — DeviceMatch shares identity rules across workers, direct collectors
+and report builders. Keep typed dispatch and snapshot-dependent eligibility
+explicit. Guide section 6 compares registration with 001. One CMake list
+now supplies both GUI and device-search-test. The fixture builds additional
+reports, including EFI when enabled. No new core dependencies.
+
+Compared GUI and fixture source sets, worker calls and ordered tab appends,
+reviewed purpose guards, preferred selection and actions, checked guide links,
+diff whitespace and GitHub tree hashes. No local build or runtime tests.
+Run device-search and power-supply-properties. Check USB network and storage
+tab order, failures, Reload and Copy All, EFI Value or Details, integrated
+GPU rendering and discrete PCIe sampling. Confirm Events and deep search
+after refresh. For 008 preserve the eligibility and purpose boundaries.
