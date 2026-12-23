@@ -16,7 +16,7 @@ and verified examples in the [API guide](collector-and-receiver-api.md).
 | [001 — Design and dependency audit](#task-001) | — | Complete | [Audit and move map](#baseline-and-move-map) · 708dae8 |
 | [002 — Include paths and build lists](#task-002) | 001 | Complete | [Include and target checks](#002--include-paths-and-build-lists) · e3547db |
 | [003 — Shared primitives](#task-003) | 002 | Complete | [Primitive and consumer checks](#003--shared-primitives) · 863c00e, 3c111f2 |
-| [004 — Inventory and identity](#task-004) | 003 | Pending | |
+| [004 — Inventory and identity](#task-004) | 003 | Complete | [Inventory checks](#004--inventory-and-identity) · 6a393b2, fc4f5e0 |
 | [005 — System information and reports](#task-005) | 004 | Pending | |
 | [006 — Device families](#task-006) | 005 | Pending | |
 | [007 — Search, export and frontends](#task-007) | 006 | Pending | |
@@ -386,3 +386,31 @@ to inventory/. Keep attribute.h independent. 005 moves systemreport files
 to reports/system and system readers to system/. In 006 separate wireless
 and Bluetooth text and EFI hex formatting from acquisition. Their existing
 use of value formatting is now explicit. Keep power keys in devices/power.
+
+### 004 — Inventory and identity
+
+[6a393b2](https://github.com/birdie-github/QLinuxDeviceManager/commit/6a393b24a50ab773f8f6f351df54119598e1264b)
+moves 25 files into inventory/ and updates includes, build lists, the API
+guide and translation locations. Discovery, identity and projections remain
+shared. Enumerator and hotplugstate stay in the GUI with the standalone
+monitor-state fixture compiling hotplugstate directly. DeviceMatch stays
+with device readers.
+[fc4f5e0](https://github.com/birdie-github/QLinuxDeviceManager/commit/fc4f5e0ebd94d7fb9d3482c75b059be4df5c5e3c)
+renames the internal type to HotplugState and makes both TUI discovery
+calls include inventory/inventory.h directly.
+
+Verified all 25 renames, 586 tracked includes plus three generated references,
+CMake paths and unchanged target membership, automoc, optional builds,
+translation contexts, stale paths and whitespace. Traced udev loss and
+removal through event history and generation checks, EFI and cross-record
+refinement, both tree projections, filtering and selection. No logic changes.
+
+Static checks only. Reconfigure GUI and TUI-only builds with testing and run
+CTest, prioritizing device-rules, type-projection, monitor-state, device-events,
+device-resources and device-search. Check F5 with a filtered selection in
+both type and connection views, then unplug and reconnect a USB device.
+Check Events and ensure selection never follows a replacement at the same path.
+
+For 005 distinguish inventory/inventory.h (discovery) from the TUI fallback
+devices/reports/inventory.h (to become reports/devices/inventorydetails.h).
+Keep CPU model parsing accessible to inventory/inventory.cpp.
