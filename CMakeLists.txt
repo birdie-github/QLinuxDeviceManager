@@ -48,17 +48,17 @@ qt_add_resources(UEFI_SPELLING_RESOURCES resources/embedded/uefi_spellings.qrc)
 
 add_library(qldm-core STATIC
     ${UEFI_SPELLING_RESOURCES}
-    src/inventory/inventory.h src/inventory/inventory.cpp src/inventory/connectionparents.cpp
-    src/inventory/typeprojection.h src/inventory/typeprojection.cpp
+    src/collectors/inventory/inventory.h src/collectors/inventory/inventory.cpp src/collectors/inventory/connectionparents.cpp
+    src/collectors/inventory/typeprojection.h src/collectors/inventory/typeprojection.cpp
     src/core/attribute.h
-    src/devices/commonproperties.h
+    src/collectors/devices/commonproperties.h
     src/reports/devices/propertyentries.h src/reports/devices/propertyentries.cpp
     src/reports/valueformat.h src/reports/valueformat.cpp
-    src/devices/commonpropertyreader.h src/devices/commonpropertyreader.cpp
+    src/collectors/devices/commonpropertyreader.h src/collectors/devices/commonpropertyreader.cpp
     src/core/fileread.h src/core/fileread.cpp
     src/core/propertyreadhelpers.h src/core/propertyreadhelpers.cpp
     src/core/measurement.h src/core/measurement.cpp
-    src/devices/power/powerfields.h
+    src/collectors/devices/power/powerfields.h
     src/reports/measurementfield.h src/reports/measurementfield.cpp
     src/core/directoryscan.h src/core/naturalsort.h
     src/core/sysfsname.h src/core/sysfsselection.h
@@ -66,27 +66,27 @@ add_library(qldm-core STATIC
     src/reports/system/platformformat.h src/reports/system/platformformat.cpp
     src/reports/system/processorformat.h src/reports/system/memoryformat.h
     src/reports/system/processorformat.cpp src/reports/system/memoryformat.cpp
-    src/system/secureboot.h src/system/secureboot.cpp
-    src/system/smbios.h src/system/smbios.cpp
-    src/system/systemproperties.h src/system/cputopology.h
-    src/system/internal.h
-    src/system/properties.cpp
-    src/system/cpu.cpp
-    src/system/memory.cpp
-    src/system/platform.cpp
-    src/inventory/device.h src/inventory/device.cpp src/devices/devicematch.h
-    src/inventory/deviceevents.h src/inventory/deviceevents.cpp
-    src/system/cpumetadata.h src/system/cpumetadata.cpp
-    src/inventory/functionnames.h src/inventory/functionnames.cpp
-    src/inventory/acpivendors.h src/inventory/acpivendors.cpp
-    src/inventory/devicelabel.h src/inventory/devicelabel.cpp
-    src/inventory/efivariables.h src/inventory/efivariables.cpp
-    src/inventory/modulenames.h src/inventory/modulenames.cpp
-    src/inventory/devicepresentation.h src/inventory/devicepresentation.cpp
-    src/devices/deviceresources.h src/devices/deviceresources.cpp
-    src/devices/usbproperties.h src/devices/usbproperties.cpp
+    src/collectors/system/secureboot.h src/collectors/system/secureboot.cpp
+    src/collectors/system/smbios.h src/collectors/system/smbios.cpp
+    src/collectors/system/systemproperties.h src/collectors/system/cputopology.h
+    src/collectors/system/internal.h
+    src/collectors/system/properties.cpp
+    src/collectors/system/cpu.cpp
+    src/collectors/system/memory.cpp
+    src/collectors/system/platform.cpp
+    src/collectors/inventory/device.h src/collectors/inventory/device.cpp src/collectors/devices/devicematch.h
+    src/collectors/inventory/deviceevents.h src/collectors/inventory/deviceevents.cpp
+    src/collectors/system/cpumetadata.h src/collectors/system/cpumetadata.cpp
+    src/collectors/inventory/functionnames.h src/collectors/inventory/functionnames.cpp
+    src/collectors/inventory/acpivendors.h src/collectors/inventory/acpivendors.cpp
+    src/collectors/inventory/devicelabel.h src/collectors/inventory/devicelabel.cpp
+    src/collectors/inventory/efivariables.h src/collectors/inventory/efivariables.cpp
+    src/collectors/inventory/modulenames.h src/collectors/inventory/modulenames.cpp
+    src/collectors/inventory/devicepresentation.h src/collectors/inventory/devicepresentation.cpp
+    src/collectors/devices/deviceresources.h src/collectors/devices/deviceresources.cpp
+    src/collectors/devices/usbproperties.h src/collectors/devices/usbproperties.cpp
     src/reports/devices/usb.cpp src/reports/devices/usb.h
-    src/devices/efivalue.h src/devices/efivalue.cpp
+    src/collectors/devices/efivalue.h src/collectors/devices/efivalue.cpp
     src/reports/devices/efitext.cpp src/reports/devices/efitext.h
     src/reports/document.cpp
     src/reports/document.h
@@ -113,21 +113,21 @@ endif()
 
 # Shared with standalone fixtures even when the GUI is disabled.
 set(STORAGE_SOURCES
-    src/devices/collectionpurpose.h
-    src/devices/storage/storageproperties.h
-    src/devices/storage/internal.h
-    src/devices/storage/storageproperties.cpp
-    src/devices/storage/topology.cpp
-    src/devices/storage/media.cpp
-    src/devices/storage/udisks.cpp
-    src/devices/storage/health.cpp
+    src/collectors/devices/collectionpurpose.h
+    src/collectors/devices/storage/storageproperties.h
+    src/collectors/devices/storage/internal.h
+    src/collectors/devices/storage/storageproperties.cpp
+    src/collectors/devices/storage/topology.cpp
+    src/collectors/devices/storage/media.cpp
+    src/collectors/devices/storage/udisks.cpp
+    src/collectors/devices/storage/health.cpp
     src/reports/devices/storagepresentation.cpp src/reports/devices/storagepresentation.h
     src/reports/devices/storageformat.cpp src/reports/devices/storageformat.h)
 set(NETWORK_PROTOCOL_SOURCES
-    src/devices/network/ethernetproperties.cpp src/devices/network/ethernetproperties.h
-    src/devices/network/wirelessproperties.cpp src/devices/network/wirelessproperties.h
+    src/collectors/devices/network/ethernetproperties.cpp src/collectors/devices/network/ethernetproperties.h
+    src/collectors/devices/network/wirelessproperties.cpp src/collectors/devices/network/wirelessproperties.h
     src/reports/devices/wirelessformat.cpp src/reports/devices/wirelessformat.h
-    src/devices/network/genericnetlink.h)
+    src/collectors/devices/network/genericnetlink.h)
 
 # Keep the monitor reader's API version gates identical in all three targets.
 function(enable_monitor_decoder target)
@@ -149,12 +149,12 @@ if(GUI OR BUILD_TESTING)
     set(REPORT_EXPORT_SOURCES
         ${REPORT_EXPORT_RESOURCES}
         src/reports/iconcredits.h
-        src/export/treesnapshot.h src/export/reportexport.h
-        src/export/internal.h
-        src/export/redaction.cpp
-        src/export/sections.cpp
-        src/export/text.cpp
-        src/export/html.cpp)
+        src/receivers/export/treesnapshot.h src/receivers/export/reportexport.h
+        src/receivers/export/internal.h
+        src/receivers/export/redaction.cpp
+        src/receivers/export/sections.cpp
+        src/receivers/export/text.cpp
+        src/receivers/export/html.cpp)
 endif()
 
 if(GUI)
@@ -169,21 +169,21 @@ set(TUI_FINALCUT_EXTRA_LIBRARIES "" CACHE STRING
 if(TUI)
     pkg_check_modules(FINALCUT QUIET IMPORTED_TARGET finalcut>=0.9.0)
     if(TARGET PkgConfig::FINALCUT)
-        add_executable(qlinuxdevicemanager-tui src/tui/main.cpp
-            src/tui/browser.h src/tui/browser.cpp
-            src/tui/browsermenu.h src/tui/browsermenu.cpp
-            src/tui/modalcombobox.h src/tui/modalcombobox.cpp
-            src/tui/systemdialog.h src/tui/systemdialog.cpp
-            src/tui/systemsnapshot.h src/tui/systemsnapshot.cpp
-            src/tui/report.h src/tui/report.cpp
-            src/tui/treeprojection.h src/tui/treeprojection.cpp
-            src/tui/inventoryfilter.h src/tui/inventoryfilter.cpp
-            src/tui/terminaltext.h src/tui/terminaltext.cpp
-            src/tui/propertiesdialog.h src/tui/propertiesdialog.cpp
-            src/tui/propertypagecontrol.h
-            src/tui/propertiesstatus.h src/tui/propertiesstatus.cpp
+        add_executable(qlinuxdevicemanager-tui src/receivers/tui/main.cpp
+            src/receivers/tui/browser.h src/receivers/tui/browser.cpp
+            src/receivers/tui/browsermenu.h src/receivers/tui/browsermenu.cpp
+            src/receivers/tui/modalcombobox.h src/receivers/tui/modalcombobox.cpp
+            src/receivers/tui/systemdialog.h src/receivers/tui/systemdialog.cpp
+            src/receivers/tui/systemsnapshot.h src/receivers/tui/systemsnapshot.cpp
+            src/receivers/tui/report.h src/receivers/tui/report.cpp
+            src/receivers/tui/treeprojection.h src/receivers/tui/treeprojection.cpp
+            src/receivers/tui/inventoryfilter.h src/receivers/tui/inventoryfilter.cpp
+            src/receivers/tui/terminaltext.h src/receivers/tui/terminaltext.cpp
+            src/receivers/tui/propertiesdialog.h src/receivers/tui/propertiesdialog.cpp
+            src/receivers/tui/propertypagecontrol.h
+            src/receivers/tui/propertiesstatus.h src/receivers/tui/propertiesstatus.cpp
             src/reports/devices/inventorydetails.h src/reports/devices/inventorydetails.cpp
-            src/tui/devicetree.h src/tui/devicetree.cpp)
+            src/receivers/tui/devicetree.h src/receivers/tui/devicetree.cpp)
         target_link_libraries(qlinuxdevicemanager-tui PRIVATE
             qldm-core PkgConfig::FINALCUT ${TUI_FINALCUT_EXTRA_LIBRARIES})
         target_compile_options(qlinuxdevicemanager-tui PRIVATE -Wall -Wextra -Wpedantic)
@@ -201,7 +201,7 @@ if(BUILD_TESTING)
     add_test(NAME report-export COMMAND report-export-test)
     if(GUI)
         add_executable(camera-properties-test tests/camera-properties.cpp
-            src/devices/cameraproperties.cpp src/devices/cameraproperties.h)
+            src/collectors/devices/cameraproperties.cpp src/collectors/devices/cameraproperties.h)
         target_link_libraries(camera-properties-test PRIVATE qldm-core PkgConfig::V4L2)
         add_test(NAME camera-properties COMMAND camera-properties-test)
     endif()
@@ -210,29 +210,29 @@ if(BUILD_TESTING)
     target_link_libraries(pcie-link-text-test PRIVATE Qt6::Core)
     add_test(NAME pcie-link-text COMMAND pcie-link-text-test)
     add_executable(pcie-properties-test tests/pcie-properties.cpp
-        src/devices/pcieproperties.cpp src/devices/pcieproperties.h)
+        src/collectors/devices/pcieproperties.cpp src/collectors/devices/pcieproperties.h)
     target_link_libraries(pcie-properties-test PRIVATE qldm-core)
     add_test(NAME pcie-properties COMMAND pcie-properties-test)
     add_executable(input-properties-test tests/input-properties.cpp
-        src/devices/inputproperties.cpp src/devices/inputproperties.h)
+        src/collectors/devices/inputproperties.cpp src/collectors/devices/inputproperties.h)
     target_link_libraries(input-properties-test PRIVATE qldm-core)
     add_test(NAME input-properties COMMAND input-properties-test)
     add_executable(accel-properties-test tests/accel-properties.cpp
-        src/devices/graphics/drmnode.h
-        src/devices/graphics/accelproperties.cpp src/devices/graphics/accelproperties.h)
+        src/collectors/devices/graphics/drmnode.h
+        src/collectors/devices/graphics/accelproperties.cpp src/collectors/devices/graphics/accelproperties.h)
     target_link_libraries(accel-properties-test PRIVATE qldm-core)
     add_test(NAME accel-properties COMMAND accel-properties-test)
     add_executable(gpu-properties-test tests/gpu-properties.cpp
-        src/devices/graphics/drmnode.h
-        src/devices/graphics/gpuproperties.cpp src/devices/graphics/gpuproperties.h)
+        src/collectors/devices/graphics/drmnode.h
+        src/collectors/devices/graphics/gpuproperties.cpp src/collectors/devices/graphics/gpuproperties.h)
     target_link_libraries(gpu-properties-test PRIVATE qldm-core ${CMAKE_DL_LIBS})
     add_test(NAME gpu-properties COMMAND gpu-properties-test)
     add_executable(audio-properties-test tests/audio-properties.cpp
-        src/devices/audioproperties.cpp src/devices/audioproperties.h)
+        src/collectors/devices/audioproperties.cpp src/collectors/devices/audioproperties.h)
     target_link_libraries(audio-properties-test PRIVATE qldm-core)
     add_test(NAME audio-properties COMMAND audio-properties-test)
     add_executable(power-supply-properties-test tests/power-supply-properties.cpp
-        src/devices/power/powersupplyproperties.cpp src/devices/power/powersupplyproperties.h
+        src/collectors/devices/power/powersupplyproperties.cpp src/collectors/devices/power/powersupplyproperties.h
         src/reports/devices/powerformat.cpp src/reports/devices/powerformat.h
         src/reports/devices/power.cpp)
     target_link_libraries(power-supply-properties-test PRIVATE qldm-core)
@@ -245,18 +245,18 @@ if(BUILD_TESTING)
         ${NETWORK_PROTOCOL_SOURCES})
     target_link_libraries(network-properties-test PRIVATE qldm-core)
     add_test(NAME network-properties COMMAND network-properties-test)
-    add_executable(gpu-link-sample-test tests/gpu-link-sample.cpp src/devices/graphics/gpulinksample.h)
+    add_executable(gpu-link-sample-test tests/gpu-link-sample.cpp src/collectors/devices/graphics/gpulinksample.h)
     target_include_directories(gpu-link-sample-test PRIVATE src)
     target_link_libraries(gpu-link-sample-test PRIVATE Qt6::Core)
     add_test(NAME gpu-link-sample COMMAND gpu-link-sample-test)
     add_executable(display-identity-test tests/display-identity.cpp
-        src/devices/display/displayidentity.cpp src/devices/display/displayidentity.h)
+        src/collectors/devices/display/displayidentity.cpp src/collectors/devices/display/displayidentity.h)
     target_include_directories(display-identity-test PRIVATE src)
     target_link_libraries(display-identity-test PRIVATE Qt6::Core)
     add_test(NAME display-identity COMMAND display-identity-test)
     add_executable(monitor-properties-test tests/monitor-properties.cpp
-        src/devices/display/monitorproperties.cpp src/devices/display/monitorproperties.h
-        src/devices/display/displayidentity.cpp src/devices/display/displayidentity.h)
+        src/collectors/devices/display/monitorproperties.cpp src/collectors/devices/display/monitorproperties.h
+        src/collectors/devices/display/displayidentity.cpp src/collectors/devices/display/displayidentity.h)
     target_link_libraries(monitor-properties-test PRIVATE qldm-core)
     enable_monitor_decoder(monitor-properties-test)
     add_test(NAME monitor-properties COMMAND monitor-properties-test)
@@ -268,7 +268,7 @@ if(BUILD_TESTING)
     target_link_libraries(directory-scan-test PRIVATE Qt6::Core)
     add_test(NAME directory-scan COMMAND directory-scan-test)
     add_executable(monitor-state-test tests/monitor-state.cpp
-        src/inventory/hotplugstate.cpp src/inventory/hotplugstate.h)
+        src/collectors/inventory/hotplugstate.cpp src/collectors/inventory/hotplugstate.h)
     target_include_directories(monitor-state-test PRIVATE src)
     target_link_libraries(monitor-state-test PRIVATE Qt6::Core)
     add_test(NAME monitor-state COMMAND monitor-state-test)

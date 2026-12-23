@@ -1,5 +1,5 @@
 #pragma once
-#include "devices/deviceproperties.h"
+#include "collectors/devices/deviceproperties.h"
 #include "propertyentries.h"
 
 // Empty suffix means this entry contains an available value.

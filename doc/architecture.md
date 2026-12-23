@@ -11,25 +11,43 @@ collectors, limits, dependencies and installation instructions.
 
 Paths are relative to `src/`. The [API source map](collector-and-receiver-api.md#3-source-map)
 lists the headers and entry points for each responsibility.
+The four directories describe how information moves through the application.
+`src/main.cpp` remains the GUI entry point.
+
+1. `core/` provides the primitives used across the application.
+2. `collectors/` discovers devices and reads device or system facts into
+   owned snapshots. A system snapshot can be collected without selecting
+   a device.
+3. `reports/` interprets facts and builds reusable documents. It has no
+   knowledge of the active frontend or the eventual output format.
+4. `receivers/` uses snapshots or documents for interaction, search and
+   publication. A receiver can request collection within its query budget.
+
+For example, a battery measurement travels from `collectors/devices/power/`
+through `reports/devices/power.cpp` to `receivers/gui/documentpage.cpp`.
+Deep search takes a different route. It indexes selected facts directly,
+without constructing every tab. Export combines captured tree data with
+explicitly disclosed system content and applies the selected privacy policy.
+
 Choose the owner by what a function knows and produces. The static library
 `qldm-core` is a build target shared by frontends. It spans several owners.
 
 | Owner | Contract and permitted project dependencies |
 | --- | --- |
 | `core/` | Read states, attributes, bounded I/O, parsing, ordering and measurements. Depends only on other primitives. No Device, report or family headers. |
-| `inventory/` | Device and Inventory, discovery, names, classification, grouping, event history, reconciliation and tree relationships. Record definitions depend on core and local value types. Discovery may call the specific readers described below. |
-| `devices/` | Common validated read, purpose, eligibility, family snapshots, protocol readers and typed dispatch. Uses core and inventory records or identity helpers. Family readers never call enumeration, full dispatch or a receiver. |
-| `system/` | SystemProperties, CPU topology, memory, firmware and platform readers. Use core and narrowly scoped hardware parsers. Keep machine snapshots independent of tree records and selected-device dispatch. |
+| `collectors/inventory/` | Device and Inventory, discovery, names, classification, grouping, event history, reconciliation and tree relationships. Record definitions depend on core and local value types. Discovery may call the specific readers described below. |
+| `collectors/devices/` | Common validated read, purpose, eligibility, family snapshots, protocol readers and typed dispatch. Uses core and inventory records or identity helpers. Family readers never call enumeration, full dispatch or a receiver. |
+| `collectors/system/` | SystemProperties, CPU topology, memory, firmware and platform readers. Use core and narrowly scoped hardware parsers. Keep machine snapshots independent of tree records and selected-device dispatch. |
 | `reports/` | Document, text serialization and pure formatting. Keep the model independent of snapshots. Builders in `reports/devices/` and `reports/system/` depend on the model, relevant snapshots and pure interpretation. No reads, search, export writers or frontend state. |
-| `search/` | Search fields, aliases, matching, worker and revision cache. The worker requests DeepSearch. Projections consume owned facts and may reuse pure report text. |
-| `export/` | Owned capture data, disclosure, redaction and writers. May consume system snapshots and standalone report projections. No live views, dialogs or search workers. |
-| `ui/`, `tui/` | Each adapts the supported subset of these APIs, owns interaction and lifecycle, and stays independent of the other frontend. Live model capture and interactive GPU tests belong in the GUI. |
+| `receivers/search/` | Search fields, aliases, matching, worker and revision cache. The worker requests DeepSearch. Projections consume owned facts and may reuse pure report text. |
+| `receivers/export/` | Owned capture data, disclosure, redaction and writers. May consume system snapshots and standalone report projections. No live views, dialogs or search workers. |
+| `receivers/gui/`, `receivers/tui/` | Each adapts the supported subset of these APIs, owns interaction and lifecycle, and stays independent of the other frontend. Live model capture and interactive GPU tests belong in the GUI. |
 
 ### Shared types and dependency direction
 
 Keep a value with the code that defines its meaning. A second consumer is
 reason to expose a narrow interface, not to move hardware knowledge into core.
-For example, inventory needs CPU model parsing from `system/` for names.
+For example, inventory needs CPU model parsing from `collectors/system/` for names.
 Expose that parser without the full system worker. Discovery also captures
 USB and resource facts. Forward-declare their snapshot types in the record
 header and retain immutable shared ownership. Only implementations needing
@@ -39,7 +57,7 @@ to enumerate again.
 
 Use `core/attribute.h` for the read state, raw value and errno. Readers that
 only need these facts can omit Device. Keep captured maps in
-`devices/commonproperties.h` and translated PropertyEntry values in
+`collectors/devices/commonproperties.h` and translated PropertyEntry values in
 `reports/devices/propertyentries.h`. Use `reports/valueformat.h` for read
 status, byte counts and source text without pulling in device records.
 
@@ -67,7 +85,7 @@ disclosure policy before writing. Neither copying nor rendering triggers I/O.
 - For a new battery measurement, keep the key and range with power definitions,
   read it within the existing purpose and identity checks, and add its field
   in `reports/devices/power.cpp`. For a CPU cache caption, start in
-  `reports/system/processor.cpp`. Change `system/cpu.cpp` only for new evidence.
+  `reports/system/processor.cpp`. Change `collectors/system/cpu.cpp` only for new evidence.
   Review search and publication separately. Register files with the targets
   that actually use them, including fixtures and optional builds.
 

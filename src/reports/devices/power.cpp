@@ -2,7 +2,7 @@
 #include "builders.h"
 #include "reports/valueformat.h"
 #include "reports/measurementfield.h"
-#include "devices/power/powerfields.h"
+#include "collectors/devices/power/powerfields.h"
 #include "reports/tokenlabels.h"
 
 #include <cerrno>

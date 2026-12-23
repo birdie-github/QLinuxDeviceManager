@@ -1,11 +1,11 @@
 // Fixture-only checks. No live hardware is touched and no GUI is launched.
-#include "inventory/device.h"
-#include "system/cpumetadata.h"
-#include "inventory/devicepresentation.h"
-#include "inventory/functionnames.h"
-#include "inventory/acpivendors.h"
-#include "inventory/devicelabel.h"
-#include "inventory/efivariables.h"
+#include "collectors/inventory/device.h"
+#include "collectors/system/cpumetadata.h"
+#include "collectors/inventory/devicepresentation.h"
+#include "collectors/inventory/functionnames.h"
+#include "collectors/inventory/acpivendors.h"
+#include "collectors/inventory/devicelabel.h"
+#include "collectors/inventory/efivariables.h"
 #include <QFile>
 #include <QTemporaryDir>
 #include <cstdio>

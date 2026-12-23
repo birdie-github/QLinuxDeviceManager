@@ -1,7 +1,7 @@
-#include "export/reportexport.h"
-#include "export/internal.h"
+#include "receivers/export/reportexport.h"
+#include "receivers/export/internal.h"
 #include "reports/document.h"
-#include "system/cputopology.h"
+#include "collectors/system/cputopology.h"
 
 #include <QCoreApplication>
 #include <cstdio>

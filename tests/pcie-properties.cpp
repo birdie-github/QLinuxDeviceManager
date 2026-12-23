@@ -1,4 +1,4 @@
-#include "devices/pcieproperties.h"
+#include "collectors/devices/pcieproperties.h"
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QDir>

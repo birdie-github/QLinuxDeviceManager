@@ -1,7 +1,7 @@
 #include "processorformat.h"
 #include "reports/valueformat.h"
-#include "system/cpumetadata.h"
-#include "system/cputopology.h"
+#include "collectors/system/cpumetadata.h"
+#include "collectors/system/cputopology.h"
 #include <QCoreApplication>
 #include <QHash>
 #include <QLocale>

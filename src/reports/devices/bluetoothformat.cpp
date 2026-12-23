@@ -1,5 +1,5 @@
 #include "bluetoothformat.h"
-#include "devices/bluetoothproperties.h"
+#include "collectors/devices/bluetoothproperties.h"
 #include "core/measurement.h"
 #include "reports/valueformat.h"
 #include <QCoreApplication>

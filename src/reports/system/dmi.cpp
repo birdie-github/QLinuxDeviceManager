@@ -1,6 +1,6 @@
 #include "pages.h"
 #include "reports/valueformat.h"
-#include "system/smbios.h"
+#include "collectors/system/smbios.h"
 #include <QLocale>
 
 namespace DeviceReport::System {

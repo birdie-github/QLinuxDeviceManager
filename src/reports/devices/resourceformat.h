@@ -1,5 +1,5 @@
 #pragma once
-#include "devices/deviceresources.h"
+#include "collectors/devices/deviceresources.h"
 #include <QStringList>
 
 struct FormattedResource {

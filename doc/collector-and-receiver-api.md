@@ -16,9 +16,9 @@ and [TUI](TUI.md) for the experimental frontend.
 
 ## 1. Data flow
 
-1. The GUI Enumerator calls `collectInventory(cancelled)` from `inventory/inventory.h`.
+1. The GUI Enumerator calls `collectInventory(cancelled)` from `collectors/inventory/inventory.h`.
    The synchronous inventory uses udev, names and classifies devices. The GUI
-   model calls `reconcile(next, previous, generation)` from `inventory/device.h`.
+   model calls `reconcile(next, previous, generation)` from `collectors/inventory/device.h`.
    A path can be reused. Carry the generation through asynchronous requests.
    `connectionParents(devices)` projects ancestry without changing inventory.
    Enumeration already captures PCI/PnP resources and applicable USB data
@@ -48,34 +48,38 @@ such as V4L2. Keep those out of shared headers unless genuinely required.
 
 ## 3. Source map
 
-Paths below start at src/. Headers without a namespace qualifier expose
+Paths below start at `src/`. For new hardware, start in `collectors/`.
+For a new interpretation of captured facts, start in `reports/`. For a new
+way to consume those facts or documents, start in `receivers/`. Reserve
+`core/` for reusable primitives independent of hardware families.
+Headers without a namespace qualifier expose
 global names. Examples assume the indicated input variables already exist.
 
 | Location | Change here |
 | --- | --- |
 | core/ | Read primitives, measurements, directory scans, ordering and sysfs helpers. |
-| inventory/ | Synchronous discovery, EFI metadata, device identity, classification, labels, event history and tree projections |
-| inventory/enumerator.h and inventory/hotplugstate.h | GUI worker and bounded change hints. Both frontends can call collectInventory without starting the worker. |
-| devices/ | Eligibility predicates, common snapshot and reader, family snapshots, dispatch and protocol helpers |
-| devices/network/ | Interface discovery, Ethernet, wireless and generic netlink queries |
-| devices/display/ | monitorproperties reads connector and EDID evidence. desktopproperties queries the session via displaybackend, displayx11 and displaywayland. displayidentity matches outputs. |
-| devices/graphics/ | GPU and accelerator readers, DRM nodes and GPU link samples |
-| devices/power/ | Raw supply fields, shared keys and measurement policies |
-| devices/storage/ | storageproperties dispatches topology, media, UDisks2 and health collection |
+| collectors/inventory/ | Synchronous discovery, EFI metadata, device identity, classification, labels, event history and tree projections |
+| collectors/inventory/enumerator.h and collectors/inventory/hotplugstate.h | GUI worker and bounded change hints. Both frontends can call collectInventory without starting the worker. |
+| collectors/devices/ | Eligibility predicates, common snapshot and reader, family snapshots, dispatch and protocol helpers |
+| collectors/devices/network/ | Interface discovery, Ethernet, wireless and generic netlink queries |
+| collectors/devices/display/ | monitorproperties reads connector and EDID evidence. desktopproperties queries the session via displaybackend, displayx11 and displaywayland. displayidentity matches outputs. |
+| collectors/devices/graphics/ | GPU and accelerator readers, DRM nodes and GPU link samples |
+| collectors/devices/power/ | Raw supply fields, shared keys and measurement policies |
+| collectors/devices/storage/ | storageproperties dispatches topology, media, UDisks2 and health collection |
 | reports/devices/usb.h | Shared USB, Type-C and Thunderbolt title and document for GUI and TUI |
 | reports/devices/efitext.h | Shared raw EFI dump and read status. Only the optional efidecode.cpp interprets payloads. |
 | reports/devices/storageformat.h | Field values and durations independent of Details, tab layout and search |
 | reports/devices/bluetoothformat.h and wirelessformat.h | Controller settings, wireless units, channel interpretation and status text |
-| system/ | Machine-wide snapshots, CPU topology, memory, platform and firmware readers. Inventory uses only system/cpumetadata.h for CPU names. |
+| collectors/system/ | Machine-wide snapshots, CPU topology, memory, platform and firmware readers. Inventory uses only collectors/system/cpumetadata.h for CPU names. |
 | reports/valueformat.h | Read status, administrative hints, byte sizes and source lists |
 | reports/devices/propertyentries.h | Property groups, shared identity, inventory and common text entries |
 | reports/ | Document model, serialization, measurement fields and token labels |
 | reports/devices/ | builders.cpp selects tabs. commontabs.cpp assembles General, Driver and Details for full snapshots. commonpages.cpp builds General, Driver and Resources for both frontends. inventorydetails.cpp adapts inventory for the TUI. |
 | reports/system/ | System page builders, formatting and standalone selection |
-| search/ | Deep search projection, matching and worker cache |
-| export/ | Standalone sections, privacy filtering and HTML and TXT writers |
-| ui/ | Dialogs, rendering, clipboard coordination and live tree capture |
-| tui/ | Terminal adaptation of the supported subset |
+| receivers/search/ | Deep search projection, matching and worker cache |
+| receivers/export/ | Standalone sections, privacy filtering and HTML and TXT writers |
+| receivers/gui/ | Dialogs, rendering, clipboard coordination and live tree capture |
+| receivers/tui/ | Terminal adaptation of the supported subset |
 
 Keep USB, direct resources and EFI as single reader pairs alongside audio,
 Bluetooth, camera, input and PCIe. Inventory reads USB and resources directly.
@@ -88,8 +92,8 @@ the different error mappings and address byte orders in these readers.
 
 | Header and scope | Example and contract |
 | --- | --- |
-| devices/commonproperties.h | CommonProperties owns the Device, captured values, sources and read outcome. Include the entry builder only when producing text. |
-| devices/commonpropertyreader.h | `CommonProperties s; s.device = d; collectCommonDeviceProperties(s);` uses a fresh snapshot. An optional synchronous callback receives borrowed fd and devnode before final checks. |
+| collectors/devices/commonproperties.h | CommonProperties owns the Device, captured values, sources and read outcome. Include the entry builder only when producing text. |
+| collectors/devices/commonpropertyreader.h | `CommonProperties s; s.device = d; collectCommonDeviceProperties(s);` uses a fresh snapshot. An optional synchronous callback receives borrowed fd and devnode before final checks. |
 | core/fileread.h · PropertyRead | `auto owner = openDirectoryAt(fd, "power");` refuses a final directory symlink, owns and closes a nonnegative descriptor, cannot be copied. Check owner.fd and capture errno immediately. Never wrap the borrowed parent as an owner. |
 | Same · PropertyRead | `QByteArray data; int error = readBoundedAt(fd, "edid", limit, data);` opens relative to a borrowed directory with O_NOFOLLOW. Zero means success. `readBounded(file.fd, limit, data)` borrows an open descriptor. Both append, count existing bytes against the limit, retry EINTR and roll back appended bytes on failure or interruption. |
 | Same · PropertyRead | `bool cut; int error = readBounded(fd, limit, data, &cut);` explicitly accepts a truncated prefix. Otherwise overflow returns EOVERFLOW. Check error before using data. `inodeIdentity(st)` formats device and inode. Keep the initialization stamp and final validation where required. |
@@ -99,7 +103,7 @@ the different error mappings and address byte orders in these readers.
 | Same · PropertyRead | `put(s, "sysfs/type", attr, path)` updates both maps on any snapshot with matching values and sources members, including failures. `available(text)` and `failure(errno)` construct results. |
 | core/directoryscan.h | `boundedDirectoryNames(path, 64, {"card*"})` returns sorted, non-hidden directory names including resolvable directory links. Check error first. Overflow, cancellation and I/O errors discard partial lists. Bounds apply to matches. For specialized MSI and EFI enumeration, `directoryStream(fd)` consumes an owned descriptor even on failure. Keep their entry limits and per-file checks. |
 | core/sysfsname.h and core/naturalsort.h | `isNumberedSysfsName(name, {"card", "renderD"})` requires a nonempty digit suffix. Use `naturalSort(names)` or `naturalCompare(a, b) < 0` for numeric ordering instead of the scan's lexical order. |
-| system/internal.h · SystemInternal | `readText("/proc/meminfo", 65536)` treats trimmed empty text as unavailable. `QByteArray bytes; auto status = readSystemBytes(path, limit, bytes);` appends to the buffer. Use fresh storage and ignore bytes on failure. This path reader follows links. Keep it within system collection. |
+| collectors/system/internal.h · SystemInternal | `readText("/proc/meminfo", 65536)` treats trimmed empty text as unavailable. `QByteArray bytes; auto status = readSystemBytes(path, limit, bytes);` appends to the buffer. Use fresh storage and ignore bytes on failure. This path reader follows links. Keep it within system collection. |
 
 ## 5. Mapping, parsing and discovery examples
 
@@ -118,10 +122,10 @@ optional.read({{"control"}}, "power");
 - core/sysfsselection.h · `SysfsSelection::parse("USB [PD]")` returns
   active PD and both supported tokens. Last marked wins by default. Pass
   SysfsSelection::Marker::First for first wins. No marker leaves active empty.
-- system/systemproperties.h · `parseBracketedToken(raw, &tokens)` keeps the
+- collectors/system/systemproperties.h · `parseBracketedToken(raw, &tokens)` keeps the
   first marked token and removes duplicates from the output list.
   SysfsSelection retains duplicates even with Marker::First. Its parseTokens overload accepts an already split list for callers with their own whitespace rules.
-- devices/graphics/drmnode.h · `DrmNodeInfo::read(fd, name, path, kind)` reads dev and
+- collectors/devices/graphics/drmnode.h · `DrmNodeInfo::read(fd, name, path, kind)` reads dev and
   uevent. First filter with `DrmNodeInfo::acceptsName(name, kind)`. The returned
   node path can be a fallback. In core/propertyreadhelpers.h use
   `auto expected = PropertyRead::deviceNumber(node.devNumber);` for trimmed
@@ -129,23 +133,23 @@ optional.read({{"control"}}, "power");
   and check the node type separately. Keep binding and removal checks local.
   VA-API and accelerator queries require a verifiable number even if the
   path exists. Camera and optical reads retain their separate open policies.
-- devices/deviceresources.h · `collectDeviceResources(fd, device)` retains issues
+- collectors/devices/deviceresources.h · `collectDeviceResources(fd, device)` retains issues
   alongside items. Use `resourceRows(resources)` from reports/devices/resourceformat.h
   for display rows including errors, or `formatDeviceResource(item, pnpState)`
   for one item. Keep the untranslated group ID for comparisons.
-- devices/efivalue.h · `auto efi = readEfiSnapshot(device);` requires a
+- collectors/devices/efivalue.h · `auto efi = readEfiSnapshot(device);` requires a
   world-readable regular file even as root. Check instanceValidated and
   status separately. Bytes include the four-byte attribute prefix and stop
   at 64 KiB. Include reports/devices/efitext.h for `efiSnapshotText(efi.status, efi.bytes, efi.truncated)`.
-- devices/inputproperties.h · `parseInputBitmask(raw, words, 32)` decodes
+- collectors/devices/inputproperties.h · `parseInputBitmask(raw, words, 32)` decodes
   kernel words. Only after success call `inputBitSet(words, bit, 32)` with
   the same width. The default is `inputWordBits`, the native unsigned long width.
   See addNames in reports/devices/input.cpp for single-list decoders and
   the separate key and multi-touch paths for compound fields.
-- system/systemproperties.h · `parseCpuList(text, cpus)` validates CPU
+- collectors/system/systemproperties.h · `parseCpuList(text, cpus)` validates CPU
   ranges into a QSet of integers. `parseCpuInstructionSets(cpuinfo)` returns
   an Attribute. Feed these captured text, never translated labels.
-- devices/network/networkproperties.h · collectNetworkInterfaces handles direct net
+- collectors/devices/network/networkproperties.h · collectNetworkInterfaces handles direct net
   devices and related interfaces. networkInterface validates nonzero ifindex,
   reads type and checks phy80211 and wireless before Ethernet-specific queries.
   Type 1 alone does not distinguish Ethernet from Wi-Fi. Pass an empty
@@ -155,18 +159,18 @@ optional.read({{"control"}}, "power");
 
 ## 6. Add a conventional collector
 
-1. Check inventory/device.cpp classification and naming, inventory/devicelabel.cpp
-   and inventory/inventory.cpp. Reuse a subsystem or category where possible.
+1. Check collectors/inventory/device.cpp classification and naming, collectors/inventory/devicelabel.cpp
+   and collectors/inventory/inventory.cpp. Reuse a subsystem or category where possible.
    Only extend inventory for data needed during discovery.
-2. Define the pure eligibility rule once in [devicematch.h](../src/devices/devicematch.h)
+2. Define the pure eligibility rule once in [devicematch.h](../src/collectors/devices/devicematch.h)
    under DeviceMatch. Use stable category, subsystem, devtype and sysname,
    never translated labels. Reuse an existing classifier such as
    usbPropertyKindFor when more than a yes/no result is needed.
-3. Add `devices/<family>properties.h` and its .cpp with an owned snapshot,
+3. Add `collectors/devices/<family>properties.h` and its .cpp with an owned snapshot,
    status and collector. Include the header and store the typed result in
-   devices/deviceproperties.h. Reuse common values when valid. Guard direct
+   collectors/devices/deviceproperties.h. Reuse common values when valid. Guard direct
    entry points with the same predicate if they can receive unrelated devices.
-4. In devices/deviceproperties.cpp use the validated callback and borrowed fd.
+4. In collectors/devices/deviceproperties.cpp use the validated callback and borrowed fd.
    For ordinary explicit queries follow the power call below the purpose guard.
    Check interruption before each query. Review final identity failure and
    invalidate sensitive results when necessary (section 12). Search needs a
@@ -220,7 +224,7 @@ choices visible at the two call sites. Rendering and copying remain automatic.
    notice, emptyText, preferredId and advanced visibility. Walk sections,
    ordered Field/Table variants, subgroups, selected records and footers.
    Keep stable IDs separate from titles and provide Action fallback text.
-3. For GUI reuse ui/documentpage.h · `page->display(std::move(tab.document))`.
+3. For GUI reuse receivers/gui/documentpage.h · `page->display(std::move(tab.document))`.
    Route actionRequested to the owner. Preserve PCIe testing on integrated
    GPUs. For plain copy use `doc.text(false)` or the page's copyText() for
    current UI state. A non-null Field::copyText replaces the caption/value
@@ -228,9 +232,9 @@ choices visible at the two call sites. Rendering and copying remain automatic.
    tables only. For Document::text in Rows mode populate each row's copyText.
    Selector and Summary entries also need their own copyText. Check
    copySource, copyNote and advanced visibility separately.
-4. For search use search/devicesearch.h · `searchDocumentMatch(deviceSearchDocument(record, snapshot), query)`.
+4. For search use receivers/search/devicesearch.h · `searchDocumentMatch(deviceSearchDocument(record, snapshot), query)`.
    Add searchable facts with `appendSearchField(doc, label, value, source)`
-   from search/searchdocument.h. Empty values and sources are skipped
+   from receivers/search/searchdocument.h. Empty values and sources are skipped
    independently. Match order determines the reason shown. Keep inventory
    before the validity guard and all live facts after it. Index qualified
    property labels with spaces. The EFI entry already includes printable
@@ -238,10 +242,10 @@ choices visible at the two call sites. Rendering and copying remain automatic.
    supplies resource interpretation and pnpDisabledNotice even without rows.
    Numeric aliases, raw IRQ mode, error numbers and paths are search terms.
    Adding a field to a tab does not make it searchable.
-5. For publication use export/reportexport.h · `buildReportHtml(data, options)`
+5. For publication use receivers/export/reportexport.h · `buildReportHtml(data, options)`
    and `buildReportText(data, options)`. Both use buildSystemSections in
-   export/sections.cpp. A new format should reuse its ReportSection
-   output and the same redactor and treeRowLabel from export/internal.h.
+   receivers/export/sections.cpp. A new format should reuse its ReportSection
+   output and the same redactor and treeRowLabel from receivers/export/internal.h.
    Escape values for the target format. Keep the tree query private when
    redacting. Check both privacy settings in tests/report-export.cpp.
 6. Put a new adapter beside its consumer. Link qldm-core for document
@@ -278,12 +282,12 @@ choices visible at the two call sites. Rendering and copying remain automatic.
   Standalone documents still contain local data until this projection runs.
 - GUI DocumentPage owns selection and action signals. Keep PCIe sampling,
   GPU actions and Events lifecycle with the GUI. The TUI renderer in
-  tui/report.cpp uses action fallbacks and terminal-specific wrapping.
+  receivers/tui/report.cpp uses action fallbacks and terminal-specific wrapping.
   Its common device subset and RAM record layout need no GUI dispatch.
-  Search visits storage fields directly in search/devicesearch.cpp using
+  Search visits storage fields directly in receivers/search/devicesearch.cpp using
   storageFieldValue. Keep native links in input order and sources separate.
-  ui/treeexport.h captures the live view into export/treesnapshot.h values.
-  Pass owned data to the writers. Only ui/exportdialog.h needs the dialog
+  receivers/gui/treeexport.h captures the live view into receivers/export/treesnapshot.h values.
+  Pass owned data to the writers. Only receivers/gui/exportdialog.h needs the dialog
   lifecycle. The standalone producer needs no widgets or export code.
 
 ## 8. Declarative fields and translation
@@ -349,7 +353,7 @@ DeviceReport::addMeasurement(section, live, locale);
 ```
 
 In production separate the stages. The power worker reads keys from
-devices/power/powerfields.h. The report calls
+collectors/devices/power/powerfields.h. The report calls
 `auto t = Measurement::lookup(PowerFields::temperature, data.values, device.path);`
 then `DeviceReport::addMeasurement(section, t, locale);`. Lookup assumes flat
 sysfs keys, treating an absent map entry as missing (ENOENT). Supply an explicit
@@ -393,7 +397,7 @@ Required missing fields and visible failures retain their paths.
 
 | Header or local implementation | Example and limits |
 | --- | --- |
-| system/internal.h · SystemInternal | `unsignedDecimal(text, u)` accepts 1–20 ASCII digits and checks conversion overflow. Ignore outputs on failure. |
+| collectors/system/internal.h · SystemInternal | `unsignedDecimal(text, u)` accepts 1–20 ASCII digits and checks conversion overflow. Ignore outputs on failure. |
 | reports/valueformat.h | `formatMemorySize(1536)` displays 1.5 KiB in the C locale. Binary units, localized rounding and one decimal for GiB. Retain raw bytes for arithmetic. |
 | reports/devices/pcielinktext.h | `pcieLinkText(16.0, 8)` shows PCIe Gen 4 and lane count. Only unknown positive finite rates display GT/s. `pcieGenerationLabel(16.0)` identifies Gen 4. Unknown rates have no generation label. Signalling rate is not throughput. |
 | reports/devices/powerformat.h | `formatUsbPowerType(raw)` and `formatChargeBehaviour(raw)` interpret selections. |
@@ -411,17 +415,17 @@ file name. When only the numeric conversion matches, use decimal directly.
   fallback. Hardware ranges, configured limits and vendor clocks have different
   conditions. Keep them explicit. OptionalSysfs omits failures, so absence here
   cannot establish ENOENT.
-- In devices/storage/topology.cpp, check read status before
+- In collectors/devices/storage/topology.cpp, check read status before
   `Measurement::scaledBytes(capacity.value, 512)`. Missing and failed reads
   retain their errors. Invalid available data becomes EOVERFLOW. Keep full
   unsigned precision and the separate Storage translation and copy policies.
-- In devices/storage/internal.h, StorageInternal::optionalNative accepts
+- In collectors/devices/storage/internal.h, StorageInternal::optionalNative accepts
   a directory, ID prefix and ordered NativeField list. For example,
   `optionalNative(entity, ctrlDir, "nvme/", {{"sqsize", QT_TRANSLATE_NOOP("Storage", "NVMe submission queue size"), Format::Count}});`
   yields ID nvme/sqsize and source ctrlDir/sqsize. An optional fourth member
   overrides the ID suffix for aliases. The bounded path reader skips failed
   or empty optional values. Use native or field for required evidence.
-- In devices/display/monitorproperties.h, `auto g = monitorGeometry(monitor);`
+- In collectors/devices/display/monitorproperties.h, `auto g = monitorGeometry(monitor);`
   returns optional centimetre dimensions and a diagonal in inches. Check
   `g && g->pixelsPerInch` separately before displaying density. Missing
   modes leave the diagonal intact. No additional connector query is needed.
@@ -447,7 +451,7 @@ reports/valueformat.h · `combineSources({a, b, a})` drops blank lines
 provided as separate inputs and exact duplicates, retaining order and joining
 with newlines. Supply the actual contributing paths to field(). Field source
 and copySource have separate roles. Table rows support hint and per-cell
-CellInfo hints and notices. ui/reportwidgets.h · `propertyToolTip(source)`
+CellInfo hints and notices. receivers/gui/reportwidgets.h · `propertyToolTip(source)`
 escapes HTML, converts newlines and suppresses whitespace-only hints.
 Pass plain text to this helper.
 
@@ -473,8 +477,8 @@ does not invalidate search. Interruption checks cannot abort a blocked syscall.
 
 ### Collection purposes
 
-Pass an explicit value from devices/collectionpurpose.h to the worker API in
-devices/deviceproperties.h. Inventory and system information have independent
+Pass an explicit value from collectors/devices/collectionpurpose.h to the worker API in
+collectors/devices/deviceproperties.h. Inventory and system information have independent
 entry points (section 1). The TUI uses the common reader directly.
 
 - `collectDeviceProperties(device, CollectionPurpose::DeepSearch)` collects
@@ -487,15 +491,15 @@ entry points (section 1). The TUI uses the common reader directly.
   and GPU collection. Only this path requests Ethernet or Wi-Fi details.
   Keep additional expensive calls below the early return in the callback.
 - Forward purpose unchanged to collectNetworkInterfaces (fresh output vector,
-  separate discovery status) and collectStorageProperties in devices/storage/storageproperties.h.
+  separate discovery status) and collectStorageProperties in collectors/devices/storage/storageproperties.h.
   Only Properties allows verified optical node opens, even without QtDBus.
   With QtDBus it also permits cached UDisks2 SMART reads without updates or tests.
   Explicit properties may additionally run smartctl for matching ATA LBA
   counters. See the [storage reference](implementation.md) for budgets and
   identity checks. Without QtDBus both paths retain the unsupported service note.
   Storage rechecks related identities after enrichment.
-  In devices/storage/health.cpp validate SmartUpdated before interpreting cached
-  evidence. In devices/storage/udisks.cpp preserve the D-Bus types of Boolean flags
+  In collectors/devices/storage/health.cpp validate SmartUpdated before interpreting cached
+  evidence. In collectors/devices/storage/udisks.cpp preserve the D-Bus types of Boolean flags
   and NVMe string lists. A typed false or empty list is meaningful. A failed
   conversion cannot establish a healthy result.
 
@@ -520,10 +524,10 @@ source text when moving labels between files.
 
 ### Power supply reference collector
 
-[PowerFields](../src/devices/power/powerfields.h) owns the literal keys, units,
-ranges, zero policies and numeric captions. The [common reader](../src/devices/commonpropertyreader.cpp)
+[PowerFields](../src/collectors/devices/power/powerfields.h) owns the literal keys, units,
+ranges, zero policies and numeric captions. The [common reader](../src/collectors/devices/commonpropertyreader.cpp)
 reads type and the identity list for both purposes. Only explicit properties
-call [collectPowerSupplyProperties](../src/devices/power/powersupplyproperties.cpp).
+call [collectPowerSupplyProperties](../src/collectors/devices/power/powersupplyproperties.cpp).
 It reuses those results including failures, normalizes unsupported queries,
 checks interruption between dynamic reads and rechecks type and present
 or online directly. Discard inconsistent samples. An absent battery skips
@@ -536,8 +540,8 @@ Never call this a second time to render a page.
 
 ```cpp
 #include "reports/devices/builders.h"
-#include "devices/power/powerfields.h"
-#include "devices/power/powersupplyproperties.h"
+#include "collectors/devices/power/powerfields.h"
+#include "collectors/devices/power/powersupplyproperties.h"
 #include "reports/measurementfield.h"
 
 BatteryProperties capturePower(int fd, const Device &device,
@@ -595,18 +599,18 @@ QString localText(const DeviceReport::Document &document, bool includeAdvanced)
 ```
 
 For a complete publication receiver follow
-[buildSystemSections](../src/export/sections.cpp) from
+[buildSystemSections](../src/receivers/export/sections.cpp) from
 [standalone page selection](../src/reports/system/standalone.h)
 through appendDisclosedContent. Compare both output formats in
 [report-export](../tests/report-export.cpp). The
-[search worker](../src/search/devicesearch.cpp) illustrates a receiver
+[search worker](../src/receivers/search/devicesearch.cpp) illustrates a receiver
 that needs raw aliases and match reasons instead of document text.
 
 ### Other examples
 
-- [Network dispatch](../src/devices/network/networkproperties.cpp) feeds the
+- [Network dispatch](../src/collectors/devices/network/networkproperties.cpp) feeds the
   [network report](../src/reports/devices/network.cpp). Trace common net
-  attributes separately through [search](../src/search/devicesearch.cpp). Compare a net device
+  attributes separately through [search](../src/receivers/search/devicesearch.cpp). Compare a net device
   with a parent exposing several interfaces.
 - [System pages](../src/reports/system/pages.h) expose
   `DeviceReport::System::build(SystemPage::Ram, snapshot)` with table layout
@@ -617,7 +621,7 @@ that needs raw aliases and match reasons instead of document text.
   local hints and copy text on each Row. Mark private columns when adding
   headers. Only page builders set reportTitle to opt into publication.
   platformformat.h owns OS, firmware and certificate wording. Compare
-  the [export projection](../src/export/sections.cpp) and
+  the [export projection](../src/receivers/export/sections.cpp) and
   [system fixture](../tests/system-report.cpp).
 
 ## 15. Mistakes to avoid

@@ -34,25 +34,25 @@ endif()
 # The dispatch fixture exercises the same collectors and tab builders as the GUI.
 set(DEVICE_PROPERTY_SOURCES
     src/reports/devices/propertytext.cpp src/reports/devices/propertytext.h
-    src/devices/deviceproperties.h src/devices/deviceproperties.cpp
-    src/devices/power/powersupplyproperties.h src/devices/power/powersupplyproperties.cpp
-    src/devices/pcieproperties.h src/devices/pcieproperties.cpp
-    src/devices/network/networkproperties.h src/devices/network/networkproperties.cpp
+    src/collectors/devices/deviceproperties.h src/collectors/devices/deviceproperties.cpp
+    src/collectors/devices/power/powersupplyproperties.h src/collectors/devices/power/powersupplyproperties.cpp
+    src/collectors/devices/pcieproperties.h src/collectors/devices/pcieproperties.cpp
+    src/collectors/devices/network/networkproperties.h src/collectors/devices/network/networkproperties.cpp
     ${NETWORK_PROTOCOL_SOURCES}
-    src/devices/display/desktopproperties.h src/devices/display/desktopproperties.cpp
-    src/devices/display/monitorproperties.h src/devices/display/monitorproperties.cpp
-    src/devices/cameraproperties.h src/devices/cameraproperties.cpp
-    src/devices/bluetoothproperties.h src/devices/bluetoothproperties.cpp
-    src/devices/audioproperties.h src/devices/audioproperties.cpp
-    src/devices/graphics/drmnode.h
-    src/devices/graphics/accelproperties.h src/devices/graphics/accelproperties.cpp
-    src/devices/graphics/gpuproperties.h src/devices/graphics/gpuproperties.cpp
-    src/devices/inputproperties.h src/devices/inputproperties.cpp
-    src/devices/display/displaybackend.h src/devices/display/displayx11.cpp src/devices/display/displaywayland.cpp
-    src/devices/display/displayidentity.h src/devices/display/displayidentity.cpp
+    src/collectors/devices/display/desktopproperties.h src/collectors/devices/display/desktopproperties.cpp
+    src/collectors/devices/display/monitorproperties.h src/collectors/devices/display/monitorproperties.cpp
+    src/collectors/devices/cameraproperties.h src/collectors/devices/cameraproperties.cpp
+    src/collectors/devices/bluetoothproperties.h src/collectors/devices/bluetoothproperties.cpp
+    src/collectors/devices/audioproperties.h src/collectors/devices/audioproperties.cpp
+    src/collectors/devices/graphics/drmnode.h
+    src/collectors/devices/graphics/accelproperties.h src/collectors/devices/graphics/accelproperties.cpp
+    src/collectors/devices/graphics/gpuproperties.h src/collectors/devices/graphics/gpuproperties.cpp
+    src/collectors/devices/inputproperties.h src/collectors/devices/inputproperties.cpp
+    src/collectors/devices/display/displaybackend.h src/collectors/devices/display/displayx11.cpp src/collectors/devices/display/displaywayland.cpp
+    src/collectors/devices/display/displayidentity.h src/collectors/devices/display/displayidentity.cpp
     ${STORAGE_SOURCES}
-    src/search/searchdocument.h
-    src/search/devicesearch.h src/search/devicesearch.cpp
+    src/receivers/search/searchdocument.h
+    src/receivers/search/devicesearch.h src/receivers/search/devicesearch.cpp
     src/reports/devices/power.cpp
     src/reports/devices/powerformat.cpp src/reports/devices/powerformat.h
     src/reports/devices/accel.cpp
@@ -86,35 +86,35 @@ function(enable_efi_report target)
 endfunction()
 
 set(DEVICE_MODEL_SOURCES
-    src/ui/devicefilter.h src/ui/devicefilter.cpp
-    src/ui/devicemodel.h src/ui/devicemodel.cpp
-    src/ui/icontheme.h src/ui/icontheme.cpp)
+    src/receivers/gui/devicefilter.h src/receivers/gui/devicefilter.cpp
+    src/receivers/gui/devicemodel.h src/receivers/gui/devicemodel.cpp
+    src/receivers/gui/icontheme.h src/receivers/gui/icontheme.cpp)
 
 add_executable(qlinuxdevicemanager
     ${DEVICE_PROPERTY_SOURCES}
     src/main.cpp
-    src/ui/reporttable.h src/ui/reporttable.cpp
-    src/inventory/enumerator.h src/inventory/enumerator.cpp
-    src/inventory/hotplugstate.h src/inventory/hotplugstate.cpp
-    src/ui/deviceroles.h
+    src/receivers/gui/reporttable.h src/receivers/gui/reporttable.cpp
+    src/collectors/inventory/enumerator.h src/collectors/inventory/enumerator.cpp
+    src/collectors/inventory/hotplugstate.h src/collectors/inventory/hotplugstate.cpp
+    src/receivers/gui/deviceroles.h
     ${DEVICE_MODEL_SOURCES}
-    src/ui/mainwindow.h src/ui/mainwindow.cpp
-    src/ui/aboutdialog.h src/ui/aboutdialog.cpp
+    src/receivers/gui/mainwindow.h src/receivers/gui/mainwindow.cpp
+    src/receivers/gui/aboutdialog.h src/receivers/gui/aboutdialog.cpp
     ${REPORT_EXPORT_SOURCES}
-    src/ui/exportdialog.h src/ui/exportdialog.cpp
-    src/ui/treeexport.h src/ui/treeexport.cpp
+    src/receivers/gui/exportdialog.h src/receivers/gui/exportdialog.cpp
+    src/receivers/gui/treeexport.h src/receivers/gui/treeexport.cpp
     src/reports/devices/pcielinktext.h
-    src/ui/gpulinktest.h src/ui/gpulinktest.cpp
-    src/ui/propertiesdialog.h src/ui/propertiesdialog.cpp
-    src/ui/documentpage.h src/ui/documentpage.cpp
-    src/ui/reportdialog.h src/ui/reportdialog.cpp
+    src/receivers/gui/gpulinktest.h src/receivers/gui/gpulinktest.cpp
+    src/receivers/gui/propertiesdialog.h src/receivers/gui/propertiesdialog.cpp
+    src/receivers/gui/documentpage.h src/receivers/gui/documentpage.cpp
+    src/receivers/gui/reportdialog.h src/receivers/gui/reportdialog.cpp
     src/reports/devices/events.h src/reports/devices/events.cpp
-    src/ui/reportwidgets.h src/ui/reportwidgets.cpp
-    src/ui/pciecontroller.h src/ui/pciecontroller.cpp
-    src/ui/systemdialog.h src/ui/systemdialog.cpp)
+    src/receivers/gui/reportwidgets.h src/receivers/gui/reportwidgets.cpp
+    src/receivers/gui/pciecontroller.h src/receivers/gui/pciecontroller.cpp
+    src/receivers/gui/systemdialog.h src/receivers/gui/systemdialog.cpp)
 enable_efi_report(qlinuxdevicemanager)
 if(ENABLE_DONATION_BUTTON)
-    target_sources(qlinuxdevicemanager PRIVATE src/ui/donatebutton.h src/ui/donatebutton.cpp)
+    target_sources(qlinuxdevicemanager PRIVATE src/receivers/gui/donatebutton.h src/receivers/gui/donatebutton.cpp)
     set_source_files_properties(resources/embedded/icons/kofi_logo.svg
         PROPERTIES QT_RESOURCE_ALIAS "kofi")
     qt_add_resources(qlinuxdevicemanager donate_icons

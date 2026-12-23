@@ -1,6 +1,6 @@
 #include "builders.h"
 #include "reports/valueformat.h"
-#include "devices/devicematch.h"
+#include "collectors/devices/devicematch.h"
 #include "commonpages.h"
 #include "propertytext.h"
 

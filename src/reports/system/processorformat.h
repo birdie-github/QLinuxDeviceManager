@@ -1,6 +1,6 @@
 #pragma once
 #include "tableresult.h"
-#include "system/systemproperties.h"
+#include "collectors/system/systemproperties.h"
 
 namespace DeviceReport::System {
 QString systemProcessorValue(const SystemProperties &snapshot, const QString &key, const Attribute &value);

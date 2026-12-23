@@ -779,6 +779,28 @@ The GUI discovers libdisplay-info. The monitor reader uses the same version
 checks in the application and both relevant fixtures through
 `enable_monitor_decoder`. Terminal-only tests use the native fallback.
 
+### Regression checks after moving sources
+
+- Use a clean GUI build with `-DBUILD_TESTING=ON` and run
+  `ctest --test-dir build --output-on-failure` for a build directory named
+  `build`. AppImage CI disables tests and cannot check fixture-only paths.
+  Check terminal-only and combined builds in separate directories.
+- Check optional features independently, especially BlueZ and UDisks2.
+  UDisks2 also gates NetworkManager enrichment. Check integrated GPU actions,
+  discrete PCIe sampling and builds with and without Vulkan and EFI decoding.
+- Refresh a filtered tree, replace a USB device and check deep search.
+  Verify overlapping device tabs, failed reads, drive selection and volume
+  aliases. Compare CPU and RAM tooltips with Copy Tab and Copy All.
+- Export full and filtered trees as HTML and TXT with redaction on and off.
+  Check private fields and the filter query, then verify HTML icons and CSS.
+- Run the `update-translations` target with Python and Qt Linguist installed.
+  Review context, source and translation changes separately from file paths.
+  Check a packaged GUI build with tests disabled.
+
+The [source reorganization archive](https://github.com/birdie-github/QLinuxDeviceManager/blob/bbc687b15db0eed48ebbe1237ed282be9da17a66/doc/TASKS.md)
+records the earlier move map, decisions and audit. Its paths predate the
+collectors and receivers directories.
+
 ### Desktop build requirements
 
 - Linux and a C++17 compiler.

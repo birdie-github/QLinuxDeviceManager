@@ -15,6 +15,8 @@ receivers, then review section 16. Keep search costs and standalone disclosure
 explicit. Add focused synthetic regression coverage for changed behavior.
 
 Follow the [source organization rules](doc/architecture.md#source-organization)
-for ownership and includes. Keep mechanical moves separate from behavior or
+for ownership and includes. Under src/, keep primitives in core/, acquisition
+in collectors/, interpretation and documents in reports/, and frontend,
+search and export code in receivers/. Keep mechanical moves separate from behavior or
 API changes. Check GUI, TUI, independent fixtures and optional backends.
 Update documentation paths with the code.

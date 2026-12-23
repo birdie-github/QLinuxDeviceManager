@@ -2,10 +2,10 @@
 #include "reports/valueformat.h"
 #include <limits>
 #include "pcie.h"
-#include "devices/devicematch.h"
+#include "collectors/devices/devicematch.h"
 #include "core/fileread.h"
 #include "builders.h"
-#include "devices/graphics/gpulinksample.h"
+#include "collectors/devices/graphics/gpulinksample.h"
 #include "pcielinktext.h"
 #include <QLocale>
 #include <QStandardPaths>

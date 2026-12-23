@@ -1,5 +1,5 @@
 #pragma once
-#include "devices/usbproperties.h"
+#include "collectors/devices/usbproperties.h"
 #include "reports/document.h"
 
 QString usbTabTitle(UsbPropertyKind kind);

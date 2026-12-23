@@ -1,5 +1,5 @@
 #pragma once
-#include "devices/storage/storageproperties.h"
+#include "collectors/devices/storage/storageproperties.h"
 #include "reports/document.h"
 
 // Owned, widget-free presentation of one bounded collector snapshot.

@@ -1,9 +1,9 @@
-#include "ui/mainwindow.h"
-#include "ui/gpulinktest.h"
-#include "devices/graphics/gpuproperties.h"
-#include "devices/cameraproperties.h"
-#include "devices/display/displaybackend.h"
-#include "inventory/functionnames.h"
+#include "receivers/gui/mainwindow.h"
+#include "receivers/gui/gpulinktest.h"
+#include "collectors/devices/graphics/gpuproperties.h"
+#include "collectors/devices/cameraproperties.h"
+#include "collectors/devices/display/displaybackend.h"
+#include "collectors/inventory/functionnames.h"
 #include <cstring>
 #include <cstdlib>
 #include <climits>

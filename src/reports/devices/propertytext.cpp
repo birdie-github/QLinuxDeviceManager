@@ -1,5 +1,5 @@
 #include "reports/valueformat.h"
-#include "devices/devicematch.h"
+#include "collectors/devices/devicematch.h"
 #include "propertytext.h"
 #include "efitext.h"
 #include <QCoreApplication>

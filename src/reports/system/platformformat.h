@@ -1,5 +1,5 @@
 #pragma once
-#include "system/systemproperties.h"
+#include "collectors/system/systemproperties.h"
 #include <QPair>
 #include <QVector>
 

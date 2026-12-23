@@ -1,4 +1,4 @@
-#include "devices/deviceresources.h"
+#include "collectors/devices/deviceresources.h"
 #include <cstdio>
 #include <cstdlib>
 

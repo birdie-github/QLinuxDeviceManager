@@ -1,4 +1,4 @@
-#include "devices/graphics/gpuproperties.h"
+#include "collectors/devices/graphics/gpuproperties.h"
 #include "reports/valueformat.h"
 
 #include <QCoreApplication>

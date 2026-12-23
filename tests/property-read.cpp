@@ -1,9 +1,9 @@
 #include "core/propertyreadhelpers.h"
-#include "devices/commonproperties.h"
+#include "collectors/devices/commonproperties.h"
 #include "reports/valueformat.h"
 #include "core/naturalsort.h"
 #include "core/sysfsselection.h"
-#include "system/systemproperties.h"
+#include "collectors/system/systemproperties.h"
 #include <QCoreApplication>
 #include <QFile>
 #include <QTemporaryDir>

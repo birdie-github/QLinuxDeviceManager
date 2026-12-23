@@ -1,6 +1,6 @@
 #include "builders.h"
 #include "reports/valueformat.h"
-#include "devices/bluetoothproperties.h"
+#include "collectors/devices/bluetoothproperties.h"
 #include "bluetoothformat.h"
 
 

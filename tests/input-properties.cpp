@@ -1,4 +1,4 @@
-#include "devices/inputproperties.h"
+#include "collectors/devices/inputproperties.h"
 
 #include <QCoreApplication>
 #include <QDir>

@@ -1,7 +1,7 @@
 #pragma once
 #include "reports/document.h"
 #include "pagetitles.h"
-#include "system/systemproperties.h"
+#include "collectors/system/systemproperties.h"
 #include <QCoreApplication>
 
 namespace DeviceReport::System {

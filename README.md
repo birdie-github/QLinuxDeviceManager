@@ -282,7 +282,11 @@ shown explicitly; some PCIe connection details require root access.
 
 See the [implementation and build reference](doc/implementation.md) for data
 sources, collection limits, detailed interpretation rules, dependencies and
-source installation instructions. For code changes, see the
+source installation instructions.
+
+Under `src/`, `collectors/` reads hardware facts, `reports/` turns them into
+documents, and `receivers/` contains the GUI, TUI, search and export code.
+They share the primitives in `core/`. For code changes, see the
 [source layout](doc/architecture.md#source-organization) and
 [collector and receiver guide](doc/collector-and-receiver-api.md).
 

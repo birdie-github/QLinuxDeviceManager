@@ -1,5 +1,5 @@
 #pragma once
-#include "inventory/deviceevents.h"
+#include "collectors/inventory/deviceevents.h"
 #include "reports/document.h"
 
 namespace DeviceReport {

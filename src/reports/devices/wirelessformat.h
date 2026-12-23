@@ -1,5 +1,5 @@
 #pragma once
-#include "devices/network/wirelessproperties.h"
+#include "collectors/devices/network/wirelessproperties.h"
 
 // Pure display formatters shared by the Network UI; no queries or widgets.
 QString wirelessPropertyText(const QString &key, const Attribute &value);

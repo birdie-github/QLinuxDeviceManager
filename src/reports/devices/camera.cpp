@@ -1,6 +1,6 @@
 #include "builders.h"
 #include "reports/valueformat.h"
-#include "devices/cameraproperties.h"
+#include "collectors/devices/cameraproperties.h"
 
 #include <QJsonArray>
 #include <QLocale>

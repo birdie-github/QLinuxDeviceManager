@@ -1,6 +1,6 @@
 #pragma once
 #include "reports/document.h"
-#include "devices/commonproperties.h"
+#include "collectors/devices/commonproperties.h"
 
 namespace DeviceReport {
 CommonProperties inventoryCommonProperties(const Device &device);

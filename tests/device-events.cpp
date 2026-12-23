@@ -1,5 +1,5 @@
-#include "inventory/deviceevents.h"
-#include "inventory/device.h"
+#include "collectors/inventory/deviceevents.h"
+#include "collectors/inventory/device.h"
 #include <QCoreApplication>
 #include <cstdio>
 

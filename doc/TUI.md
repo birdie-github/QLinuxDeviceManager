@@ -72,15 +72,15 @@ built-in driver status. Raw property/attribute source keys are retained.
 ## Source boundaries
 
 - `src/core/` supplies shared read and parsing primitives.
-- `src/inventory/` owns synchronous discovery, naming, classification and tree projections.
-- `src/devices/` supplies common, resource, USB and EFI reads through `qldm-core`.
+- `src/collectors/inventory/` owns synchronous discovery, naming, classification and tree projections.
+- `src/collectors/devices/` supplies common, resource, USB and EFI reads through `qldm-core`.
 - `src/reports/devices/` supplies shared pages, USB reports, EFI text and the
   terminal inventory fallback. Full device dispatch stays in the GUI build.
 - The terminal keeps its own inventory filter. It links neither deep search
   nor the export writers. With testing enabled, report-export-test builds
   separately without Widgets.
-- `src/ui/` and `src/main.cpp`: existing Qt Widgets frontend and GUI monitoring.
-- `src/tui/`: native FINAL CUT tree and dialogs. No Qt Widgets linkage.
+- `src/receivers/gui/` and `src/main.cpp`: existing Qt Widgets frontend and GUI monitoring.
+- `src/receivers/tui/`: native FINAL CUT tree and dialogs. No Qt Widgets linkage.
 
 A QCoreApplication instance provides Qt utility/translation context, but its
 event loop is never run. FINAL CUT owns terminal setup and event dispatch.
@@ -303,7 +303,7 @@ the worker. No worker accesses widgets or retains a dialog pointer.
 Both frontends use the six System Information builders in
 `src/reports/system/`. The TUI requests individual RAM records for
 its native selector. The GUI requests a comparison table. The terminal renderer
-in `src/tui/report.cpp` lays out fields, groups, tables and selected records
+in `src/receivers/tui/report.cpp` lays out fields, groups, tables and selected records
 from these documents. `systemdialog.cpp` handles navigation and selector focus.
 `systemsnapshot.cpp` owns collection and cache lifetime.
 The shared collector uses QtNetwork for existing MOK certificate parsing, so the

@@ -1,4 +1,4 @@
-#include "devices/cameraproperties.h"
+#include "collectors/devices/cameraproperties.h"
 
 #include <QCoreApplication>
 #include <QJsonArray>

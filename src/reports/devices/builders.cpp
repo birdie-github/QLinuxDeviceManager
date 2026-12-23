@@ -1,6 +1,6 @@
 #include "usb.h"
 #include "builders.h"
-#include "devices/devicematch.h"
+#include "collectors/devices/devicematch.h"
 #include "commonpages.h"
 
 namespace DeviceReport {

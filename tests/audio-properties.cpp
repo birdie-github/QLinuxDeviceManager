@@ -1,4 +1,4 @@
-#include "devices/audioproperties.h"
+#include "collectors/devices/audioproperties.h"
 
 #include <QCoreApplication>
 #include <cstdio>

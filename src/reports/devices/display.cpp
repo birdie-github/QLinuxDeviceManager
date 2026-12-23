@@ -1,7 +1,7 @@
 #include "builders.h"
 #include "reports/valueformat.h"
-#include "devices/display/desktopproperties.h"
-#include "devices/display/monitorproperties.h"
+#include "collectors/devices/display/desktopproperties.h"
+#include "collectors/devices/display/monitorproperties.h"
 
 #include <QLocale>
 #include <cerrno>

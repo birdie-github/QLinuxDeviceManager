@@ -1,6 +1,6 @@
 #include "builders.h"
 #include "reports/valueformat.h"
-#include "devices/deviceproperties.h"
+#include "collectors/devices/deviceproperties.h"
 #include "efitext.h"
 #include <efivardecode.h>
 #include <QCoreApplication>

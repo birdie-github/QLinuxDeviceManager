@@ -1,4 +1,4 @@
-#include "inventory/typeprojection.h"
+#include "collectors/inventory/typeprojection.h"
 #include <QCoreApplication>
 #include <cstdio>
 

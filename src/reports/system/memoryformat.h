@@ -1,6 +1,6 @@
 #pragma once
 #include "tableresult.h"
-#include "system/systemproperties.h"
+#include "collectors/system/systemproperties.h"
 #include <QPair>
 #include <QVector>
 
