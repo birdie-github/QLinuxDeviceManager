@@ -17,7 +17,7 @@ and verified examples in the [API guide](collector-and-receiver-api.md).
 | [002 — Include paths and build lists](#task-002) | 001 | Complete | [Include and target checks](#002--include-paths-and-build-lists) · e3547db |
 | [003 — Shared primitives](#task-003) | 002 | Complete | [Primitive and consumer checks](#003--shared-primitives) · 863c00e, 3c111f2 |
 | [004 — Inventory and identity](#task-004) | 003 | Complete | [Inventory checks](#004--inventory-and-identity) · 6a393b2, fc4f5e0 |
-| [005 — System information and reports](#task-005) | 004 | Pending | |
+| [005 — System information and reports](#task-005) | 004 | Complete | [System report checks](#005--system-information-and-reports) · 54875e7, d739b58 |
 | [006 — Device families](#task-006) | 005 | Pending | |
 | [007 — Search, export and frontends](#task-007) | 006 | Pending | |
 | [008 — Independent final audit](#task-008) | 007 | Pending | |
@@ -414,3 +414,36 @@ Check Events and ensure selection never follows a replacement at the same path.
 For 005 distinguish inventory/inventory.h (discovery) from the TUI fallback
 devices/reports/inventory.h (to become reports/devices/inventorydetails.h).
 Keep CPU model parsing accessible to inventory/inventory.cpp.
+
+### 005 — System information and reports
+
+[54875e7](https://github.com/birdie-github/QLinuxDeviceManager/commit/54875e7c2c05a5c492bc22cb137e2f3904225064)
+moves 52 files. System readers live in system/, including the small CPU
+metadata interface used by inventory. Reports now own documents, device
+builders and system pages. Events remains GUI-only and inventorydetails
+TUI-only. The move preserves every resolved include and non-include C++ line.
+[d739b58](https://github.com/birdie-github/QLinuxDeviceManager/commit/d739b58976d45de5e62d77fc4c1acc402a380ab9)
+splits the old header into page titles, three formatting interfaces and a
+table result. CPU cache grouping now runs once per page. Compact cells
+retain detailed local hints and copy text. RAM rows own their hints and
+column privacy is assigned before appending the header. The terminal keeps
+individual records. Empty idle tables were already skipped by their sole
+caller, so they no longer construct unused status text.
+
+Verified 607 tracked includes plus three generated references, 56 formatter
+and title declarations against definitions, source links, renames and
+whitespace. Compared CMake files against f134794 after mapping paths and
+the header split. Target membership for implementations, optional settings,
+automoc, resources and tests are unchanged. Translation contexts and unique
+source strings are unchanged. Checked standalone selection, private columns,
+certificate filtering, DMI redaction and clipboard serialization.
+
+Static checks only. Reconfigure GUI and TUI-only builds with testing enabled.
+Run CTest, prioritizing system-report and report-export (new fixtures), then
+system-properties, smbios, device-search and power-supply-properties. Check
+CPU cache tooltips and Copy Tab against compact display, RAM rows and Copy
+All, then redacted HTML and TXT with firmware and certificates if available.
+
+For 006 the USB report declaration still lives in reports/devices/commonpages.h.
+Move it with usbformat and review both frontend callers. Keep commontabs.cpp
+for full property assembly and commonpages.cpp for shared pages.
