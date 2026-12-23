@@ -15,7 +15,7 @@ and verified examples in the [API guide](collector-and-receiver-api.md).
 | --- | --- | --- | --- |
 | [001 — Design and dependency audit](#task-001) | — | Complete | [Audit and move map](#baseline-and-move-map) · 708dae8 |
 | [002 — Include paths and build lists](#task-002) | 001 | Complete | [Include and target checks](#002--include-paths-and-build-lists) · e3547db |
-| [003 — Shared primitives](#task-003) | 002 | Pending | |
+| [003 — Shared primitives](#task-003) | 002 | Complete | [Primitive and consumer checks](#003--shared-primitives) · 863c00e, 3c111f2 |
 | [004 — Inventory and identity](#task-004) | 003 | Pending | |
 | [005 — System information and reports](#task-005) | 004 | Pending | |
 | [006 — Device families](#task-006) | 005 | Pending | |
@@ -175,7 +175,7 @@ assigns the move, even when a downstream task later splits its contents.
 | 005 | Move core/systemreport{memory,processor,platform}.cpp to reports/system as memoryformat, processorformat and platformformat. Split systemreport.h by callers. Keep page IDs and titles available to both dialogs, browsermenu and system-report tests. |
 | 006 | Keep deviceproperties, collectionpurpose, devicematch and single-family audio, Bluetooth, camera, input and PCIe readers under devices. Group network, Ethernet, wireless and genericnetlink in devices/network, connector, monitor, identity and desktop backends in devices/display, GPU, accel, drmnode and gpulinksample in devices/graphics. |
 | 006 | Group powerfields and powersupplyproperties in devices/power. Move storageproperties beside devices/storage readers. Keep USB, deviceresources and efivalue readers as single pairs in devices unless a split warrants a directory. Preserve inventory access to USB and resources. |
-| 006 | Move usbformat and usbTabTitle to reports/devices/usb, resourceformat, pcielinktext, EFI hex text, propertytext and storagepresentation to reports/devices. Separate storageDuration and storageFieldValue from Details. Keep optional EFI decoding distinct. Review Bluetooth and power text helpers for reader dependencies on report formatting. |
+| 006 | Move usbformat and usbTabTitle to reports/devices/usb, resourceformat, pcielinktext, EFI hex text, propertytext and storagepresentation to reports/devices. Separate storageDuration and storageFieldValue from Details. Keep optional EFI decoding distinct. Review Bluetooth, wireless and power text helpers for reader dependencies on report formatting. |
 | 007 | Move devices/{devicesearch,searchdocument} and appendStorageSearch to search. Remove the searchdocument dependency from storagepresentation. Share pure storage interpretation across both consumers without constructing tabs for search. |
 | 007 | Move ui/report/{sections,redaction,html,text,internal} and value types from reportexport and treeexport to export. Keep exportdialog, QTreeView capture, all remaining ui files and src/main.cpp with the GUI. Keep tui adapters and main in tui. |
 
@@ -357,3 +357,32 @@ Static checks only. Build clean GUI and TUI-only configurations with testing
 enabled, then run CTest, especially the five independent fixtures, storage,
 network, report export and device search. For 003 follow the existing map.
 Update the standalone directory-scan target and qualified consumers together.
+
+### 003 — Shared primitives
+
+[863c00e](https://github.com/birdie-github/QLinuxDeviceManager/commit/863c00ec465729391a8e77faa8c11e11dad92b12)
+moves the four generic headers, validated reader and common text implementation.
+[3c111f2](https://github.com/birdie-github/QLinuxDeviceManager/commit/3c111f2450616df5a5262c3488b67aa2eecc448d)
+extracts core/attribute.h, devices/commonproperties.h, reports/valueformat
+and reports/devices/propertyentries. Nine hardware headers also needed only
+Attribute from device.h. Power definitions remain with the family.
+
+Checked all 584 tracked quoted includes and three generated references,
+literal CMake paths, the standalone directory-scan target, source links,
+renames, stale paths and whitespace. Shared library membership grows from
+40 to 41 implementations for valueformat. Frontend, optional, automoc,
+resource and test settings are unchanged. Compared the split function bodies
+with 84160fc. Both units keep PropertiesDialog for translation extraction.
+
+Static checks only. Build GUI and TUI-only with testing, run CTest (especially
+property-read, directory-scan, display-identity, power-supply-properties,
+device-search and system-report). Fixtures cover cancellation, errors,
+numeric limits and provenance. Check General, Driver, Details and Copy All
+on a device with missing fields. Header changes may expose indirect includes
+in optional builds.
+
+004 moves inventory, connectionparents, typeprojection and device records
+to inventory/. Keep attribute.h independent. 005 moves systemreport files
+to reports/system and system readers to system/. In 006 separate wireless
+and Bluetooth text and EFI hex formatting from acquisition. Their existing
+use of value formatting is now explicit. Keep power keys in devices/power.
