@@ -19,7 +19,7 @@ Task 006 delivers the complete offline feature independently of the server.
 | [002 — Frontend-independent build](#task-002) | 001 | Complete | [Build](#002-headless-build) |
 | [003 — Collection sessions](#task-003) | 002 | Complete | [Sessions](#003-collection-sessions) |
 | [004 — Shared disclosure and text output](#task-004) | 003 | Complete | [Disclosure](#004-disclosure) |
-| [005 — Web serialization and browser integration](#task-005) | 004 | Pending | |
+| [005 — Web serialization and browser integration](#task-005) | 004 | Complete | [Browser](#005-browser) |
 | [006 — Detailed standalone export](#task-006) | 005 | Pending | |
 | [007 — Local HTTP server](#task-007) | 006 | Pending | |
 | [008 — Independent audit and closeout](#task-008) | 007 | Pending | |
@@ -469,3 +469,33 @@ checks the headless producers.
   TXT and compact HTML under both privacy settings with filtered and full
   trees, DMI, RAM and certificates. Check Properties and Copy All remain
   intact. Detailed browser integration belongs to 005.
+
+### 005 Browser
+
+[49c5ace](https://github.com/birdie-github/QLinuxDeviceManager/commit/49c5aceea510f473cb81a49e9d6186486bfffeee)
+connects the [version 1 contract](collector-and-receiver-api.md#browser-json-version-1)
+to the shared browser and supersedes the provisional 001 shape.
+
+- Kept General first, inline storage records and the reviewed two-pane
+  layout. Both providers use the same five modes. Aliases share one response
+  and print once. Tree filtering leaves document and print scope intact.
+  The 004 matrix governs disclosure. Tooltips, EFI Value, actions and Events
+  stay local. The sample retains synthetic line icons. Real captures can
+  supply PNGs and Icons8 credit.
+- For 006 use the selection and matching visuals from the same capture.
+  Initialize the serializer with the system observation before processing
+  devices, or an empty snapshot for tree-only exports. Use the same revision
+  throughout. Escape every literal less-than sign in embedded JSON. The
+  Python sample packager is only a regression tool. Native offline printing
+  is synchronous. Use Print all for data still awaiting asynchronous reads.
+- Passed JS syntax, Node simulated DOM checks for both providers, errors,
+  keyboard navigation, filtering, printing, duplicate labels and 1,500
+  devices plus an alias. Verified reproducible generation, inert JSON
+  round trip, target registration, disclosure paths and whitespace.
+  No local compilation, CTest, browser layout or real print preview.
+- Rebuild and run web-report, then full CTest (28 GUI, 27 test-only,
+  23 TUI-only). Follow the linked contract commands to run both providers
+  against the C++ fixture. Open the generated fixture and
+  [review sample](../tests/web/sample.html) in Firefox and Chromium.
+  Check advanced Details, keyboard focus, inline records, literal text,
+  narrow layout and full print preview with a filter. GUI save remains 006.
