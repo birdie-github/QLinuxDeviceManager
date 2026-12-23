@@ -9,9 +9,8 @@ collectors, limits, dependencies and installation instructions.
 
 ## Source organization
 
-These are destination paths under `src/`. During the reorganization use the
-[API source map](collector-and-receiver-api.md#3-source-map) for current paths
-and the [migration plan](TASKS.md#baseline-and-move-map) for the correspondence.
+Paths are relative to `src/`. The [API source map](collector-and-receiver-api.md#3-source-map)
+lists the headers and entry points for each responsibility.
 Choose the owner by what a function knows and produces. The static library
 `qldm-core` is a build target shared by frontends. It spans several owners.
 
@@ -44,7 +43,7 @@ only need these facts can omit Device. Keep captured maps in
 `reports/devices/propertyentries.h`. Use `reports/valueformat.h` for read
 status, byte counts and source text without pulling in device records.
 
-Builders and search can share a pure storage field formatter. Only the search
+Builders and search share `reports/devices/storageformat.h`. Only the search
 adapter knows SearchDocument. Likewise a standalone system page can declare
 fields eligible for publication, but only the export projection applies the
 disclosure policy before writing. Neither copying nor rendering triggers I/O.

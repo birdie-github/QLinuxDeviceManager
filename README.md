@@ -102,7 +102,7 @@ around CLI tools. QLinuxDeviceManager stands out with:
   Information, the Device Tree or both as plain text or a self-contained HTML
   report (with Table of Contents, automatic light/dark mode and collapsible
   branches), masking hostnames, serial numbers, UUIDs, MAC addresses and private
-  MOK keys by default so reports are safe to share.
+  MOK certificates by default. Review the output before sharing.
 - **Desktop-agnostic, strictly read-only, with a shared-core TUI:** Works on
   X11 and Wayland without tying you to KDE or GNOME, never modifies settings or
   uploads data, and includes an optional FINAL CUT terminal frontend sharing the
@@ -170,20 +170,22 @@ includes the device name and each nonempty tab in display order. On Details,
 **Show advanced properties** controls which fields both buttons include.
 Review copied reports for identifiers and other private data before sharing.
 
-### Exporting device trees
+### Exporting reports
 
-Choose **File → Export device tree…** to save the current view as an indented
-UTF-8 text file or a standalone interactive HTML document. Both formats include
-all rows allowed by the current search and device-visibility settings, including
-descendants of collapsed branches. Only displayed labels and their hierarchy are
-exported; no additional device properties are collected. Driver and resource
-views export their displayed rows too.
+Choose **File → Export…** to save System Information, the Device Tree or both.
+Both are selected by default. For a tree-only snapshot, clear **System Information**.
+The tree includes labels and hierarchy from the selected view, including collapsed
+branches. Exporting it does not open individual device properties.
 
-HTML preserves the initial expansion state and includes Expand all / Collapse all
-buttons. It works offline with no external assets. The export captures the tree
-when the command is selected; if a deep search is still running, only the results
-already present are included. HTML also records the view, search text and capture
-time to give shared trees context.
+With a search active, the default export still includes the full tree for that
+view. Select **Export filtered device tree** to capture only the results available
+when you click **Save As…**. Wait for Deep search to finish for a complete match
+list. **Redact private information** hides the search text in both formats.
+Disabling redaction includes the query in a filtered report.
+
+Plain text is the default. Self-contained HTML embeds available tree icons and
+provides **Expand all** and **Collapse all**. It preserves branch expansion unless
+you bypass an active filter, in which case only the computer root starts open.
 
 ### Wireless network details
 
@@ -280,7 +282,9 @@ shown explicitly; some PCIe connection details require root access.
 
 See the [implementation and build reference](doc/implementation.md) for data
 sources, collection limits, detailed interpretation rules, dependencies and
-source installation instructions.
+source installation instructions. For code changes, see the
+[source layout](doc/architecture.md#source-organization) and
+[collector and receiver guide](doc/collector-and-receiver-api.md).
 
 ACPI/PNP names use an external, replaceable `acpi-pnp.ids` database. See
 [database locations and updates](resources/external/device-names/README.md),

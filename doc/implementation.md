@@ -755,7 +755,7 @@ actual rendering, adapter selection and link activation require hardware tests.
 `project.json` declares the minimum Qt version and C++ standard in `platform`.
 CMake reads both values from the manifest, uses the Qt minimum for required and
 optional Qt components, and derives `QT_ENABLE_STRICT_MODE_UP_TO` from that version
-for the application and fixture targets. A major.minor Qt minimum uses patch zero
+for the GUI and fixture targets. A major.minor Qt minimum uses patch zero
 for this encoding. The requirements remain Qt 6.8 and C++17.
 
 Both frontends and linked fixtures inherit the project include root `src/`
@@ -772,7 +772,14 @@ capture. The root REPORT_EXPORT_SOURCES list supplies both writers and their
 embedded stylesheet to the GUI and report-export-test. The latter links
 qldm-core without Widgets and runs in TUI-only test builds too.
 
-Requirements:
+For a [terminal-only build](TUI.md), use `-DGUI=OFF -DTUI=ON`. With
+`BUILD_TESTING=ON`, CTest registers 23 tests in this configuration.
+GUI and combined builds also register camera-properties and device-search.
+The GUI discovers libdisplay-info. The monitor reader uses the same version
+checks in the application and both relevant fixtures through
+`enable_monitor_decoder`. Terminal-only tests use the native fallback.
+
+### Desktop build requirements
 
 - Linux and a C++17 compiler.
 - CMake **3.19 or newer** and pkg-config.
@@ -781,7 +788,7 @@ Requirements:
 - libv4l2 development headers/library (Fedora: **libv4l-devel**; Debian/Ubuntu: **libv4l-dev**).
 - XCB RandR and Wayland client **1.20 or newer** development headers (runtime
   libraries are required only for the corresponding Display backend).
-- Optional QtDBus **6.8 or newer** for cached UDisks2 storage metadata and BlueZ Bluetooth metadata.
+- Optional QtDBus **6.8 or newer** for UDisks2, NetworkManager and BlueZ metadata.
 - Optional libkmod **30 or newer** for installed-module metadata and fallback names.
 - Optional libdisplay-info **0.1.1 or newer** for monitor EDID decoding.
 - Optional [libefivardecode](https://github.com/birdie-github/libefivardecode)
@@ -838,7 +845,10 @@ sudo cmake --install build --prefix /usr/local
 Use `-DENABLE_DONATION_BUTTON=OFF` to exclude the donation button, acknowledgment,
 and related Options preference (enabled by default).
 
-Use `-DKMOD=OFF` to omit libkmod or `-DUDISKS2=OFF` for a native-only storage build.
+Use `-DKMOD=OFF` to omit libkmod. The GUI and device-search fixture use
+`QLDM_HAVE_DBUS` for both UDisks2 and NetworkManager. Consequently,
+`-DUDISKS2=OFF` selects native storage and also disables NetworkManager
+wireless enrichment. BlueZ has its own switch and compile definition.
 Use `-DAUDIO=OFF` to omit optional libpulse audio session queries. With the option
 on (default), libpulse >= 5.0 is detected automatically; missing development files
 leave the Audio tab available with an explanatory status. CMake reports whether
@@ -902,10 +912,11 @@ included in refresh and Copy. The system-properties fixture includes 4/8/4 hybri
 favored-core, missing-cache, homogeneous SMT, and multiple-package cases.
 
 Processor presentation uses full-width, native read-only Qt tables for core
-groups and cache instances, with solid grids and palette-based alternating row colors. Copy
-All exports the same cells as tab-separated plain text. Single-logical-CPU cache
-instances use compact CPU ranges; shared instances retain their individual
-sharing sets, including SMT siblings. Package IDs appear unless one socket is
+groups and cache instances, with solid grids and palette-based alternating row colors. The
+cache table can summarize sharing as private per core or shared by all online
+cores. Tooltips and tab-separated clipboard rows preserve the explicit CPU
+sets, including SMT siblings. Standalone reports use the displayed labels.
+Package IDs appear unless one socket is
 reported. Equal present/online counts occupy one field; differing counts and
 read failures remain explicit. Frequency ranges and collection behavior are
 unchanged.

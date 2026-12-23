@@ -1,6 +1,6 @@
 # Collector and receiver API
 
-Use this guide for new collectors and receivers. The [completed migration](https://github.com/birdie-github/QLinuxDeviceManager/blob/07cfbbae0ded58c2ce5639780fe65722ff2ee5d0/doc/TASKS.md)
+Use this guide for new collectors and receivers. The [collector migration archive](https://github.com/birdie-github/QLinuxDeviceManager/blob/07cfbbae0ded58c2ce5639780fe65722ff2ee5d0/doc/TASKS.md)
 records the rationale and baseline. Start with [collector registration](#6-add-a-conventional-collector)
 or [receiver implementation](#7-implement-a-receiver), then check section 16.
 
@@ -246,9 +246,10 @@ choices visible at the two call sites. Rendering and copying remain automatic.
    redacting. Check both privacy settings in tests/report-export.cpp.
 6. Put a new adapter beside its consumer. Link qldm-core for document
    operations. Full device acquisition belongs to the GUI source list.
-   For a new standalone format, add the writer to both the GUI and
-   report-export-test, reuse the existing section projection and test the
-   resulting bytes with a synthetic private value. Check empty sections,
+   Register new standalone writers in `REPORT_EXPORT_SOURCES` in the root
+   CMakeLists.txt. Both the GUI and report-export-test use this list.
+   Keep it independent of Widgets, reuse the existing section projection
+   and test the resulting bytes with a synthetic private value. Check empty sections,
    order and escaping as well as redaction. A local copy adapter can use
    the complete example in section 14.
 
