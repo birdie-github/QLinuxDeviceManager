@@ -44,6 +44,7 @@ set(DEVICE_PROPERTY_SOURCES
     src/devices/cameraproperties.h src/devices/cameraproperties.cpp
     src/devices/bluetoothproperties.h src/devices/bluetoothproperties.cpp
     src/devices/audioproperties.h src/devices/audioproperties.cpp
+    src/devices/graphics/drmnode.h
     src/devices/graphics/accelproperties.h src/devices/graphics/accelproperties.cpp
     src/devices/graphics/gpuproperties.h src/devices/graphics/gpuproperties.cpp
     src/devices/inputproperties.h src/devices/inputproperties.cpp
@@ -152,15 +153,8 @@ elseif(AUDIO)
 else()
     message(STATUS "Audio session information: disabled")
 endif()
+enable_monitor_decoder(qlinuxdevicemanager)
 if(DISPLAY_INFO AND TARGET PkgConfig::DISPLAY_INFO)
-    target_link_libraries(qlinuxdevicemanager PRIVATE PkgConfig::DISPLAY_INFO)
-    target_compile_definitions(qlinuxdevicemanager PRIVATE QLDM_HAVE_DISPLAY_INFO)
-    if(DISPLAY_INFO_VERSION VERSION_GREATER_EQUAL "0.2.0")
-        target_compile_definitions(qlinuxdevicemanager PRIVATE QLDM_DISPLAY_INFO_0_2)
-    endif()
-    if(DISPLAY_INFO_VERSION VERSION_GREATER_EQUAL "0.3.0")
-        target_compile_definitions(qlinuxdevicemanager PRIVATE QLDM_DISPLAY_INFO_0_3)
-    endif()
     message(STATUS "Monitor EDID decoding: enabled (libdisplay-info ${DISPLAY_INFO_VERSION})")
 elseif(DISPLAY_INFO)
     list(APPEND QLDM_MISSING_DEPENDENCIES "libdisplay-info >= 0.1.1 (monitor EDID decoding)")
