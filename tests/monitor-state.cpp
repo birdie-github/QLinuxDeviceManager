@@ -9,7 +9,7 @@ int main(int argc, char **argv)
     const auto check = [&](bool ok, const char *message) {
         if (!ok) { std::fprintf(stderr, "%s\n", message); ++failures; }
     };
-    MonitorState events;
+    HotplugState events;
     events.observe("/sys/devices/usb/device", true);
     events.observe("/sys/devices/usb/device", false);
     check(events.changed.size() == 1 && events.removed.size() == 1,
@@ -39,10 +39,10 @@ int main(int argc, char **argv)
     check(inventory.devices.size() == 1 && events.lost,
           "A fresh loss-recovery scan can publish while forcing new generations");
     events = {};
-    for (int i = 0; i <= MonitorState::Limit; ++i)
+    for (int i = 0; i <= HotplugState::Limit; ++i)
         events.observe(QStringLiteral("/sys/devices/fixture/%1").arg(i), true);
-    check(events.lost && events.changed.size() <= MonitorState::Limit
-          && events.removed.size() <= MonitorState::Limit, "Bounded hints degrade to full reconciliation");
+    check(events.lost && events.changed.size() <= HotplugState::Limit
+          && events.removed.size() <= HotplugState::Limit, "Bounded hints degrade to full reconciliation");
     events = {};
     events.observe("/sys/class/usb", true);
     check(!events.dirty, "Non-canonical hints do not enter inventory reconciliation");

@@ -32,7 +32,7 @@ void Enumerator::run()
     using Monitor = std::unique_ptr<udev_monitor, decltype(&udev_monitor_unref)>;
     std::unique_ptr<udev, decltype(&udev_unref)> context(udev_new(), &udev_unref);
     Monitor monitor(nullptr, &udev_monitor_unref);
-    MonitorState events;
+    HotplugState events;
     DeviceEventHistory history;
     bool historyGapPending = false;
     QElapsedTimer clock;
@@ -73,7 +73,7 @@ void Enumerator::run()
         if (!monitor) return;
         // Bound each drain, even under a continuous stream. On overflow reopen
         // before scanning so an abandoned queue cannot masquerade as current state.
-        for (int count = 0; count < MonitorState::Limit; ++count) {
+        for (int count = 0; count < HotplugState::Limit; ++count) {
             pollfd fd{udev_monitor_get_fd(monitor.get()), POLLIN, 0};
             const int ready = poll(&fd, 1, 0);
             if (ready < 0) { if (errno == EINTR) return; failed(); return; }
@@ -152,7 +152,7 @@ void Enumerator::run()
             inventory.removedPaths = events.removed;
             inventory.identityLost = events.lost;
             inventory.monitorNote = monitorNote;
-            // MonitorState can also detect bounded-hint loss independently of
+            // HotplugState can also detect bounded-hint loss independently of
             // socket failure. It must end event associations as well as GUI generations.
             if (inventory.identityLost && !initial && !historyGapPending) history.lose();
             history.reconcile(inventory.devices);

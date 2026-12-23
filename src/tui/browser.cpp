@@ -1,4 +1,5 @@
 #include "browser.h"
+#include "inventory/inventory.h"
 #include "browsermenu.h"
 #include "systemdialog.h"
 #include "systemsnapshot.h"

@@ -7,7 +7,7 @@ bool related(const QString &a, const QString &b)
     return a == b || a.startsWith(b + '/') || b.startsWith(a + '/');
 }
 }
-void MonitorState::observe(const QString &path, bool removal)
+void HotplugState::observe(const QString &path, bool removal)
 {
     if (!path.startsWith("/sys/devices/")) return;
     dirty = true;
@@ -15,20 +15,20 @@ void MonitorState::observe(const QString &path, bool removal)
     changed.insert(path);
     if (removal) removed.insert(path);
 }
-void MonitorState::lose()
+void HotplugState::lose()
 {
     dirty = true;
     lost = true;
     changed.clear();
     removed.clear();
 }
-void MonitorState::beginScan()
+void HotplugState::beginScan()
 {
     changed.clear();
     dirty = false;
     // Removal/identity-loss evidence survives all scans until GUI publication.
 }
-void MonitorState::excludeUnsettled(Inventory &inventory) const
+void HotplugState::excludeUnsettled(Inventory &inventory) const
 {
     if (!dirty) return;
     if (lost) {

@@ -1,4 +1,5 @@
 #include "browser.h"
+#include "inventory/inventory.h"
 #include <QCoreApplication>
 #include <iostream>
 #include <utility>

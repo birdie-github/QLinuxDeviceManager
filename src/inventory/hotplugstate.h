@@ -2,7 +2,7 @@
 #include "device.h"
 
 // Owned, bounded hints. Event payloads never become inventory records.
-struct MonitorState {
+struct HotplugState {
     static constexpr int Limit = 4096;
     QSet<QString> changed;
     QSet<QString> removed;
