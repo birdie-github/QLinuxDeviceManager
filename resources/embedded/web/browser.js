@@ -1,15 +1,3 @@
-'use strict';
-
-function offline(data) {
-    return {
-        inventory: () => data.tree,
-        system: () => data.system,
-        device: id => data.devices[id],
-        scope: data.scope
-    };
-}
-
-const provider = offline(JSON.parse(document.getElementById('snapshot').textContent));
 const $ = id => document.getElementById(id);
 function el(tag, text, className) {
     const node = document.createElement(tag);
@@ -18,239 +6,329 @@ function el(tag, text, className) {
     return node;
 }
 
-// Original line icons. Only fixed paths can enter SVG.
-const paths = {
-    computer:'M2 4h20v13H2z M12 17v4m-5 0h10',
-    group:'M2 5h8l2 3h10v12H2z',
-    chip:'M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6 0V2M9 19v3m6 0v-3M2 9h3m0 6H2m17 0h3m0-6h-3',
-    disk:'M3 14l3-10h12l3 10v6H3z M3 14h18m-4 3h2m-6 0h2',
-    network:'M8 2h8v6H8z M2 16h7v6H2z M15 16h7v6h-7z M12 8v4M5 16v-4h14v4',
-    usb:'M12 19V3m-3 3 3-4 3 4M5 8v4l7 5m7-11v5l-7 4M10 19h4v3h-4z',
-    audio:'M3 9h4l6-5v16l-6-5H3z M16 8q4 4 0 8m3-11q7 7 0 14',
-    power:'M2 6h18v12H2z M22 10v4M5 12h5m-2.5-2.5v5M13 12h4'
-};
-function icon(key) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    const path = document.createElementNS(svg.namespaceURI, 'path');
-    path.setAttribute('d', paths[key] || paths.chip);
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.append(path);
-    return svg;
-}
+function startBrowser(provider) {
+    const {inventory, labels, load, ready} = reports(provider);
+    document.documentElement.lang = inventory.language || 'en';
+    document.title = labels.title;
+    for (const id of ['browse','read','print','expand','collapse','empty'])
+        $(id).textContent = labels[id];
+    $('tree').parentElement?.setAttribute('aria-label', labels.tree);
+    $('filter').placeholder = labels.filter;
+    for (const id of ['view','filter','tree'])
+        $(id).setAttribute('aria-label', labels[id]);
+    $('scope').textContent = [inventory.scope, inventory.credit].filter(Boolean).join(' · ');
 
-function renderBlock(block, depth = 0) {
-    if (block.notice) return el('p', block.notice, 'notice');
-    if (block.empty) return el('p', block.empty);
-    if (block.fields) {
-        const list = el('dl');
-        for (const [key, value] of block.fields) {
-            const row = el('div');
-            row.append(el('dt', key), el('dd', value));
-            list.append(row);
+    // Original line icons. Only fixed paths can enter SVG.
+    const paths = {
+        computer:'M2 4h20v13H2z M12 17v4m-5 0h10',
+        group:'M2 5h8l2 3h10v12H2z',
+        chip:'M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6 0V2M9 19v3m6 0v-3M2 9h3m0 6H2m17 0h3m0-6h-3',
+        disk:'M3 14l3-10h12l3 10v6H3z M3 14h18m-4 3h2m-6 0h2',
+        network:'M8 2h8v6H8z M2 16h7v6H2z M15 16h7v6h-7z M12 8v4M5 16v-4h14v4',
+        usb:'M12 19V3m-3 3 3-4 3 4M5 8v4l7 5m7-11v5l-7 4M10 19h4v3h-4z',
+        audio:'M3 9h4l6-5v16l-6-5H3z M16 8q4 4 0 8m3-11q7 7 0 14',
+        power:'M2 6h18v12H2z M22 10v4M5 12h5m-2.5-2.5v5M13 12h4'
+    };
+    function icon(node) {
+        const key = node.icon ?? node.kind;
+        if (Number.isInteger(key) && inventory.icons?.[key]) {
+            const image = el('img');
+            image.alt = '';
+            image.src = 'data:image/png;base64,' + inventory.icons[key];
+            return image;
         }
-        return list;
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        const path = document.createElementNS(svg.namespaceURI, 'path');
+        path.setAttribute('d', Object.hasOwn(paths, key) ? paths[key] : paths.chip);
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.append(path);
+        return svg;
     }
-    if (block.headers) {
-        const wrap = el('div', undefined, 'scroll');
-        const table = el('table');
-        const head = table.createTHead().insertRow();
-        for (const name of block.headers) head.append(el('th', name));
-        const body = table.createTBody();
-        for (const cells of block.rows) {
-            const row = body.insertRow();
-            for (const text of cells) row.insertCell().textContent = text;
-        }
-        wrap.append(table);
-        return wrap;
-    }
-    const group = el(depth ? 'div' : 'section');
-    group.append(el(depth ? 'h4' : 'h3', block.title));
-    for (const item of block.items) group.append(renderBlock(item, depth + 1));
-    return group;
-}
 
-function pageBody(page, full) {
-    const body = el('div');
-    if (full) body.append(el('h2', page.title));
-    for (const item of page.items) body.append(renderBlock(item));
-    if (page.advanced) {
-        const extra = renderBlock(page.advanced);
-        if (!full) {
-            const label = el('label');
-            const toggle = el('input');
-            toggle.type = 'checkbox';
-            toggle.checked = advanced;
-            extra.hidden = !advanced;
-            toggle.onchange = () => {
-                advanced = toggle.checked;
-                extra.hidden = !advanced;
-            };
-            label.append(toggle, 'Show advanced properties');
-            body.append(label);
+    function renderBlock(block, depth = 0) {
+        if (block.notice) return el('p', block.notice, 'notice');
+        if (block.empty) return el('p', block.empty);
+        if (block.fields) {
+            const list = el('dl');
+            for (const [key, value] of block.fields) {
+                const row = el('div');
+                row.append(el('dt', key), el('dd', value));
+                list.append(row);
+            }
+            return list;
         }
-        body.append(extra);
+        if (block.headers) {
+            const wrap = el('div', undefined, 'scroll');
+            const table = el('table');
+            const head = table.createTHead().insertRow();
+            for (const name of block.headers) head.append(el('th', name));
+            const body = table.createTBody();
+            if (block.title) table.append(el('caption', block.title));
+            for (const {cells} of block.rows) {
+                const row = body.insertRow();
+                for (const text of cells) row.insertCell().textContent = text;
+            }
+            wrap.append(table);
+            return wrap;
+        }
+        const group = el(depth ? 'div' : 'section');
+        if (block.title) group.append(el(depth ? 'h4' : 'h3', block.title));
+        for (const item of block.items) group.append(renderBlock(item, depth + 1));
+        return group;
     }
-    return body;
-}
 
-const root = provider.inventory();
-const nodes = new Map();
-const links = new Map();
-const groups = [];
-function branch(node, parents) {
-    const box = el('div');
-    if (node.id) {
-        nodes.set(node.id, {...node, parents});
-        const link = el('a', undefined, 'node');
-        link.href = '#devices/' + node.id + '/0';
-        link.append(icon(node.icon), node.name);
-        links.set(node.id, link);
-        box.append(link);
+    function pageBody(page, full) {
+        const body = el('div');
+        if (full) body.append(el('h2', page.title));
+        if (page.notice) body.append(renderBlock({notice:page.notice}));
+        for (const item of page.items) body.append(renderBlock(item));
+        if (page.mode === 'Rows' && page.rows?.length)
+            body.append(renderBlock({headers:page.headers, rows:page.rows}));
+        if (page.mode === 'Summary' && page.entries?.length && page.headers?.length)
+            body.append(renderBlock({headers:page.headers, rows:page.entries}));
+        for (const entry of page.entries || []) body.append(renderBlock(entry));
+        if (!page.items.length && !page.entries?.length && !page.rows?.length && !page.values?.length &&
+            (page.empty || !page.notice)) body.append(el('p', page.empty || labels.emptyPage));
+        const values = page.values || [];
+        if (values.length) {
+            const list = el('dl');
+            const advancedRows = [];
+            for (const value of values) {
+                const row = el('div');
+                const cell = el('dd', value.text, value.preformatted ? 'preformatted' : '');
+                if (value.status) cell.append(el('small', value.status));
+                row.append(el('dt', value.label), cell);
+                if (value.advanced) advancedRows.push(row);
+                list.append(row);
+            }
+            if (!full && advancedRows.length) {
+                const label = el('label');
+                const toggle = el('input');
+                toggle.type = 'checkbox';
+                toggle.checked = advanced;
+                for (const row of advancedRows) row.hidden = !advanced;
+                toggle.onchange = () => {
+                    advanced = toggle.checked;
+                    for (const row of advancedRows) row.hidden = !advanced;
+                };
+                label.append(toggle, labels.advanced);
+                body.append(label);
+            }
+            body.append(list);
+        }
+        return body;
     }
-    for (const child of node.children || []) {
-        if (child.id) {
-            box.append(branch(child, [...parents, node.name]));
-        } else {
+
+    const nodes = new Map();
+    const links = [];
+    const groups = [];
+    const stack = [];
+    const rows = inventory.rows.slice();
+    if (inventory.system && !rows.some(row => row.id === 'pc'))
+        rows.unshift({name:labels.computer, kind:'computer', id:'pc', depth:0});
+    for (let i = 0; i < rows.length; ++i) {
+        const node = rows[i];
+        if (!Number.isInteger(node.depth) || node.depth < 0 || node.depth > stack.length ||
+            node.depth > 256 || (node.id && !/^(pc|d[0-9]+)$/.test(node.id))) throw new Error(labels.unsupported);
+        stack.length = node.depth;
+        const parent = stack.at(-1);
+        const container = parent?.box || $('tree');
+        const branch = rows[i+1]?.depth > node.depth;
+        const label = el(node.id ? 'a' : 'span', undefined, 'node');
+        label.append(icon(node), node.name);
+        if (node.id) {
+            if (!nodes.has(node.id)) nodes.set(node.id, {...node, parents:stack.map(item => item.name)});
+            label.href = '#devices/' + node.id + '/0';
+            links.push({node, label, parent});
+        }
+        if (branch) {
             const group = el('details');
-            const label = el('summary');
-            label.append(icon(child.icon), child.name);
-            group.open = !!child.open;
-            groups.push(group);
-            group.append(label, branch(child, [...parents, node.name]));
-            box.append(group);
+            const summary = el('summary');
+            const box = el('div');
+            summary.append(label);
+            group.open = !!node.open;
+            group.append(summary, box);
+            container.append(group);
+            const item = {group, box, name:node.name, parent, label};
+            groups.push(item);
+            stack.push(item);
+        } else container.append(label);
+    }
+    let savedExpansion;
+    function filterTree() {
+        const query = $('filter').value.trim().toLocaleLowerCase();
+        if (query && !savedExpansion) savedExpansion = groups.map(item => item.group.open);
+        const matches = new Set();
+        for (const item of groups) {
+            item.match = item.parent?.match || item.name.toLocaleLowerCase().includes(query);
+            item.visible = false;
         }
+        for (const {node,label,parent} of links) {
+            const match = parent?.match || node.name.toLocaleLowerCase().includes(query);
+            label.hidden = !match && node.id !== 'pc';
+            if (match && node.id !== 'pc') matches.add(node.id);
+            if (match && parent) parent.visible = true;
+        }
+        for (let i = groups.length - 1; i >= 0; --i) {
+            const {group,label,parent,visible} = groups[i];
+            group.hidden = !!query && !visible && (!label.href || label.hidden);
+            if (visible && parent) parent.visible = true;
+            if (visible) label.hidden = false;
+            if (query) group.open = visible;
+            else if (savedExpansion) group.open = savedExpansion[i];
+        }
+        if (!query) savedExpansion = null;
+        $('empty').hidden = matches.size !== 0;
+        $('count').textContent = labels.count.replace('%1', matches.size);
     }
-    return box;
-}
-$('tree').append(branch(root, []));
-$('scope').textContent = provider.scope;
-let savedExpansion;
-function filterTree() {
-    const query = $('filter').value.trim().toLocaleLowerCase();
-    if (query && !savedExpansion) savedExpansion = groups.map(g => g.open);
-    let count = 0;
-    for (const [id, node] of nodes) {
-        if (id === root.id) continue;
-        const match = [...node.parents.slice(1), node.name].join(' ').toLocaleLowerCase().includes(query);
-        links.get(id).hidden = !match;
-        if (match) ++count;
+    $('filter').oninput = filterTree;
+    filterTree();
+    $('expand').onclick = () => groups.forEach(({group}) => group.open = true);
+    $('collapse').onclick = () => groups.forEach(({group}) => group.open = false);
+
+
+    function article(node) {
+        const result = el('article');
+        const heading = el('div', undefined, 'identity');
+        const title = el('div');
+        title.append(el('small', node.parents.join(' / ') || labels.system), el('h1', node.name));
+        heading.append(icon(node), title);
+        result.append(heading);
+        return result;
     }
-    groups.forEach((group, i) => {
-        group.hidden = !group.querySelector('a:not([hidden])');
-        if (query) group.open = !group.hidden;
-        else if (savedExpansion) group.open = savedExpansion[i];
-    });
-    if (!query) savedExpansion = null;
-    $('empty').hidden = count !== 0;
-    $('count').textContent = count + (count === 1 ? ' device' : ' devices');
-}
-$('filter').oninput = filterTree;
-filterTree();
-$('expand').onclick = () => groups.forEach(group => group.open = true);
-$('collapse').onclick = () => groups.forEach(group => group.open = false);
 
-const pages = id => id === root.id ? provider.system() : provider.device(id);
-function article(node) {
-    const result = el('article');
-    const heading = el('div', undefined, 'identity');
-    const title = el('div');
-    title.append(el('small', node.parents.join(' / ') || 'System Information'), el('h1', node.name));
-    heading.append(icon(node.icon), title);
-    result.append(heading);
-    return result;
-}
-
-let advanced = false;
-let selected;
-let index;
-let reading;
-let detailScroll = 0;
-function navigate(full, id, tab) {
-    location.hash = [full ? 'document' : 'devices', id, tab].join('/');
-}
-function showDevice(node, items) {
-    const result = article(node);
-    const tabs = el('div', undefined, 'tabs');
-    tabs.setAttribute('role', 'tablist');
-    tabs.setAttribute('aria-label', 'Pages');
-    const body = pageBody(items[index], false);
-    body.id = 'panel';
-    body.tabIndex = 0;
-    body.setAttribute('role', 'tabpanel');
-    body.setAttribute('aria-labelledby', 'tab' + index);
-    items.forEach((page, i) => {
-        const button = el('button', page.title);
-        button.id = 'tab' + i;
-        button.tabIndex = i === index ? 0 : -1;
-        button.setAttribute('role', 'tab');
-        button.setAttribute('aria-controls', 'panel');
-        button.setAttribute('aria-selected', i === index);
-        button.onclick = () => navigate(false, selected, i);
-        button.onkeydown = event => {
-            const target = {ArrowRight:i+1, ArrowLeft:i-1, Home:0, End:items.length-1}[event.key];
-            if (target === undefined) return;
-            event.preventDefault();
-            navigate(false, selected, (target + items.length) % items.length);
-        };
-        tabs.append(button);
-    });
-    result.append(tabs, body);
-    const refocus = document.activeElement.matches('[role=tab]');
-    $('detail').replaceChildren(result);
-    $('detail').scrollTop = 0;
-    if (refocus) tabs.children[index].focus();
-}
-
-function fillReport() {
-    if ($('report').childElementCount) return;
-    for (const [id, node] of nodes) {
+    let advanced = false;
+    let selected;
+    let index;
+    let reading;
+    let detailScroll = 0;
+    function navigate(full, id, tab) {
+        location.hash = [full ? 'document' : 'devices', id, tab].join('/');
+    }
+    function showDevice(node, items) {
         const result = article(node);
-        result.id = 'record-' + id;
-        for (const page of pages(id)) result.append(pageBody(page, true));
-        $('report').append(result);
+        const tabs = el('div', undefined, 'tabs');
+        tabs.setAttribute('role', 'tablist');
+        tabs.setAttribute('aria-label', labels.pages);
+        const body = pageBody(items[index], false);
+        body.id = 'panel';
+        body.tabIndex = 0;
+        body.setAttribute('role', 'tabpanel');
+        body.setAttribute('aria-labelledby', 'tab' + index);
+        items.forEach((page, i) => {
+            const button = el('button', page.title);
+            button.id = 'tab' + i;
+            button.tabIndex = i === index ? 0 : -1;
+            button.setAttribute('role', 'tab');
+            button.setAttribute('aria-controls', 'panel');
+            button.setAttribute('aria-selected', i === index);
+            button.onclick = () => navigate(false, selected, i);
+            button.onkeydown = event => {
+                const target = {ArrowRight:i+1, ArrowLeft:i-1, Home:0, End:items.length-1}[event.key];
+                if (target === undefined) return;
+                event.preventDefault();
+                navigate(false, selected, (target + items.length) % items.length);
+            };
+            tabs.append(button);
+        });
+        result.append(tabs, body);
+        const refocus = document.activeElement?.matches('[role=tab]');
+        $('detail').replaceChildren(result);
+        $('detail').scrollTop = 0;
+        if (refocus) tabs.children[index].focus();
     }
-}
-function route() {
-    const [mode, id, position] = location.hash.slice(1).split('/');
-    const previous = selected;
-    const previousTab = index;
-    const wasReading = reading;
-    reading = mode === 'document';
-    selected = nodes.has(id) ? id : root.id;
-    const items = pages(selected);
-    index = Number(position);
-    if (!Number.isInteger(index) || !items[index]) index = 0;
-    $('browse').setAttribute('aria-pressed', !reading);
-    $('read').setAttribute('aria-pressed', reading);
-    if (!wasReading && reading) detailScroll = $('detail').scrollTop;
-    $('workspace').hidden = reading;
-    $('report').hidden = !reading;
-    for (const link of links.values()) link.removeAttribute('aria-current');
-    const link = links.get(selected);
-    link.setAttribute('aria-current', 'page');
-    if (reading) {
-        $('detail').replaceChildren();
-        fillReport();
-        $('record-' + selected).scrollIntoView();
-    } else {
+
+    function fillReport() {
+        if ($('report').firstElementChild?.id) return;
         $('report').replaceChildren();
-        showDevice(nodes.get(selected), items);
-        if (wasReading && selected === previous && index === previousTab)
-            $('detail').scrollTop = detailScroll;
-        if (previous !== selected && !link.hidden && !link.getClientRects().length) {
-            for (let parent = link.closest('details'); parent; parent = parent.parentElement.closest('details'))
-                parent.open = true;
-            link.scrollIntoView({block:'nearest'});
+        const articles = [];
+        for (const [id, node] of nodes) {
+            const result = article(node);
+            result.id = 'record-' + id;
+            for (const page of load(id)) result.append(pageBody(page, true));
+            articles.push(result);
+        }
+        for (const result of articles) $('report').append(result);
+    }
+    let sequence = 0;
+    async function collectAll(ticket) {
+        for (const id of nodes.keys()) {
+            if (ticket !== sequence) return false;
+            if (!ready(id)) await load(id);
+        }
+        return ticket === sequence;
+    }
+    async function route() {
+        const ticket = ++sequence;
+        const [mode, id, position] = location.hash.slice(1).split('/');
+        const previous = selected;
+        const previousTab = index;
+        const wasReading = reading;
+        reading = mode === 'document';
+        selected = nodes.has(id) ? id : nodes.keys().next().value;
+        if (!selected) return showError(labels.empty);
+        $('browse').setAttribute('aria-pressed', !reading);
+        $('read').setAttribute('aria-pressed', reading);
+        if (!wasReading && reading) detailScroll = $('detail').scrollTop;
+        $('workspace').hidden = reading;
+        $('report').hidden = !reading;
+        let current;
+        for (const {node,label,parent} of links) {
+            if (node.id === selected) {
+                label.setAttribute('aria-current', 'page');
+                if (!current || label.getClientRects().length) current = {label,parent};
+            } else label.removeAttribute('aria-current');
+        }
+        if (previous !== selected && !current.label.hidden && !current.label.getClientRects().length) {
+            for (let item = current.parent; item; item = item.parent) item.group.open = true;
+            current.label.scrollIntoView({block:'nearest'});
+        }
+        const reply = load(selected);
+        if (reply.then) $(reading ? 'report' : 'detail').replaceChildren(el('p', labels.loading));
+        const items = reply.then ? await reply : reply;
+        if (ticket !== sequence) return;
+        index = Number(position);
+        if (!Number.isInteger(index) || !items[index]) index = 0;
+        if (reading) {
+            $('detail').replaceChildren();
+            $('report').replaceChildren(el('p', labels.loading));
+            if (!await collectAll(ticket)) return;
+            $('report').replaceChildren();
+            fillReport();
+            $('record-' + selected).scrollIntoView();
+        } else {
+            $('report').replaceChildren();
+            showDevice(nodes.get(selected), items);
+            if (wasReading && selected === previous && index === previousTab)
+                $('detail').scrollTop = detailScroll;
         }
     }
+    $('browse').onclick = () => navigate(false, selected, index);
+    $('read').onclick = () => navigate(true, selected, index);
+    $('print').onclick = async () => {
+        if (await collectAll(sequence)) window.print();
+    };
+    window.addEventListener('beforeprint', () => {
+        // Native print is synchronous. Offline loads resolve in this call.
+        for (const id of nodes.keys()) {
+            if (!ready(id) && load(id).then) {
+                $('report').replaceChildren(el('p', labels.printHint));
+                return;
+            }
+        }
+        fillReport();
+    });
+    window.addEventListener('afterprint', () => {
+        if (!reading) $('report').replaceChildren();
+    });
+    const update = () => route().catch(() => showError(labels.unsupported));
+    window.addEventListener('hashchange', update);
+    return update();
 }
-$('browse').onclick = () => navigate(false, selected, index);
-$('read').onclick = () => navigate(true, selected, index);
-$('print').onclick = () => window.print();
-window.addEventListener('beforeprint', fillReport);
-window.addEventListener('afterprint', () => {
-    if (!reading) $('report').replaceChildren();
-});
-window.addEventListener('hashchange', route);
-route();
+
+function showError(message) {
+    $('workspace').hidden = true;
+    $('report').hidden = false;
+    $('report').replaceChildren(el('p', message, 'notice'));
+}

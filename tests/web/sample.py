@@ -1,5 +1,6 @@
 """Build the offline review sample with Python 3 and the standard library."""
 import json
+import sys
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
@@ -10,9 +11,12 @@ def read(name):
     return (assets / name).read_text(encoding='utf-8')
 
 
-snapshot = json.loads((here / 'snapshot.json').read_text(encoding='utf-8'))
+source = Path(sys.argv[1]) if len(sys.argv) > 1 else here / 'snapshot.json'
+target = Path(sys.argv[2]) if len(sys.argv) > 2 else here / 'sample.html'
+snapshot = json.loads(source.read_text(encoding='utf-8'))
 # A literal closing script tag terminates even a JSON data block.
 payload = json.dumps(snapshot, ensure_ascii=False, separators=(',', ':')).replace('<', r'\u003c')
 html = read('index.html').replace('/* STYLE */', read('style.css'))
+html = html.replace('/* PROVIDER */', read('provider.js'))
 html = html.replace('/* SCRIPT */', read('browser.js')).replace('>DATA<', '>' + payload + '<')
-(here / 'sample.html').write_bytes(html.encode('utf-8'))
+target.write_bytes(html.encode('utf-8'))

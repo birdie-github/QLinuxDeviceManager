@@ -108,3 +108,10 @@ footer { padding:.4rem 1rem; border-top:1px solid var(--line); background:var(--
   .identity,h2,h3,h4 { break-after:avoid }
   tr,dl>div { break-inside:avoid }
 }
+.node img { width:1.15rem; height:1.15rem }
+.identity img { width:2.5rem; height:2.5rem }
+summary .node { padding:0; font-weight:inherit }
+summary { padding-left:.15rem }
+dd small { display:block }
+.preformatted { font-family:monospace }
+caption { text-align:left; padding:.6rem 1rem; font-weight:600 }

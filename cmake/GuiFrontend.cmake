@@ -31,6 +31,7 @@ add_executable(qlinuxdevicemanager
     src/receivers/gui/mainwindow.h src/receivers/gui/mainwindow.cpp
     src/receivers/gui/aboutdialog.h src/receivers/gui/aboutdialog.cpp
     ${REPORT_EXPORT_SOURCES}
+    ${WEB_REPORT_SOURCES}
     src/receivers/gui/exportdialog.h src/receivers/gui/exportdialog.cpp
     src/receivers/gui/treeexport.h src/receivers/gui/treeexport.cpp
     src/reports/devices/pcielinktext.h

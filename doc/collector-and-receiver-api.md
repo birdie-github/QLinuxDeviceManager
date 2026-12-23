@@ -261,6 +261,55 @@ choices visible at the two call sites. Rendering and copying remain automatic.
    order and escaping as well as redaction. A local copy adapter can use
    the complete example in section 14.
 
+### Browser JSON version 1
+
+Use one [WebReport::Serializer](../src/receivers/web/serialize.h) per
+selection and privacy setting. Construct it with the captured system snapshot
+(or an empty one for device-only capture). Supply matching optional tree
+visuals to inventory(), the same snapshot to system() and each collection
+index and result to device(). An empty response indicates invalid input.
+Only pass approved page titles to page(). It applies disclosure to the body.
+encode() returns UTF-8 JSON. HTML packaging must additionally escape every
+literal less-than sign as a JSON Unicode escape before insertion.
+
+- Each response carries version, revision and id. A revision identifies one
+  inventory. The inventory supplies localized labels, language, scope,
+  optional credit, base64 PNGs, system availability and preorder rows.
+  Each row carries depth, name, kind, expansion and optional icon index.
+  The computer uses pc. Device IDs are d followed by digits. Aliases reuse
+  the same ID. Never infer hardware identity from a name or reuse IDs across
+  revisions.
+- Details contain ordered pages or an error (missing or stale) with an
+  optional localized message. Each page carries title, mode and items,
+  optionally notice and empty text. Items group field pairs, tables and
+  nested items. Rows have cells, Summary and Selector entries have bodies
+  and optional summary cells, and Values carry text, status, advanced and
+  preformatted flags. Nested IDs are local to the page. All display strings
+  are plain text. Local hints have no publication permission.
+- [provider.js](../resources/embedded/web/provider.js) takes an inventory
+  object and system() and device(id) operations returning responses or
+  promises. The embedded bundle has inventory, system and devices keyed by ID.
+  The browser caches one result per ID, including failures, for this revision.
+  Document and Print all request the whole scope regardless of the tree
+  filter. Native print can load embedded data synchronously. For outstanding
+  asynchronous data use Print all.
+
+Run the optional regression checks from the repository root with Node 18+
+and Python 3. Adjust BUILD to the test build directory. The Node harness
+simulates DOM operations and both delivery methods. Check layout, focus
+and print preview separately in a browser.
+
+```sh
+node tests/web/check.js
+BUILD/web-report-test --json > /tmp/web-report.json
+node tests/web/check.js /tmp/web-report.json
+python3 tests/web/sample.py /tmp/web-report.json /tmp/web-report.html
+xdg-open /tmp/web-report.html
+```
+
+Run `python3 tests/web/sample.py` without arguments to refresh the checked-in
+review sample from the synthetic inventory and shared assets.
+
 ### Receiver boundaries
 
 - reports/devices/storagepresentation.h · `storagePresentation(snapshot.storage, path)`

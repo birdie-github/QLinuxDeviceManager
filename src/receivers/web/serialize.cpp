@@ -1,0 +1,226 @@
+#include "serialize.h"
+#include "reports/devices/builders.h"
+#include "reports/devices/pcie.h"
+#include "reports/iconcredits.h"
+#include "reports/system/standalone.h"
+#include "reports/valueformat.h"
+#include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLocale>
+#include <QUuid>
+
+namespace WebReport {
+namespace {
+using namespace DeviceReport;
+struct Text { Q_DECLARE_TR_FUNCTIONS(HardwareBrowser) };
+
+QString deviceId(int index) { return QStringLiteral("d%1").arg(index + 1); }
+
+QJsonArray rows(const QVector<Row> &input)
+{
+    QJsonArray result;
+    for (const auto &row : input)
+        result.append(QJsonObject{{"id", row.id}, {"cells", QJsonArray::fromStringList(row.cells)}});
+    return result;
+}
+
+QJsonArray content(const Content &source)
+{
+    QJsonArray items, fields;
+    const auto flush = [&] {
+        if (fields.isEmpty()) return;
+        items.append(QJsonObject{{"fields", fields}});
+        fields = QJsonArray{};
+    };
+    for (const auto &item : source.items) {
+        if (const auto *field = std::get_if<Field>(&item)) {
+            fields.append(QJsonArray{field->caption, field->value});
+        } else {
+            flush();
+            const auto &table = std::get<Table>(item);
+            items.append(QJsonObject{{"title", table.title}, {"headers", QJsonArray::fromStringList(table.headers)},
+                                     {"rows", rows(table.rows)}});
+        }
+    }
+    flush();
+    return items;
+}
+
+QJsonArray body(const Body &source)
+{
+    QJsonArray blocks;
+    for (const auto &section : source.sections) {
+        auto items = content(section);
+        for (const auto &part : section.subgroups)
+            items.append(QJsonObject{{"title", part.title}, {"items", content(part)}});
+        for (const auto &record : section.records)
+            items.append(QJsonObject{{"id", record.id}, {"title", record.title}, {"items", content(record.body)}});
+        blocks.append(QJsonObject{{"title", section.title}, {"items", items}});
+    }
+    return blocks;
+}
+
+QString modeName(Document::Mode mode)
+{
+    switch (mode) {
+    case Document::Mode::Report: return QStringLiteral("Report");
+    case Document::Mode::Selector: return QStringLiteral("Selector");
+    case Document::Mode::Summary: return QStringLiteral("Summary");
+    case Document::Mode::Rows: return QStringLiteral("Rows");
+    case Document::Mode::Values: return QStringLiteral("Values");
+    }
+    return {};
+}
+
+QJsonObject labels()
+{
+    return {{"browse", Text::tr("Devices")}, {"read", Text::tr("Document")},
+            {"print", Text::tr("Print all")}, {"expand", Text::tr("Expand all")},
+            {"collapse", Text::tr("Collapse all")}, {"filter", Text::tr("Filter devices…")},
+            {"empty", Text::tr("No matching devices")}, {"pages", Text::tr("Pages")},
+            {"system", System::systemInformationTitle()}, {"computer", Text::tr("Computer")},
+            {"advanced", Text::tr("Show advanced properties")}, {"count", Text::tr("Devices: %1")},
+            {"printHint", Text::tr("Choose Print all to load all devices before printing.")},
+            {"loading", Text::tr("Loading…")}, {"missing", Text::tr("Report unavailable")},
+            {"stale", Text::tr("The inventory has changed. Reload the report.")},
+            {"unsupported", Text::tr("Unsupported report version or format")},
+            {"emptyPage", Text::tr("No published data for this page.")},
+            {"title", Text::tr("Hardware snapshot")}, {"view", Text::tr("View")},
+            {"tree", Text::tr("Computer and devices")}};
+}
+} // namespace
+
+Serializer::Serializer(Collection::Selection selection, const SystemProperties &system, bool redact)
+    : selection_(std::move(selection)), redact_(redact), revision_(QUuid::createUuid().toString(QUuid::WithoutBraces))
+{
+    QStringList hosts;
+    for (const auto &row : selection_.rows())
+        if (row.kind == Collection::Kind::Computer) hosts.append(row.label);
+    if (redact_) redactor_ = ReportInternal::ReportRedactor(system, hosts);
+}
+
+QJsonObject Serializer::envelope(const QString &id) const
+{
+    return {{"version", 1}, {"revision", revision_}, {"id", id}};
+}
+
+QJsonObject Serializer::inventory(const TreeExportSnapshot &visuals) const
+{
+    using Collection::Kind;
+    if (!selection_.valid() || (!visuals.rows.isEmpty() && visuals.rows.size() != selection_.rows().size()))
+        return {};
+    auto out = envelope(QStringLiteral("inventory"));
+    QJsonArray tree, icons;
+    for (const auto &png : visuals.icons) icons.append(QString::fromLatin1(png.toBase64()));
+    for (const auto &row : selection_.rows()) {
+        const auto i = tree.size();
+        const bool computer = row.kind == Kind::Computer;
+        const bool device = row.device >= 0;
+        const auto policy = device ? Disclosure::Private : Disclosure::Include;
+        const auto label = ReportInternal::disclosedLabel(row.label, computer, policy, redact_, redactor_, row.device + 1);
+        QJsonObject node{{"name", label}, {"depth", row.depth}, {"open", computer},
+                         {"kind", computer ? "computer" : row.kind == Kind::Resource ? "resource"
+                                              : device ? "device" : "group"}};
+        if (device) node.insert("id", deviceId(row.device));
+        if (computer && selection_.includeSystem) node.insert("id", QStringLiteral("pc"));
+        if (!visuals.rows.isEmpty()) {
+            const auto &visual = visuals.rows.at(i);
+            if (visual.depth != row.depth || visual.label != row.label) return {};
+            node.insert("open", visual.expanded);
+            if (visual.icon >= 0 && visual.icon < icons.size()) node.insert("icon", visual.icon);
+        }
+        tree.append(node);
+    }
+    out.insert("rows", tree);
+    out.insert("icons", icons);
+    if (visuals.icons8 && !icons.isEmpty()) out.insert("credit", icons8AttributionText());
+    out.insert("system", selection_.includeSystem);
+    out.insert("labels", labels());
+    out.insert("language", QLocale().bcp47Name());
+    out.insert("scope", QStringList{selection_.filtered ? Text::tr("Filtered inventory") : Text::tr("Inventory"),
+                                   redact_ ? Text::tr("Private information redacted") : Text::tr("Unredacted"),
+                                   Text::tr("Events and active tests excluded")}.join(QStringLiteral(" · ")));
+    return out;
+}
+
+QJsonObject Serializer::page(const QString &title, const DeviceReport::Document &document) const
+{
+    const auto safe = ReportInternal::disclosed(document, redact_, redactor_);
+    QJsonObject out{{"title", redact_ ? redactor_.redact(title) : title}, {"mode", modeName(safe.mode)},
+                    {"items", body(safe)}};
+    if (!safe.notice.isEmpty()) out.insert("notice", safe.notice);
+    if (!safe.emptyText.isEmpty()) out.insert("empty", safe.emptyText);
+    if (!safe.summaryHeaders.isEmpty()) out.insert("headers", QJsonArray::fromStringList(safe.summaryHeaders));
+    if (!safe.rows.isEmpty()) out.insert("rows", rows(safe.rows));
+    QJsonArray entries, values;
+    for (const auto &entry : safe.entries)
+        entries.append(QJsonObject{{"id", entry.id}, {"title", entry.title}, {"items", body(entry)},
+                                   {"cells", QJsonArray::fromStringList(entry.cells)}});
+    for (const auto &value : safe.values)
+        values.append(QJsonObject{{"id", value.id}, {"label", value.label}, {"text", value.text},
+                                  {"status", value.status}, {"advanced", value.advanced},
+                                  {"preformatted", value.preformatted}});
+    if (!entries.isEmpty()) out.insert("entries", entries);
+    if (!values.isEmpty()) out.insert("values", values);
+    return out;
+}
+
+QJsonObject Serializer::system(const SystemProperties &snapshot) const
+{
+    if (!selection_.valid() || !selection_.includeSystem) return {};
+    auto out = envelope(QStringLiteral("pc"));
+    QJsonArray pages;
+    DeviceReport::System::forEachStandalonePage(snapshot, redact_, isPublicMokCertificate,
+        [&](const QString &, const QString &title, const DeviceReport::Document &doc, DeviceReport::System::EmptyPage empty) {
+            const auto item = page(title, doc);
+            if (empty == DeviceReport::System::EmptyPage::Keep || !item.value("items").toArray().isEmpty())
+                pages.append(item);
+        }, DeviceReport::System::MemoryLayout::Records);
+    out.insert("pages", pages);
+    return out;
+}
+
+QJsonObject Serializer::device(int index, const DeviceProperties &snapshot) const
+{
+    using namespace DeviceReport;
+    if (!selection_.valid() || index < 0 || index >= selection_.devices().size()) return {};
+    const auto &expected = selection_.devices().at(index);
+    auto out = envelope(deviceId(index));
+    if (expected.path != snapshot.device.path || expected.generation != snapshot.device.generation
+        || expected.incarnation != snapshot.device.incarnation) {
+        out.insert("error", QStringLiteral("stale"));
+        return out;
+    }
+    if (snapshot.state != ReadState::Available) {
+        out.insert("error", QStringLiteral("missing"));
+        out.insert("message", propertyReadValue({snapshot.state, {}, snapshot.error}));
+        return out;
+    }
+    const auto common = commonReports(snapshot, false);
+    const auto extra = snapshot.device.subsystem == "efivarfs" ? QVector<Tab>{}
+        : tabs(snapshot, Text::tr("Unavailable"));
+    QJsonArray pages;
+    const auto append = [&](Placement placement) {
+        for (const auto &tab : extra)
+            if (tab.placement == placement && tab.id != "efi") pages.append(page(tab.title, tab.document));
+    };
+    pages.append(page(tr("General"), common.general));
+    pages.append(page(tr("Driver"), common.driver));
+    append(Placement::Function);
+    append(Placement::Preferred);
+    if (snapshot.device.subsystem == "pci" && snapshot.pcie.applicable)
+        pages.append(page(tr("PCIe"), pcieReport(snapshot.device, snapshot.pcie, {})));
+    append(Placement::Transport);
+    pages.append(page(tr("Details"), common.details));
+    append(Placement::Supplemental);
+    append(Placement::Related);
+    out.insert("pages", pages);
+    return out;
+}
+
+QByteArray Serializer::encode(const QJsonObject &response)
+{
+    return QJsonDocument(response).toJson(QJsonDocument::Compact);
+}
+} // namespace WebReport

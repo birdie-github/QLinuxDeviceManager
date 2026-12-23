@@ -161,6 +161,7 @@ endif()
 # TUI-only builds retain the lightweight family fixtures and dependencies.
 if(GUI OR (BUILD_TESTING AND NOT TUI))
     include(cmake/DeviceProperties.cmake)
+    set(WEB_REPORT_SOURCES src/receivers/web/serialize.h src/receivers/web/serialize.cpp)
 endif()
 if(GUI)
     include(cmake/GuiFrontend.cmake)
@@ -205,9 +206,12 @@ if(BUILD_TESTING)
     target_link_libraries(report-export-test PRIVATE qldm-core)
     add_test(NAME report-export COMMAND report-export-test)
     if(COMMAND target_device_properties)
-        # Compile once for both fixtures, always without the GUI child dispatcher.
+        # Compile once for the headless fixtures, always without the GUI child dispatcher.
         add_library(qldm-fixture-properties OBJECT)
         target_device_properties(qldm-fixture-properties PUBLIC)
+        add_executable(web-report-test tests/web/serialize.cpp ${WEB_REPORT_SOURCES})
+        target_link_libraries(web-report-test PRIVATE qldm-fixture-properties)
+        add_test(NAME web-report COMMAND web-report-test)
         add_executable(collection-session-test tests/collection-session.cpp)
         target_link_libraries(collection-session-test PRIVATE qldm-fixture-properties)
         add_test(NAME collection-session COMMAND collection-session-test)
@@ -318,7 +322,7 @@ if(BUILD_TESTING)
 endif()
 
 # Apply the declared Qt baseline's API checks to project executables and fixture targets.
-foreach(qldm_target IN ITEMS qlinuxdevicemanager collection-session-test qldm-fixture-properties headless-properties-test monitor-state-test device-events-test
+foreach(qldm_target IN ITEMS qlinuxdevicemanager web-report-test collection-session-test qldm-fixture-properties headless-properties-test monitor-state-test device-events-test
         device-rules-test device-resources-test device-search-test system-properties-test system-report-test
         property-read-test directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test power-supply-properties-test storage-media-test network-properties-test camera-properties-test smbios-test report-export-test)
     if(TARGET ${qldm_target})
