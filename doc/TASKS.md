@@ -17,7 +17,7 @@ Task 006 delivers the complete offline feature independently of the server.
 | --- | --- | --- | --- |
 | [001 — Interactive browser prototype](#task-001) | — | Complete | [Review](#001-browser-review) |
 | [002 — Frontend-independent build](#task-002) | 001 | Complete | [Build](#002-headless-build) |
-| [003 — Collection sessions](#task-003) | 002 | Pending | |
+| [003 — Collection sessions](#task-003) | 002 | Complete | [Sessions](#003-collection-sessions) |
 | [004 — Shared disclosure and text output](#task-004) | 003 | Pending | |
 | [005 — Web serialization and browser integration](#task-005) | 004 | Pending | |
 | [006 — Detailed standalone export](#task-006) | 005 | Pending | |
@@ -420,3 +420,27 @@ the 001 interaction questions during 005.
   with both frontends off (25 tests). Repeat without UDISKS2, BLUETOOTH and
   DISPLAY_INFO. Check GUI or combined CTest (26), GPU, camera, display, audio
   and search. Verify TUI-only still needs no desktop packages (23 tests).
+
+### 003 Collection sessions
+
+[cdb6274](https://github.com/birdie-github/QLinuxDeviceManager/commit/cdb6274096e2bc094ed84971b6918845974c9f06)
+adds [worker sessions](collector-and-receiver-api.md#collection-sessions).
+Pass an optional Selection to GUI tree capture. Preserve both tree and
+selection, then stream observations in first-occurrence order. For 004
+project each borrowed snapshot before releasing it. Keep raw identities
+and metadata local. Commit staged output only on Complete, even when
+individual devices failed. For 006 serialize with Properties workers,
+interrupt on cancellation and reject obsolete inventory revisions.
+
+- DetailedExport skips smartctl. Aliases share one read. A successful
+  UDisks2 object snapshot can be reused for matching native identities
+  for under two seconds in one session. Health methods retain their own
+  budgets. Five-minute session deadline and cancellation are cooperative.
+  Identity checks apply at each handoff, not across an atomic system snapshot.
+- Reviewed source registration, caller defaults, helper gates, D-Bus and
+  native branches, preprocessor balance, dependencies and whitespace.
+  No local build or CTest. Live service reuse and timing remain unmeasured.
+- Rebuild the test-only configuration and run collection-session followed
+  by all 26 tests. Repeat without UDISKS2. Check GUI build (27 tests),
+  Properties, filtered and full compact exports and deep search. TUI-only
+  stays at 23 tests. No detailed save UI yet.
