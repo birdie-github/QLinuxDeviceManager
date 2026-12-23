@@ -1,7 +1,6 @@
 #include "builders.h"
 #include "reports/valueformat.h"
 #include "devices/inputproperties.h"
-#include "propertytext.h"
 
 #include <QLocale>
 

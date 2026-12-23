@@ -23,7 +23,6 @@ BluetoothProperties collectBluetoothProperties(const Device &device);
 bool decodeBluetoothControllerInfo(const QByteArray &payload, BluetoothProperties &result);
 bool bluetoothControllerName(const QString &name);
 BluetoothDeviceProperties bluetoothKnownDevice(const QString &path, const QVariantMap &properties);
-QString bluetoothPropertyText(const QString &key, const Attribute &value);
-QString bluetoothSettingName(int bit);
-// Uses the same worker-loaded service-name snapshot as the copy formatter.
+// Both lookups are initialized by the worker before report construction.
+QString bluetoothCompanyName(quint16 id);
 QString bluetoothServiceName(const QString &uuid);

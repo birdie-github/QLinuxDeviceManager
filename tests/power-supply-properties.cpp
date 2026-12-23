@@ -1,3 +1,4 @@
+#include "reports/devices/powerformat.h"
 #include "reports/devices/builders.h"
 #include "reports/valueformat.h"
 #include "devices/power/powersupplyproperties.h"

@@ -1,3 +1,5 @@
+#include "reports/devices/efitext.h"
+#include "reports/devices/usb.h"
 #include "propertiesdialog.h"
 #include "devices/commonproperties.h"
 #include "reports/devices/propertyentries.h"

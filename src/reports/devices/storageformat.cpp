@@ -1,0 +1,105 @@
+#include "storageformat.h"
+#include "core/measurement.h"
+#include "reports/valueformat.h"
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QLocale>
+#include <QStringList>
+#include <cerrno>
+#include <cmath>
+#include <limits>
+
+// Elapsed operating time has no calendar origin: use fixed 365-day years
+// and 30-day months, then preserve the remaining days and clock time.
+QString storageDuration(quint64 seconds)
+{
+    const quint64 days = seconds / 86400;
+    return QCoreApplication::translate("Storage", "%1y %2m %3d %4:%5:%6")
+        .arg(days / 365).arg((days % 365) / 30).arg((days % 365) % 30)
+        .arg((seconds / 3600) % 24, 2, 10, QLatin1Char('0'))
+        .arg((seconds / 60) % 60, 2, 10, QLatin1Char('0'))
+        .arg(seconds % 60, 2, 10, QLatin1Char('0'));
+}
+
+QString storageFieldValue(const StorageField &field)
+{
+    const Attribute &value = field.value;
+    if (field.format == StorageField::Format::HealthQueryStatus
+        && value.state == ReadState::Unavailable && value.error == ETIMEDOUT)
+        return QCoreApplication::translate("Storage", "Not queried: shared health-query time limit reached");
+    if (value.state == ReadState::Unsupported) {
+        if (field.id == "service")
+            return QCoreApplication::translate("Storage", "UDisks2 support is not enabled in this build");
+        if (field.id == "health")
+            return QCoreApplication::translate("Storage", "Drive health is not exposed through a supported UDisks2 interface");
+        if (field.id == "org.freedesktop.UDisks2.Drive.Ata/SmartGetAttributes"
+            || field.id == "org.freedesktop.UDisks2.NVMe.Controller/SmartGetAttributes")
+            return QCoreApplication::translate("Storage", "Detailed health query is not supported by UDisks2");
+    }
+    if (value.state != ReadState::Available) return propertyReadValue(value);
+    using Format = StorageField::Format;
+    switch (field.format) {
+    case Format::HealthQueryStatus:
+    case Format::Text:
+        if (field.id == "service" && value.value == "cached") return QCoreApplication::translate("Storage", "Available; cached properties only");
+        if (field.id == "mountinfo" && value.value == "application-namespace")
+            return QCoreApplication::translate("Storage", "Application mount namespace only; other namespaces may differ. No filesystem is mounted or unlocked.");
+        if (field.id == "mounts" && value.value == "no-observed-mount")
+            return QCoreApplication::translate("Storage", "No mount observed in the application namespace");
+        return propertyReadValue(value);
+    case Format::Bytes: {
+        const auto bytes = Measurement::decimal<quint64>(value);
+        if (!bytes) return QCoreApplication::translate("Storage", "Invalid capacity or sector-size metadata");
+        if (*bytes > static_cast<quint64>(std::numeric_limits<qint64>::max())) return QCoreApplication::translate("Storage", "%1 bytes").arg(QLocale().toString(*bytes));
+        return QCoreApplication::translate("Storage", "%1 bytes (%2)").arg(QLocale().toString(*bytes), QLocale().formattedDataSize(static_cast<qint64>(*bytes)));
+    }
+    case Format::Boolean: return value.value == "1" ? QCoreApplication::translate("Storage", "Yes") : value.value == "0" ? QCoreApplication::translate("Storage", "No") : QCoreApplication::translate("Storage", "Invalid boolean metadata");
+    case Format::Removable: return value.value == "1" ? QCoreApplication::translate("Storage", "Removable (UDisks2 hint)") : value.value == "0" ? QCoreApplication::translate("Storage", "Fixed (UDisks2 hint)") : QCoreApplication::translate("Storage", "Invalid removable metadata");
+    case Format::Epoch: {
+        const auto seconds = Measurement::decimal<quint64>(value, 1, std::numeric_limits<qint64>::max() / 1000);
+        if (!seconds) return QCoreApplication::translate("Storage", "Unavailable");
+        const QDateTime time = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(*seconds));
+        const QString iso = time.toString(Qt::ISODate);
+        return !iso.isEmpty() ? iso : QCoreApplication::translate("Storage", "Unavailable");
+    }
+    case Format::Kelvin: {
+        bool valid = false;
+        const double kelvin = value.value.toDouble(&valid);
+        const int precision = field.id.startsWith("org.freedesktop.UDisks2.NVMe.Controller/") ? 0 : 1;
+        return valid && std::isfinite(kelvin) && kelvin > 0 ? QCoreApplication::translate("Storage", "%1 °C").arg(QLocale().toString(kelvin - 273.15, 'f', precision)) : QCoreApplication::translate("Storage", "Unavailable");
+    }
+    case Format::Percent:
+    case Format::Hours:
+    case Format::Seconds:
+    case Format::Minutes:
+    case Format::Count: {
+        const auto number = Measurement::decimal<quint64>(value);
+        if (!number) return QCoreApplication::translate("Storage", "Invalid health metadata");
+        const QString text = QLocale().toString(*number);
+        if (field.format == Format::Percent) return QCoreApplication::translate("Storage", "%1%").arg(text);
+        if (field.format == Format::Seconds) return storageDuration(*number);
+        if (field.format == Format::Hours) return QCoreApplication::translate("Storage", "%1 hours").arg(text);
+        if (field.format == Format::Minutes) return QCoreApplication::translate("Storage", "%1 minutes").arg(text);
+        return text;
+    }
+    case Format::AtaHealth: return value.value == "1" ? QCoreApplication::translate("Storage", "Failure predicted by drive")
+        : value.value == "0" ? QCoreApplication::translate("Storage", "No failure predicted by drive (not a guarantee of health)") : QCoreApplication::translate("Storage", "Unavailable");
+    case Format::NvmeHealth: {
+        if (value.value.isEmpty()) return QCoreApplication::translate("Storage", "None");
+        QStringList warnings;
+        for (const QString &warning : value.value.split('\n', Qt::SkipEmptyParts)) {
+            const char *text = nullptr;
+            if (warning == "spare") text = QT_TRANSLATE_NOOP("Storage", "Available spare is below its threshold");
+            else if (warning == "temperature") text = QT_TRANSLATE_NOOP("Storage", "Temperature is outside a permitted threshold");
+            else if (warning == "degraded") text = QT_TRANSLATE_NOOP("Storage", "NVM subsystem reliability is degraded");
+            else if (warning == "readonly") text = QT_TRANSLATE_NOOP("Storage", "Media is in read-only mode");
+            else if (warning == "volatile_mem") text = QT_TRANSLATE_NOOP("Storage", "Volatile-memory backup has failed");
+            else if (warning == "pmr_readonly") text = QT_TRANSLATE_NOOP("Storage", "Persistent memory region is read-only or unreliable");
+            warnings.append(text ? QCoreApplication::translate("Storage", text)
+                : QCoreApplication::translate("Storage", "Unrecognized warning: %1").arg(warning));
+        }
+        return warnings.join('\n');
+    }
+    }
+    return {};
+}

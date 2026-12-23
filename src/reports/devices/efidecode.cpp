@@ -1,7 +1,7 @@
 #include "builders.h"
 #include "reports/valueformat.h"
 #include "devices/deviceproperties.h"
-#include "devices/efivalue.h"
+#include "efitext.h"
 #include <efivardecode.h>
 #include <QCoreApplication>
 #include <QStringDecoder>

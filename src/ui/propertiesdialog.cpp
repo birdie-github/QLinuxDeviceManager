@@ -2,7 +2,6 @@
 #include "reports/valueformat.h"
 #include "documentpage.h"
 #include "pciecontroller.h"
-#include "reports/devices/propertytext.h"
 #include "reportwidgets.h"
 #include "inventory/devicelabel.h"
 #include <QHBoxLayout>

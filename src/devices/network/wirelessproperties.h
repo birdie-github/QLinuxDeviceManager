@@ -32,10 +32,5 @@ struct WirelessProperties {
     WirelessHardwareInfo hardware;
     void invalidate(const Attribute &error);
 };
-// Pure display formatters shared by the Network UI; no queries or widgets.
-QString wirelessPropertyText(const QString &key, const Attribute &value);
-QString wirelessHardwareStandardsText(const WirelessHardwareInfo &hw);
-QString wirelessRegulatoryText(const WirelessHardwareInfo &hw);
-QString wirelessRfkillText(const WirelessHardwareInfo &hw);
 void collectWirelessRfkill(const QString &phyDir, WirelessHardwareInfo &hw);
 WirelessProperties collectWirelessProperties(const QString &name, unsigned int index, const QString &path);

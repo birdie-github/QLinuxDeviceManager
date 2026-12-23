@@ -672,57 +672,55 @@ Licensed under GNU GPL version 3; see LICENSE.</source>
     <message>
         <location filename="../../../src/devices/devicesearch.cpp" line="52"/>
         <location filename="../../../src/devices/devicesearch.cpp" line="53"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="114"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="42"/>
         <source>Device name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../../src/devices/devicesearch.cpp" line="54"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="207"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="177"/>
         <source>Original name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../../src/devices/devicesearch.cpp" line="55"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="208"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="178"/>
         <source>Name source</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../../src/devices/devicesearch.cpp" line="56"/>
         <location filename="../../../src/devices/devicesearch.cpp" line="57"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="115"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="43"/>
         <source>Category</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../../src/devices/devicesearch.cpp" line="58"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="210"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="172"/>
         <source>Full kernel path</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../../src/devices/devicesearch.cpp" line="59"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="206"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="173"/>
         <source>Parent device path</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../../src/devices/devicesearch.cpp" line="60"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="209"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="179"/>
         <source>Kernel name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../../src/devices/devicesearch.cpp" line="61"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="143"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="72"/>
         <source>Bus / subsystem</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../../src/devices/devicesearch.cpp" line="63"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="170"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="186"/>
         <source>Bound kernel driver</source>
         <translation type="unfinished"></translation>
     </message>
@@ -738,14 +736,14 @@ Licensed under GNU GPL version 3; see LICENSE.</source>
     </message>
     <message>
         <location filename="../../../src/devices/devicesearch.cpp" line="71"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="164"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="93"/>
         <source>Device status</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../../src/devices/devicesearch.cpp" line="80"/>
         <location filename="../../../src/devices/devicesearch.cpp" line="83"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="238"/>
+        <location filename="../../../src/reports/devices/propertytext.cpp" line="41"/>
         <source>UEFI variable — hex dump</source>
         <translation type="unfinished"></translation>
     </message>
@@ -762,7 +760,7 @@ Licensed under GNU GPL version 3; see LICENSE.</source>
     </message>
     <message>
         <location filename="../../../src/devices/devicesearch.cpp" line="83"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="236"/>
+        <location filename="../../../src/reports/devices/efitext.cpp" line="30"/>
         <source>Truncated: first 65536 bytes shown.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -853,250 +851,227 @@ Licensed under GNU GPL version 3; see LICENSE.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="13"/>
+        <location filename="../../../src/reports/devices/propertytext.cpp" line="11"/>
+        <location filename="../../../src/reports/valueformat.cpp" line="39"/>
         <source>Empty value</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="14"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="185"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="206"/>
+        <location filename="../../../src/reports/valueformat.cpp" line="40"/>
         <source>Unavailable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="15"/>
+        <location filename="../../../src/reports/valueformat.cpp" line="41"/>
         <source>Permission denied</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="16"/>
+        <location filename="../../../src/reports/valueformat.cpp" line="42"/>
         <source>Device removed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="17"/>
         <source>Unsupported in this build</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="18"/>
+        <location filename="../../../src/reports/valueformat.cpp" line="44"/>
         <source>Not applicable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="19"/>
+        <location filename="../../../src/reports/valueformat.cpp" line="53"/>
         <source>Read error (errno %1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="115"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="43"/>
         <source>Application grouping</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="139"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="68"/>
         <source>Manufacturer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="145"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="74"/>
         <source>Device udev metadata and direct driver bus</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="146"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="75"/>
         <source>Location</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="146"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="75"/>
         <source>Kernel path</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="148"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="77"/>
         <source>Removed or replaced; showing a snapshot.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="149"/>
         <source>Present in the last inventory; properties have not been verified.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="151"/>
         <source>Present at the last property read.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="155"/>
         <source>No directly bound driver; this alone is not a fault.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="155"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="84"/>
         <source>Driver bound: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="156"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="85"/>
         <source>Driver binding: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="158"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="87"/>
         <source>USB device/interface is unauthorized.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="159"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="88"/>
         <source>USB device/interface is authorized.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="161"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="90"/>
         <source>USB authorization: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="164"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="93"/>
         <source>Observed presence, binding and USB authorization only</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="169"/>
         <source>No directly bound driver</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="184"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="125"/>
         <source>Hardware identifiers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="185"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="126"/>
         <source>Selected udev and direct sysfs identifiers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="189"/>
         <source>Driver bus</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="190"/>
         <source>Owning kernel module</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="192"/>
         <source>Built-in or modular</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="192"/>
         <source>Modular (kernel initstate evidence)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="194"/>
         <source>Undetermined; a missing module link/version does not prove a built-in driver.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="196"/>
         <source>Running module version</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="198"/>
         <source>Installed module filename</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="198"/>
         <source>Installed module version</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="198"/>
         <source>Installed module description</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="199"/>
         <source>Installed module author</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="199"/>
         <source>Installed module license</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="199"/>
         <source>Declared firmware names</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="201"/>
         <source>Reported device firmware revision</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="203"/>
         <source>Metadata scope</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="204"/>
         <source>Installed metadata may differ from code already loaded before an update. Declared firmware names do not prove firmware is loaded or report its version.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="206"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="175"/>
         <source>Recorded ancestry</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="211"/>
+        <location filename="../../../src/reports/devices/propertytext.cpp" line="28"/>
         <source>Direct driver path</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="224"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="190"/>
         <source>Inventory: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="230"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="199"/>
         <source>Inventory attribute: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="230"/>
+        <location filename="../../../src/reports/devices/propertyentries.cpp" line="201"/>
         <source>Last inventory; see name source for derived naming metadata</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="235"/>
+        <location filename="../../../src/reports/devices/efitext.cpp" line="29"/>
         <source>Empty file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="239"/>
+        <location filename="../../../src/reports/devices/propertytext.cpp" line="42"/>
         <source>Complete efivarfs file bytes, including the attribute prefix; contents are not decoded.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="242"/>
         <location filename="../../../src/ui/propertiesdialog.cpp" line="391"/>
         <source>Resources</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="242"/>
         <source>Direct device resource metadata</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1512,505 +1487,512 @@ Licensed under GNU GPL version 3; see LICENSE.</source>
 <context>
     <name>Storage</name>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="30"/>
+        <location filename="../../../src/reports/devices/storageformat.cpp" line="44"/>
         <source>Available; cached properties only</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="32"/>
+        <location filename="../../../src/reports/devices/storageformat.cpp" line="46"/>
         <source>Application mount namespace only; other namespaces may differ. No filesystem is mounted or unlocked.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="34"/>
+        <location filename="../../../src/reports/devices/storageformat.cpp" line="48"/>
         <source>No mount observed in the application namespace</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="39"/>
+        <location filename="../../../src/reports/devices/storageformat.cpp" line="52"/>
         <source>Invalid capacity or sector-size metadata</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="40"/>
+        <location filename="../../../src/reports/devices/storageformat.cpp" line="53"/>
         <source>%1 bytes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="41"/>
+        <location filename="../../../src/reports/devices/storageformat.cpp" line="54"/>
         <source>%1 bytes (%2)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="43"/>
+        <location filename="../../../src/reports/devices/storageformat.cpp" line="56"/>
         <source>Yes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="43"/>
+        <location filename="../../../src/reports/devices/storageformat.cpp" line="56"/>
         <source>No</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="43"/>
+        <location filename="../../../src/reports/devices/storageformat.cpp" line="56"/>
         <source>Invalid boolean metadata</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="44"/>
+        <location filename="../../../src/reports/devices/storageformat.cpp" line="57"/>
         <source>Removable (UDisks2 hint)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="44"/>
+        <location filename="../../../src/reports/devices/storageformat.cpp" line="57"/>
         <source>Fixed (UDisks2 hint)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="44"/>
+        <location filename="../../../src/reports/devices/storageformat.cpp" line="57"/>
         <source>Invalid removable metadata</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="48"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="50"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="55"/>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="58"/>
+        <location filename="../../../src/reports/devices/storageformat.cpp" line="60"/>
+        <location filename="../../../src/reports/devices/storageformat.cpp" line="63"/>
+        <location filename="../../../src/reports/devices/storageformat.cpp" line="69"/>
+        <location filename="../../../src/reports/devices/storageformat.cpp" line="86"/>
         <source>Unavailable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="55"/>
         <source>%1 °C (cached)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="57"/>
         <source>Failure predicted by drive (cached)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="58"/>
         <source>No failure predicted by drive (cached; not a guarantee of health)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="59"/>
         <source>No critical warnings reported (cached; not a guarantee of health)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="99"/>
+        <location filename="../../../src/reports/devices/storagepresentation.cpp" line="870"/>
+        <location filename="../../../src/reports/devices/storagepresentation.cpp" line="979"/>
         <source>Storage snapshot</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="100"/>
+        <location filename="../../../src/reports/devices/storagepresentation.cpp" line="980"/>
         <source>Each entity is a separate storage layer; capacities are not added. Health is cached UDisks2 evidence, separate from operational status. Reload never requests SMART updates or self-tests. Deep search includes native metadata only.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/propertytext.cpp" line="105"/>
+        <location filename="../../../src/reports/devices/storagepresentation.cpp" line="983"/>
         <source>Storage entity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/reports/devices/storagepresentation.cpp" line="234"/>
+        <location filename="../../../src/reports/devices/storagepresentation.cpp" line="770"/>
         <source>Source: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="106"/>
-        <location filename="../../../src/devices/storageproperties.cpp" line="129"/>
-        <location filename="../../../src/devices/storageproperties.cpp" line="135"/>
-        <location filename="../../../src/devices/storageproperties.cpp" line="138"/>
-        <location filename="../../../src/devices/storageproperties.cpp" line="444"/>
+        <location filename="../../../src/devices/storage/storageproperties.cpp" line="108"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="35"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="64"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="76"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="80"/>
         <source>UDisks2 metadata</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="189"/>
-        <location filename="../../../src/devices/storageproperties.cpp" line="332"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="234"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="123"/>
         <source>Related storage metadata</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="199"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="260"/>
         <source>UDisks2 block metadata</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="206"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="92"/>
         <source>Drive manufacturer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="207"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="93"/>
         <source>Drive model</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="208"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="94"/>
         <source>Drive serial number</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="209"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="95"/>
         <source>Drive firmware revision</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="210"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="96"/>
         <source>Drive transport</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="211"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="97"/>
+        <location filename="../../../src/reports/devices/storagepresentation.cpp" line="685"/>
         <source>Drive capacity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="212"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="98"/>
         <source>Removable/fixed hint</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="213"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="99"/>
         <source>Drive media removable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="214"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="101"/>
         <source>Drive media available</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="217"/>
-        <location filename="../../../src/devices/storageproperties.cpp" line="393"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="121"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="234"/>
         <source>Content usage</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="218"/>
-        <location filename="../../../src/devices/storageproperties.cpp" line="392"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="122"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="233"/>
         <source>Filesystem / content type</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="219"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="123"/>
         <source>Filesystem / content version</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="220"/>
-        <location filename="../../../src/devices/storageproperties.cpp" line="393"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="124"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="235"/>
         <source>Filesystem / content label</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="221"/>
-        <location filename="../../../src/devices/storageproperties.cpp" line="394"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="125"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="236"/>
         <source>Filesystem / content UUID</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="224"/>
-        <location filename="../../../src/devices/storageproperties.cpp" line="387"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="128"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="224"/>
         <source>Partition number</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="225"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="129"/>
         <source>Partition type</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="226"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="130"/>
         <source>Partition offset</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="227"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="131"/>
         <source>Partition capacity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="228"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="132"/>
         <source>Partition name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="229"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="133"/>
         <source>Partition UUID</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="231"/>
-        <location filename="../../../src/devices/storageproperties.cpp" line="394"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="136"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="237"/>
         <source>Partition table type</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="233"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="138"/>
         <source>RAID name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="234"/>
-        <location filename="../../../src/devices/storageproperties.cpp" line="401"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="139"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="244"/>
         <source>RAID level</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="235"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="140"/>
         <source>RAID UUID</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="236"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="141"/>
         <source>RAID member count</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="239"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="144"/>
         <source>Logical volume name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="240"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="145"/>
         <source>Logical volume type</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="242"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="148"/>
         <source>Volume group name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="249"/>
+        <location filename="../../../src/devices/storage/health.cpp" line="290"/>
+        <location filename="../../../src/reports/devices/storagepresentation.cpp" line="186"/>
         <source>ATA SMART supported</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="250"/>
+        <location filename="../../../src/devices/storage/health.cpp" line="292"/>
+        <location filename="../../../src/reports/devices/storagepresentation.cpp" line="187"/>
         <source>ATA SMART enabled</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="252"/>
+        <location filename="../../../src/devices/storage/health.cpp" line="307"/>
         <source>Cached health updated</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="255"/>
+        <location filename="../../../src/devices/storage/health.cpp" line="311"/>
         <source>Cached temperature</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="257"/>
+        <location filename="../../../src/devices/storage/health.cpp" line="316"/>
         <source>Cached ATA failure prediction</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="258"/>
+        <location filename="../../../src/devices/storage/health.cpp" line="318"/>
         <source>Cached bad sectors</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="259"/>
+        <location filename="../../../src/devices/storage/health.cpp" line="320"/>
         <source>Cached failing attributes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="262"/>
+        <location filename="../../../src/devices/storage/health.cpp" line="341"/>
         <source>Cached NVMe critical warnings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="264"/>
-        <location filename="../../../src/devices/storageproperties.cpp" line="267"/>
+        <location filename="../../../src/devices/storage/health.cpp" line="347"/>
+        <location filename="../../../src/devices/storage/health.cpp" line="351"/>
+        <location filename="../../../src/reports/devices/storagepresentation.cpp" line="799"/>
         <source>Cached health</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="272"/>
+        <location filename="../../../src/devices/storage/udisks.cpp" line="272"/>
         <source>Storage relationship</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="290"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="47"/>
         <source>Storage inventory</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="309"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="71"/>
+        <location filename="../../../src/reports/devices/storagepresentation.cpp" line="285"/>
         <source>Partition of</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="310"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="73"/>
+        <location filename="../../../src/reports/devices/storagepresentation.cpp" line="286"/>
         <source>Backed by</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="310"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="74"/>
         <source>Used by</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="314"/>
-        <location filename="../../../src/devices/storageproperties.cpp" line="321"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="99"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="108"/>
         <source>Storage relationships</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="345"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="144"/>
         <source>Mount metadata</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="366"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="168"/>
         <source>Device node</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="368"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="170"/>
         <source>Major:minor</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="376"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="176"/>
+        <location filename="../../../src/reports/devices/storagepresentation.cpp" line="680"/>
         <source>Block capacity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="379"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="181"/>
         <source>Logical sector size</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="380"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="182"/>
         <source>Physical sector size</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="384"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="221"/>
         <source>Kernel removable media</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="385"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="222"/>
         <source>Block read-only</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="388"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="225"/>
         <source>Partition start (512-byte sectors)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="390"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="228"/>
         <source>Disk model</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="390"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="229"/>
         <source>Manufacturer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="391"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="230"/>
         <source>Serial number</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="391"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="231"/>
         <source>Firmware revision</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="392"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="232"/>
+        <location filename="../../../src/reports/devices/storagepresentation.cpp" line="599"/>
         <source>Transport</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="397"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="240"/>
         <source>Device-mapper name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="398"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="241"/>
         <source>Device-mapper UUID</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="402"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="245"/>
         <source>RAID state</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="403"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="246"/>
         <source>RAID missing members</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="410"/>
-        <location filename="../../../src/devices/storageproperties.cpp" line="413"/>
+        <location filename="../../../src/devices/storage/media.cpp" line="180"/>
+        <location filename="../../../src/devices/storage/media.cpp" line="183"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="254"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="261"/>
         <source>Native transport</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="414"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="272"/>
         <source>Hardware model</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="414"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="273"/>
         <source>Hardware vendor</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="415"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="274"/>
         <source>Hardware revision</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="415"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="275"/>
         <source>Hardware serial</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="416"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="276"/>
         <source>Hardware firmware revision</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="421"/>
+        <location filename="../../../src/devices/storage/topology.cpp" line="297"/>
         <source>Mount points (application namespace)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="432"/>
+        <location filename="../../../src/devices/storage/storageproperties.cpp" line="94"/>
         <source>Controller model</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="433"/>
+        <location filename="../../../src/devices/storage/storageproperties.cpp" line="95"/>
         <source>Controller serial number</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="434"/>
+        <location filename="../../../src/devices/storage/storageproperties.cpp" line="96"/>
         <source>Controller firmware revision</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="438"/>
+        <location filename="../../../src/devices/storage/storageproperties.cpp" line="102"/>
         <source>Controller namespace / partition</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/storageproperties.cpp" line="453"/>
+        <location filename="../../../src/devices/storage/storageproperties.cpp" line="119"/>
         <source>Storage topology changed during collection</source>
         <translation type="unfinished"></translation>
     </message>

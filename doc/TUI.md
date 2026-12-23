@@ -71,10 +71,11 @@ built-in driver status. Raw property/attribute source keys are retained.
 
 ## Source boundaries
 
-- `src/core/`: synchronous inventory entry point and shared connection projection.
-- `src/devices/`: existing toolkit-independent records, naming, classification
-  and collectors. The subset needed by enumeration is in `qldm-core`, linked
-  against QtCore, libudev and optionally libkmod. No frontend widgets belong here.
+- `src/core/` supplies shared read and parsing primitives.
+- `src/inventory/` owns synchronous discovery, naming, classification and tree projections.
+- `src/devices/` supplies common, resource, USB and EFI reads through `qldm-core`.
+- `src/reports/devices/` supplies shared pages, USB reports, EFI text and the
+  terminal inventory fallback. Full device dispatch stays in the GUI build.
 - `src/ui/` and `src/main.cpp`: existing Qt Widgets frontend and GUI monitoring.
 - `src/tui/`: native FINAL CUT tree and dialogs. No Qt Widgets linkage.
 

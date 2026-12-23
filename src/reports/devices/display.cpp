@@ -2,7 +2,6 @@
 #include "reports/valueformat.h"
 #include "devices/display/desktopproperties.h"
 #include "devices/display/monitorproperties.h"
-#include "propertytext.h"
 
 #include <QLocale>
 #include <cerrno>

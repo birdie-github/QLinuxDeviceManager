@@ -57,7 +57,15 @@ global names. Examples assume the indicated input variables already exist.
 | inventory/ | Synchronous discovery, EFI metadata, device identity, classification, labels, event history and tree projections |
 | inventory/enumerator.h and inventory/hotplugstate.h | GUI worker and bounded change hints. Both frontends can call collectInventory without starting the worker. |
 | devices/ | Eligibility predicates, common snapshot and reader, family snapshots, dispatch, search and protocol helpers |
-| devices/storage/ | Storage acquisition and interpretation |
+| devices/network/ | Interface discovery, Ethernet, wireless and generic netlink queries |
+| devices/display/ | monitorproperties reads connector and EDID evidence. desktopproperties queries the session via displaybackend, displayx11 and displaywayland. displayidentity matches outputs. |
+| devices/graphics/ | GPU and accelerator readers, DRM nodes and GPU link samples |
+| devices/power/ | Raw supply fields, shared keys and measurement policies |
+| devices/storage/ | storageproperties dispatches topology, media, UDisks2 and health collection |
+| reports/devices/usb.h | Shared USB, Type-C and Thunderbolt title and document for GUI and TUI |
+| reports/devices/efitext.h | Shared raw EFI dump and read status. Only the optional efidecode.cpp interprets payloads. |
+| reports/devices/storageformat.h | Field values and durations independent of Details, tab layout and search |
+| reports/devices/bluetoothformat.h and wirelessformat.h | Controller settings, wireless units, channel interpretation and status text |
 | system/ | Machine-wide snapshots, CPU topology, memory, platform and firmware readers. Inventory uses only system/cpumetadata.h for CPU names. |
 | reports/valueformat.h | Read status, administrative hints, byte sizes and source lists |
 | reports/devices/propertyentries.h | Property groups, shared identity, inventory and common text entries |
@@ -66,6 +74,13 @@ global names. Examples assume the indicated input variables already exist.
 | reports/system/ | System page builders, formatting and standalone selection |
 | ui/ and ui/report/ | Dialogs, rendering, clipboard coordination and export |
 | tui/ | Terminal adaptation of the supported subset |
+
+Keep USB, direct resources and EFI as single reader pairs alongside audio,
+Bluetooth, camera, input and PCIe. Inventory reads USB and resources directly.
+The Bluetooth worker initializes company and service lookups before formatting
+and uses company names in bounded manufacturer records. Wireless capability
+summaries retain their protocol-specific wording in the snapshot. Preserve
+the different error mappings and address byte orders in these readers.
 
 ## 4. Acquisition reference
 
@@ -119,7 +134,7 @@ optional.read({{"control"}}, "power");
 - devices/efivalue.h · `auto efi = readEfiSnapshot(device);` requires a
   world-readable regular file even as root. Check instanceValidated and
   status separately. Bytes include the four-byte attribute prefix and stop
-  at 64 KiB. Pass truncated to `efiSnapshotText(efi.status, efi.bytes, efi.truncated)`.
+  at 64 KiB. Include reports/devices/efitext.h for `efiSnapshotText(efi.status, efi.bytes, efi.truncated)`.
 - devices/inputproperties.h · `parseInputBitmask(raw, words, 32)` decodes
   kernel words. Only after success call `inputBitSet(words, bit, 32)` with
   the same width. The default is `inputWordBits`, the native unsigned long width.
@@ -375,7 +390,7 @@ Required missing fields and visible failures retain their paths.
 | system/internal.h · SystemInternal | `unsignedDecimal(text, u)` accepts 1–20 ASCII digits and checks conversion overflow. Ignore outputs on failure. |
 | reports/valueformat.h | `formatMemorySize(1536)` displays 1.5 KiB in the C locale. Binary units, localized rounding and one decimal for GiB. Retain raw bytes for arithmetic. |
 | reports/devices/pcielinktext.h | `pcieLinkText(16.0, 8)` shows PCIe Gen 4 and lane count. Only unknown positive finite rates display GT/s. `pcieGenerationLabel(16.0)` identifies Gen 4. Unknown rates have no generation label. Signalling rate is not throughput. |
-| devices/power/powersupplyproperties.h | `formatUsbPowerType(raw)` and `formatChargeBehaviour(raw)` interpret selections. |
+| reports/devices/powerformat.h | `formatUsbPowerType(raw)` and `formatChargeBehaviour(raw)` interpret selections. |
 | reports/devices/power.cpp · local | PowerBuilder::addVoltage combines typed values. addCapacityRows computes retention from matching positive raw readings. |
 | reports/devices/accel.cpp and network.cpp · local | Preserve MHz and Mbps respectively, e.g. `tr("%1 MHz").arg(locale.toString(current->value))`. A zero clock can mean idle. No general frequency converter exists here. |
 

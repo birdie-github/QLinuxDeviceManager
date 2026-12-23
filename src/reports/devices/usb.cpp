@@ -1,6 +1,6 @@
 #include "core/sysfsselection.h"
 #include "reports/valueformat.h"
-#include "commonpages.h"
+#include "usb.h"
 #include "reports/tokenlabels.h"
 #include <QCoreApplication>
 #include <QLocale>

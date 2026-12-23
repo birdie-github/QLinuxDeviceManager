@@ -1,7 +1,6 @@
 #include "builders.h"
 #include "reports/valueformat.h"
 #include "devices/graphics/gpuproperties.h"
-#include "propertytext.h"
 
 #include <QJsonArray>
 #include <QJsonObject>

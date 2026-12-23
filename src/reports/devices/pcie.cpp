@@ -7,7 +7,6 @@
 #include "builders.h"
 #include "devices/graphics/gpulinksample.h"
 #include "pcielinktext.h"
-#include "propertytext.h"
 #include <QLocale>
 #include <QStandardPaths>
 #include <cerrno>

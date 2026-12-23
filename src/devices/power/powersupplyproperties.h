@@ -1,10 +1,8 @@
 #pragma once
 
 #include "inventory/device.h"
-#include "core/sysfsselection.h"
 #include <QHash>
 #include <QString>
-#include <QStringList>
 
 // Owned raw sysfs snapshot for a Linux power_supply class device (batteries,
 // AC mains adapters, USB/USB-C PD supplies, wireless chargers, UPS units).
@@ -22,9 +20,3 @@ BatteryProperties collectPowerSupplyProperties(int fd, const Device &device,
 // True when the power_supply represents a battery (live snapshot preferred,
 // falling back to inventory evidence when the live type could not be read).
 bool isPowerSupplyBattery(const BatteryProperties &data, const Device &device);
-
-// Pure parsing and formatting helpers for Linux power_supply sysfs values.
-SysfsSelection parsePowerSupplySelection(const QString &raw);
-QString formatPowerSupplyType(const QString &raw);
-QString formatUsbPowerType(const QString &raw);
-QString formatChargeBehaviour(const QString &raw);

@@ -2,7 +2,7 @@
 #include "storagepresentation.h"
 #include "core/sysfsselection.h"
 #include "pcielinktext.h"
-#include "propertytext.h"
+#include "storageformat.h"
 #include "core/naturalsort.h"
 #include <QCoreApplication>
 #include <QFileInfo>
@@ -16,6 +16,7 @@
 #include <limits>
 #include <initializer_list>
 #include <optional>
+#include <utility>
 
 namespace {
 QString tr(const char *text) { return QCoreApplication::translate("Storage", text); }

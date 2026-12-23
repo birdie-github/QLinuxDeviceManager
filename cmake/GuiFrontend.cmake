@@ -33,6 +33,7 @@ if(DISPLAY_INFO)
 endif()
 # The dispatch fixture exercises the same collectors and tab builders as the GUI.
 set(DEVICE_PROPERTY_SOURCES
+    src/reports/devices/propertytext.cpp src/reports/devices/propertytext.h
     src/devices/deviceproperties.h src/devices/deviceproperties.cpp
     src/devices/power/powersupplyproperties.h src/devices/power/powersupplyproperties.cpp
     src/devices/pcieproperties.h src/devices/pcieproperties.cpp
@@ -51,9 +52,11 @@ set(DEVICE_PROPERTY_SOURCES
     ${STORAGE_SOURCES}
     src/devices/devicesearch.h src/devices/devicesearch.cpp
     src/reports/devices/power.cpp
+    src/reports/devices/powerformat.cpp src/reports/devices/powerformat.h
     src/reports/devices/accel.cpp
     src/reports/devices/audio.cpp
     src/reports/devices/bluetooth.cpp
+    src/reports/devices/bluetoothformat.cpp src/reports/devices/bluetoothformat.h
     src/reports/devices/builders.cpp
     src/reports/devices/builders.h
     src/reports/devices/camera.cpp

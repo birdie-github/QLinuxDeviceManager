@@ -1,3 +1,4 @@
+#include "powerformat.h"
 #include "builders.h"
 #include "reports/valueformat.h"
 #include "reports/measurementfield.h"

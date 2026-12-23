@@ -762,7 +762,10 @@ Both frontends and linked fixtures inherit the project include root `src/`
 from `qldm-core`. Give independent fixtures that root privately. Follow the
 [include convention](architecture.md#files-includes-and-examples) and keep
 generated headers private to the GUI. The root CMake file owns storage and
-network protocol lists used by fixtures even in TUI-only builds.
+network source lists used by fixtures even in TUI-only builds. These include
+storageformat and wirelessformat. The storage fixture needs no Details builder.
+The power fixture links powerformat with the power reader and builder.
+Shared USB reports and EFI hex text belong to qldm-core in both configurations.
 `cmake/GuiFrontend.cmake` owns the device property, model and report export
 lists shared with GUI fixtures. Each target supplies its own feature flags
 and libraries.

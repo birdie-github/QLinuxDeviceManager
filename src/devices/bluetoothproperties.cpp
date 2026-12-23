@@ -1,11 +1,8 @@
-#include "core/measurement.h"
-#include "reports/valueformat.h"
-#include <iterator>
 #include "bluetoothproperties.h"
 #include "devicematch.h"
+#include "core/fileread.h"
 #include "core/propertyreadhelpers.h"
 #include "core/naturalsort.h"
-#include "reports/devices/propertytext.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
@@ -67,46 +64,6 @@ QString address(const QByteArray &bytes)
     for (auto it = bytes.crbegin(); it != bytes.crend(); ++it)
         parts.append(QStringLiteral("%1").arg(static_cast<unsigned char>(*it), 2, 16, QLatin1Char('0')));
     return parts.join(':').toUpper();
-}
-QString company(quint16 id)
-{
-    // Optional system BlueZ library supplies its maintained SIG company database.
-    static QLibrary library(QStringLiteral("bluetooth"), 3);
-    using Lookup = const char *(*)(int);
-    static const auto lookup = reinterpret_cast<Lookup>(library.resolve("bt_compidtostr"));
-    const QString name = lookup ? QString::fromUtf8(lookup(id)) : QString();
-    const QString code = QStringLiteral("0x%1").arg(id, 4, 16, QLatin1Char('0'));
-    return name.isEmpty() ? tr("Company ID %1").arg(code) : name + " (" + code + ')';
-}
-QString serviceName(const QString &uuid)
-{
-    static const QHash<QString, QString> names = [] {
-        QStringList paths {QCoreApplication::applicationDirPath() + "/bluetooth-services.ids",
-            QCoreApplication::applicationDirPath() + "/../share/QLinuxDeviceManager/bluetooth-services.ids"};
-        for (const QString &directory : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation))
-            paths.append(directory + "/QLinuxDeviceManager/bluetooth-services.ids");
-#ifdef QLDM_INSTALLED_BLUETOOTH_SERVICES
-        paths.append(QStringLiteral(QLDM_INSTALLED_BLUETOOTH_SERVICES));
-#endif
-        for (const QString &path : paths) {
-            QByteArray bytes;
-            if (!PropertyRead::readRegistryFile(path, 65536, bytes)) continue;
-            QHash<QString, QString> entries;
-            const QRegularExpression entry(QStringLiteral("^([0-9a-fA-F]{4})\\t([^\\t]{1,256})$"));
-            bool valid = true;
-            for (const QString &line : QString::fromUtf8(bytes).split('\n')) {
-                if (line.trimmed().isEmpty() || line.trimmed().startsWith('#')) continue;
-                const auto match = entry.match(line.trimmed());
-                if (!match.hasMatch() || entries.contains(match.captured(1).toLower())) { valid = false; break; }
-                entries.insert(match.captured(1).toLower(), match.captured(2));
-            }
-            if (valid && !entries.isEmpty()) return entries;
-        }
-        return QHash<QString, QString>{};
-    }();
-    const QString normalized = uuid.toLower();
-    return normalized.size() == 36 && normalized.startsWith("0000")
-        && normalized.mid(8) == "-0000-1000-8000-00805f9b34fb" ? names.value(normalized.mid(4, 4)) : QString();
 }
 Attribute scalar(const QVariantMap &properties, const QString &key)
 {
@@ -252,9 +209,45 @@ void bluezInfo(BluetoothProperties &result)
 #endif
 }
 
+QString bluetoothCompanyName(quint16 id)
+{
+    // Optional system BlueZ library supplies its maintained SIG company database.
+    static QLibrary library(QStringLiteral("bluetooth"), 3);
+    using Lookup = const char *(*)(int);
+    static const auto lookup = reinterpret_cast<Lookup>(library.resolve("bt_compidtostr"));
+    const QString name = lookup ? QString::fromUtf8(lookup(id)) : QString();
+    const QString code = QStringLiteral("0x%1").arg(id, 4, 16, QLatin1Char('0'));
+    return name.isEmpty() ? tr("Company ID %1").arg(code) : name + " (" + code + ')';
+}
 QString bluetoothServiceName(const QString &uuid)
 {
-    return serviceName(uuid);
+    static const QHash<QString, QString> names = [] {
+        QStringList paths {QCoreApplication::applicationDirPath() + "/bluetooth-services.ids",
+            QCoreApplication::applicationDirPath() + "/../share/QLinuxDeviceManager/bluetooth-services.ids"};
+        for (const QString &directory : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation))
+            paths.append(directory + "/QLinuxDeviceManager/bluetooth-services.ids");
+#ifdef QLDM_INSTALLED_BLUETOOTH_SERVICES
+        paths.append(QStringLiteral(QLDM_INSTALLED_BLUETOOTH_SERVICES));
+#endif
+        for (const QString &path : paths) {
+            QByteArray bytes;
+            if (!PropertyRead::readRegistryFile(path, 65536, bytes)) continue;
+            QHash<QString, QString> entries;
+            const QRegularExpression entry(QStringLiteral("^([0-9a-fA-F]{4})\\t([^\\t]{1,256})$"));
+            bool valid = true;
+            for (const QString &line : QString::fromUtf8(bytes).split('\n')) {
+                if (line.trimmed().isEmpty() || line.trimmed().startsWith('#')) continue;
+                const auto match = entry.match(line.trimmed());
+                if (!match.hasMatch() || entries.contains(match.captured(1).toLower())) { valid = false; break; }
+                entries.insert(match.captured(1).toLower(), match.captured(2));
+            }
+            if (valid && !entries.isEmpty()) return entries;
+        }
+        return QHash<QString, QString>{};
+    }();
+    const QString normalized = uuid.toLower();
+    return normalized.size() == 36 && normalized.startsWith("0000")
+        && normalized.mid(8) == "-0000-1000-8000-00805f9b34fb" ? names.value(normalized.mid(4, 4)) : QString();
 }
 
 bool bluetoothControllerName(const QString &name)
@@ -309,7 +302,7 @@ BluetoothDeviceProperties bluetoothKnownDevice(const QString &path, const QVaria
     int retained = 0;
     for (auto it = data.cbegin(); it != data.cend() && retained < 16; ++it, ++retained) {
         const QByteArray bytes = qdbus_cast<QByteArray>(it.value().variant());
-        rows.append(company(it.key()) + ": " + QString::fromLatin1(bytes.left(256).toHex(' '))
+        rows.append(bluetoothCompanyName(it.key()) + ": " + QString::fromLatin1(bytes.left(256).toHex(' '))
             + (bytes.size() > 256 ? " …" : ""));
     }
     if (data.size() > 16) rows.append(tr("Additional manufacturer entries omitted"));
@@ -334,8 +327,8 @@ BluetoothProperties collectBluetoothProperties(const Device &device)
     const QString classPath = "/sys/class/bluetooth/" + device.sysname;
     if (QFileInfo(classPath).canonicalFilePath() != device.path) { result.invalidate(failure(ENODEV)); return result; }
     // Warm optional naming data in the worker, keeping file/library I/O out of UI formatters.
-    serviceName(QString());
-    company(0xffff);
+    bluetoothServiceName(QString());
+    bluetoothCompanyName(0xffff);
     put(result, "Interface", available(device.sysname), classPath);
     put(result, "KernelAddress", readText(device.path + "/address"), device.path + "/address");
     QString ancestor = device.path;
@@ -388,80 +381,4 @@ BluetoothProperties collectBluetoothProperties(const Device &device)
         return order == 0 ? a.path < b.path : order < 0;
     });
     return result;
-}
-
-QString bluetoothSettingName(int bit)
-{
-    static const char *const names[] = {
-        QT_TRANSLATE_NOOP("Bluetooth", "Powered"), QT_TRANSLATE_NOOP("Bluetooth", "Connectable"),
-        QT_TRANSLATE_NOOP("Bluetooth", "Fast connectable"), QT_TRANSLATE_NOOP("Bluetooth", "Discoverable"),
-        QT_TRANSLATE_NOOP("Bluetooth", "Bondable"), QT_TRANSLATE_NOOP("Bluetooth", "Legacy link security"),
-        QT_TRANSLATE_NOOP("Bluetooth", "Secure Simple Pairing"), QT_TRANSLATE_NOOP("Bluetooth", "Bluetooth Classic (BR/EDR)"),
-        QT_TRANSLATE_NOOP("Bluetooth", "High Speed"), QT_TRANSLATE_NOOP("Bluetooth", "Bluetooth Low Energy (LE)"),
-        QT_TRANSLATE_NOOP("Bluetooth", "Advertising"), QT_TRANSLATE_NOOP("Bluetooth", "Secure Connections"),
-        QT_TRANSLATE_NOOP("Bluetooth", "Debug keys"), QT_TRANSLATE_NOOP("Bluetooth", "Privacy"),
-        QT_TRANSLATE_NOOP("Bluetooth", "Controller configuration"), QT_TRANSLATE_NOOP("Bluetooth", "Static address"),
-        QT_TRANSLATE_NOOP("Bluetooth", "PHY configuration"), QT_TRANSLATE_NOOP("Bluetooth", "Wideband speech"),
-        QT_TRANSLATE_NOOP("Bluetooth", "Connected isochronous stream — central"),
-        QT_TRANSLATE_NOOP("Bluetooth", "Connected isochronous stream — peripheral"),
-        QT_TRANSLATE_NOOP("Bluetooth", "Isochronous broadcaster"), QT_TRANSLATE_NOOP("Bluetooth", "Synchronized receiver"),
-        QT_TRANSLATE_NOOP("Bluetooth", "Link-layer privacy"), QT_TRANSLATE_NOOP("Bluetooth", "PAST sender"),
-        QT_TRANSLATE_NOOP("Bluetooth", "PAST receiver"), QT_TRANSLATE_NOOP("Bluetooth", "Shorter connection interval")};
-    return bit >= 0 && static_cast<size_t>(bit) < std::size(names) ? tr(names[bit]) : QString::number(bit);
-}
-QString bluetoothPropertyText(const QString &key, const Attribute &value)
-{
-    if (value.state != ReadState::Available) return propertyReadValue(value);
-    const QString &text = value.value;
-    if (key == "UUIDs") {
-        QStringList output;
-        for (const QString &uuid : text.split('\n', Qt::SkipEmptyParts)) {
-            const QString name = bluetoothServiceName(uuid);
-            output.append(name.isEmpty() ? uuid : name + " — " + uuid);
-        }
-        return output.isEmpty() ? tr("None reported") : output.join('\n');
-    }
-    if (key == "Version" || key == "ManagementVersion") {
-        const auto code = Measurement::decimal<uint>(value);
-        static const char *const versions[] = {"1.0b", "1.1", "1.2", "2.0 + EDR", "2.1 + EDR", "3.0 + HS",
-            "4.0", "4.1", "4.2", "5.0", "5.1", "5.2", "5.3", "5.4", "6.0", "6.1", "6.2"};
-        return code && *code < std::size(versions) ? QString::fromLatin1(versions[*code]) : tr("Unknown Core version code %1").arg(text);
-    }
-    if (key == "Manufacturer" || key == "ManagementManufacturer") {
-        const auto id = Measurement::decimal<uint>(value, 0, 0xffff);
-        return id ? company(static_cast<quint16>(*id)) : text;
-    }
-    if (key == "RSSI" || key == "TxPower") return tr("%1 dBm").arg(text);
-    if (key == "AddressType") return text == "public" ? tr("Public") : text == "random" ? tr("Random") : text;
-    if (key == "Class" || key == "ManagementClass") {
-        const auto code = Measurement::decimal<uint>(value);
-        if (!code) return text;
-        const QString hex = QStringLiteral("0x%1").arg(*code, 6, 16, QLatin1Char('0'));
-        QString kind;
-        switch ((*code >> 8) & 31) {
-        case 1: kind = tr("Computer"); break; case 2: kind = tr("Phone"); break;
-        case 3: kind = tr("Network access point"); break; case 4: kind = tr("Audio/video"); break;
-        case 5: kind = tr("Peripheral"); break; case 6: kind = tr("Imaging"); break;
-        case 7: kind = tr("Wearable"); break; case 8: kind = tr("Toy"); break;
-        case 9: kind = tr("Health"); break; default: return hex;
-        }
-        return kind + " (" + hex + ')';
-    }
-    if (key == "Appearance") {
-        const auto code = Measurement::decimal<uint>(value, 0, 0xffff);
-        return code ? QStringLiteral("0x%1").arg(*code, 4, 16, QLatin1Char('0')) : text;
-    }
-    if (key == "Roles") {
-        QStringList roles;
-        for (const QString &role : text.split('\n', Qt::SkipEmptyParts))
-            roles.append(role == "central-peripheral" ? tr("Central and peripheral concurrently")
-                : role == "central" ? tr("Central") : role == "peripheral" ? tr("Peripheral") : role);
-        return roles.isEmpty() ? tr("None reported") : roles.join('\n');
-    }
-    if (key == "Powered" || key == "Discoverable" || key == "Pairable" || key == "Discovering"
-        || key == "Connected" || key == "Paired" || key == "Bonded" || key == "Trusted" || key == "Blocked"
-        || key == "WakeAllowed" || key == "ServicesResolved" || key == "SoftBlocked" || key == "HardBlocked"
-        || key.startsWith("supported/") || key.startsWith("enabled/"))
-        return text == "1" ? tr("Yes") : text == "0" ? tr("No") : propertyReadValue(failure(EPROTO));
-    return text.isEmpty() ? tr("None reported") : text;
 }

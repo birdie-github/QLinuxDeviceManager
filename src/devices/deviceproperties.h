@@ -19,7 +19,7 @@
 #include <QByteArray>
 #include <QThread>
 
-// Owned raw results. Display labels, translations and hex formatting belong to UI.
+// Owned raw results. Report builders own display labels and hex formatting.
 struct DeviceProperties : CommonProperties {
     DeviceResources resources;
     StorageProperties storage;

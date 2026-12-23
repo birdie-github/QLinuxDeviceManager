@@ -84,8 +84,10 @@ add_library(qldm-core STATIC
     src/inventory/modulenames.h src/inventory/modulenames.cpp
     src/inventory/devicepresentation.h src/inventory/devicepresentation.cpp
     src/devices/deviceresources.h src/devices/deviceresources.cpp
-    src/devices/usbproperties.h src/devices/usbproperties.cpp src/reports/devices/usb.cpp
+    src/devices/usbproperties.h src/devices/usbproperties.cpp
+    src/reports/devices/usb.cpp src/reports/devices/usb.h
     src/devices/efivalue.h src/devices/efivalue.cpp
+    src/reports/devices/efitext.cpp src/reports/devices/efitext.h
     src/reports/document.cpp
     src/reports/document.h
     src/reports/tokenlabels.h
@@ -121,10 +123,11 @@ set(STORAGE_SOURCES
     src/devices/storage/health.cpp
     src/devices/searchdocument.h
     src/reports/devices/storagepresentation.cpp src/reports/devices/storagepresentation.h
-    src/reports/devices/propertytext.cpp src/reports/devices/propertytext.h)
+    src/reports/devices/storageformat.cpp src/reports/devices/storageformat.h)
 set(NETWORK_PROTOCOL_SOURCES
     src/devices/network/ethernetproperties.cpp src/devices/network/ethernetproperties.h
     src/devices/network/wirelessproperties.cpp src/devices/network/wirelessproperties.h
+    src/reports/devices/wirelessformat.cpp src/reports/devices/wirelessformat.h
     src/devices/network/genericnetlink.h)
 
 if(GUI)
@@ -203,6 +206,7 @@ if(BUILD_TESTING)
     add_test(NAME audio-properties COMMAND audio-properties-test)
     add_executable(power-supply-properties-test tests/power-supply-properties.cpp
         src/devices/power/powersupplyproperties.cpp src/devices/power/powersupplyproperties.h
+        src/reports/devices/powerformat.cpp src/reports/devices/powerformat.h
         src/reports/devices/power.cpp)
     target_link_libraries(power-supply-properties-test PRIVATE qldm-core)
     add_test(NAME power-supply-properties COMMAND power-supply-properties-test)

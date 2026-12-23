@@ -1,3 +1,4 @@
+#include "reports/devices/wirelessformat.h"
 #include <QLocale>
 #include "devices/network/ethernetproperties.h"
 #include "devices/network/wirelessproperties.h"

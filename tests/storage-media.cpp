@@ -1,5 +1,5 @@
 #include "devices/storage/internal.h"
-#include "reports/devices/propertytext.h"
+#include "reports/devices/storageformat.h"
 #include <cerrno>
 #include "reports/devices/storagepresentation.h"
 #include "devices/storage/storageproperties.h"
