@@ -18,7 +18,7 @@ and verified examples in the [API guide](collector-and-receiver-api.md).
 | [003 — Shared primitives](#task-003) | 002 | Complete | [Primitive and consumer checks](#003--shared-primitives) · 863c00e, 3c111f2 |
 | [004 — Inventory and identity](#task-004) | 003 | Complete | [Inventory checks](#004--inventory-and-identity) · 6a393b2, fc4f5e0 |
 | [005 — System information and reports](#task-005) | 004 | Complete | [System report checks](#005--system-information-and-reports) · 54875e7, d739b58 |
-| [006 — Device families](#task-006) | 005 | Pending | |
+| [006 — Device families](#task-006) | 005 | Complete | [Family checks](#006--device-families) · 472eeae, d7aae6f |
 | [007 — Search, export and frontends](#task-007) | 006 | Pending | |
 | [008 — Independent final audit](#task-008) | 007 | Pending | |
 
@@ -447,3 +447,40 @@ All, then redacted HTML and TXT with firmware and certificates if available.
 For 006 the USB report declaration still lives in reports/devices/commonpages.h.
 Move it with usbformat and review both frontend callers. Keep commontabs.cpp
 for full property assembly and commonpages.cpp for shared pages.
+
+### 006 — Device families
+
+[472eeae](https://github.com/birdie-github/QLinuxDeviceManager/commit/472eeaea2c0f7b295b2241b964413145df9e1247)
+moves 35 files. Network, display, graphics, power and storage have family
+directories. Desktop session queries are distinct from monitor evidence.
+Audio, Bluetooth, camera, input, PCIe, USB, resources and EFI each retain
+one reader pair. The move preserves all include destinations, non-include
+C++ lines and CMake membership after mapping paths.
+
+[d7aae6f](https://github.com/birdie-github/QLinuxDeviceManager/commit/d7aae6f16ac33420dba36b3cb154fc5df7f8cfea)
+gives USB a shared report interface and splits EFI, storage, power, wireless
+and Bluetooth text from readers or Details. Keep the worker-loaded Bluetooth
+registries and protocol-specific wireless summaries. Address byte order,
+validation and errno policies differ. Power selection still uses SysfsSelection.
+Only devicesearch includes reports under devices/.
+
+Checked 620 tracked includes plus three generated references, source links,
+renames, whitespace and all 25 test registrations. Compared implementation
+lines and catalog messages with f5d4019. Updated translation locations only,
+omitting obsolete references without a matching source. Core adds efitext,
+network adds wirelessformat, the power fixture adds powerformat and storage
+substitutes storageformat for propertytext. GUI and device-search retain
+propertytext and include all four family formatters. Optional dependencies,
+automoc, resources and CI settings are unchanged.
+
+Static checks only. Reconfigure GUI and TUI-only builds with testing enabled.
+Run CTest, prioritizing device-search, storage-media, network-properties,
+power-supply-properties, display, GPU and PCIe fixtures. Check composite USB
+tab order and failed reads, storage aliases and preferred health drive,
+integrated GPU rendering and discrete link sampling, EFI hex with and without
+Value decoding, and copied power and wireless units. Check optional BlueZ
+and UDisks2 independently. Header changes may expose indirect dependencies.
+
+For 007 move appendStorageSearch out of reports/devices/storagepresentation.cpp
+and remove its header's searchdocument dependency. Reuse storageformat.h,
+preserving original links, labels and sources without building tabs.
