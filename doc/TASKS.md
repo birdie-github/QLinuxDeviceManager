@@ -15,7 +15,7 @@ maintainer can use detailed export after 006 independently of the server.
 
 | Task | Requires | Status | Handoff |
 | --- | --- | --- | --- |
-| [001 — Browser prototype and design](#task-001) | — | Pending | |
+| [001 — Browser prototype and design](#task-001) | — | Complete | [001](#001-browser-prototype) |
 | [002 — Frontend-independent build](#task-002) | 001 | Pending | |
 | [003 — Collection sessions](#task-003) | 002 | Pending | |
 | [004 — Publication and privacy](#task-004) | 003 | Pending | |
@@ -271,3 +271,19 @@ browser are finished, pending your build and runtime verification.”
 Append concise numbered notes here. Record implementation commits, decisions,
 limitations, checks actually performed and maintainer tests. Keep permanent
 contracts in the linked guides.
+
+### 001 Browser prototype
+
+- [9ae8b65](https://github.com/birdie-github/QLinuxDeviceManager/commit/9ae8b6570caa48261d261111f0b7ea86505a8a48) adds the [offline sample](hardware-report.html).
+  [8896808](https://github.com/birdie-github/QLinuxDeviceManager/commit/8896808257f8b37232d6dfd850c54fc18d646370) records the [coverage matrix, asset plan and 002 dependencies](html-design.md).
+- Keep all records visible for Find and print. Compact tree rows lack identity
+  and compact sections omit nested records. Preserve both existing paths.
+  For 002 audit GUI-owned acquisition sources, optional backends, Qt resources
+  and helper entry points before linking the non-Widgets fixture.
+- Checked references, unique IDs, whitespace and script-free markup. Reviewed
+  local Qt WebEngine desktop and 380 px forced dark layouts, Tab/Enter skip,
+  engine Find, fragment history and PDF text. No production changes or build.
+  The sample does not measure large inventories or exercise real redaction.
+- Review locally in Firefox with scripts disabled, especially narrow tables,
+  200% zoom, native dark mode, keyboard navigation and print pagination.
+  Carry feedback into 005 and replace the sample with a generated fixture.
