@@ -1,5 +1,5 @@
 #include "systemreport.h"
-#include "commonproperties.h"
+#include "reports/valueformat.h"
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QLocale>

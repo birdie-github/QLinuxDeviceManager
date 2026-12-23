@@ -1,5 +1,6 @@
 #pragma once
-#include "device.h"
+#include "core/attribute.h"
+#include <QHash>
 #include <QCoreApplication>
 
 QHash<int, QString> parseCpuModels(const QString &cpuinfo);

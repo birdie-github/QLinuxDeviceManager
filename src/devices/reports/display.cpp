@@ -1,4 +1,5 @@
 #include "builders.h"
+#include "reports/valueformat.h"
 #include "devices/displayproperties.h"
 #include "devices/monitorproperties.h"
 #include "devices/propertytext.h"

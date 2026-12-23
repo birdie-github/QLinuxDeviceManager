@@ -1,4 +1,5 @@
 #include "devices/reports/builders.h"
+#include "reports/valueformat.h"
 #include "devices/powersupplyproperties.h"
 #include "devices/powerfields.h"
 #include "core/propertyreadhelpers.h"

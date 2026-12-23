@@ -1,4 +1,5 @@
 #include "core/sysfsselection.h"
+#include "reports/valueformat.h"
 #include "devices/reports/shared.h"
 #include "devices/reports/tokenlabels.h"
 #include <QCoreApplication>

@@ -1,5 +1,5 @@
 #include "devices/accelproperties.h"
-#include "core/commonproperties.h"
+#include "reports/valueformat.h"
 #include "devices/device.h"
 #include "devices/devicepresentation.h"
 

@@ -1,4 +1,5 @@
 #include "core/measurement.h"
+#include "reports/valueformat.h"
 #include "devicematch.h"
 #include "propertytext.h"
 #include "efivalue.h"

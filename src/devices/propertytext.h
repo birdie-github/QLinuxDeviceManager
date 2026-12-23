@@ -1,6 +1,6 @@
 #pragma once
 #include "deviceproperties.h"
-#include "core/commonproperties.h"
+#include "reports/devices/propertyentries.h"
 
 // Empty suffix means this entry contains an available value.
 QString detailsPropertyStatus(const PropertyEntry &entry);

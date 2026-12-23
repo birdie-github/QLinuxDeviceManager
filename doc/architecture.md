@@ -38,7 +38,12 @@ the complete types include them. A family may inspect Device without depending
 on the discovery worker. This is a dependency on the record, never a request
 to enumerate again.
 
-Keep common captured maps separate from translated PropertyEntry values.
+Use `core/attribute.h` for the read state, raw value and errno. Readers that
+only need these facts can omit Device. Keep captured maps in
+`devices/commonproperties.h` and translated PropertyEntry values in
+`reports/devices/propertyentries.h`. Use `reports/valueformat.h` for read
+status, byte counts and source text without pulling in device records.
+
 Builders and search can share a pure storage field formatter. Only the search
 adapter knows SearchDocument. Likewise a standalone system page can declare
 fields eligible for publication, but only the export projection applies the

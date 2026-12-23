@@ -1,4 +1,5 @@
 #include "core/measurement.h"
+#include "reports/valueformat.h"
 #include <iterator>
 #include "bluetoothproperties.h"
 #include "devicematch.h"

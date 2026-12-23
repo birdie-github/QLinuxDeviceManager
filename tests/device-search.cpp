@@ -1,4 +1,6 @@
 #include "devices/devicesearch.h"
+#include "devices/commonproperties.h"
+#include "reports/devices/propertyentries.h"
 #include "devices/devicematch.h"
 #include "devices/reports/builders.h"
 #include "devices/reports/pcie.h"

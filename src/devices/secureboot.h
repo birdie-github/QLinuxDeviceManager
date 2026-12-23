@@ -1,5 +1,5 @@
 #pragma once
-#include "device.h"
+#include "core/attribute.h"
 #include <QByteArray>
 #include <QVector>
 

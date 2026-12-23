@@ -1,4 +1,7 @@
 #include "propertiesdialog.h"
+#include "devices/commonproperties.h"
+#include "reports/devices/propertyentries.h"
+#include "reports/valueformat.h"
 #include "devices/reports/inventory.h"
 #include "report.h"
 #include "devices/deviceresources.h"

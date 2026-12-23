@@ -1,6 +1,6 @@
 #pragma once
 
-#include "device.h"
+#include "core/attribute.h"
 #include <QStringList>
 
 // Owned read-only ethtool snapshot for one Ethernet-style, non-wireless interface.

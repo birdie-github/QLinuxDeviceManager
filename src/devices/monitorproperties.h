@@ -1,6 +1,7 @@
 #pragma once
 
-#include "device.h"
+#include "core/attribute.h"
+#include <QHash>
 #include <QStringList>
 #include <QVector>
 #include <optional>

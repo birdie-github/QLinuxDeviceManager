@@ -1,4 +1,5 @@
 #include "core/measurement.h"
+#include "reports/valueformat.h"
 #include "wirelessproperties.h"
 #include "core/propertyreadhelpers.h"
 #include "genericnetlink.h"

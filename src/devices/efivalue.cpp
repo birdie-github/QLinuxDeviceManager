@@ -1,7 +1,7 @@
 #include "efivalue.h"
+#include "reports/valueformat.h"
 #include "devicematch.h"
 #include "core/fileread.h"
-#include "core/commonproperties.h"
 #include <QCoreApplication>
 #include <QThread>
 #include <QStringList>

@@ -1,5 +1,5 @@
 #include "builders.h"
-#include "core/commonproperties.h"
+#include "reports/valueformat.h"
 #include "devices/gpuproperties.h"
 #include "devices/propertytext.h"
 

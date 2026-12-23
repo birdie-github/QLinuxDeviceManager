@@ -1,4 +1,5 @@
 #include "builders.h"
+#include "reports/valueformat.h"
 #include "measurementfield.h"
 #include "devices/powerfields.h"
 #include "tokenlabels.h"

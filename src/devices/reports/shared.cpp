@@ -1,4 +1,5 @@
 #include "shared.h"
+#include "reports/valueformat.h"
 #include "devices/resourceformat.h"
 #include <QCoreApplication>
 

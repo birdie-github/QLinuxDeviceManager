@@ -1,4 +1,5 @@
 #include "core/measurement.h"
+#include "reports/valueformat.h"
 #include "builders.h"
 #include "devices/propertytext.h"
 

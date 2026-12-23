@@ -1,4 +1,5 @@
 #include "builders.h"
+#include "reports/valueformat.h"
 #include "devices/cameraproperties.h"
 #include "devices/propertytext.h"
 

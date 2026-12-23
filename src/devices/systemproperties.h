@@ -1,8 +1,9 @@
 #pragma once
 #include "cputopology.h"
-#include "device.h"
+#include "core/attribute.h"
 #include "secureboot.h"
 #include "smbios.h"
+#include <QHash>
 #include <QSet>
 #include <QStringList>
 #include <QThread>

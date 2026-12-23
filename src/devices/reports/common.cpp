@@ -1,4 +1,5 @@
 #include "builders.h"
+#include "reports/valueformat.h"
 #include "devices/devicematch.h"
 #include "shared.h"
 #include "devices/propertytext.h"

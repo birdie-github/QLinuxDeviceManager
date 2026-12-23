@@ -1,4 +1,5 @@
 #include "core/measurement.h"
+#include "reports/valueformat.h"
 #include <limits>
 #include "pcie.h"
 #include "devices/devicematch.h"

@@ -53,9 +53,11 @@ global names. Examples assume the indicated input variables already exist.
 
 | Location | Change here |
 | --- | --- |
-| core/ | Inventory, common snapshot, reader, property entries and system projections |
-| devices/ | Device rules, family snapshots, dispatch, search and protocol helpers |
+| core/ | Read primitives, measurements, directory scans, ordering and sysfs helpers. Inventory and system projections still await relocation. |
+| devices/ | Device rules, common snapshot and reader, family snapshots, dispatch, search and protocol helpers |
 | devices/storage/ and devices/system/ | Multi-file acquisition and interpretation |
+| reports/valueformat.h | Read status, administrative hints, byte sizes and source lists |
+| reports/devices/propertyentries.h | Property groups, shared identity, inventory and common text entries |
 | devices/reports/ and its system/ directory | Document model, tab selection and builders |
 | ui/ and ui/report/ | Dialogs, rendering, clipboard coordination and export |
 | tui/ | Terminal adaptation of the supported subset |
@@ -64,6 +66,7 @@ global names. Examples assume the indicated input variables already exist.
 
 | Header and scope | Example and contract |
 | --- | --- |
+| devices/commonproperties.h | CommonProperties owns the Device, captured values, sources and read outcome. Include the entry builder only when producing text. |
 | devices/commonpropertyreader.h | `CommonProperties s; s.device = d; collectCommonDeviceProperties(s);` uses a fresh snapshot. An optional synchronous callback receives borrowed fd and devnode before final checks. |
 | core/fileread.h · PropertyRead | `auto owner = openDirectoryAt(fd, "power");` refuses a final directory symlink, owns and closes a nonnegative descriptor, cannot be copied. Check owner.fd and capture errno immediately. Never wrap the borrowed parent as an owner. |
 | Same · PropertyRead | `QByteArray data; int error = readBoundedAt(fd, "edid", limit, data);` opens relative to a borrowed directory with O_NOFOLLOW. Zero means success. `readBounded(file.fd, limit, data)` borrows an open descriptor. Both append, count existing bytes against the limit, retry EINTR and roll back appended bytes on failure or interruption. |
@@ -285,7 +288,7 @@ Keep token comparisons independent of locale.
 
 ## 9. Failures and unavailable hardware
 
-devices/device.h defines Attribute and ReadState. PropertyRead::failure
+core/attribute.h defines Attribute and ReadState. PropertyRead::failure
 maps EACCES/EPERM to PermissionDenied, ENODEV to Removed, ENOENT/ENODATA
 to Unavailable and other errors to Error. Preserve the original errno.
 PropertyRead::systemFailure is for system files and Secure Boot. Only ENOENT
@@ -295,7 +298,7 @@ An absent device directory can instead mean removal. A missing optional
 attribute, a disconnected camera and an unsupported ioctl need distinct
 interpretations. Never infer healthy, absent or zero from a failed read.
 
-core/commonproperties.h · `propertyReadValue(attr)` distinguishes empty
+reports/valueformat.h · `propertyReadValue(attr)` distinguishes empty
 success from failure. Use `administrativeReadValue(attr)` and
 `administrativeReadHint(attr)` only for known administrative restrictions.
 devices/propertytext.h · `propertyEntries(snapshot, removed)` supplies
@@ -365,7 +368,7 @@ Required missing fields and visible failures retain their paths.
 | Header or local implementation | Example and limits |
 | --- | --- |
 | devices/system/internal.h · SystemInternal | `unsignedDecimal(text, u)` accepts 1–20 ASCII digits and checks conversion overflow. Ignore outputs on failure. |
-| core/commonproperties.h | `formatMemorySize(1536)` displays 1.5 KiB in the C locale. Binary units, localized rounding and one decimal for GiB. Retain raw bytes for arithmetic. |
+| reports/valueformat.h | `formatMemorySize(1536)` displays 1.5 KiB in the C locale. Binary units, localized rounding and one decimal for GiB. Retain raw bytes for arithmetic. |
 | devices/pcielinktext.h | `pcieLinkText(16.0, 8)` shows PCIe Gen 4 and lane count. Only unknown positive finite rates display GT/s. `pcieGenerationLabel(16.0)` identifies Gen 4. Unknown rates have no generation label. Signalling rate is not throughput. |
 | devices/powersupplyproperties.h | `formatUsbPowerType(raw)` and `formatChargeBehaviour(raw)` interpret selections. |
 | devices/reports/power.cpp · local | PowerBuilder::addVoltage combines typed values. addCapacityRows computes retention from matching positive raw readings. |
@@ -414,7 +417,7 @@ file name. When only the numeric conversion matches, use decimal directly.
 
 ## 11. Sources and tooltips
 
-core/commonproperties.h · `combineSources({a, b, a})` drops blank lines
+reports/valueformat.h · `combineSources({a, b, a})` drops blank lines
 provided as separate inputs and exact duplicates, retaining order and joining
 with newlines. Supply the actual contributing paths to field(). Field source
 and copySource have separate roles. Table rows support hint and per-cell

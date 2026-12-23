@@ -1,6 +1,7 @@
 #pragma once
-#include "commonproperties.h"
+#include "attribute.h"
 #include "fileread.h"
+#include <QHash>
 #include <initializer_list>
 #include <optional>
 #include <sys/types.h>

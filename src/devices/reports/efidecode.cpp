@@ -1,5 +1,5 @@
 #include "builders.h"
-#include "core/commonproperties.h"
+#include "reports/valueformat.h"
 #include "devices/deviceproperties.h"
 #include "devices/efivalue.h"
 #include <efivardecode.h>

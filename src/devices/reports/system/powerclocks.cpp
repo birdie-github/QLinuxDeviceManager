@@ -1,5 +1,5 @@
 #include "pages.h"
-#include "core/commonproperties.h"
+#include "reports/valueformat.h"
 
 namespace DeviceReport::System {
 Document powerClocks(const SystemProperties &snapshot)

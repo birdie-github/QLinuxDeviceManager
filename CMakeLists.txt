@@ -50,7 +50,10 @@ add_library(qldm-core STATIC
     ${UEFI_SPELLING_RESOURCES}
     src/core/inventory.h src/core/inventory.cpp src/core/connectionparents.cpp
     src/core/typeprojection.h src/core/typeprojection.cpp
-    src/core/commonproperties.h src/reports/devices/propertyentries.cpp
+    src/core/attribute.h
+    src/devices/commonproperties.h
+    src/reports/devices/propertyentries.h src/reports/devices/propertyentries.cpp
+    src/reports/valueformat.h src/reports/valueformat.cpp
     src/devices/commonpropertyreader.h src/devices/commonpropertyreader.cpp
     src/core/fileread.h src/core/fileread.cpp
     src/core/propertyreadhelpers.h src/core/propertyreadhelpers.cpp

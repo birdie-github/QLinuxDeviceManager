@@ -1,6 +1,7 @@
 #pragma once
 
-#include "devices/device.h"
+#include "attribute.h"
+#include <QHash>
 #include <limits>
 #include <optional>
 #include <type_traits>

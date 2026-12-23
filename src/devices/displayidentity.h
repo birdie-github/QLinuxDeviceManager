@@ -1,5 +1,6 @@
 #pragma once
-#include "device.h"
+#include "core/attribute.h"
+#include <QVector>
 #include <QByteArray>
 
 namespace DisplayIdentity {

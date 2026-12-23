@@ -1,4 +1,5 @@
 #include "propertiesdialog.h"
+#include "reports/valueformat.h"
 #include "documentpage.h"
 #include "pciecontroller.h"
 #include "devices/propertytext.h"

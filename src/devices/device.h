@@ -1,4 +1,5 @@
 #pragma once
+#include "core/attribute.h"
 #include "deviceevents.h"
 
 #include <QHash>
@@ -10,13 +11,6 @@
 
 struct DeviceResources;
 struct UsbProperties;
-
-enum class ReadState { Available, Unavailable, PermissionDenied, Removed, Error, Unsupported, NotApplicable };
-struct Attribute {
-    ReadState state = ReadState::Unavailable;
-    QString value;
-    int error = 0;
-};
 
 struct Device {
     QString path;             // Canonical current-instance lookup key, not a hardware ID.

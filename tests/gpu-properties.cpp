@@ -1,5 +1,5 @@
 #include "devices/gpuproperties.h"
-#include "core/commonproperties.h"
+#include "reports/valueformat.h"
 
 #include <QCoreApplication>
 #include <cstdio>

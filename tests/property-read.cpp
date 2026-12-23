@@ -1,4 +1,6 @@
 #include "core/propertyreadhelpers.h"
+#include "devices/commonproperties.h"
+#include "reports/valueformat.h"
 #include "core/naturalsort.h"
 #include "core/sysfsselection.h"
 #include "devices/systemproperties.h"

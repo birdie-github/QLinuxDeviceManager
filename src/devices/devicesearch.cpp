@@ -1,4 +1,5 @@
 #include "devicesearch.h"
+#include "reports/valueformat.h"
 #include "devicelabel.h"
 #include "propertytext.h"
 #include "resourceformat.h"
