@@ -1,6 +1,6 @@
 #pragma once
 
-#include "devices/systemproperties.h"
+#include "system/systemproperties.h"
 #include "treeexport.h"
 #include <QByteArray>
 #include <QDialog>

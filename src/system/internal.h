@@ -1,7 +1,7 @@
 #pragma once
 #include "core/propertyreadhelpers.h"
 
-#include "devices/systemproperties.h"
+#include "systemproperties.h"
 #include <QByteArray>
 #include <QString>
 

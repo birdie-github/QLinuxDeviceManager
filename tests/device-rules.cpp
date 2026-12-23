@@ -1,6 +1,6 @@
 // Fixture-only checks. No live hardware is touched and no GUI is launched.
 #include "inventory/device.h"
-#include "devices/cpumetadata.h"
+#include "system/cpumetadata.h"
 #include "inventory/devicepresentation.h"
 #include "inventory/functionnames.h"
 #include "inventory/acpivendors.h"

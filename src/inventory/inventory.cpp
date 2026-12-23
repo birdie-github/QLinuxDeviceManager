@@ -2,7 +2,7 @@
 #include "devices/devicematch.h"
 #include "core/propertyreadhelpers.h"
 #include <QCoreApplication>
-#include "devices/cpumetadata.h"
+#include "system/cpumetadata.h"
 #include "devicepresentation.h"
 #include "modulenames.h"
 #include "efivariables.h"

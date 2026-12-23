@@ -50,27 +50,27 @@ set(DEVICE_PROPERTY_SOURCES
     src/devices/displayidentity.h src/devices/displayidentity.cpp
     ${STORAGE_SOURCES}
     src/devices/devicesearch.h src/devices/devicesearch.cpp
-    src/devices/reports/power.cpp
-    src/devices/reports/accel.cpp
-    src/devices/reports/audio.cpp
-    src/devices/reports/bluetooth.cpp
-    src/devices/reports/builders.cpp
-    src/devices/reports/builders.h
-    src/devices/reports/camera.cpp
-    src/devices/reports/display.cpp
-    src/devices/reports/common.cpp
-    src/devices/reports/gpu.cpp
-    src/devices/reports/input.cpp
-    src/devices/reports/network.cpp
-    src/devices/reports/storage.cpp
-    src/devices/reports/pcie.h src/devices/reports/pcie.cpp
+    src/reports/devices/power.cpp
+    src/reports/devices/accel.cpp
+    src/reports/devices/audio.cpp
+    src/reports/devices/bluetooth.cpp
+    src/reports/devices/builders.cpp
+    src/reports/devices/builders.h
+    src/reports/devices/camera.cpp
+    src/reports/devices/display.cpp
+    src/reports/devices/commontabs.cpp
+    src/reports/devices/gpu.cpp
+    src/reports/devices/input.cpp
+    src/reports/devices/network.cpp
+    src/reports/devices/storage.cpp
+    src/reports/devices/pcie.h src/reports/devices/pcie.cpp
 )
 pkg_check_modules(EVD QUIET IMPORTED_TARGET libefivardecode)
 function(enable_efi_report target)
     if(NOT TARGET PkgConfig::EVD)
         return()
     endif()
-    target_sources(${target} PRIVATE src/devices/reports/efidecode.cpp)
+    target_sources(${target} PRIVATE src/reports/devices/efidecode.cpp)
     target_compile_definitions(${target} PRIVATE QLDM_HAVE_EFIVARDECODE)
     target_link_libraries(${target} PRIVATE PkgConfig::EVD)
     if("-DEVD_STATIC" IN_LIST EVD_CFLAGS_OTHER)
@@ -113,7 +113,7 @@ add_executable(qlinuxdevicemanager
     src/ui/propertiesdialog.h src/ui/propertiesdialog.cpp
     src/ui/documentpage.h src/ui/documentpage.cpp
     src/ui/reportdialog.h src/ui/reportdialog.cpp
-    src/devices/reports/events.h src/devices/reports/events.cpp
+    src/reports/devices/events.h src/reports/devices/events.cpp
     src/ui/reportwidgets.h src/ui/reportwidgets.cpp
     src/ui/pciecontroller.h src/ui/pciecontroller.cpp
     src/ui/systemdialog.h src/ui/systemdialog.cpp)

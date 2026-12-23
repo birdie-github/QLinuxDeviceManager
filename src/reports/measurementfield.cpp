@@ -1,5 +1,5 @@
 #include "measurementfield.h"
-#include "reports/valueformat.h"
+#include "valueformat.h"
 #include <QCoreApplication>
 
 namespace DeviceReport {

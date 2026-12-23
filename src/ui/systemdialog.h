@@ -1,5 +1,5 @@
 #pragma once
-#include "devices/systemproperties.h"
+#include "system/systemproperties.h"
 #include "reportdialog.h"
 #include <QVector>
 class DocumentPage;

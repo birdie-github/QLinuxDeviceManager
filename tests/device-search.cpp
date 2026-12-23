@@ -2,8 +2,8 @@
 #include "devices/commonproperties.h"
 #include "reports/devices/propertyentries.h"
 #include "devices/devicematch.h"
-#include "devices/reports/builders.h"
-#include "devices/reports/pcie.h"
+#include "reports/devices/builders.h"
+#include "reports/devices/pcie.h"
 #include "devices/usbproperties.h"
 #include <QTemporaryDir>
 #include <QDir>
@@ -19,7 +19,7 @@
 #ifdef QLDM_HAVE_DBUS
 #include "devices/storage/internal.h"
 #endif
-#include "devices/reports/shared.h"
+#include "reports/devices/commonpages.h"
 #include "devices/networkproperties.h"
 #include "devices/bluetoothproperties.h"
 #include <QtEndian>

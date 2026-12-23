@@ -194,9 +194,9 @@ with renewed permission and identity checks; enumeration remains metadata-only.
 
 System Information and Device Properties share three layers.
 
-1. Builders under `src/devices/reports/` turn snapshots into widget-free
+1. Builders under `src/reports/` turn snapshots into widget-free
    `DeviceReport::Document` values. For a new device report, give the tab a
-   stable unique ID, title and placement in `builders.cpp`. Register full device
+   stable unique ID, title and placement in `reports/devices/builders.cpp`. Register full device
    builders in `cmake/GuiFrontend.cmake` and shared builders in the root
    `CMakeLists.txt`. System reports use the
    `SystemPage` enumeration and builders under `reports/system/`.

@@ -1,6 +1,6 @@
 #pragma once
 #include "inventory/deviceevents.h"
-#include "document.h"
+#include "reports/document.h"
 
 namespace DeviceReport {
 // Owned by one properties dialog. Reinitialize when navigating to a different device.

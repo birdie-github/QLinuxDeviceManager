@@ -1,8 +1,8 @@
 #include "builders.h"
 #include "reports/valueformat.h"
-#include "measurementfield.h"
+#include "reports/measurementfield.h"
 #include "devices/powerfields.h"
-#include "tokenlabels.h"
+#include "reports/tokenlabels.h"
 
 #include <cerrno>
 #include <utility>

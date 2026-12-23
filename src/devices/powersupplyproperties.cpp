@@ -2,7 +2,7 @@
 #include "devicematch.h"
 #include "powerfields.h"
 #include "core/propertyreadhelpers.h"
-#include "devices/reports/tokenlabels.h"
+#include "reports/tokenlabels.h"
 
 #include <QCoreApplication>
 #include <QThread>

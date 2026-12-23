@@ -2,7 +2,7 @@
 #include "devices/commonproperties.h"
 #include "reports/devices/propertyentries.h"
 #include "reports/valueformat.h"
-#include "devices/reports/inventory.h"
+#include "reports/devices/inventorydetails.h"
 #include "report.h"
 #include "devices/deviceresources.h"
 #include "devices/commonpropertyreader.h"

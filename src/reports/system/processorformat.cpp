@@ -1,6 +1,6 @@
 #include "systemreport.h"
 #include "reports/valueformat.h"
-#include "devices/cpumetadata.h"
+#include "system/cpumetadata.h"
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QLocale>

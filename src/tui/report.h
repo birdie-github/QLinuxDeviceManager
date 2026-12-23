@@ -1,5 +1,5 @@
 #pragma once
-#include "devices/reports/document.h"
+#include "reports/document.h"
 #include <cstddef>
 #include <final/final.h>
 

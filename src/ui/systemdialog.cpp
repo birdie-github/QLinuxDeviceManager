@@ -1,5 +1,5 @@
 #include "systemdialog.h"
-#include "devices/reports/system/pages.h"
+#include "reports/system/pages.h"
 #include "documentpage.h"
 #include <QThread>
 

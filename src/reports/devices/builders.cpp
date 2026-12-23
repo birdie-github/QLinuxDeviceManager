@@ -1,6 +1,6 @@
 #include "builders.h"
 #include "devices/devicematch.h"
-#include "shared.h"
+#include "commonpages.h"
 
 namespace DeviceReport {
 QVector<Tab> tabs(const DeviceProperties &snapshot, const QString &unavailable)

@@ -59,22 +59,22 @@ add_library(qldm-core STATIC
     src/core/propertyreadhelpers.h src/core/propertyreadhelpers.cpp
     src/core/measurement.h src/core/measurement.cpp
     src/devices/powerfields.h
-    src/devices/reports/measurementfield.h src/devices/reports/measurementfield.cpp
+    src/reports/measurementfield.h src/reports/measurementfield.cpp
     src/core/directoryscan.h src/core/naturalsort.h
     src/core/sysfsname.h src/core/sysfsselection.h
-    src/core/systemreport.h src/core/systemreportplatform.cpp
-    src/core/systemreportprocessor.cpp src/core/systemreportmemory.cpp
-    src/devices/secureboot.h src/devices/secureboot.cpp
-    src/devices/smbios.h src/devices/smbios.cpp
-    src/devices/systemproperties.h src/devices/cputopology.h
-    src/devices/system/internal.h
-    src/devices/system/properties.cpp
-    src/devices/system/cpu.cpp
-    src/devices/system/memory.cpp
-    src/devices/system/platform.cpp
+    src/reports/system/systemreport.h src/reports/system/platformformat.cpp
+    src/reports/system/processorformat.cpp src/reports/system/memoryformat.cpp
+    src/system/secureboot.h src/system/secureboot.cpp
+    src/system/smbios.h src/system/smbios.cpp
+    src/system/systemproperties.h src/system/cputopology.h
+    src/system/internal.h
+    src/system/properties.cpp
+    src/system/cpu.cpp
+    src/system/memory.cpp
+    src/system/platform.cpp
     src/inventory/device.h src/inventory/device.cpp src/devices/devicematch.h
     src/inventory/deviceevents.h src/inventory/deviceevents.cpp
-    src/devices/cpumetadata.h src/devices/cpumetadata.cpp
+    src/system/cpumetadata.h src/system/cpumetadata.cpp
     src/inventory/functionnames.h src/inventory/functionnames.cpp
     src/inventory/acpivendors.h src/inventory/acpivendors.cpp
     src/inventory/devicelabel.h src/inventory/devicelabel.cpp
@@ -84,18 +84,18 @@ add_library(qldm-core STATIC
     src/devices/deviceresources.h src/devices/deviceresources.cpp
     src/devices/usbproperties.h src/devices/usbproperties.cpp src/devices/usbformat.cpp
     src/devices/efivalue.h src/devices/efivalue.cpp
-    src/devices/reports/document.cpp
-    src/devices/reports/document.h
-    src/devices/reports/tokenlabels.h
-    src/devices/reports/system/dmi.cpp
-    src/devices/reports/system/motherboard.cpp
-    src/devices/reports/system/operatingsystem.cpp
-    src/devices/reports/system/pages.h
-    src/devices/reports/system/standalone.h
-    src/devices/reports/system/powerclocks.cpp
-    src/devices/reports/system/processor.cpp
-    src/devices/reports/system/ram.cpp
-    src/devices/reports/shared.h src/devices/reports/shared.cpp
+    src/reports/document.cpp
+    src/reports/document.h
+    src/reports/tokenlabels.h
+    src/reports/system/dmi.cpp
+    src/reports/system/motherboard.cpp
+    src/reports/system/operatingsystem.cpp
+    src/reports/system/pages.h
+    src/reports/system/standalone.h
+    src/reports/system/powerclocks.cpp
+    src/reports/system/processor.cpp
+    src/reports/system/ram.cpp
+    src/reports/devices/commonpages.h src/reports/devices/commonpages.cpp
     src/devices/resourceformat.h src/devices/resourceformat.cpp
 )
 target_include_directories(qldm-core PUBLIC src)
@@ -150,7 +150,7 @@ if(TUI)
             src/tui/propertiesdialog.h src/tui/propertiesdialog.cpp
             src/tui/propertypagecontrol.h
             src/tui/propertiesstatus.h src/tui/propertiesstatus.cpp
-            src/devices/reports/inventory.h src/devices/reports/inventory.cpp
+            src/reports/devices/inventorydetails.h src/reports/devices/inventorydetails.cpp
             src/tui/devicetree.h src/tui/devicetree.cpp)
         target_link_libraries(qlinuxdevicemanager-tui PRIVATE
             qldm-core PkgConfig::FINALCUT ${TUI_FINALCUT_EXTRA_LIBRARIES})
@@ -201,7 +201,7 @@ if(BUILD_TESTING)
     add_test(NAME audio-properties COMMAND audio-properties-test)
     add_executable(power-supply-properties-test tests/power-supply-properties.cpp
         src/devices/powersupplyproperties.cpp src/devices/powersupplyproperties.h
-        src/devices/reports/power.cpp)
+        src/reports/devices/power.cpp)
     target_link_libraries(power-supply-properties-test PRIVATE qldm-core)
     add_test(NAME power-supply-properties COMMAND power-supply-properties-test)
     add_executable(storage-media-test tests/storage-media.cpp

@@ -1,6 +1,6 @@
 #pragma once
-#include "document.h"
-#include "reports/devices/propertyentries.h"
+#include "reports/document.h"
+#include "propertyentries.h"
 #include "devices/usbproperties.h"
 
 namespace DeviceReport {

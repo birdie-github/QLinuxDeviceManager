@@ -1,5 +1,5 @@
-#include "inventory.h"
-#include "reports/devices/propertyentries.h"
+#include "inventorydetails.h"
+#include "propertyentries.h"
 #include <utility>
 
 namespace DeviceReport {

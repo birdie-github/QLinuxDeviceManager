@@ -1,5 +1,5 @@
 #pragma once
-#include "document.h"
+#include "reports/document.h"
 #include "devices/deviceproperties.h"
 #include <QCoreApplication>
 #include <QLocale>

@@ -3,7 +3,7 @@
 #include "reports/valueformat.h"
 #include "core/naturalsort.h"
 #include "core/sysfsselection.h"
-#include "devices/systemproperties.h"
+#include "system/systemproperties.h"
 #include <QCoreApplication>
 #include <QFile>
 #include <QTemporaryDir>

@@ -1,8 +1,8 @@
 #include "core/measurement.h"
 #include "internal.h"
 #include "core/sysfsselection.h"
-#include "devices/cpumetadata.h"
-#include "devices/secureboot.h"
+#include "cpumetadata.h"
+#include "secureboot.h"
 
 #include <QRegularExpression>
 #include <QStringList>

@@ -1,4 +1,4 @@
-#include "core/systemreport.h"
+#include "reports/system/systemreport.h"
 #include <QCoreApplication>
 #include <QLocale>
 #include <cstdio>

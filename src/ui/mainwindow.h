@@ -1,7 +1,7 @@
 #pragma once
 #include "inventory/enumerator.h"
 #include "devices/deviceproperties.h"
-#include "devices/systemproperties.h"
+#include "system/systemproperties.h"
 #include <QPointer>
 #include <optional>
 #include <QCache>

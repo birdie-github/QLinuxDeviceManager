@@ -297,7 +297,7 @@ does not cancel or lose the cache, and application shutdown interrupts and joins
 the worker. No worker accesses widgets or retains a dialog pointer.
 
 Both frontends use the six System Information builders in
-`src/devices/reports/system/`. The TUI requests individual RAM records for
+`src/reports/system/`. The TUI requests individual RAM records for
 its native selector. The GUI requests a comparison table. The terminal renderer
 in `src/tui/report.cpp` lays out fields, groups, tables and selected records
 from these documents. `systemdialog.cpp` handles navigation and selector focus.
@@ -347,7 +347,7 @@ static Chip heading, the summary stays visible, and the GUI remains unchanged.
 ### Shared property documents
 
 Add each common field once in `src/reports/devices/propertyentries.cpp`. Its group and
-position determine where it appears. The builders in `src/devices/reports/shared.cpp`
+position determine where it appears. The builders in `src/reports/devices/commonpages.cpp`
 convert these observations into ordered sections for both frontends and copying.
 Keep explanations separate from values and preserve read states even when a
 human-readable label such as “Undetermined” is more useful than the raw status.

@@ -53,14 +53,17 @@ global names. Examples assume the indicated input variables already exist.
 
 | Location | Change here |
 | --- | --- |
-| core/ | Read primitives, measurements, directory scans, ordering and sysfs helpers. System projections still await relocation. |
+| core/ | Read primitives, measurements, directory scans, ordering and sysfs helpers. |
 | inventory/ | Synchronous discovery, EFI metadata, device identity, classification, labels, event history and tree projections |
 | inventory/enumerator.h and inventory/hotplugstate.h | GUI worker and bounded change hints. Both frontends can call collectInventory without starting the worker. |
 | devices/ | Eligibility predicates, common snapshot and reader, family snapshots, dispatch, search and protocol helpers |
-| devices/storage/ and devices/system/ | Multi-file acquisition and interpretation |
+| devices/storage/ | Storage acquisition and interpretation |
+| system/ | Machine-wide snapshots, CPU topology, memory, platform and firmware readers. Inventory uses only system/cpumetadata.h for CPU names. |
 | reports/valueformat.h | Read status, administrative hints, byte sizes and source lists |
 | reports/devices/propertyentries.h | Property groups, shared identity, inventory and common text entries |
-| devices/reports/ and its system/ directory | Document model, tab selection and builders |
+| reports/ | Document model, serialization, measurement fields and token labels |
+| reports/devices/ | builders.cpp selects tabs. commontabs.cpp assembles General, Driver and Details for full snapshots. commonpages.cpp builds General, Driver and Resources for both frontends. inventorydetails.cpp adapts inventory for the TUI. |
+| reports/system/ | System page builders, formatting and standalone selection |
 | ui/ and ui/report/ | Dialogs, rendering, clipboard coordination and export |
 | tui/ | Terminal adaptation of the supported subset |
 
@@ -79,7 +82,7 @@ global names. Examples assume the indicated input variables already exist.
 | Same · PropertyRead | `put(s, "sysfs/type", attr, path)` updates both maps on any snapshot with matching values and sources members, including failures. `available(text)` and `failure(errno)` construct results. |
 | core/directoryscan.h | `boundedDirectoryNames(path, 64, {"card*"})` returns sorted, non-hidden directory names including resolvable directory links. Check error first. Overflow, cancellation and I/O errors discard partial lists. Bounds apply to matches. For specialized MSI and EFI enumeration, `directoryStream(fd)` consumes an owned descriptor even on failure. Keep their entry limits and per-file checks. |
 | core/sysfsname.h and core/naturalsort.h | `isNumberedSysfsName(name, {"card", "renderD"})` requires a nonempty digit suffix. Use `naturalSort(names)` or `naturalCompare(a, b) < 0` for numeric ordering instead of the scan's lexical order. |
-| devices/system/internal.h · SystemInternal | `readText("/proc/meminfo", 65536)` treats trimmed empty text as unavailable. `QByteArray bytes; auto status = readSystemBytes(path, limit, bytes);` appends to the buffer. Use fresh storage and ignore bytes on failure. This path reader follows links. Keep it within system collection. |
+| system/internal.h · SystemInternal | `readText("/proc/meminfo", 65536)` treats trimmed empty text as unavailable. `QByteArray bytes; auto status = readSystemBytes(path, limit, bytes);` appends to the buffer. Use fresh storage and ignore bytes on failure. This path reader follows links. Keep it within system collection. |
 
 ## 5. Mapping, parsing and discovery examples
 
@@ -98,7 +101,7 @@ optional.read({{"control"}}, "power");
 - core/sysfsselection.h · `SysfsSelection::parse("USB [PD]")` returns
   active PD and both supported tokens. Last marked wins by default. Pass
   SysfsSelection::Marker::First for first wins. No marker leaves active empty.
-- devices/systemproperties.h · `parseBracketedToken(raw, &tokens)` keeps the
+- system/systemproperties.h · `parseBracketedToken(raw, &tokens)` keeps the
   first marked token and removes duplicates from the output list.
   SysfsSelection retains duplicates even with Marker::First. Its parseTokens overload accepts an already split list for callers with their own whitespace rules.
 - devices/drmnode.h · `DrmNodeInfo::read(fd, name, path, kind)` reads dev and
@@ -120,9 +123,9 @@ optional.read({{"control"}}, "power");
 - devices/inputproperties.h · `parseInputBitmask(raw, words, 32)` decodes
   kernel words. Only after success call `inputBitSet(words, bit, 32)` with
   the same width. The default is `inputWordBits`, the native unsigned long width.
-  See addNames in devices/reports/input.cpp for single-list decoders and
+  See addNames in reports/devices/input.cpp for single-list decoders and
   the separate key and multi-touch paths for compound fields.
-- devices/systemproperties.h · `parseCpuList(text, cpus)` validates CPU
+- system/systemproperties.h · `parseCpuList(text, cpus)` validates CPU
   ranges into a QSet of integers. `parseCpuInstructionSets(cpuinfo)` returns
   an Attribute. Feed these captured text, never translated labels.
 - devices/networkproperties.h · collectNetworkInterfaces handles direct net
@@ -151,8 +154,8 @@ optional.read({{"control"}}, "power");
    Check interruption before each query. Review final identity failure and
    invalidate sensitive results when necessary (section 12). Search needs a
    separate cost decision and projection.
-5. Declare the builder in devices/reports/builders.h and implement it in
-   `devices/reports/<family>.cpp`. In devices/reports/builders.cpp append a
+5. Declare the builder in reports/devices/builders.h and implement it in
+   `reports/devices/<family>.cpp`. In reports/devices/builders.cpp append a
    Tab with a stable ID, translated title, document and placement. Use the
    same DeviceMatch predicate to retain a page during loading and failures.
    Only gate on snapshot evidence if it determines applicability.
@@ -195,7 +198,7 @@ choices visible at the two call sites. Rendering and copying remain automatic.
 1. Choose the input by purpose. Use an existing Document for presentation,
    SearchDocument for matches, and an explicit projection for publication.
    Never probe hardware from a renderer.
-2. In devices/reports/document.h, DeviceReport::Document defaults to Report.
+2. In reports/document.h, DeviceReport::Document defaults to Report.
    Handle Selector and Summary entries, Rows and Values explicitly. Respect
    notice, emptyText, preferredId and advanced visibility. Walk sections,
    ordered Field/Table variants, subgroups, selected records and footers.
@@ -243,7 +246,7 @@ choices visible at the two call sites. Rendering and copying remain automatic.
   appendStorageGroups for the overview. appendStorageSearch instead visits
   supplied notes, entities and original link endpoints in order, sharing
   field formatting. Section 12 limits acquisition to native data for search.
-- devices/reports/system/standalone.h · System::forEachStandalonePage
+- reports/system/standalone.h · System::forEachStandalonePage
   supplies an explicit list of IDs, headings, documents and empty-page
   policies. Consume synchronously. The producer adds certificate and CPU
   vulnerability summaries, checks DMI availability and formats sensitive
@@ -264,7 +267,7 @@ choices visible at the two call sites. Rendering and copying remain automatic.
 
 ## 8. Declarative fields and translation
 
-devices/reports/tokenlabels.h · DeviceReport::tokenLabel compares case
+reports/tokenlabels.h · DeviceReport::tokenLabel compares case
 sensitively by default. Unknown values survive unless an unknown pattern
 is provided. A matched null label suppresses output.
 
@@ -285,7 +288,7 @@ group->table(std::move(table));
 
 Use literal extraction markers for stored labels and translate at display
 time in the same context. System pages use SystemDialog via
-DeviceReport::System::tr in devices/reports/system/pages.h.
+DeviceReport::System::tr in reports/system/pages.h.
 Keep token comparisons independent of locale.
 
 ## 9. Failures and unavailable hardware
@@ -311,7 +314,7 @@ live type is unavailable.
 ## 10. Measurements and localization
 
 Use core/measurement.h for integer sysfs quantities and
-devices/reports/measurementfield.h for their presentation. For example,
+reports/measurementfield.h for their presentation. For example,
 with a validated directory descriptor, its path and a DeviceReport::Section:
 
 ```cpp
@@ -369,12 +372,12 @@ Required missing fields and visible failures retain their paths.
 
 | Header or local implementation | Example and limits |
 | --- | --- |
-| devices/system/internal.h · SystemInternal | `unsignedDecimal(text, u)` accepts 1–20 ASCII digits and checks conversion overflow. Ignore outputs on failure. |
+| system/internal.h · SystemInternal | `unsignedDecimal(text, u)` accepts 1–20 ASCII digits and checks conversion overflow. Ignore outputs on failure. |
 | reports/valueformat.h | `formatMemorySize(1536)` displays 1.5 KiB in the C locale. Binary units, localized rounding and one decimal for GiB. Retain raw bytes for arithmetic. |
 | devices/pcielinktext.h | `pcieLinkText(16.0, 8)` shows PCIe Gen 4 and lane count. Only unknown positive finite rates display GT/s. `pcieGenerationLabel(16.0)` identifies Gen 4. Unknown rates have no generation label. Signalling rate is not throughput. |
 | devices/powersupplyproperties.h | `formatUsbPowerType(raw)` and `formatChargeBehaviour(raw)` interpret selections. |
-| devices/reports/power.cpp · local | PowerBuilder::addVoltage combines typed values. addCapacityRows computes retention from matching positive raw readings. |
-| devices/reports/accel.cpp and network.cpp · local | Preserve MHz and Mbps respectively, e.g. `tr("%1 MHz").arg(locale.toString(current->value))`. A zero clock can mean idle. No general frequency converter exists here. |
+| reports/devices/power.cpp · local | PowerBuilder::addVoltage combines typed values. addCapacityRows computes retention from matching positive raw readings. |
+| reports/devices/accel.cpp and network.cpp · local | Preserve MHz and Mbps respectively, e.g. `tr("%1 MHz").arg(locale.toString(current->value))`. A zero clock can mean idle. No general frequency converter exists here. |
 
 ### Where the power pattern fits
 
@@ -382,7 +385,7 @@ Use a Definition for one signed integer with a fixed scale and a
 PropertiesDialog caption. Flat lookup assumes that the map key is also the
 file name. When only the numeric conversion matches, use decimal directly.
 
-- In devices/reports/accel.cpp, `sample({"freq/current", "npu_current_freq"})`
+- In reports/devices/accel.cpp, `sample({"freq/current", "npu_current_freq"})`
   selects the first valid unsigned reading with its source. Idle zero stops
   fallback. Hardware ranges, configured limits and vendor clocks have different
   conditions. Keep them explicit. OptionalSysfs omits failures, so absence here
@@ -511,10 +514,10 @@ from its owned result. In production dispatch already performs both steps.
 Never call this a second time to render a page.
 
 ```cpp
-#include "devices/reports/builders.h"
+#include "reports/devices/builders.h"
 #include "devices/powerfields.h"
 #include "devices/powersupplyproperties.h"
-#include "devices/reports/measurementfield.h"
+#include "reports/measurementfield.h"
 
 BatteryProperties capturePower(int fd, const Device &device,
                                const QHash<QString, Attribute> &common)
@@ -542,7 +545,7 @@ void appendTemperature(DeviceReport::Section &section, const BatteryProperties &
 }
 ```
 
-For combined values see [PowerBuilder](../src/devices/reports/power.cpp).
+For combined values see [PowerBuilder](../src/reports/devices/power.cpp).
 Use a local Section and append it only when it contains items. Keep current
 and power signed. Treat zero remaining capacity as real, zero full or design
 capacity and zero cycles as unavailable. Each Capacity definition binds three
@@ -556,13 +559,13 @@ sysfs directories, injected failures, source paths and clipboard output.
 ### Local text receiver
 
 This is the local, all-records projection used by
-[Document::text](../src/devices/reports/document.cpp). It works on a finished
+[Document::text](../src/reports/document.cpp). It works on a finished
 document and needs no device, worker or widget. For a selected GUI record,
 use DocumentPage::copyText() instead. Local text may include private values
 and paths. Never feed it to a public report writer.
 
 ```cpp
-#include "devices/reports/document.h"
+#include "reports/document.h"
 
 QString localText(const DeviceReport::Document &document, bool includeAdvanced)
 {
@@ -572,7 +575,7 @@ QString localText(const DeviceReport::Document &document, bool includeAdvanced)
 
 For a complete publication receiver follow
 [buildSystemSections](../src/ui/report/sections.cpp) from
-[standalone page selection](../src/devices/reports/system/standalone.h)
+[standalone page selection](../src/reports/system/standalone.h)
 through appendDisclosedContent. Compare both output formats in
 [report-export](../tests/report-export.cpp). The
 [search worker](../src/devices/devicesearch.cpp) illustrates a receiver
@@ -581,10 +584,10 @@ that needs raw aliases and match reasons instead of document text.
 ### Other examples
 
 - [Network dispatch](../src/devices/networkproperties.cpp) feeds the
-  [network report](../src/devices/reports/network.cpp). Trace common net
+  [network report](../src/reports/devices/network.cpp). Trace common net
   attributes separately through [search](../src/devices/devicesearch.cpp). Compare a net device
   with a parent exposing several interfaces.
-- [System pages](../src/devices/reports/system/pages.h) expose
+- [System pages](../src/reports/system/pages.h) expose
   `DeviceReport::System::build(SystemPage::Ram, snapshot)` with table layout
   by default and MemoryLayout::Records for alternate presentation. Compare
   the [export projection](../src/ui/report/sections.cpp) and

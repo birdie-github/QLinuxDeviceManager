@@ -1,6 +1,6 @@
 #pragma once
-#include "devices/reports/document.h"
-#include "core/systemreport.h"
+#include "reports/document.h"
+#include "systemreport.h"
 #include <QCoreApplication>
 
 namespace DeviceReport::System {

@@ -1,5 +1,5 @@
 #include "core/measurement.h"
-#include "devices/systemproperties.h"
+#include "system/systemproperties.h"
 #include <QCoreApplication>
 #include <cstdio>
 #include <cerrno>

@@ -1,6 +1,6 @@
 #pragma once
 #include "reportwidgets.h"
-#include "devices/reports/document.h"
+#include "reports/document.h"
 #include <QWidget>
 
 class QTabWidget;

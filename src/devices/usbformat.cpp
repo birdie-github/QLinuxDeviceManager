@@ -1,7 +1,7 @@
 #include "core/sysfsselection.h"
 #include "reports/valueformat.h"
-#include "devices/reports/shared.h"
-#include "devices/reports/tokenlabels.h"
+#include "reports/devices/commonpages.h"
+#include "reports/tokenlabels.h"
 #include <QCoreApplication>
 #include <QLocale>
 #include <QStringList>

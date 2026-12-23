@@ -1,9 +1,9 @@
-#include "devices/reports/builders.h"
+#include "reports/devices/builders.h"
 #include "reports/valueformat.h"
 #include "devices/powersupplyproperties.h"
 #include "devices/powerfields.h"
 #include "core/propertyreadhelpers.h"
-#include "devices/reports/measurementfield.h"
+#include "reports/measurementfield.h"
 
 #include <QCoreApplication>
 #include <QFile>
