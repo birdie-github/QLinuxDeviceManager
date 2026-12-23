@@ -670,183 +670,183 @@ Licensed under GNU GPL version 3; see LICENSE.</source>
 <context>
     <name>PropertiesDialog</name>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="52"/>
-        <location filename="../../../src/devices/devicesearch.cpp" line="53"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="52"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="53"/>
         <location filename="../../../src/reports/devices/propertyentries.cpp" line="42"/>
         <source>Device name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="54"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="54"/>
         <location filename="../../../src/reports/devices/propertyentries.cpp" line="177"/>
         <source>Original name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="55"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="55"/>
         <location filename="../../../src/reports/devices/propertyentries.cpp" line="178"/>
         <source>Name source</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="56"/>
-        <location filename="../../../src/devices/devicesearch.cpp" line="57"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="56"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="57"/>
         <location filename="../../../src/reports/devices/propertyentries.cpp" line="43"/>
         <source>Category</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="58"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="58"/>
         <location filename="../../../src/reports/devices/propertyentries.cpp" line="172"/>
         <source>Full kernel path</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="59"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="59"/>
         <location filename="../../../src/reports/devices/propertyentries.cpp" line="173"/>
         <source>Parent device path</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="60"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="60"/>
         <location filename="../../../src/reports/devices/propertyentries.cpp" line="179"/>
         <source>Kernel name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="61"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="61"/>
         <location filename="../../../src/reports/devices/propertyentries.cpp" line="72"/>
         <source>Bus / subsystem</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="63"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="63"/>
         <source>Bound kernel driver</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="64"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="64"/>
         <source>Represented by</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="65"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="65"/>
         <source>Grouped records</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="71"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="71"/>
         <location filename="../../../src/reports/devices/propertyentries.cpp" line="93"/>
         <source>Device status</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="80"/>
-        <location filename="../../../src/devices/devicesearch.cpp" line="83"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="80"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="83"/>
         <location filename="../../../src/reports/devices/propertytext.cpp" line="41"/>
         <source>UEFI variable — hex dump</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="81"/>
-        <location filename="../../../src/devices/devicesearch.cpp" line="82"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="81"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="82"/>
         <source>PnP device state</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="82"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="82"/>
         <source>PnP device disabled</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="83"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="83"/>
         <location filename="../../../src/reports/devices/efitext.cpp" line="30"/>
         <source>Truncated: first 65536 bytes shown.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="87"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="87"/>
         <source>Memory range</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="88"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="88"/>
         <source>I/O range</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="89"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="89"/>
         <source>IRQ</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="90"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="90"/>
         <source>DMA channel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="91"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="91"/>
         <source>Bus range</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="97"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="97"/>
         <source>BAR %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="98"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="98"/>
         <source>Expansion ROM</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="98"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="98"/>
         <source>PCI resource %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="101"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="101"/>
         <source>Unassigned</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="102"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="102"/>
         <location filename="../../../src/ui/propertiesdialog.cpp" line="412"/>
         <source>Disabled</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="103"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="103"/>
         <source>Address unavailable (zeroed or masked)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="105"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="105"/>
         <source>Prefetchable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="106"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="106"/>
         <source>Read-only</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="107"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="107"/>
         <source>64-bit memory</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="108"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="108"/>
         <source>Bridge window</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="110"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="110"/>
         <source>Reported irq attribute; active mode not established</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicesearch.cpp" line="112"/>
+        <location filename="../../../src/search/devicesearch.cpp" line="112"/>
         <source>Resource metadata</source>
         <translation type="unfinished"></translation>
     </message>

@@ -11,7 +11,7 @@
 #include <QModelIndex>
 #include <QSet>
 #include <QTimer>
-#include "devices/devicesearch.h"
+#include "search/devicesearch.h"
 
 class QAction;
 class QLineEdit;

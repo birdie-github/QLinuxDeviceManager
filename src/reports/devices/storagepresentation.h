@@ -1,7 +1,7 @@
 #pragma once
 #include "devices/storage/storageproperties.h"
 #include "reports/document.h"
-#include "devices/searchdocument.h"
+#include "search/searchdocument.h"
 
 // Owned, widget-free presentation of one bounded collector snapshot.
 struct StorageDisplayField {

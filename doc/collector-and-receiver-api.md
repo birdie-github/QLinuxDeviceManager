@@ -56,7 +56,7 @@ global names. Examples assume the indicated input variables already exist.
 | core/ | Read primitives, measurements, directory scans, ordering and sysfs helpers. |
 | inventory/ | Synchronous discovery, EFI metadata, device identity, classification, labels, event history and tree projections |
 | inventory/enumerator.h and inventory/hotplugstate.h | GUI worker and bounded change hints. Both frontends can call collectInventory without starting the worker. |
-| devices/ | Eligibility predicates, common snapshot and reader, family snapshots, dispatch, search and protocol helpers |
+| devices/ | Eligibility predicates, common snapshot and reader, family snapshots, dispatch and protocol helpers |
 | devices/network/ | Interface discovery, Ethernet, wireless and generic netlink queries |
 | devices/display/ | monitorproperties reads connector and EDID evidence. desktopproperties queries the session via displaybackend, displayx11 and displaywayland. displayidentity matches outputs. |
 | devices/graphics/ | GPU and accelerator readers, DRM nodes and GPU link samples |
@@ -72,7 +72,9 @@ global names. Examples assume the indicated input variables already exist.
 | reports/ | Document model, serialization, measurement fields and token labels |
 | reports/devices/ | builders.cpp selects tabs. commontabs.cpp assembles General, Driver and Details for full snapshots. commonpages.cpp builds General, Driver and Resources for both frontends. inventorydetails.cpp adapts inventory for the TUI. |
 | reports/system/ | System page builders, formatting and standalone selection |
-| ui/ and ui/report/ | Dialogs, rendering, clipboard coordination and export |
+| search/ | Deep search projection, matching and worker cache |
+| export/ | Standalone sections, privacy filtering and HTML and TXT writers |
+| ui/ | Dialogs, rendering, clipboard coordination and live tree capture |
 | tui/ | Terminal adaptation of the supported subset |
 
 Keep USB, direct resources and EFI as single reader pairs alongside audio,
@@ -226,9 +228,9 @@ choices visible at the two call sites. Rendering and copying remain automatic.
    tables only. For Document::text in Rows mode populate each row's copyText.
    Selector and Summary entries also need their own copyText. Check
    copySource, copyNote and advanced visibility separately.
-4. For search use devices/devicesearch.h · `searchDocumentMatch(deviceSearchDocument(record, snapshot), query)`.
+4. For search use search/devicesearch.h · `searchDocumentMatch(deviceSearchDocument(record, snapshot), query)`.
    Add searchable facts with `appendSearchField(doc, label, value, source)`
-   from devices/searchdocument.h. Empty values and sources are skipped
+   from search/searchdocument.h. Empty values and sources are skipped
    independently. Match order determines the reason shown. Keep inventory
    before the validity guard and all live facts after it. Index qualified
    property labels with spaces. The EFI entry already includes printable
@@ -236,10 +238,10 @@ choices visible at the two call sites. Rendering and copying remain automatic.
    supplies resource interpretation and pnpDisabledNotice even without rows.
    Numeric aliases, raw IRQ mode, error numbers and paths are search terms.
    Adding a field to a tab does not make it searchable.
-5. For publication use ui/reportexport.h · `buildReportHtml(data, options)`
+5. For publication use ui/exportdialog.h · `buildReportHtml(data, options)`
    and `buildReportText(data, options)`. Both use buildSystemSections in
-   ui/report/sections.cpp. A new format should reuse its ReportSection
-   output and the same redactor and treeRowLabel from ui/report/internal.h.
+   export/sections.cpp. A new format should reuse its ReportSection
+   output and the same redactor and treeRowLabel from export/internal.h.
    Escape values for the target format. Keep the tree query private when
    redacting. Check both privacy settings in tests/report-export.cpp.
 6. Put a new adapter beside its consumer. Link qldm-core for document
@@ -589,18 +591,18 @@ QString localText(const DeviceReport::Document &document, bool includeAdvanced)
 ```
 
 For a complete publication receiver follow
-[buildSystemSections](../src/ui/report/sections.cpp) from
+[buildSystemSections](../src/export/sections.cpp) from
 [standalone page selection](../src/reports/system/standalone.h)
 through appendDisclosedContent. Compare both output formats in
 [report-export](../tests/report-export.cpp). The
-[search worker](../src/devices/devicesearch.cpp) illustrates a receiver
+[search worker](../src/search/devicesearch.cpp) illustrates a receiver
 that needs raw aliases and match reasons instead of document text.
 
 ### Other examples
 
 - [Network dispatch](../src/devices/network/networkproperties.cpp) feeds the
   [network report](../src/reports/devices/network.cpp). Trace common net
-  attributes separately through [search](../src/devices/devicesearch.cpp). Compare a net device
+  attributes separately through [search](../src/search/devicesearch.cpp). Compare a net device
   with a parent exposing several interfaces.
 - [System pages](../src/reports/system/pages.h) expose
   `DeviceReport::System::build(SystemPage::Ram, snapshot)` with table layout
@@ -611,7 +613,7 @@ that needs raw aliases and match reasons instead of document text.
   local hints and copy text on each Row. Mark private columns when adding
   headers. Only page builders set reportTitle to opt into publication.
   platformformat.h owns OS, firmware and certificate wording. Compare
-  the [export projection](../src/ui/report/sections.cpp) and
+  the [export projection](../src/export/sections.cpp) and
   [system fixture](../tests/system-report.cpp).
 
 ## 15. Mistakes to avoid

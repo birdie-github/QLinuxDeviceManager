@@ -1,5 +1,5 @@
-#include "ui/reportexport.h"
-#include "ui/report/internal.h"
+#include "ui/exportdialog.h"
+#include "export/internal.h"
 #include "reports/document.h"
 #include "system/cputopology.h"
 

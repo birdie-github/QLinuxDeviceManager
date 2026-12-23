@@ -1,5 +1,5 @@
 #pragma once
-#include "devices/devicesearch.h"
+#include "search/devicesearch.h"
 #include <QSortFilterProxyModel>
 
 class DeviceFilter final : public QSortFilterProxyModel {

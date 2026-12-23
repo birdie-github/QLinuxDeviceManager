@@ -1,4 +1,4 @@
-#include "internal.h"
+#include "export/internal.h"
 
 #include <QCheckBox>
 #include <QCoreApplication>

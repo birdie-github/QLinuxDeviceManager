@@ -1,7 +1,7 @@
 #pragma once
 #include "inventory/device.h"
 #include "deviceroles.h"
-#include "devices/devicesearch.h"
+#include "search/devicesearch.h"
 #include <QAbstractItemModel>
 #include <memory>
 #include <optional>

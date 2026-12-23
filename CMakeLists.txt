@@ -121,7 +121,7 @@ set(STORAGE_SOURCES
     src/devices/storage/media.cpp
     src/devices/storage/udisks.cpp
     src/devices/storage/health.cpp
-    src/devices/searchdocument.h
+    src/search/searchdocument.h
     src/reports/devices/storagepresentation.cpp src/reports/devices/storagepresentation.h
     src/reports/devices/storageformat.cpp src/reports/devices/storageformat.h)
 set(NETWORK_PROTOCOL_SOURCES

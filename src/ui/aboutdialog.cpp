@@ -1,5 +1,5 @@
 #include "aboutdialog.h"
-#include "iconcredits.h"
+#include "reports/iconcredits.h"
 #include "projectmetadata.h"
 #ifdef QLDM_ENABLE_DONATION_BUTTON
 #include "donatebutton.h"

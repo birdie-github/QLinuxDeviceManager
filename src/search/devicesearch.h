@@ -1,5 +1,5 @@
 #pragma once
-#include "deviceproperties.h"
+#include "devices/deviceproperties.h"
 #include "searchdocument.h"
 
 struct SearchRecord {

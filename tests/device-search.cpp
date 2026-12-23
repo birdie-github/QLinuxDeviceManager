@@ -1,7 +1,7 @@
 #include "reports/devices/bluetoothformat.h"
 #include "reports/devices/wirelessformat.h"
 #include "reports/devices/storageformat.h"
-#include "devices/devicesearch.h"
+#include "search/devicesearch.h"
 #include "devices/commonproperties.h"
 #include "reports/devices/propertyentries.h"
 #include "devices/devicematch.h"

@@ -50,7 +50,7 @@ set(DEVICE_PROPERTY_SOURCES
     src/devices/display/displaybackend.h src/devices/display/displayx11.cpp src/devices/display/displaywayland.cpp
     src/devices/display/displayidentity.h src/devices/display/displayidentity.cpp
     ${STORAGE_SOURCES}
-    src/devices/devicesearch.h src/devices/devicesearch.cpp
+    src/search/devicesearch.h src/search/devicesearch.cpp
     src/reports/devices/power.cpp
     src/reports/devices/powerformat.cpp src/reports/devices/powerformat.h
     src/reports/devices/accel.cpp
@@ -86,13 +86,13 @@ endfunction()
 qt_add_resources(REPORT_EXPORT_RESOURCES resources/embedded/report_assets.qrc)
 set(REPORT_EXPORT_SOURCES
     ${REPORT_EXPORT_RESOURCES}
-    src/ui/reportexport.h
-    src/ui/report/internal.h
-    src/ui/report/redaction.cpp
-    src/ui/report/sections.cpp
-    src/ui/report/text.cpp
-    src/ui/report/html.cpp
-    src/ui/report/exportdialog.cpp
+    src/ui/exportdialog.h
+    src/export/internal.h
+    src/export/redaction.cpp
+    src/export/sections.cpp
+    src/export/text.cpp
+    src/export/html.cpp
+    src/ui/exportdialog.cpp
     src/ui/treeexport.h src/ui/treeexport.cpp)
 set(DEVICE_MODEL_SOURCES
     src/ui/devicefilter.h src/ui/devicefilter.cpp
@@ -110,7 +110,7 @@ add_executable(qlinuxdevicemanager
     src/ui/mainwindow.h src/ui/mainwindow.cpp
     src/ui/aboutdialog.h src/ui/aboutdialog.cpp
     ${REPORT_EXPORT_SOURCES}
-    src/ui/iconcredits.h
+    src/reports/iconcredits.h
     src/reports/devices/pcielinktext.h
     src/ui/gpulinktest.h src/ui/gpulinktest.cpp
     src/ui/propertiesdialog.h src/ui/propertiesdialog.cpp

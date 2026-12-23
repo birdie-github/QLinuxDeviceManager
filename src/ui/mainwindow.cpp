@@ -1,7 +1,7 @@
 #include "mainwindow.h"
 #include "reportwidgets.h"
 #include "aboutdialog.h"
-#include "reportexport.h"
+#include "exportdialog.h"
 #ifdef QLDM_ENABLE_DONATION_BUTTON
 #include "donatebutton.h"
 #include <QDesktopServices>
