@@ -1,8 +1,8 @@
 #include "devices/storage/internal.h"
-#include "devices/propertytext.h"
+#include "reports/devices/propertytext.h"
 #include <cerrno>
-#include "devices/storagepresentation.h"
-#include "devices/storageproperties.h"
+#include "reports/devices/storagepresentation.h"
+#include "devices/storage/storageproperties.h"
 
 #include <QCoreApplication>
 #include <QFile>

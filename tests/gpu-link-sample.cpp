@@ -1,4 +1,4 @@
-#include "devices/gpulinksample.h"
+#include "devices/graphics/gpulinksample.h"
 #include <QCoreApplication>
 #include <cstdio>
 

@@ -1,6 +1,6 @@
 #include "builders.h"
 #include "reports/valueformat.h"
-#include "devices/accelproperties.h"
+#include "devices/graphics/accelproperties.h"
 #include "core/measurement.h"
 #include <initializer_list>
 

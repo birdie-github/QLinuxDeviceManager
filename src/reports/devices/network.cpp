@@ -1,7 +1,7 @@
 #include "core/measurement.h"
 #include "reports/valueformat.h"
 #include "builders.h"
-#include "devices/propertytext.h"
+#include "propertytext.h"
 
 #include <QLocale>
 #include <cerrno>

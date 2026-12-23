@@ -1,5 +1,5 @@
 #include "displaybackend.h"
-#include "devicematch.h"
+#include "devices/devicematch.h"
 #include "core/directoryscan.h"
 #include <cerrno>
 

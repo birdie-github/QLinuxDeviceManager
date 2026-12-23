@@ -1,6 +1,6 @@
 #pragma once
 
-#include "collectionpurpose.h"
+#include "devices/collectionpurpose.h"
 #include "inventory/device.h"
 #include <QStringList>
 

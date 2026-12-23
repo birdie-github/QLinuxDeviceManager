@@ -58,7 +58,7 @@ add_library(qldm-core STATIC
     src/core/fileread.h src/core/fileread.cpp
     src/core/propertyreadhelpers.h src/core/propertyreadhelpers.cpp
     src/core/measurement.h src/core/measurement.cpp
-    src/devices/powerfields.h
+    src/devices/power/powerfields.h
     src/reports/measurementfield.h src/reports/measurementfield.cpp
     src/core/directoryscan.h src/core/naturalsort.h
     src/core/sysfsname.h src/core/sysfsselection.h
@@ -84,7 +84,7 @@ add_library(qldm-core STATIC
     src/inventory/modulenames.h src/inventory/modulenames.cpp
     src/inventory/devicepresentation.h src/inventory/devicepresentation.cpp
     src/devices/deviceresources.h src/devices/deviceresources.cpp
-    src/devices/usbproperties.h src/devices/usbproperties.cpp src/devices/usbformat.cpp
+    src/devices/usbproperties.h src/devices/usbproperties.cpp src/reports/devices/usb.cpp
     src/devices/efivalue.h src/devices/efivalue.cpp
     src/reports/document.cpp
     src/reports/document.h
@@ -98,7 +98,7 @@ add_library(qldm-core STATIC
     src/reports/system/processor.cpp
     src/reports/system/ram.cpp
     src/reports/devices/commonpages.h src/reports/devices/commonpages.cpp
-    src/devices/resourceformat.h src/devices/resourceformat.cpp
+    src/reports/devices/resourceformat.h src/reports/devices/resourceformat.cpp
 )
 target_include_directories(qldm-core PUBLIC src)
 target_link_libraries(qldm-core PUBLIC Qt6::Core PRIVATE Qt6::Network PkgConfig::UDEV)
@@ -112,20 +112,20 @@ endif()
 # Shared with standalone fixtures even when the GUI is disabled.
 set(STORAGE_SOURCES
     src/devices/collectionpurpose.h
-    src/devices/storageproperties.h
+    src/devices/storage/storageproperties.h
     src/devices/storage/internal.h
-    src/devices/storage/properties.cpp
+    src/devices/storage/storageproperties.cpp
     src/devices/storage/topology.cpp
     src/devices/storage/media.cpp
     src/devices/storage/udisks.cpp
     src/devices/storage/health.cpp
     src/devices/searchdocument.h
-    src/devices/storagepresentation.cpp src/devices/storagepresentation.h
-    src/devices/propertytext.cpp src/devices/propertytext.h)
+    src/reports/devices/storagepresentation.cpp src/reports/devices/storagepresentation.h
+    src/reports/devices/propertytext.cpp src/reports/devices/propertytext.h)
 set(NETWORK_PROTOCOL_SOURCES
-    src/devices/ethernetproperties.cpp src/devices/ethernetproperties.h
-    src/devices/wirelessproperties.cpp src/devices/wirelessproperties.h
-    src/devices/genericnetlink.h)
+    src/devices/network/ethernetproperties.cpp src/devices/network/ethernetproperties.h
+    src/devices/network/wirelessproperties.cpp src/devices/network/wirelessproperties.h
+    src/devices/network/genericnetlink.h)
 
 if(GUI)
     include(cmake/GuiFrontend.cmake)
@@ -177,7 +177,7 @@ if(BUILD_TESTING)
         target_link_libraries(camera-properties-test PRIVATE qldm-core PkgConfig::V4L2)
         add_test(NAME camera-properties COMMAND camera-properties-test)
     endif()
-    add_executable(pcie-link-text-test tests/pcie-link-text.cpp src/devices/pcielinktext.h)
+    add_executable(pcie-link-text-test tests/pcie-link-text.cpp src/reports/devices/pcielinktext.h)
     target_include_directories(pcie-link-text-test PRIVATE src)
     target_link_libraries(pcie-link-text-test PRIVATE Qt6::Core)
     add_test(NAME pcie-link-text COMMAND pcie-link-text-test)
@@ -190,11 +190,11 @@ if(BUILD_TESTING)
     target_link_libraries(input-properties-test PRIVATE qldm-core)
     add_test(NAME input-properties COMMAND input-properties-test)
     add_executable(accel-properties-test tests/accel-properties.cpp
-        src/devices/accelproperties.cpp src/devices/accelproperties.h)
+        src/devices/graphics/accelproperties.cpp src/devices/graphics/accelproperties.h)
     target_link_libraries(accel-properties-test PRIVATE qldm-core)
     add_test(NAME accel-properties COMMAND accel-properties-test)
     add_executable(gpu-properties-test tests/gpu-properties.cpp
-        src/devices/gpuproperties.cpp src/devices/gpuproperties.h)
+        src/devices/graphics/gpuproperties.cpp src/devices/graphics/gpuproperties.h)
     target_link_libraries(gpu-properties-test PRIVATE qldm-core ${CMAKE_DL_LIBS})
     add_test(NAME gpu-properties COMMAND gpu-properties-test)
     add_executable(audio-properties-test tests/audio-properties.cpp
@@ -202,7 +202,7 @@ if(BUILD_TESTING)
     target_link_libraries(audio-properties-test PRIVATE qldm-core)
     add_test(NAME audio-properties COMMAND audio-properties-test)
     add_executable(power-supply-properties-test tests/power-supply-properties.cpp
-        src/devices/powersupplyproperties.cpp src/devices/powersupplyproperties.h
+        src/devices/power/powersupplyproperties.cpp src/devices/power/powersupplyproperties.h
         src/reports/devices/power.cpp)
     target_link_libraries(power-supply-properties-test PRIVATE qldm-core)
     add_test(NAME power-supply-properties COMMAND power-supply-properties-test)
@@ -214,18 +214,18 @@ if(BUILD_TESTING)
         ${NETWORK_PROTOCOL_SOURCES})
     target_link_libraries(network-properties-test PRIVATE qldm-core)
     add_test(NAME network-properties COMMAND network-properties-test)
-    add_executable(gpu-link-sample-test tests/gpu-link-sample.cpp src/devices/gpulinksample.h)
+    add_executable(gpu-link-sample-test tests/gpu-link-sample.cpp src/devices/graphics/gpulinksample.h)
     target_include_directories(gpu-link-sample-test PRIVATE src)
     target_link_libraries(gpu-link-sample-test PRIVATE Qt6::Core)
     add_test(NAME gpu-link-sample COMMAND gpu-link-sample-test)
     add_executable(display-identity-test tests/display-identity.cpp
-        src/devices/displayidentity.cpp src/devices/displayidentity.h)
+        src/devices/display/displayidentity.cpp src/devices/display/displayidentity.h)
     target_include_directories(display-identity-test PRIVATE src)
     target_link_libraries(display-identity-test PRIVATE Qt6::Core)
     add_test(NAME display-identity COMMAND display-identity-test)
     add_executable(monitor-properties-test tests/monitor-properties.cpp
-        src/devices/monitorproperties.cpp src/devices/monitorproperties.h
-        src/devices/displayidentity.cpp src/devices/displayidentity.h)
+        src/devices/display/monitorproperties.cpp src/devices/display/monitorproperties.h
+        src/devices/display/displayidentity.cpp src/devices/display/displayidentity.h)
     target_link_libraries(monitor-properties-test PRIVATE qldm-core)
     if(DISPLAY_INFO AND TARGET PkgConfig::DISPLAY_INFO)
         target_link_libraries(monitor-properties-test PRIVATE PkgConfig::DISPLAY_INFO)

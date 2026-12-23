@@ -1,6 +1,6 @@
 #include "commonpages.h"
 #include "reports/valueformat.h"
-#include "devices/resourceformat.h"
+#include "resourceformat.h"
 #include <QCoreApplication>
 
 namespace DeviceReport {

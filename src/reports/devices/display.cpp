@@ -1,8 +1,8 @@
 #include "builders.h"
 #include "reports/valueformat.h"
-#include "devices/displayproperties.h"
-#include "devices/monitorproperties.h"
-#include "devices/propertytext.h"
+#include "devices/display/desktopproperties.h"
+#include "devices/display/monitorproperties.h"
+#include "propertytext.h"
 
 #include <QLocale>
 #include <cerrno>

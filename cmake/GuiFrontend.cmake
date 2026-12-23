@@ -34,20 +34,20 @@ endif()
 # The dispatch fixture exercises the same collectors and tab builders as the GUI.
 set(DEVICE_PROPERTY_SOURCES
     src/devices/deviceproperties.h src/devices/deviceproperties.cpp
-    src/devices/powersupplyproperties.h src/devices/powersupplyproperties.cpp
+    src/devices/power/powersupplyproperties.h src/devices/power/powersupplyproperties.cpp
     src/devices/pcieproperties.h src/devices/pcieproperties.cpp
-    src/devices/networkproperties.h src/devices/networkproperties.cpp
+    src/devices/network/networkproperties.h src/devices/network/networkproperties.cpp
     ${NETWORK_PROTOCOL_SOURCES}
-    src/devices/displayproperties.h src/devices/displayproperties.cpp
-    src/devices/monitorproperties.h src/devices/monitorproperties.cpp
+    src/devices/display/desktopproperties.h src/devices/display/desktopproperties.cpp
+    src/devices/display/monitorproperties.h src/devices/display/monitorproperties.cpp
     src/devices/cameraproperties.h src/devices/cameraproperties.cpp
     src/devices/bluetoothproperties.h src/devices/bluetoothproperties.cpp
     src/devices/audioproperties.h src/devices/audioproperties.cpp
-    src/devices/accelproperties.h src/devices/accelproperties.cpp
-    src/devices/gpuproperties.h src/devices/gpuproperties.cpp
+    src/devices/graphics/accelproperties.h src/devices/graphics/accelproperties.cpp
+    src/devices/graphics/gpuproperties.h src/devices/graphics/gpuproperties.cpp
     src/devices/inputproperties.h src/devices/inputproperties.cpp
-    src/devices/displaybackend.h src/devices/displayx11.cpp src/devices/displaywayland.cpp
-    src/devices/displayidentity.h src/devices/displayidentity.cpp
+    src/devices/display/displaybackend.h src/devices/display/displayx11.cpp src/devices/display/displaywayland.cpp
+    src/devices/display/displayidentity.h src/devices/display/displayidentity.cpp
     ${STORAGE_SOURCES}
     src/devices/devicesearch.h src/devices/devicesearch.cpp
     src/reports/devices/power.cpp
@@ -108,7 +108,7 @@ add_executable(qlinuxdevicemanager
     src/ui/aboutdialog.h src/ui/aboutdialog.cpp
     ${REPORT_EXPORT_SOURCES}
     src/ui/iconcredits.h
-    src/devices/pcielinktext.h
+    src/reports/devices/pcielinktext.h
     src/ui/gpulinktest.h src/ui/gpulinktest.cpp
     src/ui/propertiesdialog.h src/ui/propertiesdialog.cpp
     src/ui/documentpage.h src/ui/documentpage.cpp

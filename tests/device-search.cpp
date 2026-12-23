@@ -13,14 +13,14 @@
 #include <sys/stat.h>
 #include "ui/devicefilter.h"
 #include "ui/devicemodel.h"
-#include "devices/resourceformat.h"
-#include "devices/propertytext.h"
-#include "devices/storagepresentation.h"
+#include "reports/devices/resourceformat.h"
+#include "reports/devices/propertytext.h"
+#include "reports/devices/storagepresentation.h"
 #ifdef QLDM_HAVE_DBUS
 #include "devices/storage/internal.h"
 #endif
 #include "reports/devices/commonpages.h"
-#include "devices/networkproperties.h"
+#include "devices/network/networkproperties.h"
 #include "devices/bluetoothproperties.h"
 #include <QtEndian>
 #include <QCoreApplication>

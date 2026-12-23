@@ -5,9 +5,9 @@
 #include "devices/devicematch.h"
 #include "core/fileread.h"
 #include "builders.h"
-#include "devices/gpulinksample.h"
-#include "devices/pcielinktext.h"
-#include "devices/propertytext.h"
+#include "devices/graphics/gpulinksample.h"
+#include "pcielinktext.h"
+#include "propertytext.h"
 #include <QLocale>
 #include <QStandardPaths>
 #include <cerrno>

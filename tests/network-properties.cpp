@@ -1,6 +1,6 @@
 #include <QLocale>
-#include "devices/ethernetproperties.h"
-#include "devices/wirelessproperties.h"
+#include "devices/network/ethernetproperties.h"
+#include "devices/network/wirelessproperties.h"
 
 #include <QCoreApplication>
 #include <QDir>

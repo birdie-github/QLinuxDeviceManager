@@ -1,5 +1,5 @@
 #include "powersupplyproperties.h"
-#include "devicematch.h"
+#include "devices/devicematch.h"
 #include "powerfields.h"
 #include "core/propertyreadhelpers.h"
 #include "reports/tokenlabels.h"

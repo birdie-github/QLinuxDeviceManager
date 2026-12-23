@@ -1,4 +1,4 @@
-#include "devices/accelproperties.h"
+#include "devices/graphics/accelproperties.h"
 #include "reports/valueformat.h"
 #include "inventory/device.h"
 #include "inventory/devicepresentation.h"

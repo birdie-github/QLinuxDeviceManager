@@ -1,6 +1,6 @@
 #include "gpulinktest.h"
-#include "devices/gpulinksample.h"
-#include "devices/pcielinktext.h"
+#include "devices/graphics/gpulinksample.h"
+#include "reports/devices/pcielinktext.h"
 #include <QImage>
 #include <QLocale>
 #include <QPixmap>

@@ -4,7 +4,7 @@
 #include "icontheme.h"
 #include "inventory/devicelabel.h"
 #include "core/naturalsort.h"
-#include "devices/resourceformat.h"
+#include "reports/devices/resourceformat.h"
 #include <QApplication>
 #include <QIcon>
 #include <QStyle>

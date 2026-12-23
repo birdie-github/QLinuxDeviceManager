@@ -1,9 +1,9 @@
 #include "devicesearch.h"
 #include "reports/valueformat.h"
 #include "inventory/devicelabel.h"
-#include "propertytext.h"
-#include "resourceformat.h"
-#include "storagepresentation.h"
+#include "reports/devices/propertytext.h"
+#include "reports/devices/resourceformat.h"
+#include "reports/devices/storagepresentation.h"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QSet>

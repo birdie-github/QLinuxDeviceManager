@@ -1,4 +1,4 @@
-#include "devices/monitorproperties.h"
+#include "devices/display/monitorproperties.h"
 #include <QCoreApplication>
 #include <cmath>
 #include <cstdio>

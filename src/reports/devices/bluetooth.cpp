@@ -1,7 +1,7 @@
 #include "builders.h"
 #include "reports/valueformat.h"
 #include "devices/bluetoothproperties.h"
-#include "devices/propertytext.h"
+#include "propertytext.h"
 
 
 namespace DeviceReport {

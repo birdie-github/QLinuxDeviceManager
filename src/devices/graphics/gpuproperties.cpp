@@ -1,5 +1,5 @@
 #include "gpuproperties.h"
-#include "devicematch.h"
+#include "devices/devicematch.h"
 #include "core/directoryscan.h"
 #include "core/naturalsort.h"
 #include "core/propertyreadhelpers.h"

@@ -104,7 +104,7 @@ optional.read({{"control"}}, "power");
 - system/systemproperties.h · `parseBracketedToken(raw, &tokens)` keeps the
   first marked token and removes duplicates from the output list.
   SysfsSelection retains duplicates even with Marker::First. Its parseTokens overload accepts an already split list for callers with their own whitespace rules.
-- devices/drmnode.h · `DrmNodeInfo::read(fd, name, path, kind)` reads dev and
+- devices/graphics/drmnode.h · `DrmNodeInfo::read(fd, name, path, kind)` reads dev and
   uevent. First filter with `DrmNodeInfo::acceptsName(name, kind)`. The returned
   node path can be a fallback. In core/propertyreadhelpers.h use
   `auto expected = PropertyRead::deviceNumber(node.devNumber);` for trimmed
@@ -113,7 +113,7 @@ optional.read({{"control"}}, "power");
   VA-API and accelerator queries require a verifiable number even if the
   path exists. Camera and optical reads retain their separate open policies.
 - devices/deviceresources.h · `collectDeviceResources(fd, device)` retains issues
-  alongside items. Use `resourceRows(resources)` from devices/resourceformat.h
+  alongside items. Use `resourceRows(resources)` from reports/devices/resourceformat.h
   for display rows including errors, or `formatDeviceResource(item, pnpState)`
   for one item. Keep the untranslated group ID for comparisons.
 - devices/efivalue.h · `auto efi = readEfiSnapshot(device);` requires a
@@ -128,7 +128,7 @@ optional.read({{"control"}}, "power");
 - system/systemproperties.h · `parseCpuList(text, cpus)` validates CPU
   ranges into a QSet of integers. `parseCpuInstructionSets(cpuinfo)` returns
   an Attribute. Feed these captured text, never translated labels.
-- devices/networkproperties.h · collectNetworkInterfaces handles direct net
+- devices/network/networkproperties.h · collectNetworkInterfaces handles direct net
   devices and related interfaces. networkInterface validates nonzero ifindex,
   reads type and checks phy80211 and wireless before Ethernet-specific queries.
   Type 1 alone does not distinguish Ethernet from Wi-Fi. Pass an empty
@@ -237,7 +237,7 @@ choices visible at the two call sites. Rendering and copying remain automatic.
 
 ### Receiver boundaries
 
-- devices/storagepresentation.h · `storagePresentation(snapshot.storage, path)`
+- reports/devices/storagepresentation.h · `storagePresentation(snapshot.storage, path)`
   resolves exact block aliases and preferred drive identity. Move volumes
   and health directly into Document::entries. Each SMART Row owns its cells,
   source hint, interpreted cell notice and copy block. StorageDisplayField
@@ -306,7 +306,7 @@ interpretations. Never infer healthy, absent or zero from a failed read.
 reports/valueformat.h · `propertyReadValue(attr)` distinguishes empty
 success from failure. Use `administrativeReadValue(attr)` and
 `administrativeReadHint(attr)` only for known administrative restrictions.
-devices/propertytext.h · `propertyEntries(snapshot, removed)` supplies
+reports/devices/propertytext.h · `propertyEntries(snapshot, removed)` supplies
 common and device details. Use `detailsPropertyStatus(entry)` for status.
 Keep fallback evidence identifiable, as isPowerSupplyBattery does when
 live type is unavailable.
@@ -328,7 +328,7 @@ DeviceReport::addMeasurement(section, live, locale);
 ```
 
 In production separate the stages. The power worker reads keys from
-devices/powerfields.h. The report calls
+devices/power/powerfields.h. The report calls
 `auto t = Measurement::lookup(PowerFields::temperature, data.values, device.path);`
 then `DeviceReport::addMeasurement(section, t, locale);`. Lookup assumes flat
 sysfs keys, treating an absent map entry as missing (ENOENT). Supply an explicit
@@ -374,8 +374,8 @@ Required missing fields and visible failures retain their paths.
 | --- | --- |
 | system/internal.h · SystemInternal | `unsignedDecimal(text, u)` accepts 1–20 ASCII digits and checks conversion overflow. Ignore outputs on failure. |
 | reports/valueformat.h | `formatMemorySize(1536)` displays 1.5 KiB in the C locale. Binary units, localized rounding and one decimal for GiB. Retain raw bytes for arithmetic. |
-| devices/pcielinktext.h | `pcieLinkText(16.0, 8)` shows PCIe Gen 4 and lane count. Only unknown positive finite rates display GT/s. `pcieGenerationLabel(16.0)` identifies Gen 4. Unknown rates have no generation label. Signalling rate is not throughput. |
-| devices/powersupplyproperties.h | `formatUsbPowerType(raw)` and `formatChargeBehaviour(raw)` interpret selections. |
+| reports/devices/pcielinktext.h | `pcieLinkText(16.0, 8)` shows PCIe Gen 4 and lane count. Only unknown positive finite rates display GT/s. `pcieGenerationLabel(16.0)` identifies Gen 4. Unknown rates have no generation label. Signalling rate is not throughput. |
+| devices/power/powersupplyproperties.h | `formatUsbPowerType(raw)` and `formatChargeBehaviour(raw)` interpret selections. |
 | reports/devices/power.cpp · local | PowerBuilder::addVoltage combines typed values. addCapacityRows computes retention from matching positive raw readings. |
 | reports/devices/accel.cpp and network.cpp · local | Preserve MHz and Mbps respectively, e.g. `tr("%1 MHz").arg(locale.toString(current->value))`. A zero clock can mean idle. No general frequency converter exists here. |
 
@@ -400,7 +400,7 @@ file name. When only the numeric conversion matches, use decimal directly.
   yields ID nvme/sqsize and source ctrlDir/sqsize. An optional fourth member
   overrides the ID suffix for aliases. The bounded path reader skips failed
   or empty optional values. Use native or field for required evidence.
-- In devices/monitorproperties.h, `auto g = monitorGeometry(monitor);`
+- In devices/display/monitorproperties.h, `auto g = monitorGeometry(monitor);`
   returns optional centimetre dimensions and a diagonal in inches. Check
   `g && g->pixelsPerInch` separately before displaying density. Missing
   modes leave the diagonal intact. No additional connector query is needed.
@@ -466,7 +466,7 @@ entry points (section 1). The TUI uses the common reader directly.
   and GPU collection. Only this path requests Ethernet or Wi-Fi details.
   Keep additional expensive calls below the early return in the callback.
 - Forward purpose unchanged to collectNetworkInterfaces (fresh output vector,
-  separate discovery status) and collectStorageProperties in devices/storageproperties.h.
+  separate discovery status) and collectStorageProperties in devices/storage/storageproperties.h.
   Only Properties allows verified optical node opens, even without QtDBus.
   With QtDBus it also permits cached UDisks2 SMART reads without updates or tests.
   Explicit properties may additionally run smartctl for matching ATA LBA
@@ -499,10 +499,10 @@ source text when moving labels between files.
 
 ### Power supply reference collector
 
-[PowerFields](../src/devices/powerfields.h) owns the literal keys, units,
+[PowerFields](../src/devices/power/powerfields.h) owns the literal keys, units,
 ranges, zero policies and numeric captions. The [common reader](../src/devices/commonpropertyreader.cpp)
 reads type and the identity list for both purposes. Only explicit properties
-call [collectPowerSupplyProperties](../src/devices/powersupplyproperties.cpp).
+call [collectPowerSupplyProperties](../src/devices/power/powersupplyproperties.cpp).
 It reuses those results including failures, normalizes unsupported queries,
 checks interruption between dynamic reads and rechecks type and present
 or online directly. Discard inconsistent samples. An absent battery skips
@@ -515,8 +515,8 @@ Never call this a second time to render a page.
 
 ```cpp
 #include "reports/devices/builders.h"
-#include "devices/powerfields.h"
-#include "devices/powersupplyproperties.h"
+#include "devices/power/powerfields.h"
+#include "devices/power/powersupplyproperties.h"
 #include "reports/measurementfield.h"
 
 BatteryProperties capturePower(int fd, const Device &device,
@@ -583,7 +583,7 @@ that needs raw aliases and match reasons instead of document text.
 
 ### Other examples
 
-- [Network dispatch](../src/devices/networkproperties.cpp) feeds the
+- [Network dispatch](../src/devices/network/networkproperties.cpp) feeds the
   [network report](../src/reports/devices/network.cpp). Trace common net
   attributes separately through [search](../src/devices/devicesearch.cpp). Compare a net device
   with a parent exposing several interfaces.

@@ -1,8 +1,8 @@
 #include "ui/mainwindow.h"
 #include "ui/gpulinktest.h"
-#include "devices/gpuproperties.h"
+#include "devices/graphics/gpuproperties.h"
 #include "devices/cameraproperties.h"
-#include "devices/displaybackend.h"
+#include "devices/display/displaybackend.h"
 #include "inventory/functionnames.h"
 #include <cstring>
 #include <cstdlib>

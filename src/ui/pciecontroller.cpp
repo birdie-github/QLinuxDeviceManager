@@ -1,7 +1,7 @@
 #include "pciecontroller.h"
 #include "documentpage.h"
 #include "gpulinktest.h"
-#include "devices/pcielinktext.h"
+#include "reports/devices/pcielinktext.h"
 #include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonObject>

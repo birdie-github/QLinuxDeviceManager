@@ -1,5 +1,5 @@
 #pragma once
-#include "displayproperties.h"
+#include "desktopproperties.h"
 #include <QLibrary>
 
 namespace DisplayBackend {

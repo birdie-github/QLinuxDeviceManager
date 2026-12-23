@@ -1,6 +1,6 @@
 #include "core/measurement.h"
 #include "networkproperties.h"
-#include "devicematch.h"
+#include "devices/devicematch.h"
 #include "core/directoryscan.h"
 #include "core/propertyreadhelpers.h"
 #include <fcntl.h>

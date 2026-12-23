@@ -2,7 +2,7 @@
 #include "devicematch.h"
 #include "core/propertyreadhelpers.h"
 #include "inventory/acpivendors.h"
-#include "powerfields.h"
+#include "devices/power/powerfields.h"
 #include <libudev.h>
 #ifdef QLDM_HAVE_KMOD
 #include <libkmod.h>

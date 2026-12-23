@@ -1,7 +1,7 @@
 #include "reports/devices/builders.h"
 #include "reports/valueformat.h"
-#include "devices/powersupplyproperties.h"
-#include "devices/powerfields.h"
+#include "devices/power/powersupplyproperties.h"
+#include "devices/power/powerfields.h"
 #include "core/propertyreadhelpers.h"
 #include "reports/measurementfield.h"
 

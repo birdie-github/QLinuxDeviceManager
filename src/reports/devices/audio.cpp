@@ -1,7 +1,7 @@
 #include "builders.h"
 #include "reports/valueformat.h"
 #include "devices/audioproperties.h"
-#include "devices/propertytext.h"
+#include "propertytext.h"
 #include <QLocale>
 #include <cerrno>
 

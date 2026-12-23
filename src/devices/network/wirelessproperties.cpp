@@ -3,7 +3,7 @@
 #include "wirelessproperties.h"
 #include "core/propertyreadhelpers.h"
 #include "genericnetlink.h"
-#include "propertytext.h"
+#include "reports/devices/propertytext.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>

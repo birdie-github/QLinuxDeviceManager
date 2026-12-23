@@ -5,7 +5,7 @@
 #include "devicematch.h"
 #include "core/propertyreadhelpers.h"
 #include "core/naturalsort.h"
-#include "propertytext.h"
+#include "reports/devices/propertytext.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>

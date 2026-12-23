@@ -2,7 +2,7 @@
 #include "reports/valueformat.h"
 #include "devices/devicematch.h"
 #include "commonpages.h"
-#include "devices/propertytext.h"
+#include "propertytext.h"
 
 namespace DeviceReport {
 CommonReports commonReports(const DeviceProperties &snapshot, bool removed)
