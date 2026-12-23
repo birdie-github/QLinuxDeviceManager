@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ui/exportdialog.h"
+#include "reportexport.h"
 #include <QCoreApplication>
 #include <QRegularExpression>
 #include <QString>
@@ -13,13 +13,6 @@ namespace ReportInternal {
 inline QString trExport(const char *source)
 {
     return QCoreApplication::translate("ExportDialog", source);
-}
-
-inline QString singleLine(QString value)
-{
-    for (QChar &c : value)
-        if (c.isSpace()) c = QLatin1Char(' ');
-    return value;
 }
 
 class ReportRedactor {

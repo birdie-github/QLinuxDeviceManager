@@ -10,16 +10,6 @@
 #include <QPainter>
 #include <QTreeView>
 
-namespace {
-QString singleLine(QString label)
-{
-    // A device name must not create extra rows or indentation in the text file.
-    for (QChar &character : label)
-        if (character.isSpace()) character = QLatin1Char(' ');
-    return label;
-}
-} // namespace
-
 TreeExportSnapshot captureTreeExportSnapshot(const QTreeView &tree, const QString &view,
                                              const QString &query, bool icons8,
                                              bool applyFilter, bool includeIcons)
@@ -77,7 +67,7 @@ TreeExportSnapshot captureTreeExportSnapshot(const QTreeView &tree, const QStrin
         // An active filter temporarily expands every matching branch in the view; when
         // bypassing the proxy for a full export, keep only the computer root expanded.
         const bool expanded = bypassProxy ? computer : tree.isExpanded(index);
-        result.rows.append({singleLine(index.data(Qt::DisplayRole).toString()),
+        result.rows.append({treeExportLine(index.data(Qt::DisplayRole).toString()),
             static_cast<int>(stack.size() - 1), branch, expanded,
             includeIcons ? captureIcon(index) : -1, computer});
         if (branch) stack.append({index, 0});

@@ -1,7 +1,6 @@
 #pragma once
 #include "devices/storage/storageproperties.h"
 #include "reports/document.h"
-#include "search/searchdocument.h"
 
 // Owned, widget-free presentation of one bounded collector snapshot.
 struct StorageDisplayField {
@@ -19,4 +18,3 @@ struct StoragePresentation {
 StoragePresentation storagePresentation(const StorageProperties &snapshot, const QString &selectedPath);
 QString storageGroupsText(const QVector<StorageDisplayGroup> &groups);
 void appendStorageGroups(DeviceReport::Body &body, const QVector<StorageDisplayGroup> &groups);
-void appendStorageSearch(SearchDocument &doc, const StorageProperties &snapshot);

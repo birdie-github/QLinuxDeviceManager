@@ -1,4 +1,4 @@
-#include "ui/exportdialog.h"
+#include "export/reportexport.h"
 #include "export/internal.h"
 #include "reports/document.h"
 #include "system/cputopology.h"
@@ -230,7 +230,15 @@ int main(int argc, char **argv)
                   && txtOut.contains("Alice Personal Key") && txtOut.contains("enx001122334455"),
               "Unredacted text preserves hostname, serial, private MOK, and interface name");
 
-        for (const auto &output : {htmlOut, txtOut}) {
+        const auto txtHidden = buildReportText(data, {true, true, true, false});
+        const auto htmlFull = buildReportHtml(data, {true, true, false, true});
+        check(!txtHidden.contains("alice-workstation") && !txtHidden.contains("5CD60468Z6")
+                  && !txtHidden.contains("Alice Personal Key") && !txtHidden.contains("enx001122334455"),
+              "Redacted text removes the same synthetic secrets as HTML");
+        check(htmlFull.contains("alice-workstation") && htmlFull.contains("5CD60468Z6")
+                  && htmlFull.contains("Alice Personal Key") && htmlFull.contains("enx001122334455"),
+              "Unredacted HTML preserves explicitly disclosed private values");
+        for (const auto &output : {htmlOut, txtOut, txtHidden, htmlFull}) {
             check(output.contains("Private per core") && !output.contains("0,2; 1,3"),
                   "Standalone cache rows omit the local sharing tooltip and copy override");
             check(output.contains("Fedora Linux 43") && output.contains("flags_fixture")

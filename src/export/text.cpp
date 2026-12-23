@@ -88,7 +88,7 @@ QByteArray buildReportText(const ReportExportData &data, const ReportExportOptio
     if (options.includeTree && !data.tree.query.isEmpty()) {
         lines.append(options.redactPrivate
                          ? trExport("Filter:   Filtered device tree")
-                         : trExport("Filter:   %1").arg(singleLine(data.tree.query)));
+                         : trExport("Filter:   %1").arg(treeExportLine(data.tree.query)));
     }
 
     if (options.includeSystem) {

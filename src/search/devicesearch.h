@@ -1,6 +1,9 @@
 #pragma once
 #include "devices/deviceproperties.h"
 #include "searchdocument.h"
+#include <QHash>
+#include <QMetaType>
+#include <QThread>
 
 struct SearchRecord {
     Device device;

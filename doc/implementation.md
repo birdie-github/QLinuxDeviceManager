@@ -766,9 +766,11 @@ network source lists used by fixtures even in TUI-only builds. These include
 storageformat and wirelessformat. The storage fixture needs no Details builder.
 The power fixture links powerformat with the power reader and builder.
 Shared USB reports and EFI hex text belong to qldm-core in both configurations.
-`cmake/GuiFrontend.cmake` owns the device property, model and report export
-lists shared with GUI fixtures. Each target supplies its own feature flags
-and libraries.
+`cmake/GuiFrontend.cmake` owns the device property and model lists shared
+with device-search-test. Only the GUI builds the export dialog and tree
+capture. The root REPORT_EXPORT_SOURCES list supplies both writers and their
+embedded stylesheet to the GUI and report-export-test. The latter links
+qldm-core without Widgets and runs in TUI-only test builds too.
 
 Requirements:
 

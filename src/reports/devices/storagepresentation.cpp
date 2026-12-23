@@ -967,22 +967,3 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
     result.notes = notes.join("\n\n");
     return result;
 }
-
-void appendStorageSearch(SearchDocument &doc, const StorageProperties &snapshot)
-{
-    // Preserve native identities and edge order. No alias merging or health synthesis.
-    if (!snapshot.applicable) return;
-    const auto addField = [&](const StorageField &field) {
-        const auto shown = display(field);
-        appendSearchField(doc, shown.label, shown.value, shown.source);
-    };
-    appendSearchField(doc, QCoreApplication::translate("Storage", "Storage snapshot"),
-        QCoreApplication::translate("Storage", "Each entity is a separate storage layer; capacities are not added. Health is cached UDisks2 evidence, separate from operational status. Reload never requests SMART updates or self-tests. Deep search includes native metadata only."));
-    for (const auto &note : snapshot.notes) addField(note);
-    for (const auto &entity : snapshot.entities) {
-        appendSearchField(doc, QCoreApplication::translate("Storage", "Storage entity"), entity.id);
-        for (const auto &field : entity.fields) addField(field);
-    }
-    for (const auto &edge : snapshot.links)
-        appendSearchField(doc, tr(edge.label), edge.from + "\n→ " + edge.to, edge.source);
-}

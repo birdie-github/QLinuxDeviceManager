@@ -76,6 +76,9 @@ built-in driver status. Raw property/attribute source keys are retained.
 - `src/devices/` supplies common, resource, USB and EFI reads through `qldm-core`.
 - `src/reports/devices/` supplies shared pages, USB reports, EFI text and the
   terminal inventory fallback. Full device dispatch stays in the GUI build.
+- The terminal keeps its own inventory filter. It links neither deep search
+  nor the export writers. With testing enabled, report-export-test builds
+  separately without Widgets.
 - `src/ui/` and `src/main.cpp`: existing Qt Widgets frontend and GUI monitoring.
 - `src/tui/`: native FINAL CUT tree and dialogs. No Qt Widgets linkage.
 

@@ -101,8 +101,8 @@ QString ReportRedactor::redact(const QString &text) const
 QString treeRowLabel(const TreeExportRow &row, bool redact, const ReportRedactor &redactor)
 {
     if (redact && row.computer)
-        return singleLine(trExport("This computer"));
-    const QString label = singleLine(row.label);
+        return treeExportLine(trExport("This computer"));
+    const QString label = treeExportLine(row.label);
     return redact ? redactor.redact(label) : label;
 }
 } // namespace ReportInternal

@@ -3,7 +3,7 @@
 #include "inventory/devicelabel.h"
 #include "reports/devices/propertytext.h"
 #include "reports/devices/resourceformat.h"
-#include "reports/devices/storagepresentation.h"
+#include "reports/devices/storageformat.h"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QSet>
@@ -36,6 +36,25 @@ QString numericAliases(const QString &key, const QString &value, const QString &
         if (ok) result.append(numbers(number));
     }
     return result.join(' ');
+}
+
+void appendStorageSearch(SearchDocument &doc, const StorageProperties &snapshot)
+{
+    // Preserve native identities and edge order. No alias merging or health synthesis.
+    if (!snapshot.applicable) return;
+    const auto addField = [&](const StorageField &field) {
+        appendSearchField(doc, QCoreApplication::translate("Storage", field.label),
+                          storageFieldValue(field), field.source);
+    };
+    appendSearchField(doc, QCoreApplication::translate("Storage", "Storage snapshot"),
+        QCoreApplication::translate("Storage", "Each entity is a separate storage layer; capacities are not added. Health is cached UDisks2 evidence, separate from operational status. Reload never requests SMART updates or self-tests. Deep search includes native metadata only."));
+    for (const auto &note : snapshot.notes) addField(note);
+    for (const auto &entity : snapshot.entities) {
+        appendSearchField(doc, QCoreApplication::translate("Storage", "Storage entity"), entity.id);
+        for (const auto &field : entity.fields) addField(field);
+    }
+    for (const auto &edge : snapshot.links)
+        appendSearchField(doc, QCoreApplication::translate("Storage", edge.label), edge.from + "\n→ " + edge.to, edge.source);
 }
 }
 SearchDocument deviceSearchDocument(const SearchRecord &record, const DeviceProperties &p)

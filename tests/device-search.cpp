@@ -58,6 +58,38 @@ int main(int argc, char **argv)
         if (!ok) { std::fprintf(stderr, "%s\n", message); ++failures; }
     };
     {
+        // An absent device still has searchable inventory text. Reuse its path
+        // to exercise both cache keys independently of real hardware.
+        SearchRecord item;
+        item.device.path = "/sys/devices/qldm-absent-fixture";
+        item.device.generation = 1;
+        item.label = "fixture-original";
+        DeepSearchWorker worker;
+        QVector<SearchMatch> matches;
+        quint64 lastRequest = 0;
+        QObject::connect(&worker, &DeepSearchWorker::batchReady, &worker,
+            [&](const SearchBatch &batch) {
+                lastRequest = batch.request;
+                matches += batch.matches;
+            }, Qt::DirectConnection);
+        const auto search = [&](quint64 revision, quint64 request) {
+            matches.clear();
+            worker.setRequest({item}, "fixture-original", revision, request);
+            worker.start();
+            worker.wait();
+            check(lastRequest == request, "Batches carry the current request even on cache hits");
+            return matches.size();
+        };
+        check(search(1, 1) == 1, "Initial inventory label matches");
+        item.label = "fixture-renamed";
+        check(search(1, 2) == 1, "Same revision and generation reuse the cached document");
+        check(search(2, 3) == 0, "A revision change drops the old label");
+        item.label = "fixture-original";
+        ++item.device.generation;
+        check(search(2, 4) == 1 && matches.first().generation == item.device.generation,
+              "A replacement at the same path gets a fresh document and generation");
+    }
+    {
         DeviceProperties snapshot;
         auto &npu = snapshot.accel;
         npu.applicable = true;

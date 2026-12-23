@@ -121,7 +121,6 @@ set(STORAGE_SOURCES
     src/devices/storage/media.cpp
     src/devices/storage/udisks.cpp
     src/devices/storage/health.cpp
-    src/search/searchdocument.h
     src/reports/devices/storagepresentation.cpp src/reports/devices/storagepresentation.h
     src/reports/devices/storageformat.cpp src/reports/devices/storageformat.h)
 set(NETWORK_PROTOCOL_SOURCES
@@ -129,6 +128,20 @@ set(NETWORK_PROTOCOL_SOURCES
     src/devices/network/wirelessproperties.cpp src/devices/network/wirelessproperties.h
     src/reports/devices/wirelessformat.cpp src/reports/devices/wirelessformat.h
     src/devices/network/genericnetlink.h)
+
+include(CTest)
+if(GUI OR BUILD_TESTING)
+    qt_add_resources(REPORT_EXPORT_RESOURCES resources/embedded/report_assets.qrc)
+    set(REPORT_EXPORT_SOURCES
+        ${REPORT_EXPORT_RESOURCES}
+        src/reports/iconcredits.h
+        src/export/treesnapshot.h src/export/reportexport.h
+        src/export/internal.h
+        src/export/redaction.cpp
+        src/export/sections.cpp
+        src/export/text.cpp
+        src/export/html.cpp)
+endif()
 
 if(GUI)
     include(cmake/GuiFrontend.cmake)
@@ -168,13 +181,11 @@ if(TUI)
     endif()
 endif()
 
-include(CTest)
 if(BUILD_TESTING)
+    add_executable(report-export-test tests/report-export.cpp ${REPORT_EXPORT_SOURCES})
+    target_link_libraries(report-export-test PRIVATE qldm-core)
+    add_test(NAME report-export COMMAND report-export-test)
     if(GUI)
-        add_executable(report-export-test tests/report-export.cpp
-            ${REPORT_EXPORT_SOURCES})
-        target_link_libraries(report-export-test PRIVATE qldm-core Qt6::Widgets)
-        add_test(NAME report-export COMMAND report-export-test)
         add_executable(camera-properties-test tests/camera-properties.cpp
             src/devices/cameraproperties.cpp src/devices/cameraproperties.h)
         target_link_libraries(camera-properties-test PRIVATE qldm-core PkgConfig::V4L2)

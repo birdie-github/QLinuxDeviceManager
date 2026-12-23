@@ -238,7 +238,7 @@ choices visible at the two call sites. Rendering and copying remain automatic.
    supplies resource interpretation and pnpDisabledNotice even without rows.
    Numeric aliases, raw IRQ mode, error numbers and paths are search terms.
    Adding a field to a tab does not make it searchable.
-5. For publication use ui/exportdialog.h · `buildReportHtml(data, options)`
+5. For publication use export/reportexport.h · `buildReportHtml(data, options)`
    and `buildReportText(data, options)`. Both use buildSystemSections in
    export/sections.cpp. A new format should reuse its ReportSection
    output and the same redactor and treeRowLabel from export/internal.h.
@@ -279,8 +279,11 @@ choices visible at the two call sites. Rendering and copying remain automatic.
   GPU actions and Events lifecycle with the GUI. The TUI renderer in
   tui/report.cpp uses action fallbacks and terminal-specific wrapping.
   Its common device subset and RAM record layout need no GUI dispatch.
-  Search and storage presentation use Qt Core types in the GUI and fixture
-  source lists. The standalone producer needs no widgets or export code.
+  Search visits storage fields directly in search/devicesearch.cpp using
+  storageFieldValue. Keep native links in input order and sources separate.
+  ui/treeexport.h captures the live view into export/treesnapshot.h values.
+  Pass owned data to the writers. Only ui/exportdialog.h needs the dialog
+  lifecycle. The standalone producer needs no widgets or export code.
 
 ## 8. Declarative fields and translation
 

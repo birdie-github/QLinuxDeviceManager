@@ -1,4 +1,6 @@
-#include "export/internal.h"
+#include "exportdialog.h"
+#include "export/reportexport.h"
+#include "treeexport.h"
 
 #include <QCheckBox>
 #include <QCoreApplication>
@@ -54,7 +56,7 @@ ExportDialog::ExportDialog(QTreeView *tree, const QString &viewLabel, const QStr
     treeHintLabel_ = makeHint({}, includeBox);
     includeLayout->addWidget(treeHintLabel_);
     if (!searchQuery_.isEmpty()) {
-        const QString cleanQuery = ReportInternal::singleLine(searchQuery_);
+        const QString cleanQuery = treeExportLine(searchQuery_);
         QString displayQuery = cleanQuery;
         if (displayQuery.size() > 48)
             displayQuery = displayQuery.left(47) + QStringLiteral("…");
