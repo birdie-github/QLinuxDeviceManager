@@ -16,7 +16,7 @@ Task 006 delivers the complete offline feature independently of the server.
 | Task | Requires | Status | Handoff |
 | --- | --- | --- | --- |
 | [001 — Interactive browser prototype](#task-001) | — | Complete | [Review](#001-browser-review) |
-| [002 — Frontend-independent build](#task-002) | 001 | Pending | |
+| [002 — Frontend-independent build](#task-002) | 001 | Complete | [Build](#002-headless-build) |
 | [003 — Collection sessions](#task-003) | 002 | Pending | |
 | [004 — Shared disclosure and text output](#task-004) | 003 | Pending | |
 | [005 — Web serialization and browser integration](#task-005) | 004 | Pending | |
@@ -398,3 +398,25 @@ tab keys, mode restoration, inert script-like text and print lifecycle.
 No C++ build or CTest. Chromium's executable was missing, Firefox unavailable
 and the remote browser could not reach the preview. Visual layout, actual
 keyboard focus, history, copying and print pagination await browser review.
+
+### 002 Headless build
+
+[d6e3efd](https://github.com/birdie-github/QLinuxDeviceManager/commit/d6e3efdadaaab0761148ac9df78ecf336389019a)
+extracts [full device properties](implementation.md#full-device-properties).
+The prototype received positive review with no change requests. Revisit
+the 001 interaction questions during 005.
+
+- Keep qldm-core and compact writers independent. The GUI and shared fixture
+  objects use target_device_properties. Search and model capture stay outside.
+  Only the GUI handles private GPU, camera and X11 commands. Headless callers
+  retain DRM, kernel disconnect, monitor and native audio evidence. Treat
+  unsupported helper/session readings as partial coverage. For 003 remember
+  that Properties can still query services and smartctl. Preserve DeepSearch.
+- Static review checked source membership, frontend and backend gates, helper
+  calls, includes, CMake blocks, test registrations, resources, install and
+  translation paths, documentation links and whitespace. No local configure,
+  build, CTest or hardware run. Optional library links need build verification.
+- First run the [test-only commands](implementation.md#full-device-properties)
+  with both frontends off (25 tests). Repeat without UDISKS2, BLUETOOTH and
+  DISPLAY_INFO. Check GUI or combined CTest (26), GPU, camera, display, audio
+  and search. Verify TUI-only still needs no desktop packages (23 tests).
