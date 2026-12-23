@@ -1,5 +1,5 @@
 #include "propertyentries.h"
-#include "devices/devicelabel.h"
+#include "inventory/devicelabel.h"
 #include "reports/valueformat.h"
 #include <QCoreApplication>
 #include <QStringList>

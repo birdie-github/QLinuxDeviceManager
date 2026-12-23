@@ -1,5 +1,5 @@
 #include "icontheme.h"
-#include "devices/device.h"
+#include "inventory/device.h"
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDir>

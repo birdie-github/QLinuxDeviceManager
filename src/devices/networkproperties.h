@@ -1,7 +1,7 @@
 #pragma once
 
 #include "collectionpurpose.h"
-#include "device.h"
+#include "inventory/device.h"
 #include "ethernetproperties.h"
 #include "wirelessproperties.h"
 

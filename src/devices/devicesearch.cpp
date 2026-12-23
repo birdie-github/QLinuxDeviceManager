@@ -1,6 +1,6 @@
 #include "devicesearch.h"
 #include "reports/valueformat.h"
-#include "devicelabel.h"
+#include "inventory/devicelabel.h"
 #include "propertytext.h"
 #include "resourceformat.h"
 #include "storagepresentation.h"

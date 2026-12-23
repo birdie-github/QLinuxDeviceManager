@@ -1,5 +1,5 @@
 #pragma once
-#include "device.h"
+#include "inventory/device.h"
 #include <QHash>
 
 // Only common captured fields: independent of hardware-specific collectors.

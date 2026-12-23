@@ -4,7 +4,7 @@
 #include "pciecontroller.h"
 #include "devices/propertytext.h"
 #include "reportwidgets.h"
-#include "devices/devicelabel.h"
+#include "inventory/devicelabel.h"
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QLabel>

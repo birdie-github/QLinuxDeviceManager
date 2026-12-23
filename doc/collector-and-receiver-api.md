@@ -16,9 +16,9 @@ and [TUI](TUI.md) for the experimental frontend.
 
 ## 1. Data flow
 
-1. The GUI Enumerator calls `collectInventory(cancelled)` from `core/inventory.h`.
+1. The GUI Enumerator calls `collectInventory(cancelled)` from `inventory/inventory.h`.
    The synchronous inventory uses udev, names and classifies devices. The GUI
-   model calls `reconcile(next, previous, generation)` from `devices/device.h`.
+   model calls `reconcile(next, previous, generation)` from `inventory/device.h`.
    A path can be reused. Carry the generation through asynchronous requests.
    `connectionParents(devices)` projects ancestry without changing inventory.
    Enumeration already captures PCI/PnP resources and applicable USB data
@@ -53,8 +53,10 @@ global names. Examples assume the indicated input variables already exist.
 
 | Location | Change here |
 | --- | --- |
-| core/ | Read primitives, measurements, directory scans, ordering and sysfs helpers. Inventory and system projections still await relocation. |
-| devices/ | Device rules, common snapshot and reader, family snapshots, dispatch, search and protocol helpers |
+| core/ | Read primitives, measurements, directory scans, ordering and sysfs helpers. System projections still await relocation. |
+| inventory/ | Synchronous discovery, EFI metadata, device identity, classification, labels, event history and tree projections |
+| inventory/enumerator.h and inventory/hotplugstate.h | GUI worker and bounded change hints. Both frontends can call collectInventory without starting the worker. |
+| devices/ | Eligibility predicates, common snapshot and reader, family snapshots, dispatch, search and protocol helpers |
 | devices/storage/ and devices/system/ | Multi-file acquisition and interpretation |
 | reports/valueformat.h | Read status, administrative hints, byte sizes and source lists |
 | reports/devices/propertyentries.h | Property groups, shared identity, inventory and common text entries |
@@ -133,8 +135,8 @@ optional.read({{"control"}}, "power");
 
 ## 6. Add a conventional collector
 
-1. Check devices/device.cpp classification and naming, devices/devicelabel.cpp
-   and core/inventory.cpp. Reuse a subsystem or category where possible.
+1. Check inventory/device.cpp classification and naming, inventory/devicelabel.cpp
+   and inventory/inventory.cpp. Reuse a subsystem or category where possible.
    Only extend inventory for data needed during discovery.
 2. Define the pure eligibility rule once in [devicematch.h](../src/devices/devicematch.h)
    under DeviceMatch. Use stable category, subsystem, devtype and sysname,

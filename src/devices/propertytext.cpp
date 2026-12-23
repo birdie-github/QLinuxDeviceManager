@@ -3,7 +3,7 @@
 #include "devicematch.h"
 #include "propertytext.h"
 #include "efivalue.h"
-#include "devicelabel.h"
+#include "inventory/devicelabel.h"
 #include <QCoreApplication>
 #include <QStringList>
 #include <QDateTime>

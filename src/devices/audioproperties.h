@@ -1,5 +1,5 @@
 #pragma once
-#include "device.h"
+#include "inventory/device.h"
 #include <QStringList>
 #include <QVector>
 

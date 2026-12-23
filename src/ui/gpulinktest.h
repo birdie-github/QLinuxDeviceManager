@@ -1,5 +1,5 @@
 #pragma once
-#include "devices/device.h"
+#include "inventory/device.h"
 #include <QString>
 class QObject;
 class QProcess;

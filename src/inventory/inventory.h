@@ -1,5 +1,5 @@
 #pragma once
-#include "devices/device.h"
+#include "device.h"
 #include <functional>
 
 // Synchronous snapshot only: no monitor, event loop or frontend ownership.

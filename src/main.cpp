@@ -3,7 +3,7 @@
 #include "devices/gpuproperties.h"
 #include "devices/cameraproperties.h"
 #include "devices/displaybackend.h"
-#include "devices/functionnames.h"
+#include "inventory/functionnames.h"
 #include <cstring>
 #include <cstdlib>
 #include <climits>

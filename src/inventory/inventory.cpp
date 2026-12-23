@@ -1,11 +1,11 @@
 #include "inventory.h"
 #include "devices/devicematch.h"
-#include "propertyreadhelpers.h"
+#include "core/propertyreadhelpers.h"
 #include <QCoreApplication>
 #include "devices/cpumetadata.h"
-#include "devices/devicepresentation.h"
-#include "devices/modulenames.h"
-#include "devices/efivariables.h"
+#include "devicepresentation.h"
+#include "modulenames.h"
+#include "efivariables.h"
 
 #include <libudev.h>
 #include <QFileInfo>

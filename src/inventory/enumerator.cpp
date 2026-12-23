@@ -1,7 +1,7 @@
 #include "enumerator.h"
 #include "core/fileread.h"
-#include "core/inventory.h"
-#include "monitorstate.h"
+#include "inventory.h"
+#include "hotplugstate.h"
 #include <libudev.h>
 #include <QElapsedTimer>
 #include <memory>

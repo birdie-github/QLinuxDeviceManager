@@ -1,5 +1,5 @@
 #pragma once
-#include "devices/device.h"
+#include "device.h"
 
 // A read-only type-view projection. Root devices retain their own category;
 // nested endpoints inherit their root's placement, not its hardware identity.

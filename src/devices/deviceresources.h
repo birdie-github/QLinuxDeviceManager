@@ -1,6 +1,6 @@
 #pragma once
 
-#include "device.h"
+#include "inventory/device.h"
 
 struct DeviceResource {
     enum class Type { Memory, Io, Irq, Dma, Bus };

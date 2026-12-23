@@ -1,4 +1,4 @@
-#include "devices/monitorstate.h"
+#include "inventory/hotplugstate.h"
 #include <QCoreApplication>
 #include <cstdio>
 

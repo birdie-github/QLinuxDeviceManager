@@ -1,7 +1,7 @@
 #include "devices/accelproperties.h"
 #include "reports/valueformat.h"
-#include "devices/device.h"
-#include "devices/devicepresentation.h"
+#include "inventory/device.h"
+#include "inventory/devicepresentation.h"
 
 #include <QCoreApplication>
 #include <QDir>

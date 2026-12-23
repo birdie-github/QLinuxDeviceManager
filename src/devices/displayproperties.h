@@ -1,5 +1,5 @@
 #pragma once
-#include "device.h"
+#include "inventory/device.h"
 
 // Owned desktop-session snapshot. All numeric strings use the C locale.
 struct DisplayProperties {

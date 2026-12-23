@@ -1,8 +1,8 @@
-#include "core/inventory.h"
-#include "core/typeprojection.h"
+#include "inventory/inventory.h"
+#include "inventory/typeprojection.h"
 #include "devicemodel.h"
 #include "icontheme.h"
-#include "devices/devicelabel.h"
+#include "inventory/devicelabel.h"
 #include "core/naturalsort.h"
 #include "devices/resourceformat.h"
 #include <QApplication>

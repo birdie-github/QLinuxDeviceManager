@@ -1,5 +1,5 @@
 #pragma once
-#include "device.h"
+#include "inventory/device.h"
 #include <QByteArray>
 #include <QVariantMap>
 

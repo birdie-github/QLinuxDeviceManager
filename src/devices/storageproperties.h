@@ -1,7 +1,7 @@
 #pragma once
 
 #include "collectionpurpose.h"
-#include "device.h"
+#include "inventory/device.h"
 #include <QStringList>
 
 // Owned metadata only. Relationships are explicit edges, never capacity totals.

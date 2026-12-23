@@ -1,5 +1,5 @@
 #pragma once
-#include "device.h"
+#include "inventory/device.h"
 
 // USB-specific values stay separate from generic Details metadata.
 enum class UsbPropertyKind { None, UsbDevice, TypeCPort, Thunderbolt };

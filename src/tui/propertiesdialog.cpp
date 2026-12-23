@@ -11,7 +11,7 @@
 #include "propertypagecontrol.h"
 #include "propertiesstatus.h"
 #include "terminaltext.h"
-#include "devices/devicelabel.h"
+#include "inventory/devicelabel.h"
 #include <algorithm>
 #include <array>
 

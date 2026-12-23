@@ -1,5 +1,5 @@
 #pragma once
-#include "devices/enumerator.h"
+#include "inventory/enumerator.h"
 #include "devices/deviceproperties.h"
 #include "devices/systemproperties.h"
 #include <QPointer>

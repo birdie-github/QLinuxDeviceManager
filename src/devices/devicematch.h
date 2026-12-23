@@ -1,6 +1,6 @@
 #pragma once
 
-#include "device.h"
+#include "inventory/device.h"
 
 // Pure identity checks. A matching device may still have no readable data.
 // Several matches can hold at once (for example a USB network adapter).

@@ -4,88 +4,88 @@
 <context>
     <name>Categories</name>
     <message>
-        <location filename="../../../src/devices/device.cpp" line="11"/>
+        <location filename="../../../src/inventory/device.cpp" line="11"/>
         <source>Audio devices</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/device.cpp" line="12"/>
+        <location filename="../../../src/inventory/device.cpp" line="12"/>
         <source>Batteries and power supplies</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/device.cpp" line="13"/>
+        <location filename="../../../src/inventory/device.cpp" line="13"/>
         <source>Bluetooth</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/device.cpp" line="14"/>
+        <location filename="../../../src/inventory/device.cpp" line="14"/>
         <source>Cameras and video devices</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/device.cpp" line="15"/>
+        <location filename="../../../src/inventory/device.cpp" line="15"/>
         <source>Disk drives</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/device.cpp" line="16"/>
+        <location filename="../../../src/inventory/device.cpp" line="16"/>
         <source>Display adapters</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/device.cpp" line="17"/>
+        <location filename="../../../src/inventory/device.cpp" line="17"/>
         <source>Human interface devices</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/device.cpp" line="18"/>
+        <location filename="../../../src/inventory/device.cpp" line="18"/>
         <source>Keyboards</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/device.cpp" line="19"/>
+        <location filename="../../../src/inventory/device.cpp" line="19"/>
         <source>Mice and pointing devices</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/device.cpp" line="20"/>
+        <location filename="../../../src/inventory/device.cpp" line="20"/>
         <source>Display outputs</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/device.cpp" line="21"/>
+        <location filename="../../../src/inventory/device.cpp" line="21"/>
         <source>Network adapters</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/device.cpp" line="22"/>
+        <location filename="../../../src/inventory/device.cpp" line="22"/>
         <source>Processors</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/device.cpp" line="23"/>
+        <location filename="../../../src/inventory/device.cpp" line="23"/>
         <source>Storage controllers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/device.cpp" line="24"/>
+        <location filename="../../../src/inventory/device.cpp" line="24"/>
         <source>System devices</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/device.cpp" line="25"/>
+        <location filename="../../../src/inventory/device.cpp" line="25"/>
         <source>USB controllers and devices</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/device.cpp" line="26"/>
+        <location filename="../../../src/inventory/device.cpp" line="26"/>
         <source>UEFI variables</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/device.cpp" line="27"/>
-        <location filename="../../../src/devices/device.cpp" line="36"/>
+        <location filename="../../../src/inventory/device.cpp" line="27"/>
+        <location filename="../../../src/inventory/device.cpp" line="36"/>
         <source>Other devices</source>
         <translation type="unfinished"></translation>
     </message>
@@ -93,202 +93,202 @@
 <context>
     <name>DeviceFunctions</name>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="19"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="19"/>
         <source>USB 1.1 root hub</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="20"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="20"/>
         <source>USB 2.0 root hub</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="21"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="21"/>
         <source>USB 3.x root hub</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="29"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="29"/>
         <source>ACPI power source</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="30"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="30"/>
         <source>ACPI processor device</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="31"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="31"/>
         <source>Ambient light sensor</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="32"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="32"/>
         <source>ACPI processor aggregator</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="33"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="33"/>
         <source>ACPI time and alarm device</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="34"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="34"/>
         <source>User presence detector</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="35"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="35"/>
         <source>High precision event timer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="36"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="36"/>
         <source>PS/2 keyboard interface</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="37"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="37"/>
         <source>PCI bus</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="38"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="38"/>
         <source>PCI Express bus</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="39"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="39"/>
         <source>Real-time clock</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="40"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="40"/>
         <source>Motherboard resources</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="41"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="41"/>
         <source>ACPI embedded controller</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="42"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="42"/>
         <source>ACPI control-method battery</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="43"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="43"/>
         <source>ACPI fan</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="44"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="44"/>
         <source>ACPI power button</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="45"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="45"/>
         <source>ACPI lid switch</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="46"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="46"/>
         <source>ACPI sleep button</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="47"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="47"/>
         <source>ACPI WMI interface</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="48"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="48"/>
         <source>I2C human interface device</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="49"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="49"/>
         <source>Display sensor</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="50"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="50"/>
         <source>ACPI thermal zone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="51"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="51"/>
         <source>ACPI video controller</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="66"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="66"/>
         <source>Intel CPU temperature monitor</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="67"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="67"/>
         <source>EFI real-time clock interface</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="68"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="68"/>
         <source>Kernel alarm timer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="75"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="75"/>
         <source>PCI Express advanced error reporting service</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="76"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="76"/>
         <source>PCI Express bandwidth control service</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="77"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="77"/>
         <source>PCI Express power-management event service</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="78"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="78"/>
         <source>PCI Express hot-plug service</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="85"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="85"/>
         <source>CPU microcode interface</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="86"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="86"/>
         <source>Dummy voltage regulator</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="87"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="87"/>
         <source>Wireless regulatory interface</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="88"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="88"/>
         <source>Dummy SoC audio component</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="95"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="95"/>
         <source>Serial port function</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="97"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="97"/>
         <source>Serial controller function</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/functionnames.cpp" line="99"/>
+        <location filename="../../../src/inventory/functionnames.cpp" line="99"/>
         <source>Bluetooth host controller</source>
         <translation type="unfinished"></translation>
     </message>
@@ -296,57 +296,57 @@
 <context>
     <name>DeviceLabels</name>
     <message>
-        <location filename="../../../src/devices/devicelabel.cpp" line="29"/>
+        <location filename="../../../src/inventory/devicelabel.cpp" line="29"/>
         <source>AC power adapter</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicelabel.cpp" line="37"/>
+        <location filename="../../../src/inventory/devicelabel.cpp" line="37"/>
         <source>Battery</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicelabel.cpp" line="38"/>
+        <location filename="../../../src/inventory/devicelabel.cpp" line="38"/>
         <source>%1 battery</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicelabel.cpp" line="51"/>
+        <location filename="../../../src/inventory/devicelabel.cpp" line="51"/>
         <source>USB-C power supply (port %1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicelabel.cpp" line="52"/>
+        <location filename="../../../src/inventory/devicelabel.cpp" line="52"/>
         <source>USB power supply</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicelabel.cpp" line="58"/>
+        <location filename="../../../src/inventory/devicelabel.cpp" line="58"/>
         <source>Headphone jack detection</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicelabel.cpp" line="60"/>
+        <location filename="../../../src/inventory/devicelabel.cpp" line="60"/>
         <source>Microphone jack detection</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicelabel.cpp" line="62"/>
+        <location filename="../../../src/inventory/devicelabel.cpp" line="62"/>
         <source>HDMI/DisplayPort jack detection (PCM %1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicelabel.cpp" line="81"/>
+        <location filename="../../../src/inventory/devicelabel.cpp" line="81"/>
         <source>Touchpad (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicelabel.cpp" line="84"/>
+        <location filename="../../../src/inventory/devicelabel.cpp" line="84"/>
         <source>Mouse (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/devicelabel.cpp" line="118"/>
+        <location filename="../../../src/inventory/devicelabel.cpp" line="118"/>
         <source>%1 (module candidate)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -479,22 +479,22 @@
 <context>
     <name>Enumerator</name>
     <message>
-        <location filename="../../../src/devices/enumerator.cpp" line="63"/>
+        <location filename="../../../src/inventory/enumerator.cpp" line="63"/>
         <source>Could not create the udev context.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/enumerator.cpp" line="69"/>
+        <location filename="../../../src/inventory/enumerator.cpp" line="69"/>
         <source>Could not enumerate kernel devices.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/enumerator.cpp" line="215"/>
+        <location filename="../../../src/inventory/enumerator.cpp" line="215"/>
         <source>Live monitoring unavailable; retrying (F5 remains available)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../src/devices/enumerator.cpp" line="322"/>
+        <location filename="../../../src/inventory/enumerator.cpp" line="322"/>
         <source>Changing device branches are being reconciled</source>
         <translation type="unfinished"></translation>
     </message>

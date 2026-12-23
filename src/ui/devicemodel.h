@@ -1,5 +1,5 @@
 #pragma once
-#include "devices/device.h"
+#include "inventory/device.h"
 #include "deviceroles.h"
 #include "devices/devicesearch.h"
 #include <QAbstractItemModel>

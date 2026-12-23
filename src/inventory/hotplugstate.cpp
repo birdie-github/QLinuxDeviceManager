@@ -1,4 +1,4 @@
-#include "monitorstate.h"
+#include "hotplugstate.h"
 #include <algorithm>
 
 namespace {

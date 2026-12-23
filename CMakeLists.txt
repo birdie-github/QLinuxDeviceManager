@@ -48,8 +48,8 @@ qt_add_resources(UEFI_SPELLING_RESOURCES resources/embedded/uefi_spellings.qrc)
 
 add_library(qldm-core STATIC
     ${UEFI_SPELLING_RESOURCES}
-    src/core/inventory.h src/core/inventory.cpp src/core/connectionparents.cpp
-    src/core/typeprojection.h src/core/typeprojection.cpp
+    src/inventory/inventory.h src/inventory/inventory.cpp src/inventory/connectionparents.cpp
+    src/inventory/typeprojection.h src/inventory/typeprojection.cpp
     src/core/attribute.h
     src/devices/commonproperties.h
     src/reports/devices/propertyentries.h src/reports/devices/propertyentries.cpp
@@ -72,15 +72,15 @@ add_library(qldm-core STATIC
     src/devices/system/cpu.cpp
     src/devices/system/memory.cpp
     src/devices/system/platform.cpp
-    src/devices/device.h src/devices/device.cpp src/devices/devicematch.h
-    src/devices/deviceevents.h src/devices/deviceevents.cpp
+    src/inventory/device.h src/inventory/device.cpp src/devices/devicematch.h
+    src/inventory/deviceevents.h src/inventory/deviceevents.cpp
     src/devices/cpumetadata.h src/devices/cpumetadata.cpp
-    src/devices/functionnames.h src/devices/functionnames.cpp
-    src/devices/acpivendors.h src/devices/acpivendors.cpp
-    src/devices/devicelabel.h src/devices/devicelabel.cpp
-    src/devices/efivariables.h src/devices/efivariables.cpp
-    src/devices/modulenames.h src/devices/modulenames.cpp
-    src/devices/devicepresentation.h src/devices/devicepresentation.cpp
+    src/inventory/functionnames.h src/inventory/functionnames.cpp
+    src/inventory/acpivendors.h src/inventory/acpivendors.cpp
+    src/inventory/devicelabel.h src/inventory/devicelabel.cpp
+    src/inventory/efivariables.h src/inventory/efivariables.cpp
+    src/inventory/modulenames.h src/inventory/modulenames.cpp
+    src/inventory/devicepresentation.h src/inventory/devicepresentation.cpp
     src/devices/deviceresources.h src/devices/deviceresources.cpp
     src/devices/usbproperties.h src/devices/usbproperties.cpp src/devices/usbformat.cpp
     src/devices/efivalue.h src/devices/efivalue.cpp
@@ -244,7 +244,7 @@ if(BUILD_TESTING)
     target_link_libraries(directory-scan-test PRIVATE Qt6::Core)
     add_test(NAME directory-scan COMMAND directory-scan-test)
     add_executable(monitor-state-test tests/monitor-state.cpp
-        src/devices/monitorstate.cpp src/devices/monitorstate.h)
+        src/inventory/hotplugstate.cpp src/inventory/hotplugstate.h)
     target_include_directories(monitor-state-test PRIVATE src)
     target_link_libraries(monitor-state-test PRIVATE Qt6::Core)
     add_test(NAME monitor-state COMMAND monitor-state-test)

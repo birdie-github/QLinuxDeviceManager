@@ -1,6 +1,6 @@
 #pragma once
 
-#include "device.h"
+#include "inventory/device.h"
 #include "core/sysfsselection.h"
 #include <QHash>
 #include <QString>

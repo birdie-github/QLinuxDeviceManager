@@ -1,7 +1,7 @@
 #include "commonpropertyreader.h"
 #include "devicematch.h"
 #include "core/propertyreadhelpers.h"
-#include "acpivendors.h"
+#include "inventory/acpivendors.h"
 #include "powerfields.h"
 #include <libudev.h>
 #ifdef QLDM_HAVE_KMOD

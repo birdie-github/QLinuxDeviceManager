@@ -100,8 +100,8 @@ add_executable(qlinuxdevicemanager
     ${DEVICE_PROPERTY_SOURCES}
     src/main.cpp
     src/ui/reporttable.h src/ui/reporttable.cpp
-    src/devices/enumerator.h src/devices/enumerator.cpp
-    src/devices/monitorstate.h src/devices/monitorstate.cpp
+    src/inventory/enumerator.h src/inventory/enumerator.cpp
+    src/inventory/hotplugstate.h src/inventory/hotplugstate.cpp
     src/ui/deviceroles.h
     ${DEVICE_MODEL_SOURCES}
     src/ui/mainwindow.h src/ui/mainwindow.cpp
