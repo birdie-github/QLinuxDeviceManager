@@ -215,7 +215,9 @@ int main(int argc, char **argv)
               "Redacted HTML omits private MOK owner and issuer");
         check(htmlOut.contains("enxXXXXXXXXXXXX"), "Redacted HTML masks USB NIC MAC name");
         check(htmlOut.contains("PCI 0000:00:02.0"), "Redacted HTML preserves PCI BDF");
-        check(!htmlOut.contains("<script>"), "HTML escapes device labels safely");
+        // The report has its own script for expanding and collapsing the tree.
+        check(htmlOut.contains("Intel Wi-Fi 7 &lt;script&gt;") && !htmlOut.contains("Intel Wi-Fi 7 <script>"),
+              "HTML escapes device labels safely");
         check(htmlOut.contains("<style>\n:root {") && htmlOut.contains(".back-to-top {"),
               "HTML embeds report.css inline from Qt resources");
         check(!htmlOut.contains("<link ") && !htmlOut.contains("<script src="), "HTML is self-contained offline");

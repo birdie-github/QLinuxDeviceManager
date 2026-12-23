@@ -274,6 +274,10 @@ int main()
           "A standard ACPI identity must have a readable translated function caption");
     embedded.properties.insert("MODALIAS", "acpi:INT340E:PNP0C02:");
     nameDevice(embedded);
+    check(embedded.name == "Motherboard Resources" && embedded.nameSource.endsWith("INT340E"),
+          "A known primary ACPI identity takes precedence over a compatible ID");
+    embedded.properties.insert("MODALIAS", "acpi:ZZZ0000:PNP0C02:");
+    nameDevice(embedded);
     check(embedded.name == "Motherboard resources" && embedded.nameSource.endsWith("PNP0C02"),
           "Compatible ACPI identities must provide a caption without guessing the vendor ID");
     embedded.properties.insert("MODALIAS", "acpi:UNKNOWNPNP0C02:");
