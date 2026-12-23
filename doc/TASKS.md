@@ -5,21 +5,21 @@
 · [Collector and receiver API](collector-and-receiver-api.md)
 · [Build and behavior](implementation.md)
 
-Deliver two optional ways to inspect hardware using one C++ HTML renderer.
-The detailed report is a portable single-file snapshot. A separate read-only
-loopback server supplies pages on demand without Qt Widgets, FINAL CUT or a
-desktop session. Preserve the existing compact HTML and TXT exports. The
-maintainer can use detailed export after 006 independently of the server.
+Build one read-only browser application with two data providers. The offline
+provider reads a snapshot embedded in a single portable HTML file. The live
+provider requests the same data on demand from an optional loopback server.
+Both use the same expandable device tree, property pages and document view.
+Task 006 delivers the complete offline feature independently of the server.
 
 ## Progress
 
 | Task | Requires | Status | Handoff |
 | --- | --- | --- | --- |
-| [001 — Browser prototype and design](#task-001) | — | Complete | [001](#001-browser-prototype) |
+| [001 — Interactive browser prototype](#task-001) | — | Pending | |
 | [002 — Frontend-independent build](#task-002) | 001 | Pending | |
 | [003 — Collection sessions](#task-003) | 002 | Pending | |
-| [004 — Publication and privacy](#task-004) | 003 | Pending | |
-| [005 — Shared HTML renderer](#task-005) | 004 | Pending | |
+| [004 — Shared disclosure and text output](#task-004) | 003 | Pending | |
+| [005 — Web serialization and browser integration](#task-005) | 004 | Pending | |
 | [006 — Detailed standalone export](#task-006) | 005 | Pending | |
 | [007 — Local HTTP server](#task-007) | 006 | Pending | |
 | [008 — Independent audit and closeout](#task-008) | 007 | Pending | |
@@ -55,58 +55,113 @@ maintainer can use detailed export after 006 independently of the server.
    prototype”. For 008 use its closing message. Stop. Address reported
    regressions in the same chat.
 
-## Design constraints
+## Design and ownership
 
-- C++17 and Qt 6. Collectors own observations, reports own interpretation
-  and documents, receivers own publication and output. Keep browser and
-  server details out of collectors and reports. Preserve future library
-  reuse. Public libraries, installed SDKs, ABI commitments, JSON APIs and
-  another source tree migration are outside scope.
-- Generate semantic HTML directly in C++. Share structure and styling across
-  both modes. No mandatory JavaScript, JSON bootstrap, client-side document
-  renderer, framework, CDN, external font, npm or frontend toolchain.
-  Use small vanilla JS helpers only for optional conveniences. Hide controls
-  that need scripts until enabled. Maintain styles and scripts in separate
-  resource files and inline them in the standalone file.
-- All published data, navigation and printing must work with scripts disabled,
-  including offline via file://. Support keyboard access, visible focus,
-  localization, Unicode, high zoom, narrow screens and light/dark themes.
-  Prefer native HTML controls and ordinary links. Avoid hardware-specific
-  CSS, duplicated templates and complicated CSS state management.
-- Cover System Information and all applicable informational device pages,
-  including General, Driver, Details, advanced fields, Resources, overlapping
-  functions, volumes, health and informational PCIe/GPU data. Preserve all
-  records including unselected ones. Exclude Events and active operations
-  such as stress tests. Respect scope, optional features and publication
-  rules. Explain omissions.
-- Keep collection read-only and usable without root. Preserve bounds,
-  permissions, provenance, cancellation, identity, error states and query
-  budgets. Treat hardware strings, labels, metadata and queries as untrusted.
-- Preserve GUI, TUI, search, compact HTML and TXT behavior, query costs and
-  privacy safeguards. No new mandatory dependency for existing builds.
+- C++17 and Qt 6. Keep hardware acquisition in collectors and interpretation
+  in report builders. Use the existing typed snapshots and DeviceReport
+  documents. Public libraries, ABI commitments and a general raw hardware
+  JSON API are outside scope. Preserve the ability to build headlessly.
+- `src/reports/` owns format-independent disclosure and redaction. Expose
+  approved content through the smallest useful interface. Prefer existing
+  document types or shared traversal over another complete report model.
+  No receiver dependencies, separate publication layer or universal serializer.
+- `src/receivers/text/` owns the plain TXT writer. It consumes approved C++
+  content directly. Preserve readable columns, multiline values and tree
+  indentation. No JSON round trip, Markdown parser or BBCode intermediate.
+  A new text format would be a separate feature. Before adding a converter,
+  compare existing tools such as Pandoc, json2md and Qt's QTextDocument
+  against the actual input schema, dependencies, escaping and table fidelity.
+  Do not add a markup engine for an output nobody has requested.
+- `src/receivers/web/` owns one browser JSON serializer shared by offline
+  and live delivery. Start with focused files. Create serialize/, standalone/
+  or server/ subdirectories only when their implementations warrant them.
+  Standalone packages a file. The server supplies assets and responses.
+  Neither implements its own device pages. Keep file selection and save UI with the GUI.
+- `resources/embedded/web/` owns the shared HTML shell, CSS, icons and
+  dependency-free vanilla JavaScript. No parallel template tree, frontend
+  framework, npm, CDN, external fonts or build-time JS toolchain. Keep assets
+  readable and separate during development. Embed them in the offline file.
+- The detailed browser requires JavaScript. Give a clear noscript message.
+  Keep existing compact HTML usable without scripts and keep TXT available.
+  Preserve their scope, privacy, defaults and low cost. Treat compact HTML as
+  a small standalone writer, never a second interactive application. Retire
+  the old export directory as responsibilities move. Do not silently remove
+  existing formats or force compact reports to collect device details.
+- Keep GUI, TUI and search behavior intact. Preserve Linux hardware coverage,
+  localization, icons and attribution, bounded reads, identity, cancellation,
+  permission failures and query budgets. No new mandatory runtime dependencies
+  for existing builds. Test all affected configurations and update their docs.
 
 ## Task 001
 
-**Prototype the experience before implementing the renderer.**
+**Build a working browser prototype for visual and interaction review.**
 
-Trace GUI tree capture, system sections, document modes, escaping, privacy,
-options and resources. Inspect real builders. Record a matrix of pages,
-records, sensitive fields, expensive probes and headless limitations. Review
-`src/receivers/export/html.cpp`, `resources/embedded/report.css` and
-`resources/embedded/report_assets.qrc` for reuse.
+Start from the Qt device tree and Properties and System Information dialogs.
+Inspect existing icons, tree capture, compact HTML, document modes and the
+actual page builders. The default experience must feel like a read-only
+Device Manager in a browser. An index linking down a long page fails this task.
 
-Deliver a directly openable, self-contained HTML prototype in the repository
-using realistic synthetic hardware. Show a compact snapshot header, hierarchical
-navigation with icons, a system overview, device pages, long values, dense
-tables, multi-record storage, failures and redacted fields. Use restrained
-typography, spacing, contrast and hierarchy. Review desktop and narrow layouts,
-dark mode, keyboard access, direct links, Back/Forward, browser Find, printing
-and disabled JS. Document compromises around hidden content.
+Use the intended shared resources and a realistic synthetic JSON fixture.
+Provide a directly openable, self-contained HTML sample with no network or
+server requirement. Produce it reproducibly from the same assets, without
+a second hand-maintained UI. Keep production C++ and build changes for later.
+Give the maintainer the sample path and exact local review instructions.
 
-**Done when** the maintainer has the prototype path and review instructions,
-the component and asset plan and coverage matrix are recorded, and the handoff
-identifies build dependencies for 002. No production C++ or build changes.
-Carry maintainer feedback into the final design.
+- Interactive mode fills the viewport with independently scrolling panes.
+  Provide a computer root, nested expandable categories, icons, expand and
+  collapse controls, filtering, visible selection and 30–50 representative
+  devices. Selecting a device replaces the right pane in place. Keep the
+  tree's scroll position and expansion state. Include duplicate labels,
+  overlapping functions and a deep connection branch.
+- Selecting the computer shows the real system page names and order. Use
+  separate General, Driver and Details tabs and applicable hardware tabs.
+  Demonstrate several complete device examples, including storage with
+  multiple volumes and drives, passive PCIe/GPU information and a network
+  adapter. Show advanced properties, dense tables, empty, failed, redacted
+  and long values. No Events, stress tests or hardware-changing actions.
+- Document mode presents all included devices, pages and records in logical
+  order for scrolling, browser Find and printing. Reuse the same components
+  and data. Preserve selection when switching modes. Printing from either
+  mode must include the intended report scope and restore interactive state.
+- Render only the current detail content in interactive mode. Use shared
+  components for document primitives, never a hand-built page per device.
+  Provide a small provider interface for inventory, system and device data.
+  Demonstrate the offline provider. Keep live transport for 007.
+- Review keyboard controls, focus, history, direct links, narrow screens,
+  high zoom, wide monitors, long labels, readable typography, dark and light
+  themes, copy behavior and print layout. Prefer native controls. Check
+  Firefox and Chromium where available and distinguish untested behavior.
+
+**Done when** both modes work in the same offline file, the maintainer can
+evaluate real navigation, and the handoff records the asset map, proposed
+JSON shape, provider operations, coverage gaps and review questions. Check
+the matrix below against current code. Carry feedback into 005.
+
+### Coverage checklist for 001–006
+
+Paths in the table are relative to src/reports/. Use these as audit candidates. Verify each decision against current producers.
+Track scope, disclosure, cost, omissions and fixtures as the work progresses.
+
+
+| Surface and producer | Output to preserve | Disclosure review | Cost and headless limits |
+| --- | --- | --- | --- |
+| OS and motherboard, system/standalone.h | OS, board, firmware, certificate summary | Host, serials, UUIDs, personal MOKs. Retain public certificate predicate when redacting | Read once per scope. EFI access may be denied |
+| Processor and Power and Clocks | Topology, caches, vulnerability table, populated power sections | IDs, paths, diagnostic strings | Bound repeated per-CPU reads. Clock data varies over time |
+| RAM and DMI, system/ram.cpp and dmi.cpp | Every socket record, including empty slots when provided, and available SMBIOS tables | Serial, asset tag, vendor strings. Keep DMI segment filtering | Privileged tables can be absent or large. Process incrementally |
+| General and Driver, devices/commontabs.cpp | Both Report bodies and status, including unbound devices | Location, module filenames, arguments and free text | Identity recheck, optional libkmod, distinguish installed from running |
+| Details and EFI Value | Values including advanced flags and unavailable states | Paths, udev data, IDs, firmware. Exclude raw EFI and unreviewed decoded values even unredacted | Bound reads and optional libefivardecode work |
+| Resources, devices/commonpages.cpp | Rows with headers and approved provenance | Addresses, source paths and labels | Missing permissions and kernel masking limit evidence |
+| Storage, devices/storage.cpp | Report groups, Summary rows and every volume body, Selector entries for every related drive | Labels, mounts, UUIDs, serials and notes | Match layers by device number. Reuse bounded UDisks2 snapshots, allow missing bus. Avoid repeated smartctl calls and all SMART updates |
+| Network and Bluetooth | Interfaces, link data, radio and peer records | MAC, IP, SSID, aliases, peer names and addresses | Bound protocol queries and optional BlueZ calls. Preserve missing service states |
+| Display, GPU, PCIe and NPU | Connector records, adapter facts and passive link readings | EDID identifiers, paths, hardware IDs | Session and driver helpers may fail. Omit benchmark controls and never start tests |
+| Audio, camera and input | Endpoints, capabilities, formats and input properties | User device names, node paths and unique IDs | Pulse session may be absent. Isolate camera queries with timeout and cancellation |
+| Power and USB | Batteries, supplies, ports, interfaces and transport data alongside other applicable tabs | Serial, vendor strings, topology paths | Volatile sysfs reads and hot removal. Preserve partial observations |
+| Events and actions | Explain exclusion once per scope | No logs, action payloads, clipboard overrides, tooltips or raw source paths | No monitoring, stress tests or device changes |
+
+Follow [device dispatch](../src/reports/devices/builders.cpp) for overlapping
+functions and placement. Preserve ordered items, subgroups, records, notices,
+empty states and explicit failures. Review headings, cell metadata, summaries
+and hints independently. Never use a preferred selection to limit export.
 
 ## Task 002
 
@@ -140,7 +195,10 @@ identity, scope, permission and freshness boundaries. Bound work, memory
 and waits. Never trigger active tests or SMART updates.
 
 Capture scope and generation. Preserve ordering, aliases and tree context.
-Distinguish groups from devices. Detect removal and path reuse before
+Distinguish groups from devices. Current
+TreeExportRow values lack validated device identity. Capture owned identity,
+aliases and generation before leaving the GUI thread. Never infer identity
+from display labels or position. Detect removal and path reuse before
 publishing. Retain useful partial results and per-device failures. Record
 the collection interval. Report progress, current device and completion or
 cancellation without widget dependencies. Support single-device requests
@@ -155,8 +213,19 @@ queries. Document observation reuse and failed devices versus aborted exports.
 **Define what may leave the local properties dialog.**
 
 Audit src/reports/document.h, producers, tree capture, standalone sections
-and redaction. Share publication rules across both new receivers. Default
-unreviewed data to local-only. Cover nested records, headers, tables, notices,
+and redaction. Move shared disclosure and redaction into reports/ for TXT,
+compact HTML and both browser providers. Keep icons, transport settings,
+GUI capture and receiver types out of reports/. Preserve original documents
+for local use. Existing ReportSection separates fields from tables and loses
+nested records. Keep a compact projection only where required. Preserve full
+ordering and record structure for the browser. Never use clipboard text as
+publication input.
+
+Move the TXT writer into receivers/text/ and the compact HTML writer into
+receivers/web/standalone.* or equivalent. Separate path-only commits from
+policy changes. Retire redundant export glue, updating fixtures, CMake,
+guides and includes in step. Keep output-specific escaping at the writer.
+Default unreviewed data to local-only. Cover nested records, headers, tables, notices,
 labels, advanced values and aliases. Update the 001 matrix with disclosure
 decisions. Preserve certificate and DMI filtering.
 
@@ -173,45 +242,51 @@ content and unreviewed fields. Preserve compact HTML and TXT guarantees.
 
 ## Task 005
 
-**Implement one maintainable semantic HTML renderer.**
+**Connect the shared browser to real, approved report data.**
 
-Use the reviewed prototype and publication contract. Keep common rendering
-in a receiver-owned module such as src/receivers/html/. Separate shell,
-navigation and document rendering where useful. Centralize escaping and safe
-link generation. Separate trusted assets from data. Preserve translation
-contexts, approved icons and attribution.
+Review 001 feedback first. Implement one versioned browser JSON contract in
+receivers/web/ for tree, system and device responses. Use Qt Core JSON types and QJsonDocument for encoding. Serialize approved
+documents and localized presentation values in C++. Preserve stable opaque
+IDs, order, states, nested records, icons and approved hints. No protocol
+interpretation in JS. Keep the provider independent of DOM rendering and
+file packaging. Test the same fixture through embedded and simulated
+on-demand providers, including missing, stale and unsupported data.
 
-Render Report, Selector, Summary, Rows and Values, including ordered groups,
-records, notices, fallback text and empty states. Support stable links in
-both a single document and individual server pages. Use shared CSS variables,
-components and print rules. Scope expand/collapse helpers to the intended
-controls. Keep all essential content accessible without scripts.
+Render Report, Selector, Summary, Rows and Values with reusable components.
+Support all tabs, records, notices and advanced values. Keep document mode,
+full-scope printing, selected-device navigation and filtering consistent.
+Handle errors and unsupported versions visibly. Use text nodes and safe DOM
+APIs for untrusted data. No dynamic code evaluation or hardware-derived HTML.
+Keep localization, accessibility, attribution and offline operation intact.
 
-**Done when** fixture documents exercise both modes, escaping, link integrity,
-duplicate names, print visibility, all records and privacy. Compare against
-001. Replace the hand-written prototype with reusable assets or a reproducible
-fixture to avoid maintaining two implementations.
+**Done when** the same assets render representative serialized C++ fixtures
+through both providers. Test structure, special characters, Unicode, privacy,
+duplicate labels, keyboard navigation and large trees. Remove prototype-only
+implementation and retain reproducible regression samples.
 
 ## Task 006
 
-**Ship optional detailed HTML export in the GUI.**
+**Ship optional detailed standalone HTML export in the GUI.**
 
-Integrate sessions and rendering with src/receivers/gui/exportdialog.cpp.
-Keep compact export as default. Offer a clear HTML-only details option with
-scope, privacy, time and size implications. Respect system/tree selection,
-filters, icons and redaction. Handle invalid combinations. Capture live GUI
-state on its owning thread. Collect and render off the GUI thread. Show
-progress and support cancel, close, refresh, device churn and late replies.
+Integrate with src/receivers/gui/exportdialog.cpp. Keep compact export as
+default. Offer an explicit detailed HTML option with scope, privacy and cost
+information. Honor system/tree selection, full or filtered scope, optional
+icons and redaction. Handle invalid combinations. Capture live state on the
+GUI thread. Collect and package off it with progress, cancel, close, refresh,
+device replacement and late replies handled safely.
 
-Produce one offline file with inline assets. Preserve atomic saving and any
-existing destination on cancellation or failure. Summarize partial results.
-Assess large synthetic inventories for size, memory, rendering and responsiveness.
-Separate measured results from estimates.
+Package one file containing the shared browser assets and approved snapshot.
+No external fetches, module loading assumptions or companion files under
+file://. Safely embed JSON for the HTML parser, including literal closing
+script sequences and mixed case. Test adversarial strings as inert text.
+Preserve atomic saving and the existing destination on cancel or failure.
+Summarize partial results. Assess size, time, peak memory and responsiveness
+with large inventories. Distinguish measurements from estimates.
 
-**Done when** compact HTML, detailed HTML and TXT remain independently usable.
-Cover every eligible page or document the reason for exclusion. Include tests
-for filtering, cancellation, failed saves, offline use and privacy. Document
-the finished feature independently of the server.
+**Done when** offline interactive and document modes use the same data and
+assets, print covers the full included scope, and each informational page is
+accounted for. Verify compact HTML without JS, TXT, redaction, failed saves
+and cancellation. Document standalone use before starting the server.
 
 ## Task 007
 
@@ -223,9 +298,12 @@ Evaluate a maintained HTTP implementation against a narrowly scoped Qt
 Network service. Document dependency and safety tradeoffs. Require explicit
 launch, no daemon installation and no elevation.
 
-Serve the shared HTML with links, forms and server-rendered pages. Provide
-inventory, system pages, on-demand device details and refresh. Handle stale
-identifiers safely. Bound requests, concurrent collection, cache lifetime,
+Serve the same browser assets and implement the live provider using the
+005 JSON contract. Provide inventory, system pages, on-demand device details and refresh. Handle stale
+identifiers safely. Do not walk all devices on initial load.
+For full document mode or printing, explicitly request the selected scope
+with progress, cancellation and failure reporting. Reuse the session code.
+Keep refresh and other live-only controls out of offline mode. Bound requests, concurrent collection, cache lifetime,
 memory and timeouts. Keep the event loop responsive and cancel work at exit.
 
 Bind only to loopback. Require per-launch access control and validate Host
@@ -239,14 +317,15 @@ redaction. Document startup, authentication, refresh and shutdown.
 **Done when** the web executable has independent build wiring, shared
 rendering, headless fallbacks and regression coverage for access controls,
 request limits, stale devices, privacy and shutdown. Provide a browser
-checklist with JavaScript disabled and no desktop session.
+checklist covering both modes without a desktop session. Verify offline
+and live parity using equivalent snapshots.
 
 ## Task 008
 
 **Independently audit both products and retire this tracker.**
 
 Compare the finished tree against the baseline and handoffs. Audit coverage,
-shared assets, performance, accessibility, offline use, printing, privacy
+shared assets, format ownership, provider parity, performance, accessibility, offline use, printing, privacy
 and server protections. Check dependencies, packaging, translations, resources
 and fixtures for GUI-only, TUI-only, web-only and combined builds, including
 optional backend fallbacks. Resolve material findings. Remove obsolete
@@ -271,19 +350,3 @@ browser are finished, pending your build and runtime verification.”
 Append concise numbered notes here. Record implementation commits, decisions,
 limitations, checks actually performed and maintainer tests. Keep permanent
 contracts in the linked guides.
-
-### 001 Browser prototype
-
-- [9ae8b65](https://github.com/birdie-github/QLinuxDeviceManager/commit/9ae8b6570caa48261d261111f0b7ea86505a8a48) adds the [offline sample](hardware-report.html).
-  [8896808](https://github.com/birdie-github/QLinuxDeviceManager/commit/8896808257f8b37232d6dfd850c54fc18d646370) records the [coverage matrix, asset plan and 002 dependencies](html-design.md).
-- Keep all records visible for Find and print. Compact tree rows lack identity
-  and compact sections omit nested records. Preserve both existing paths.
-  For 002 audit GUI-owned acquisition sources, optional backends, Qt resources
-  and helper entry points before linking the non-Widgets fixture.
-- Checked references, unique IDs, whitespace and script-free markup. Reviewed
-  local Qt WebEngine desktop and 380 px forced dark layouts, Tab/Enter skip,
-  engine Find, fragment history and PDF text. No production changes or build.
-  The sample does not measure large inventories or exercise real redaction.
-- Review locally in Firefox with scripts disabled, especially narrow tables,
-  200% zoom, native dark mode, keyboard navigation and print pagination.
-  Carry feedback into 005 and replace the sample with a generated fixture.
