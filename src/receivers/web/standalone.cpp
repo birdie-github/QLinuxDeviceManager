@@ -1,4 +1,4 @@
-#include "internal.h"
+#include "receivers/export/internal.h"
 #include "reports/iconcredits.h"
 #include <QFile>
 #include <QResource>

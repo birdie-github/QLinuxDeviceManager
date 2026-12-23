@@ -153,8 +153,8 @@ if(GUI OR BUILD_TESTING)
         src/receivers/export/internal.h
         src/receivers/export/redaction.cpp
         src/receivers/export/sections.cpp
-        src/receivers/export/text.cpp
-        src/receivers/export/html.cpp)
+        src/receivers/text/standalone.cpp
+        src/receivers/web/standalone.cpp)
 endif()
 
 # A test-only configuration exercises the full stack without either toolkit.
