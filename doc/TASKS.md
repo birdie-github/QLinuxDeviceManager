@@ -18,7 +18,7 @@ Task 006 delivers the complete offline feature independently of the server.
 | [001 — Interactive browser prototype](#task-001) | — | Complete | [Review](#001-browser-review) |
 | [002 — Frontend-independent build](#task-002) | 001 | Complete | [Build](#002-headless-build) |
 | [003 — Collection sessions](#task-003) | 002 | Complete | [Sessions](#003-collection-sessions) |
-| [004 — Shared disclosure and text output](#task-004) | 003 | Pending | |
+| [004 — Shared disclosure and text output](#task-004) | 003 | Complete | [Disclosure](#004-disclosure) |
 | [005 — Web serialization and browser integration](#task-005) | 004 | Pending | |
 | [006 — Detailed standalone export](#task-006) | 005 | Pending | |
 | [007 — Local HTTP server](#task-007) | 006 | Pending | |
@@ -143,20 +143,20 @@ Paths in the table are relative to src/reports/. Use these as audit candidates. 
 Track scope, disclosure, cost, omissions and fixtures as the work progresses.
 
 
-| Surface and producer | Output to preserve | Disclosure review | Cost and headless limits |
-| --- | --- | --- | --- |
-| OS and motherboard, system/standalone.h | OS, board, firmware, certificate summary | Host, serials, UUIDs, personal MOKs. Retain public certificate predicate when redacting | Read once per scope. EFI access may be denied |
-| Processor and Power and Clocks | Topology, caches, vulnerability table, populated power sections | IDs, paths, diagnostic strings | Bound repeated per-CPU reads. Clock data varies over time |
-| RAM and DMI, system/ram.cpp and dmi.cpp | Every socket record, including empty slots when provided, and available SMBIOS tables | Serial, asset tag, vendor strings. Keep DMI segment filtering | Privileged tables can be absent or large. Process incrementally |
-| General and Driver, devices/commontabs.cpp | Both Report bodies and status, including unbound devices | Location, module filenames, arguments and free text | Identity recheck, optional libkmod, distinguish installed from running |
-| Details and EFI Value | Values including advanced flags and unavailable states | Paths, udev data, IDs, firmware. Exclude raw EFI and unreviewed decoded values even unredacted | Bound reads and optional libefivardecode work |
-| Resources, devices/commonpages.cpp | Rows with headers and approved provenance | Addresses, source paths and labels | Missing permissions and kernel masking limit evidence |
-| Storage, devices/storage.cpp | Report groups, Summary rows and every volume body, Selector entries for every related drive | Labels, mounts, UUIDs, serials and notes | Match layers by device number. Reuse bounded UDisks2 snapshots, allow missing bus. Avoid repeated smartctl calls and all SMART updates |
-| Network and Bluetooth | Interfaces, link data, radio and peer records | MAC, IP, SSID, aliases, peer names and addresses | Bound protocol queries and optional BlueZ calls. Preserve missing service states |
-| Display, GPU, PCIe and NPU | Connector records, adapter facts and passive link readings | EDID identifiers, paths, hardware IDs | Session and driver helpers may fail. Omit benchmark controls and never start tests |
-| Audio, camera and input | Endpoints, capabilities, formats and input properties | User device names, node paths and unique IDs | Pulse session may be absent. Isolate camera queries with timeout and cancellation |
-| Power and USB | Batteries, supplies, ports, interfaces and transport data alongside other applicable tabs | Serial, vendor strings, topology paths | Volatile sysfs reads and hot removal. Preserve partial observations |
-| Events and actions | Explain exclusion once per scope | No logs, action payloads, clipboard overrides, tooltips or raw source paths | No monitoring, stress tests or device changes |
+| Surface and producer | Output to preserve | Disclosure review | Cost and headless limits | 004 publication decision |
+| --- | --- | --- | --- | --- |
+| OS and motherboard, system/standalone.h | OS, board, firmware, certificate summary | Host, serials, UUIDs, personal MOKs. Retain public certificate predicate when redacting | Read once per scope. EFI access may be denied | Keep reviewed OS and board summaries. Mask host, filter MOK identities with existing predicate. |
+| Processor and Power and Clocks | Topology, caches, vulnerability table, populated power sections | IDs, paths, diagnostic strings | Bound repeated per-CPU reads. Clock data varies over time | Publish opted-in facts, tables and policy subgroups. Omit sources and actions. |
+| RAM and DMI, system/ram.cpp and dmi.cpp | Every socket record, including empty slots when provided, and available SMBIOS tables | Serial, asset tag, vendor strings. Keep DMI segment filtering | Privileged tables can be absent or large. Process incrementally | Compact table or detailed socket records. Preserve private columns and filtered DMI segments. |
+| General and Driver, devices/commontabs.cpp | Both Report bodies and status, including unbound devices | Location, module filenames, arguments and free text | Identity recheck, optional libkmod, distinguish installed from running | Include bus, binding and versions. Mask names, locations, module files, authors and firmware. |
+| Details and EFI Value | Values including advanced flags and unavailable states | Paths, udev data, IDs, firmware. Exclude raw EFI and unreviewed decoded values even unredacted | Bound reads and optional libefivardecode work | Allow selected stable property IDs and advanced flags. Omit arbitrary udev, raw EFI and decoded Value. |
+| Resources, devices/commonpages.cpp | Rows with headers and approved provenance | Addresses, source paths and labels | Missing permissions and kernel masking limit evidence | Keep types and PnP state. Mask addresses and details. Exclude provenance. |
+| Storage, devices/storage.cpp | Report groups, Summary rows and every volume body, Selector entries for every related drive | Labels, mounts, UUIDs, serials and notes | Match layers by device number. Reuse bounded UDisks2 snapshots, allow missing bus. Avoid repeated smartctl calls and all SMART updates | Preserve volume and drive order, capacity and reviewed health. Mask labels, mounts, serials and UUIDs. |
+| Network and Bluetooth | Interfaces, link data, radio and peer records | MAC, IP, SSID, aliases, peer names and addresses | Bound protocol queries and optional BlueZ calls. Preserve missing service states | Keep link and radio facts. Mask SSID, IP, MAC, peer identifiers and names. |
+| Display, GPU, PCIe and NPU | Connector records, adapter facts and passive link readings | EDID identifiers, paths, hardware IDs | Session and driver helpers may fail. Omit benchmark controls and never start tests | Keep timings, capabilities and passive links. Mask hardware IDs, firmware and node names. |
+| Audio, camera and input | Endpoints, capabilities, formats and input properties | User device names, node paths and unique IDs | Pulse session may be absent. Isolate camera queries with timeout and cancellation | Keep camera formats and input capabilities. Mask endpoint cells, paths and unique IDs. |
+| Power and USB | Batteries, supplies, ports, interfaces and transport data alongside other applicable tabs | Serial, vendor strings, topology paths | Volatile sysfs reads and hot removal. Preserve partial observations | Keep readings, capabilities and roles. Mask serials, bus addresses and firmware. |
+| Events and actions | Explain exclusion once per scope | No logs, action payloads, clipboard overrides, tooltips or raw source paths | No monitoring, stress tests or device changes | Exclude both in every mode. Keep clipboard data, tooltips and source paths local. |
 
 Follow [device dispatch](../src/reports/devices/builders.cpp) for overlapping
 functions and placement. Preserve ordered items, subgroups, records, notices,
@@ -444,3 +444,28 @@ interrupt on cancellation and reject obsolete inventory revisions.
   by all 26 tests. Repeat without UDISKS2. Check GUI build (27 tests),
   Properties, filtered and full compact exports and deep search. TUI-only
   stays at 23 tests. No detailed save UI yet.
+
+### 004 Disclosure
+
+[bb66fa6](https://github.com/birdie-github/QLinuxDeviceManager/commit/bb66fa63de13e015735d2f556744fb084d28b3cb)
+moves the writers.
+[d57cfec](https://github.com/birdie-github/QLinuxDeviceManager/commit/d57cfec8469c5223beb51cf8ff4e452082c932e8)
+adds [shared disclosure](../src/reports/disclosure.h) and retires receivers/export.
+[1de721c](https://github.com/birdie-github/QLinuxDeviceManager/commit/1de721ca5a8cf3f10a99db44c283f37637c6cfd6)
+checks the headless producers.
+
+- For 005 consume ReportInternal::disclosed once per page, including entries
+  and records. Use System::forEachStandalonePage with the same redaction
+  setting, isPublicMokCertificate and MemoryLayout::Records. Never serialize
+  the original source objects, IDs, query or hidden local metadata. Scope
+  generated IDs by document and use disclosedLabel with the same positive
+  ordinal for each private device alias. Keep detailed data out of compact
+  adapters. Consult the matrix and [API](collector-and-receiver-api.md#receiver-boundaries).
+- Static checks covered move and include paths, CMake membership, opt-ins,
+  privacy branches, local metadata, fixture coverage and whitespace.
+  No local build or CTest. Compact tree labels still use pattern filtering.
+  Free-form labels can identify hardware. Review actual output before sharing.
+- Run report-export and headless-properties first, then full CTest. Compare
+  TXT and compact HTML under both privacy settings with filtered and full
+  trees, DMI, RAM and certificates. Check Properties and Copy All remain
+  intact. Detailed browser integration belongs to 005.
