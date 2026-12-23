@@ -1,13 +1,18 @@
-#include "systemreport.h"
+#include "processorformat.h"
 #include "reports/valueformat.h"
 #include "system/cpumetadata.h"
+#include "system/cputopology.h"
 #include <QCoreApplication>
-#include <QDateTime>
+#include <QHash>
 #include <QLocale>
+#include <QMap>
+#include <QSet>
 #include <algorithm>
 #include <iterator>
 #include <limits>
+#include <utility>
 
+namespace DeviceReport::System {
 namespace {
 struct Text { Q_DECLARE_TR_FUNCTIONS(SystemDialog) };
 }
@@ -64,13 +69,14 @@ QString systemProcessorValue(const SystemProperties &snapshot, const QString &ke
     return value.value;
 }
 
-SystemProcessorTable systemProcessorTable(const SystemProperties &snapshot, const QString &key, bool compact)
+TableResult systemProcessorTable(const SystemProperties &snapshot, const QString &key)
 {
-    SystemProcessorTable table;
+    TableResult result;
+    auto &table = result.table;
     const Attribute value = snapshot.values.value(key);
     if (value.state != ReadState::Available) {
-        table.status = propertyReadValue(value);
-        return table;
+        result.status = propertyReadValue(value);
+        return result;
     }
     if (key == "core_groups") {
         table.headers = {Text::tr("Core group"), Text::tr("Cores / threads"), Text::tr("Maximum frequency"), Text::tr("Logical CPUs")};
@@ -103,7 +109,8 @@ SystemProcessorTable systemProcessorTable(const SystemProperties &snapshot, cons
                 : minimum == maximum ? Text::tr("%1 GHz").arg(ghz(maximum))
                 : Text::tr("%1–%2 GHz").arg(ghz(minimum), ghz(maximum));
             const QString name = showPackage ? Text::tr("%1 (package %2)").arg(kind, first.package) : kind;
-            table.rows.append({name, Text::tr("%1 / %2").arg(threads.size()).arg(cpus.size()), frequency, cpuListText(cpus)});
+            table.rows.append(Row{{name, Text::tr("%1 / %2").arg(threads.size()).arg(cpus.size()),
+                                   frequency, cpuListText(cpus)}, {}, {}});
         }
     } else if (key == "cache_topology") {
         // Aggregate instances only when capacity and reported geometry agree.
@@ -142,7 +149,9 @@ SystemProcessorTable systemProcessorTable(const SystemProperties &snapshot, cons
             QString domains = allPrivate ? Text::tr("Private to CPUs %1").arg(cpuListText(privateCpus))
                 : instances.size() == 1 ? Text::tr("Shared by CPUs %1").arg(sharing.constFirst())
                 : Text::tr("CPU groups %1").arg(sharing.join("; "));
-            if (compact && !onlineCpus.isEmpty()) {
+            // Retain the exact sharing sets for the tooltip and clipboard.
+            const QString explicitDomains = domains;
+            if (!onlineCpus.isEmpty()) {
                 // Require an exact match to a known core's online threads. Unknown
                 // or offline sharing IDs keep the explicit kernel sharing sets.
                 bool perCore = true;
@@ -168,13 +177,18 @@ SystemProcessorTable systemProcessorTable(const SystemProperties &snapshot, cons
             if (cache.lineBytes) geometry.append(Text::tr("%1 B/line").arg(cache.lineBytes));
             if (cache.ways) geometry.append(Text::tr("%1-way").arg(cache.ways));
             if (cache.sets) geometry.append(Text::tr("%1 sets").arg(cache.sets));
-            table.rows.append({Text::tr("L%1 %2").arg(cache.level).arg(type),
+            Row row{{Text::tr("L%1 %2").arg(cache.level).arg(type),
                 instances.size() == 1 ? size : Text::tr("%1 × %2").arg(instances.size()).arg(size),
-                domains, geometry.isEmpty() ? Text::tr("Unavailable") : geometry.join(", ")});
+                explicitDomains, geometry.isEmpty() ? Text::tr("Unavailable") : geometry.join(", ")}, {}, {}};
+            row.copyText = row.cells.join('\t');
+            row.info.resize(3);
+            row.info[2].hint = explicitDomains;
+            row.cells[2] = domains;
+            table.rows.append(std::move(row));
         }
     }
-    if (table.rows.isEmpty()) table.status = Text::tr("Unavailable");
-    return table;
+    if (table.rows.isEmpty()) result.status = Text::tr("Unavailable");
+    return result;
 }
 
 namespace {
@@ -470,23 +484,21 @@ QString systemCppcRanking(const CpuCppcInfo &cppc)
     return tiers.join(QStringLiteral(" · "));
 }
 
-SystemProcessorTable systemIdleTable(const CpuIdleInfo &idle)
+Table systemIdleTable(const CpuIdleInfo &idle)
 {
-    SystemProcessorTable table;
-    if (!idle.present || idle.states.isEmpty()) {
-        table.status = Text::tr("Unavailable");
-        return table;
-    }
+    Table table(QStringList{});
+    if (!idle.present || idle.states.isEmpty()) return table;
     const QLocale locale;
     table.headers = {Text::tr("State"), Text::tr("Description"), Text::tr("Exit latency"), Text::tr("Target residency")};
     for (const CpuIdleState &state : idle.states) {
         const QString name = state.disabled ? Text::tr("%1 (disabled)").arg(state.name) : state.name;
-        table.rows.append({
+        table.rows.append(Row{{
             name,
             state.description.isEmpty() ? Text::tr("Unavailable") : state.description,
             Text::tr("%1 µs").arg(locale.toString(state.latencyUs)),
             Text::tr("%1 µs").arg(locale.toString(state.residencyUs))
-        });
+        }, {}, {}});
     }
     return table;
 }
+} // namespace DeviceReport::System

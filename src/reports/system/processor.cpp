@@ -1,4 +1,5 @@
 #include "pages.h"
+#include "processorformat.h"
 #include "reports/valueformat.h"
 #include <algorithm>
 
@@ -79,27 +80,14 @@ Document processor(const SystemProperties &snapshot)
             section->field({}, tr("Not collected"));
             return;
         }
-        const auto data = systemProcessorTable(snapshot, key, true);
-        if (data.rows.isEmpty()) {
-            section->field({}, data.status, hint);
+        auto result = systemProcessorTable(snapshot, key);
+        auto &table = result.table;
+        if (table.rows.isEmpty()) {
+            section->field({}, result.status, hint);
             return;
         }
-        Table table(data.headers);
         table.hint = hint;
         table.reportTitle = title;
-        SystemProcessorTable detailed;
-        if (key == QLatin1String("cache_topology"))
-            detailed = systemProcessorTable(snapshot, key, false);
-        for (int i = 0; i < data.rows.size(); ++i) {
-            Row row{data.rows.at(i), {}, {}};
-            if (i < detailed.rows.size()) {
-                const auto &full = detailed.rows.at(i);
-                row.copyText = full.join('\t');
-                row.info.resize(3);
-                row.info[2].hint = full.value(2);
-            }
-            table.rows.append(std::move(row));
-        }
         section->table(std::move(table));
     };
 

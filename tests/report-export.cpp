@@ -1,6 +1,7 @@
 #include "ui/reportexport.h"
 #include "ui/report/internal.h"
 #include "reports/document.h"
+#include "system/cputopology.h"
 
 #include <QCoreApplication>
 #include <cstdio>
@@ -103,6 +104,12 @@ int main(int argc, char **argv)
         data.system.values.insert(QStringLiteral("build"), ok(QStringLiteral("LOCAL_KERNEL_BUILD")));
         data.system.sources.insert(QStringLiteral("os"), QStringLiteral("LOCAL_SOURCE_PATH"));
         data.system.values.insert(QStringLiteral("instruction_sets"), ok(QStringLiteral("0-3\tflags_fixture")));
+        data.system.values.insert(QStringLiteral("cache_topology"), ok(QStringLiteral("present")));
+        CpuCoreGroup group;
+        for (int cpu = 0; cpu < 4; ++cpu)
+            group.members.append({cpu, "0", QString::number(cpu % 2), 0, ok("4000000")});
+        data.system.cpuGroups.append(group);
+        data.system.cpuCaches = {{1, "Data", 32768, {0, 2}}, {1, "Data", 32768, {1, 3}}};
         data.system.cpuPower.scalingDriver = QStringLiteral("test_scaling_driver");
 
         ExpansionSlot slot;
@@ -224,6 +231,8 @@ int main(int argc, char **argv)
               "Unredacted text preserves hostname, serial, private MOK, and interface name");
 
         for (const auto &output : {htmlOut, txtOut}) {
+            check(output.contains("Private per core") && !output.contains("0,2; 1,3"),
+                  "Standalone cache rows omit the local sharing tooltip and copy override");
             check(output.contains("Fedora Linux 43") && output.contains("flags_fixture")
                       && output.contains("test_scaling_driver"),
                   "Standalone reports consume shared OS, CPU and power fields");

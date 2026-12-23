@@ -1,4 +1,5 @@
 #include "pages.h"
+#include "platformformat.h"
 #include "reports/valueformat.h"
 
 namespace DeviceReport::System {

@@ -1,5 +1,5 @@
 #pragma once
-#include "commonpages.h"
+#include "reports/document.h"
 #include "devices/commonproperties.h"
 
 namespace DeviceReport {

@@ -2,9 +2,11 @@
 #include "devices/commonproperties.h"
 #include "reports/devices/propertyentries.h"
 #include "reports/valueformat.h"
+#include "reports/devices/commonpages.h"
 #include "reports/devices/inventorydetails.h"
 #include "report.h"
 #include "devices/deviceresources.h"
+#include "devices/usbproperties.h"
 #include "devices/commonpropertyreader.h"
 #include "devices/efivalue.h"
 #include <QThread>

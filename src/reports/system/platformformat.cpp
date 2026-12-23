@@ -1,4 +1,5 @@
-#include "systemreport.h"
+#include "platformformat.h"
+#include "pagetitles.h"
 #include "reports/valueformat.h"
 #include <QCoreApplication>
 #include <QDateTime>
@@ -6,6 +7,7 @@
 #include <algorithm>
 #include <limits>
 
+namespace DeviceReport::System {
 namespace {
 struct Text { Q_DECLARE_TR_FUNCTIONS(SystemDialog) };
 }
@@ -366,3 +368,4 @@ QString systemInformationTitle() { return Text::tr("System Information"); }
 QString systemCollectingText() { return Text::tr("Collecting…"); }
 
 QString systemMokTitle() { return Text::tr("MOK certificates"); }
+} // namespace DeviceReport::System

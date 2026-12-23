@@ -589,7 +589,13 @@ that needs raw aliases and match reasons instead of document text.
   with a parent exposing several interfaces.
 - [System pages](../src/reports/system/pages.h) expose
   `DeviceReport::System::build(SystemPage::Ram, snapshot)` with table layout
-  by default and MemoryLayout::Records for alternate presentation. Compare
+  by default and MemoryLayout::Records for alternate presentation.
+  Use reports/system/pagetitles.h alone for page IDs and dialog text.
+  In DeviceReport::System, processorformat.h and memoryformat.h return
+  TableResult for tables with missing-data status. Keep the displayed cells,
+  local hints and copy text on each Row. Mark private columns when adding
+  headers. Only page builders set reportTitle to opt into publication.
+  platformformat.h owns OS, firmware and certificate wording. Compare
   the [export projection](../src/ui/report/sections.cpp) and
   [system fixture](../tests/system-report.cpp).
 

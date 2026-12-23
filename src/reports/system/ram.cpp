@@ -1,4 +1,5 @@
 #include "pages.h"
+#include "memoryformat.h"
 #include "reports/valueformat.h"
 
 namespace DeviceReport::System {
@@ -82,15 +83,11 @@ Document ram(const SystemProperties &snapshot, MemoryLayout layout)
             devices->records.append(std::move(record));
         }
     } else {
-        const auto data = systemMemoryDeviceTable(snapshot);
-        if (data.rows.isEmpty()) devices->field({}, data.status, devices->hint);
+        auto result = systemMemoryDeviceTable(snapshot);
+        auto &table = result.table;
+        if (table.rows.isEmpty()) devices->field({}, result.status, devices->hint);
         else {
-            Table table(data.headers);
             table.reportTitle = tr("Memory devices");
-            for (qsizetype column = 0; column < data.columnKeys.size(); ++column)
-                if (data.columnKeys.at(column) == "serial") table.privateColumns.append(column);
-            for (int row = 0; row < data.rows.size(); ++row)
-                table.rows.append(Row{data.rows.at(row), data.rowTooltips.value(row), {}});
             devices->table(std::move(table));
         }
     }

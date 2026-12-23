@@ -1,4 +1,7 @@
-#include "reports/system/systemreport.h"
+#include "reports/system/memoryformat.h"
+#include "reports/system/pages.h"
+#include "reports/system/platformformat.h"
+#include "reports/system/processorformat.h"
 #include <QCoreApplication>
 #include <QLocale>
 #include <cstdio>
@@ -6,6 +9,7 @@
 
 int main(int argc, char **argv)
 {
+    using namespace DeviceReport::System;
     QCoreApplication app(argc, argv);
     QLocale::setDefault(QLocale::c());
     int failures = 0;
@@ -45,11 +49,20 @@ int main(int argc, char **argv)
     snapshot.cpuGroups.append({members});
     snapshot.cpuCaches = {{1, "Data", 32768, {0, 2}}, {1, "Data", 32768, {1, 3}}};
     snapshot.values["cache_topology"] = available("present");
-    const auto compact = systemProcessorTable(snapshot, "cache_topology", true);
-    const auto detailed = systemProcessorTable(snapshot, "cache_topology");
-    const QString sharing = detailed.rows.value(0).value(2);
-    check(compact.rows.value(0).value(2) == "Private per core" && sharing.contains("0,2") && sharing.contains("1,3"),
-          "Compact SMT topology retains explicit domains in detailed output");
+    const auto cache = systemProcessorTable(snapshot, "cache_topology").table.rows.value(0);
+    const QString sharing = cache.info.value(2).hint;
+    check(cache.cells.value(2) == "Private per core" && sharing.contains("0,2") && sharing.contains("1,3"),
+          "Compact SMT topology retains explicit domains in the tooltip");
+    auto full = cache.cells;
+    if (full.size() > 2) full[2] = sharing;
+    check(!cache.copyText.isEmpty() && cache.copyText == full.join('\t')
+          && processor(snapshot).text().contains(cache.copyText),
+          "The processor document copies the detailed cache row");
+    snapshot.cpuCaches[0].cpus = {0, 4};
+    const auto unknown = systemProcessorTable(snapshot, "cache_topology").table.rows.value(0);
+    check(unknown.cells.value(2).contains("0,4") && unknown.cells.value(2) == unknown.info.value(2).hint,
+          "Unknown sharing IDs keep explicit domains in the displayed row");
+    snapshot.cpuCaches[0].cpus = {0, 2};
 
     CpuFrequencyGroup freqGroup;
     freqGroup.kind = 1;
@@ -174,15 +187,27 @@ int main(int argc, char **argv)
           "Array summary formats max capacity and location");
     check(systemRamEccSummary(snapshot) == "None (firmware) · Kernel EDAC active: SECDED, 1 controller",
           "ECC summary combines firmware declaration and active kernel EDAC");
-    const auto ramTable = systemMemoryDeviceTable(snapshot);
+    const auto ramTable = systemMemoryDeviceTable(snapshot).table;
     check(ramTable.headers == QStringList({"Location", "Capacity", "Rated", "Width / Rank", "Module"})
           && ramTable.rows.size() == 2
-          && ramTable.rows[0][0] == "Bottom - on board (BANK 0)"
-          && ramTable.rows[0][1] == "16 GiB"
-          && ramTable.rows[0][2] == "8533 MT/s"
-          && ramTable.rows[0][3] == "32-bit · 2R"
-          && ramTable.rows[0][4] == "Samsung"
-          && ramTable.rows[1][3] == "32/40-bit (ECC) · 2R",
+          && ramTable.rows[0].cells[0] == "Bottom - on board (BANK 0)"
+          && ramTable.rows[0].cells[1] == "16 GiB"
+          && ramTable.rows[0].cells[2] == "8533 MT/s"
+          && ramTable.rows[0].cells[3] == "32-bit · 2R"
+          && ramTable.rows[0].cells[4] == "Samsung"
+          && ramTable.rows[1].cells[3] == "32/40-bit (ECC) · 2R",
           "Memory devices table formats compact per-device columns and ECC bus width");
+    const auto gui = build(SystemPage::Ram, snapshot);
+    const auto terminal = build(SystemPage::Ram, snapshot, MemoryLayout::Records);
+    check(!gui.sections.empty() && gui.sections.back().records.isEmpty()
+          && gui.text().contains(ramTable.headers.join('\t'))
+          && ramTable.rows.value(0).hint.contains("MEMORY_DEVICE_0_")
+          && !gui.text().contains("MEMORY_DEVICE_0_"),
+          "RAM table keeps row provenance out of clipboard text");
+    check(!terminal.sections.empty() && terminal.sections.back().records.size() == 2
+          && terminal.sections.back().records[0].id == "0"
+          && terminal.sections.back().records[1].id == "1"
+          && terminal.text().contains("BANK 1"),
+          "Terminal RAM records retain firmware order and individual values");
     return failures ? 1 : 0;
 }

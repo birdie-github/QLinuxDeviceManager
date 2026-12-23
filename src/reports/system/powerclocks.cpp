@@ -1,4 +1,5 @@
 #include "pages.h"
+#include "processorformat.h"
 #include "reports/valueformat.h"
 
 namespace DeviceReport::System {
@@ -72,12 +73,10 @@ Document powerClocks(const SystemProperties &snapshot)
         if (!power.idle.driver.isEmpty()) {
             idle->field(tr("Driver"), power.idle.driver, power.idle.source);
         }
-        const auto data = systemIdleTable(power.idle);
-        if (!data.rows.isEmpty()) {
-            Table table(data.headers);
+        auto table = systemIdleTable(power.idle);
+        if (!table.rows.isEmpty()) {
             table.hint = power.idle.source;
             table.reportTitle = power.idle.driver.isEmpty() ? idle->title : tr("Idle states (%1)").arg(power.idle.driver);
-            for (const auto &cells : data.rows) table.rows.append(Row{cells, {}, {}});
             idle->table(std::move(table));
         }
     }

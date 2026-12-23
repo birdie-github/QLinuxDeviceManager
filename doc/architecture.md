@@ -199,7 +199,10 @@ System Information and Device Properties share three layers.
    stable unique ID, title and placement in `reports/devices/builders.cpp`. Register full device
    builders in `cmake/GuiFrontend.cmake` and shared builders in the root
    `CMakeLists.txt`. System reports use the
-   `SystemPage` enumeration and builders under `reports/system/`.
+   `DeviceReport::System::SystemPage` enumeration in `reports/system/pagetitles.h`
+   and builders under `reports/system/`. The processor formatter groups cache
+   instances once. Each row carries the compact sharing label for display
+   and publication, the exact CPU sets for the tooltip and the full copy line.
 2. `DocumentPage` renders forms, value pickers, sections, tables and record
    selectors. `Document::text()` serializes the same data. Keep hardware reads
    out of rendering and clipboard operations. Use stable row and entry IDs

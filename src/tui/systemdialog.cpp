@@ -3,11 +3,14 @@
 #include "modalcombobox.h"
 #include "report.h"
 #include "reports/system/pages.h"
+#include "reports/system/pagetitles.h"
 #include "propertypagecontrol.h"
 #include "propertiesstatus.h"
 #include "terminaltext.h"
 #include <algorithm>
 #include <array>
+
+namespace SystemReport = DeviceReport::System;
 
 namespace {
 using namespace finalcut;
@@ -41,7 +44,7 @@ public:
             setContent(text_, content);
             fitContent(content);
         });
-        const auto titles = systemPageTitles();
+        const auto titles = SystemReport::systemPageTitles();
         for (int i = 0; i < 6; ++i) {
             tabs_[i].setText(display(titles.at(i)));
             tabs_[i].addCallback("clicked", [this, i] { setPage(i); });
@@ -88,12 +91,12 @@ private:
     }
     void render()
     {
-        setText(display(systemInformationTitle() + " - " + systemPageTitles().at(page_)));
+        setText(display(SystemReport::systemInformationTitle() + " - " + SystemReport::systemPageTitles().at(page_)));
         PropertyPage content, summary;
         hasSelector_ = false;
         if (const auto *snapshot = snapshot_.get()) {
-            const auto doc = DeviceReport::System::build(static_cast<SystemPage>(page_), *snapshot,
-                                                        DeviceReport::System::MemoryLayout::Records);
+            const auto doc = SystemReport::build(static_cast<SystemReport::SystemPage>(page_), *snapshot,
+                                                 SystemReport::MemoryLayout::Records);
             content = renderReport(doc);
             for (const auto &section : doc.sections) {
                 if (section.records.isEmpty()) continue;
@@ -103,7 +106,7 @@ private:
                 hasSelector_ = true;
                 break;
             }
-        } else content.text = systemCollectingText();
+        } else content.text = SystemReport::systemCollectingText();
         setContent(text_, content);
         summaryHeight_ = 0;
         if (hasSelector_) {

@@ -1,5 +1,5 @@
 #include "browsermenu.h"
-#include "reports/system/systemreport.h"
+#include "reports/system/pagetitles.h"
 #include "terminaltext.h"
 #include <utility>
 
@@ -10,7 +10,7 @@ BrowserMenu::BrowserMenu(FWidget *parent, std::function<void(bool)> selectView,
 {
     separator_.setSeparator();
     systemSeparator_.setSeparator();
-    system_.setText(display(systemInformationTitle()));
+    system_.setText(display(DeviceReport::System::systemInformationTitle()));
     system_.addCallback("clicked", std::move(systemInformation));
     type_.addCallback("clicked", [selectView] { selectView(false); });
     connection_.addCallback("clicked", [selectView] { selectView(true); });

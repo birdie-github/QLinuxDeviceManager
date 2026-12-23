@@ -1,13 +1,13 @@
-#include "systemreport.h"
+#include "memoryformat.h"
 #include "reports/valueformat.h"
 #include <QCoreApplication>
-#include <QDateTime>
 #include <QHash>
 #include <QLocale>
 #include <QSet>
-#include <algorithm>
 #include <limits>
+#include <utility>
 
+namespace DeviceReport::System {
 namespace {
 struct Text { Q_DECLARE_TR_FUNCTIONS(SystemDialog) };
 
@@ -225,13 +225,14 @@ QString systemRamEccDetails(const SystemProperties &snapshot)
     return lines.join('\n');
 }
 
-SystemMemoryDeviceTable systemMemoryDeviceTable(const SystemProperties &snapshot)
+TableResult systemMemoryDeviceTable(const SystemProperties &snapshot)
 {
-    SystemMemoryDeviceTable table;
+    TableResult result;
+    auto &table = result.table;
     const FirmwareMemoryInformation &memory = snapshot.memoryDevices;
     if (memory.status.state != ReadState::Available || memory.devices.isEmpty()) {
-        table.status = systemMemoryStatus(memory);
-        return table;
+        result.status = systemMemoryStatus(memory);
+        return result;
     }
 
     QSet<QString> populatedTypes;
@@ -262,7 +263,7 @@ SystemMemoryDeviceTable systemMemoryDeviceTable(const SystemProperties &snapshot
     if (mixedConfiguredSpeed) anyRated = true;
 
     const auto addColumn = [&](const QString &key, const QString &caption) {
-        table.columnKeys.append(key);
+        if (key == "serial") table.privateColumns.append(table.headers.size());
         table.headers.append(caption);
     };
     addColumn(QStringLiteral("location"), Text::tr("Location"));
@@ -465,11 +466,10 @@ SystemMemoryDeviceTable systemMemoryDeviceTable(const SystemProperties &snapshot
         tip.append(QStringLiteral("libudev: dmi/id MEMORY_DEVICE_%1_*").arg(dev.index));
         tip.append(systemMemoryScope());
 
-        table.rows.append(std::move(row));
-        table.rowTooltips.append(tip.join('\n'));
+        table.rows.append(Row{std::move(row), tip.join('\n'), {}});
     }
 
-    return table;
+    return result;
 }
 
 QString systemMemoryValue(const QString &key, const Attribute &value)
@@ -508,3 +508,4 @@ QString systemMemoryStatus(const FirmwareMemoryInformation &memory)
 }
 
 QString systemMemoryHeading() { return Text::tr("Memory devices"); }
+} // namespace DeviceReport::System

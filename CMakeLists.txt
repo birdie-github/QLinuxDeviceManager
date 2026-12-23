@@ -62,7 +62,9 @@ add_library(qldm-core STATIC
     src/reports/measurementfield.h src/reports/measurementfield.cpp
     src/core/directoryscan.h src/core/naturalsort.h
     src/core/sysfsname.h src/core/sysfsselection.h
-    src/reports/system/systemreport.h src/reports/system/platformformat.cpp
+    src/reports/system/pagetitles.h src/reports/system/tableresult.h
+    src/reports/system/platformformat.h src/reports/system/platformformat.cpp
+    src/reports/system/processorformat.h src/reports/system/memoryformat.h
     src/reports/system/processorformat.cpp src/reports/system/memoryformat.cpp
     src/system/secureboot.h src/system/secureboot.cpp
     src/system/smbios.h src/system/smbios.cpp
