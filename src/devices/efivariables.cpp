@@ -1,5 +1,5 @@
 #include "efivariables.h"
-#include "directoryscan.h"
+#include "core/directoryscan.h"
 #include "core/fileread.h"
 #include <QFile>
 #include <QHash>

@@ -3,7 +3,7 @@
 #include "devicemodel.h"
 #include "icontheme.h"
 #include "devices/devicelabel.h"
-#include "devices/naturalsort.h"
+#include "core/naturalsort.h"
 #include "devices/resourceformat.h"
 #include <QApplication>
 #include <QIcon>

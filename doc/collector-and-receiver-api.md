@@ -64,7 +64,7 @@ global names. Examples assume the indicated input variables already exist.
 
 | Header and scope | Example and contract |
 | --- | --- |
-| core/commonpropertyreader.h | `CommonProperties s; s.device = d; collectCommonDeviceProperties(s);` uses a fresh snapshot. An optional synchronous callback receives borrowed fd and devnode before final checks. |
+| devices/commonpropertyreader.h | `CommonProperties s; s.device = d; collectCommonDeviceProperties(s);` uses a fresh snapshot. An optional synchronous callback receives borrowed fd and devnode before final checks. |
 | core/fileread.h · PropertyRead | `auto owner = openDirectoryAt(fd, "power");` refuses a final directory symlink, owns and closes a nonnegative descriptor, cannot be copied. Check owner.fd and capture errno immediately. Never wrap the borrowed parent as an owner. |
 | Same · PropertyRead | `QByteArray data; int error = readBoundedAt(fd, "edid", limit, data);` opens relative to a borrowed directory with O_NOFOLLOW. Zero means success. `readBounded(file.fd, limit, data)` borrows an open descriptor. Both append, count existing bytes against the limit, retry EINTR and roll back appended bytes on failure or interruption. |
 | Same · PropertyRead | `bool cut; int error = readBounded(fd, limit, data, &cut);` explicitly accepts a truncated prefix. Otherwise overflow returns EOVERFLOW. Check error before using data. `inodeIdentity(st)` formats device and inode. Keep the initialization stamp and final validation where required. |
@@ -72,8 +72,8 @@ global names. Examples assume the indicated input variables already exist.
 | core/propertyreadhelpers.h · PropertyRead | `readText(fd, "type")` reads at most 4096 bytes plus an overflow probe, refuses a final symlink and trims UTF-8. Empty success remains available. `linkTarget(fd, "driver")` reads link text, which can be relative. `linkName(fd, "driver")` extracts just the basename. Retain the original target for binding comparisons. |
 | Same · PropertyRead | `readFields(fd, {{"mtu", mtu}}, openError)` fills Attribute references, propagating a nonzero open error. The QString overload and `readTextValue(fd, "type")` collapse failures to empty. Use only where loss is intentional. |
 | Same · PropertyRead | `put(s, "sysfs/type", attr, path)` updates both maps on any snapshot with matching values and sources members, including failures. `available(text)` and `failure(errno)` construct results. |
-| devices/directoryscan.h | `boundedDirectoryNames(path, 64, {"card*"})` returns sorted, non-hidden directory names including resolvable directory links. Check error first. Overflow, cancellation and I/O errors discard partial lists. Bounds apply to matches. For specialized MSI and EFI enumeration, `directoryStream(fd)` consumes an owned descriptor even on failure. Keep their entry limits and per-file checks. |
-| devices/sysfsname.h and devices/naturalsort.h | `isNumberedSysfsName(name, {"card", "renderD"})` requires a nonempty digit suffix. Use `naturalSort(names)` or `naturalCompare(a, b) < 0` for numeric ordering instead of the scan's lexical order. |
+| core/directoryscan.h | `boundedDirectoryNames(path, 64, {"card*"})` returns sorted, non-hidden directory names including resolvable directory links. Check error first. Overflow, cancellation and I/O errors discard partial lists. Bounds apply to matches. For specialized MSI and EFI enumeration, `directoryStream(fd)` consumes an owned descriptor even on failure. Keep their entry limits and per-file checks. |
+| core/sysfsname.h and core/naturalsort.h | `isNumberedSysfsName(name, {"card", "renderD"})` requires a nonempty digit suffix. Use `naturalSort(names)` or `naturalCompare(a, b) < 0` for numeric ordering instead of the scan's lexical order. |
 | devices/system/internal.h · SystemInternal | `readText("/proc/meminfo", 65536)` treats trimmed empty text as unavailable. `QByteArray bytes; auto status = readSystemBytes(path, limit, bytes);` appends to the buffer. Use fresh storage and ignore bytes on failure. This path reader follows links. Keep it within system collection. |
 
 ## 5. Mapping, parsing and discovery examples
@@ -90,7 +90,7 @@ optional.read({{"model_name", "model"},
 optional.read({{"control"}}, "power");
 ```
 
-- devices/sysfsselection.h · `SysfsSelection::parse("USB [PD]")` returns
+- core/sysfsselection.h · `SysfsSelection::parse("USB [PD]")` returns
   active PD and both supported tokens. Last marked wins by default. Pass
   SysfsSelection::Marker::First for first wins. No marker leaves active empty.
 - devices/systemproperties.h · `parseBracketedToken(raw, &tokens)` keeps the
@@ -492,7 +492,7 @@ source text when moving labels between files.
 ### Power supply reference collector
 
 [PowerFields](../src/devices/powerfields.h) owns the literal keys, units,
-ranges, zero policies and numeric captions. The [common reader](../src/core/commonpropertyreader.cpp)
+ranges, zero policies and numeric captions. The [common reader](../src/devices/commonpropertyreader.cpp)
 reads type and the identity list for both purposes. Only explicit properties
 call [collectPowerSupplyProperties](../src/devices/powersupplyproperties.cpp).
 It reuses those results including failures, normalizes unsupported queries,

@@ -3,7 +3,7 @@
 #include "bluetoothproperties.h"
 #include "devicematch.h"
 #include "core/propertyreadhelpers.h"
-#include "naturalsort.h"
+#include "core/naturalsort.h"
 #include "propertytext.h"
 #include <QCoreApplication>
 #include <QDir>

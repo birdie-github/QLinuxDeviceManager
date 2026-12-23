@@ -1,6 +1,6 @@
 #include "core/measurement.h"
 #include "internal.h"
-#include "devices/sysfsselection.h"
+#include "core/sysfsselection.h"
 #include "devices/cpumetadata.h"
 #include "devices/secureboot.h"
 

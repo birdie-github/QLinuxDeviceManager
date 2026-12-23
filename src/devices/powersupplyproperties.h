@@ -1,7 +1,7 @@
 #pragma once
 
 #include "device.h"
-#include "sysfsselection.h"
+#include "core/sysfsselection.h"
 #include <QHash>
 #include <QString>
 #include <QStringList>

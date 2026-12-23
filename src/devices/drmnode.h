@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/propertyreadhelpers.h"
-#include "sysfsname.h"
+#include "core/sysfsname.h"
 #include <QStringList>
 
 // Graphics and compute nodes expose the same sysfs attributes.

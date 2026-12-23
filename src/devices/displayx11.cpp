@@ -1,7 +1,7 @@
 #include "displaybackend.h"
 #include "core/fileread.h"
 #include "displayidentity.h"
-#include "directoryscan.h"
+#include "core/directoryscan.h"
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>

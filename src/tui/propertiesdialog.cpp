@@ -2,7 +2,7 @@
 #include "devices/reports/inventory.h"
 #include "report.h"
 #include "devices/deviceresources.h"
-#include "core/commonpropertyreader.h"
+#include "devices/commonpropertyreader.h"
 #include "devices/efivalue.h"
 #include <QThread>
 #include "propertypagecontrol.h"

@@ -346,7 +346,7 @@ static Chip heading, the summary stays visible, and the GUI remains unchanged.
 
 ### Shared property documents
 
-Add each common field once in `src/core/commonproperties.cpp`. Its group and
+Add each common field once in `src/reports/devices/propertyentries.cpp`. Its group and
 position determine where it appears. The builders in `src/devices/reports/shared.cpp`
 convert these observations into ordered sections for both frontends and copying.
 Keep explanations separate from values and preserve read states even when a

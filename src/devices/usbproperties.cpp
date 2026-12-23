@@ -1,7 +1,7 @@
 #include "core/measurement.h"
 #include "usbproperties.h"
-#include "directoryscan.h"
-#include "sysfsname.h"
+#include "core/directoryscan.h"
+#include "core/sysfsname.h"
 #include "core/propertyreadhelpers.h"
 #include <QFileInfo>
 #include <QStringList>

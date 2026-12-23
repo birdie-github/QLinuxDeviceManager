@@ -1,4 +1,4 @@
-#include "commonproperties.h"
+#include "core/commonproperties.h"
 #include "devices/devicelabel.h"
 #include <QCoreApplication>
 #include <QLocale>

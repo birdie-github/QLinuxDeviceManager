@@ -1,6 +1,6 @@
 #include "deviceresources.h"
 #include "core/measurement.h"
-#include "directoryscan.h"
+#include "core/directoryscan.h"
 #include "core/fileread.h"
 #include <QRegularExpression>
 #include <QStringList>

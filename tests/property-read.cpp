@@ -1,6 +1,6 @@
 #include "core/propertyreadhelpers.h"
-#include "devices/naturalsort.h"
-#include "devices/sysfsselection.h"
+#include "core/naturalsort.h"
+#include "core/sysfsselection.h"
 #include "devices/systemproperties.h"
 #include <QCoreApplication>
 #include <QFile>

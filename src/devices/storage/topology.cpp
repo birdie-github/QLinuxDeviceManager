@@ -1,7 +1,7 @@
 #include "internal.h"
 #include "core/measurement.h"
 #include "core/fileread.h"
-#include "devices/directoryscan.h"
+#include "core/directoryscan.h"
 
 #include <QDir>
 #include <QFileInfo>

@@ -1,5 +1,5 @@
-#include "devices/directoryscan.h"
-#include "devices/sysfsname.h"
+#include "core/directoryscan.h"
+#include "core/sysfsname.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>

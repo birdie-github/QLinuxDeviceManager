@@ -1,7 +1,7 @@
 #include "deviceproperties.h"
 #include "devicematch.h"
 #include "efivalue.h"
-#include "core/commonpropertyreader.h"
+#include "commonpropertyreader.h"
 #include "core/propertyreadhelpers.h"
 #include <utility>
 

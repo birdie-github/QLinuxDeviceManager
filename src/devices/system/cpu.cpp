@@ -1,6 +1,6 @@
 #include "core/measurement.h"
 #include "internal.h"
-#include "devices/directoryscan.h"
+#include "core/directoryscan.h"
 
 #include <QMap>
 #include <QStringList>

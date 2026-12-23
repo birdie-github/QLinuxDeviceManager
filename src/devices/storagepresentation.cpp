@@ -1,9 +1,9 @@
 #include "core/measurement.h"
 #include "storagepresentation.h"
-#include "sysfsselection.h"
+#include "core/sysfsselection.h"
 #include "pcielinktext.h"
 #include "propertytext.h"
-#include "naturalsort.h"
+#include "core/naturalsort.h"
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QHash>

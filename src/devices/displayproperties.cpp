@@ -1,6 +1,6 @@
 #include "displaybackend.h"
 #include "devicematch.h"
-#include "directoryscan.h"
+#include "core/directoryscan.h"
 #include <cerrno>
 
 DisplayProperties collectDisplayProperties(const Device &device, const Attribute &connectionStatus)

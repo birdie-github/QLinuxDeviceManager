@@ -1,7 +1,7 @@
 #include "core/measurement.h"
 #include "audioproperties.h"
 #include "devicematch.h"
-#include "directoryscan.h"
+#include "core/directoryscan.h"
 #include "core/propertyreadhelpers.h"
 #include <QFile>
 #include <QFileInfo>

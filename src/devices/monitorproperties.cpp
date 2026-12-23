@@ -1,7 +1,7 @@
 #include "monitorproperties.h"
 #include "core/measurement.h"
 #include "core/propertyreadhelpers.h"
-#include "directoryscan.h"
+#include "core/directoryscan.h"
 #include "displayidentity.h"
 #include <QByteArray>
 #include <QFile>

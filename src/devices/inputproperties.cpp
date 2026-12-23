@@ -1,8 +1,8 @@
 #include "inputproperties.h"
 #include "devicematch.h"
-#include "directoryscan.h"
-#include "sysfsname.h"
-#include "naturalsort.h"
+#include "core/directoryscan.h"
+#include "core/sysfsname.h"
+#include "core/naturalsort.h"
 #include "core/propertyreadhelpers.h"
 
 #include <QThread>

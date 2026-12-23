@@ -1,7 +1,7 @@
 #include "ethernetproperties.h"
 #include "core/propertyreadhelpers.h"
 #include "genericnetlink.h"
-#include "naturalsort.h"
+#include "core/naturalsort.h"
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QDir>

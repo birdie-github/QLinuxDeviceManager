@@ -1,5 +1,5 @@
 #include "device.h"
-#include "sysfsname.h"
+#include "core/sysfsname.h"
 #include "functionnames.h"
 #include "devicelabel.h"
 

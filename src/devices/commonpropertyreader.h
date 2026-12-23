@@ -1,5 +1,5 @@
 #pragma once
-#include "commonproperties.h"
+#include "core/commonproperties.h"
 #include <functional>
 
 // Runs synchronously on a worker. Pass a fresh snapshot with device set.

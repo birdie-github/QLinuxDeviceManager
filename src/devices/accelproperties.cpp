@@ -1,7 +1,7 @@
 #include "accelproperties.h"
 #include "devicematch.h"
-#include "directoryscan.h"
-#include "naturalsort.h"
+#include "core/directoryscan.h"
+#include "core/naturalsort.h"
 #include "core/propertyreadhelpers.h"
 
 #include <QByteArray>

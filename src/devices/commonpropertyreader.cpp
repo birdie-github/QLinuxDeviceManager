@@ -1,8 +1,8 @@
 #include "commonpropertyreader.h"
-#include "devices/devicematch.h"
-#include "propertyreadhelpers.h"
-#include "devices/acpivendors.h"
-#include "devices/powerfields.h"
+#include "devicematch.h"
+#include "core/propertyreadhelpers.h"
+#include "acpivendors.h"
+#include "powerfields.h"
 #include <libudev.h>
 #ifdef QLDM_HAVE_KMOD
 #include <libkmod.h>

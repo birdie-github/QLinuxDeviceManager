@@ -1,5 +1,5 @@
 #include "internal.h"
-#include "devices/directoryscan.h"
+#include "core/directoryscan.h"
 
 #include <QRegularExpression>
 #include <QStringList>

@@ -50,15 +50,15 @@ add_library(qldm-core STATIC
     ${UEFI_SPELLING_RESOURCES}
     src/core/inventory.h src/core/inventory.cpp src/core/connectionparents.cpp
     src/core/typeprojection.h src/core/typeprojection.cpp
-    src/core/commonproperties.h src/core/commonproperties.cpp
-    src/core/commonpropertyreader.h src/core/commonpropertyreader.cpp
+    src/core/commonproperties.h src/reports/devices/propertyentries.cpp
+    src/devices/commonpropertyreader.h src/devices/commonpropertyreader.cpp
     src/core/fileread.h src/core/fileread.cpp
     src/core/propertyreadhelpers.h src/core/propertyreadhelpers.cpp
     src/core/measurement.h src/core/measurement.cpp
     src/devices/powerfields.h
     src/devices/reports/measurementfield.h src/devices/reports/measurementfield.cpp
-    src/devices/directoryscan.h src/devices/naturalsort.h
-    src/devices/sysfsname.h src/devices/sysfsselection.h
+    src/core/directoryscan.h src/core/naturalsort.h
+    src/core/sysfsname.h src/core/sysfsselection.h
     src/core/systemreport.h src/core/systemreportplatform.cpp
     src/core/systemreportprocessor.cpp src/core/systemreportmemory.cpp
     src/devices/secureboot.h src/devices/secureboot.cpp
@@ -236,7 +236,7 @@ if(BUILD_TESTING)
     add_executable(property-read-test tests/property-read.cpp)
     target_link_libraries(property-read-test PRIVATE qldm-core)
     add_test(NAME property-read COMMAND property-read-test)
-    add_executable(directory-scan-test tests/directory-scan.cpp src/devices/directoryscan.h)
+    add_executable(directory-scan-test tests/directory-scan.cpp src/core/directoryscan.h)
     target_include_directories(directory-scan-test PRIVATE src)
     target_link_libraries(directory-scan-test PRIVATE Qt6::Core)
     add_test(NAME directory-scan COMMAND directory-scan-test)

@@ -1,4 +1,4 @@
-#include "sysfsselection.h"
+#include "core/sysfsselection.h"
 #include "devices/reports/shared.h"
 #include "devices/reports/tokenlabels.h"
 #include <QCoreApplication>
