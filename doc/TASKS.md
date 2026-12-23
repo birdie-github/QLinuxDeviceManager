@@ -20,7 +20,7 @@ and verified examples in the [API guide](collector-and-receiver-api.md).
 | [005 — System information and reports](#task-005) | 004 | Complete | [System report checks](#005--system-information-and-reports) · 54875e7, d739b58 |
 | [006 — Device families](#task-006) | 005 | Complete | [Family checks](#006--device-families) · 472eeae, d7aae6f |
 | [007 — Search, export and frontends](#task-007) | 006 | Complete | [Search and export checks](#007--search-export-and-frontends) · 3ed2649, adac8ac |
-| [008 — Independent final audit](#task-008) | 007 | Pending | |
+| [008 — Independent final audit](#task-008) | 007 | Complete | [Final audit](#008--independent-final-audit) · 6bfab96, 6bec059 |
 
 ## How to run one task
 
@@ -516,3 +516,69 @@ Only camera-properties and device-search require GUI configuration.
 The latter still tests the live model and icon theme. The root export
 list supplies writers and assets to the GUI and report-export-test.
 The terminal executable itself gains no export or search sources.
+
+### 008 — Independent final audit
+
+[6bfab96](https://github.com/birdie-github/QLinuxDeviceManager/commit/6bfab966666206688fd7b4aad670066854549515)
+lists the live DRM header in the graphics targets and shares monitor decoder
+configuration across all three consumers. Expanding the helper reproduces
+the prior link and version gates.
+[6bec059](https://github.com/birdie-github/QLinuxDeviceManager/commit/6bec059042e9cc51316b6f7ee832e998dabce5ed)
+retires temporary guidance and corrects export, clipboard and build documentation.
+This tracker remains a historical record. No C++ behavior changed in 008.
+
+Compared with 07cfbba using the 001 commands and expanded CMake lists.
+Implementation counts exclude generated and optional units.
+
+| Measure | Baseline | Final |
+| --- | ---: | ---: |
+| Tracked src files (cpp / headers) | 221 (118 / 103) | 242 (124 / 118) |
+| Repeated basenames | 9 | 6 |
+| Quoted includes (src / tests) | 557 (493 / 64) | 627 (549 / 78) |
+| core to devices / devices to core | 18 / 63 | 0 / 54 |
+| qldm-core / TUI implementations | 40 / 14 | 42 / 14 |
+| Device property list / GUI total | 38 / 61 | 42 / 65 |
+| CTest registrations with GUI / terminal only | 25 / 22 | 25 / 23 |
+
+- **001–003.** All 624 tracked includes resolve uniquely. The other three
+  use GUI-generated headers, including the guarded icon path. Every header
+  has a consumer. Private internal headers and frontend names still repeat.
+  Core has 11 files and no outgoing project includes beyond its directory.
+  Attribute and common snapshots are independent of report construction.
+  The shared target gained valueformat and efitext.
+- **004–005.** Inventory has 25 files, system 13 and reports 67. Discovery
+  still uses CPU metadata, device predicates, resources and USB. Checked
+  hotplug loss, generation checks and synchronous terminal discovery.
+  System formatting now builds cache rows once and keeps RAM hints on rows.
+  Reviewed copying, private columns, certificate filtering and DMI selection.
+- **006–007.** Devices has 55 files, search 3, export 7, ui 34 and tui 26,
+  plus the desktop main. Neither devices nor system includes reports.
+  The GUI and search fixture gained separate Details, power, wireless and
+  Bluetooth formatting units. Power and network fixtures gained their own
+  formatter. Storage still has seven units with field formatting shared by
+  search and presentation. Checked purpose guards, cancellation, cache keys
+  and request rejection. Both writers share disclosure and redaction.
+  Report-export dropped the dialog, live capture and Widgets.
+- **008.** Compared all 28 targets, including five independent fixture
+  roots, ten Q_OBJECT headers, optional sources, resources and shader gates.
+  Checked 129 detected source renames, stale paths, links and whitespace.
+  All 429 catalog messages retain context, source and translation. Location
+  paths resolve. AppImage CI disables tests. Static inspection cannot prove
+  compilation, linking, translation extraction or runtime behavior.
+
+**Maintainer verification, in priority order**
+
+1. Clean GUI build with BUILD_TESTING enabled. Run CTest, starting with
+   device-search, report-export, system-report, monitor-properties,
+   storage-media, power-supply-properties and network-properties.
+2. Check filtered F5 and USB replacement, overlapping tabs, failed reads,
+   storage aliases and preferred health drive. Compare CPU and RAM tooltips
+   with Copy Tab and Copy All. Export full and filtered HTML and TXT with
+   redaction on and off. Check query privacy, private fields, icons and CSS.
+3. Build GUI off and TUI on with FINAL CUT, run the 23 tests, then check
+   a combined build. Exercise optional fallbacks for kmod, PulseAudio,
+   display-info, EFI decoding, Vulkan, donations and Icons8. Toggle BlueZ
+   and UDisks2 independently. UDisks2 also gates NetworkManager enrichment.
+   Check integrated GPU actions and discrete PCIe sampling.
+4. With Python and Qt Linguist tools, run update-translations, review the
+   catalog diff and build translations. Check a packaged GUI without tests.
