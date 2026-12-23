@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Hardware snapshot · QLinuxDeviceManager</title>
+<style>:root {
+  font: 100%/1.45 system-ui, sans-serif;
+  --bg:#f4f6f9; --paper:white; --line:#dbe2e9; --ink:#192f43; --muted:#526778;
+  --accent:#006e68; --selected:#daf3ef; --warn:#97500b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:#111b24; --paper:#1b2935; --line:#344554; --ink:#e2ecf5; --muted:#aec1d1;
+    --accent:#6ee0cd; --selected:#164440; --warn:#ffc07c;
+  }
+}
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { margin:0; color:var(--ink); background:var(--bg); overflow-wrap:anywhere }
+header, strong, nav, .tools, .identity, .tabs, .node, summary { display:flex; align-items:center; gap:.5rem }
+header { background:#152e44; color:white; padding:.7rem 1.25rem; flex-wrap:wrap }
+strong { margin-right:auto; font-size:1.08rem }
+svg { width:1.15rem; height:1.15rem; fill:none; stroke:currentColor; stroke-width:1.7; flex:none }
+strong svg { color:#62e4cd; width:1.6rem; height:1.6rem }
+button, input { font:inherit; font-size:.875rem; border-radius:.35rem; color:inherit }
+button, summary { cursor:pointer }
+button { background:transparent; border:1px solid var(--line); padding:.36rem .7rem }
+button:hover, summary:hover, .node:hover { background:var(--bg) }
+header button { border-color:#587085 }
+header button:hover { background:#29475e }
+nav { gap:0; background:#0b2033; border-radius:.4rem; padding:3px }
+nav button, .tools button { border:none }
+nav [aria-pressed=true] { background:#a1ede0; color:#0e3437; font-weight:600 }
+:focus-visible { outline:2px solid #4598ef; outline-offset:-2px }
+#workspace { display:grid; grid-template-columns:clamp(21rem,28vw,32rem) minmax(0,1fr); min-height:0 }
+aside { background:var(--paper); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0 }
+input { border:1px solid var(--line); padding:.55rem .75rem; background:var(--bg); margin:1rem 1rem .3rem }
+.tools { padding:0 .8rem .45rem 1rem; border-bottom:1px solid var(--line); gap:0 }
+.tools button { padding:.4rem; color:var(--accent); font-size:.8rem }
+#count { margin-right:auto; font-size:.8rem; color:var(--muted) }
+#tree, #detail, .scroll { overflow:auto }
+#tree { padding:.5rem; font-size:.89rem; scrollbar-gutter:stable }
+summary, .node { padding:.32rem .4rem; border-radius:.3rem; line-height:1.35 }
+summary::-webkit-details-marker { display:none }
+summary { font-weight:550; list-style:none }
+summary::before { content:'›'; width:.75rem; text-align:center; font-size:1rem }
+details[open]>summary::before { transform:rotate(90deg) }
+details { margin-left:.45rem }
+details>div { margin-left:.75rem; padding-left:.35rem; border-left:1px solid var(--line) }
+.node { text-decoration:none; color:inherit; padding-left:1.65rem }
+#tree svg { color:var(--muted) }
+.node[aria-current] { background:var(--selected); color:var(--accent); box-shadow:inset 3px 0 var(--accent) }
+#detail, #report { padding:clamp(1rem,2.2vw,2.5rem) }
+article { max-width:78rem; margin:auto }
+.identity { gap:1rem; margin-bottom:1.3rem }
+.identity svg { width:3rem; height:3rem; padding:.6rem; background:var(--selected); color:var(--accent); border-radius:.7rem }
+small, footer { color:var(--muted); font-size:.8rem }
+h1,h2,h3,h4,p { margin:0 }
+h1 { font-size:1.45rem; line-height:1.25; letter-spacing:-.025em }
+h2 { font-size:1.2rem; margin:1.5rem 0 .75rem; color:var(--accent) }
+.tabs { flex-wrap:wrap; border-bottom:1px solid var(--line); gap:.2rem; margin-bottom:1.25rem }
+.tabs button { border:0; border-bottom:3px solid transparent; border-radius:0; padding:.6rem .8rem; font-weight:550 }
+.tabs button:hover { background:var(--paper) }
+.tabs [aria-selected=true] { border-color:var(--accent); color:var(--accent) }
+section { background:var(--paper); border:1px solid var(--line); border-radius:.55rem; margin:1rem 0 }
+h3,h4 { padding:.75rem 1rem; font-size:1rem }
+h4 { font-size:.9rem; color:var(--accent) }
+dl { margin:0; font-size:.93rem }
+dl>div { display:grid; grid-template-columns:30% 1fr; border-top:1px solid var(--line); padding:.55rem 1rem; gap:.5rem }
+dt { color:var(--muted) }
+dd { margin:0; white-space:pre-wrap }
+p { padding:.75rem 1rem; color:var(--muted); white-space:pre-wrap }
+.notice { color:var(--warn); border-left:3px solid; background:var(--paper) }
+table { width:100%; border-collapse:collapse; font-size:.86rem; font-variant-numeric:tabular-nums }
+th,td { text-align:left; border-top:1px solid var(--line); padding:.5rem 1rem; vertical-align:top; min-width:7rem }
+th,tr:nth-child(even) { background:var(--bg) }
+label input { margin:.6rem; accent-color:var(--accent) }
+footer { padding:.4rem 1rem; border-top:1px solid var(--line); background:var(--paper) }
+#report article { margin-bottom:3rem }
+@media screen {
+  body:has(#workspace:not([hidden])) { display:grid; height:100dvh; grid-template-rows:auto minmax(0,1fr) auto }
+  body:has(#report:not([hidden])) header { position:sticky; top:0 }
+  #report article { scroll-margin-top:9rem }
+}
+@media screen and (max-width:48rem) {
+  header { padding:.4rem .65rem }
+  strong { width:100%; font-size:.95rem }
+  #workspace { grid-template-columns:100%; grid-template-rows:36% 64% }
+  aside { border-bottom:2px solid var(--line) }
+  input { margin:.35rem .6rem 0; padding:.35rem }
+  .tools { padding:0 .5rem }
+  dl>div { grid-template-columns:100%; gap:.15rem }
+  .identity { margin-bottom:.5rem }
+  .tabs button { padding:.4rem }
+  footer { font-size:.7rem }
+}
+@media screen and (max-height:32rem) {
+  body:has(#workspace:not([hidden])) { height:auto; min-height:100dvh }
+  #workspace { grid-template-rows:auto auto }
+  aside { max-height:16rem }
+  #detail { max-height:90dvh }
+  body:has(#report:not([hidden])) header { position:static }
+}
+@media print {
+  :root { color-scheme:light; --ink:black; --paper:white; --bg:white; --muted:#333; --line:#bbb; --accent:#124344; --warn:black; font-size:10pt }
+  header,#workspace { display:none!important }
+  #report[hidden] { display:block!important }
+  #report { padding:0 }
+  .scroll { overflow:visible }
+  table { table-layout:fixed }
+  td,th { min-width:0; padding:.3rem }
+  article+article { break-before:page }
+  .identity,h2,h3,h4 { break-after:avoid }
+  tr,dl>div { break-inside:avoid }
+}
+</style>
+<header>
+  <strong><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 0v4m6 0V0M9 20v4m6 0v-4M0 9h4m0 6H0m20 0h4m0-6h-4M9 9h6v6H9z"/></svg>QLinuxDeviceManager</strong>
+  <nav aria-label="View"><button id="browse">Devices</button><button id="read">Document</button></nav>
+  <button id="print">Print all</button>
+</header>
+<noscript>This detailed report needs JavaScript. Enable it and reload, or use compact HTML or TXT.</noscript>
+<div id="workspace" hidden>
+  <aside aria-label="Computer and devices">
+    <input type="search" id="filter" aria-label="Filter devices" placeholder="Filter devices…">
+    <div class="tools"><span id="count" role="status"></span><button id="expand">Expand all</button><button id="collapse">Collapse all</button></div>
+    <div id="tree"></div>
+    <p id="empty" hidden>No matching devices</p>
+  </aside>
+  <main id="detail" tabindex="-1"></main>
+</div>
+<main id="report" hidden></main>
+<footer id="scope"></footer>
+<script id="snapshot" type="application/json">{"scope":"Synthetic snapshot · 23 Dec 2026 · 12:00 UTC · 39 devices · Redacted · Events and active tests excluded","tree":{"id":"pc","name":"Computer","icon":"computer","children":[{"name":"Display adapters","icon":"computer","children":[{"id":"d01","name":"AMD Radeon 780M","icon":"computer"}],"open":true},{"name":"Disk drives","icon":"disk","children":[{"id":"d02","name":"NVMe storage pool","icon":"disk"},{"id":"d03","name":"USB flash drive","icon":"disk"}],"open":true},{"name":"Network adapters","icon":"network","children":[{"id":"d04","name":"Intel Wi-Fi 6E AX210","icon":"network"},{"id":"d05","name":"Realtek USB GbE Family Controller","icon":"network"}],"open":true},{"name":"Audio devices","icon":"audio","children":[{"id":"d06","name":"HD Audio Controller","icon":"audio"},{"id":"d07","name":"HD Audio Controller","icon":"audio"},{"id":"d08","name":"ACP Audio Coprocessor","icon":"audio"}],"open":false},{"name":"Display outputs","icon":"computer","children":[{"id":"d09","name":"eDP-1","icon":"computer"},{"id":"d10","name":"DP-1","icon":"computer"},{"id":"d11","name":"DP-2","icon":"computer"},{"id":"d12","name":"HDMI-A-1","icon":"computer"}],"open":false},{"name":"Power supplies","icon":"power","children":[{"id":"d13","name":"Internal battery","icon":"power"},{"id":"d14","name":"AC adapter","icon":"power"}],"open":false},{"name":"Processors","icon":"chip","children":[{"id":"d15","name":"AMD Ryzen 7 7840U · CPU 0","icon":"chip"},{"id":"d16","name":"AMD Ryzen 7 7840U · CPU 1","icon":"chip"},{"id":"d17","name":"AMD Ryzen 7 7840U · CPU 2","icon":"chip"},{"id":"d18","name":"AMD Ryzen 7 7840U · CPU 3","icon":"chip"},{"id":"d19","name":"AMD Ryzen 7 7840U · CPU 4","icon":"chip"},{"id":"d20","name":"AMD Ryzen 7 7840U · CPU 5","icon":"chip"},{"id":"d21","name":"AMD Ryzen 7 7840U · CPU 6","icon":"chip"},{"id":"d22","name":"AMD Ryzen 7 7840U · CPU 7","icon":"chip"},{"id":"d23","name":"AMD Ryzen 7 7840U · CPU 8","icon":"chip"},{"id":"d24","name":"AMD Ryzen 7 7840U · CPU 9","icon":"chip"},{"id":"d25","name":"AMD Ryzen 7 7840U · CPU 10","icon":"chip"},{"id":"d26","name":"AMD Ryzen 7 7840U · CPU 11","icon":"chip"},{"id":"d27","name":"AMD Ryzen 7 7840U · CPU 12","icon":"chip"},{"id":"d28","name":"AMD Ryzen 7 7840U · CPU 13","icon":"chip"},{"id":"d29","name":"AMD Ryzen 7 7840U · CPU 14","icon":"chip"},{"id":"d30","name":"AMD Ryzen 7 7840U · CPU 15","icon":"chip"}],"open":false},{"name":"USB connections","icon":"usb","children":[{"name":"xHCI host controller","icon":"usb","children":[{"name":"Root hub · Bus 1","icon":"usb","children":[{"name":"USB 2.0 hub · Port 3","icon":"usb","children":[{"id":"d31","name":"Integrated camera with infrared sensor and dual microphones","icon":"usb"},{"id":"d32","name":"Bluetooth radio","icon":"usb"},{"id":"d33","name":"External keyboard","icon":"usb"},{"id":"d34","name":"Optical mouse","icon":"usb"}],"open":false}],"open":false}],"open":false}],"open":false},{"name":"System devices","icon":"chip","children":[{"id":"d35","name":"PCI bridge","icon":"chip"},{"id":"d36","name":"IOMMU","icon":"chip"},{"id":"d37","name":"SMBus controller","icon":"chip"},{"id":"d38","name":"Host bridge","icon":"chip"},{"id":"d39","name":"Encryption controller","icon":"chip"}],"open":false}]},"system":[{"title":"Operating System","items":[{"title":"System","items":[{"fields":[["Distribution","Fedora Linux 45 (Workstation Edition)"],["Kernel","Linux 6.20.4 · x86_64"],["Architecture","64-bit"],["Hostname","Redacted"],["Boot mode","UEFI"],["Secure Boot","Enabled"]]}]},{"title":"Session","items":[{"fields":[["Desktop","Xfce 4.20"],["Display server","X11"],["Locale","en_US.UTF-8"]]}]}],"mode":"Report"},{"title":"Motherboard","items":[{"title":"Baseboard","items":[{"fields":[["Manufacturer","Framework"],["Product","Laptop 13 (AMD Ryzen 7040 Series)"],["Serial number","Redacted"]]}]},{"title":"Firmware","items":[{"fields":[["Vendor","Insyde"],["Version","03.05"]]}]},{"notice":"Certificate list unavailable · Permission denied"}],"mode":"Report"},{"title":"Processor","items":[{"title":"Topology","items":[{"fields":[["Model","AMD Ryzen 7 7840U"],["Sockets",1],["Cores",8],["Threads",16]]}]},{"title":"Caches","items":[{"headers":["Level","Type","Size","Instances"],"rows":[["L1","Data","32 KiB",8],["L1","Instruction","32 KiB",8],["L2","Unified","1 MiB",8],["L3","Unified","16 MiB",1]]}]},{"title":"Vulnerabilities","items":[{"headers":["Issue","Kernel assessment"],"rows":[["Meltdown","Not affected"],["Spectre v1","Mitigation: usercopy/swapgs barriers and __user pointer sanitization"],["Spectre v2","Mitigation: Enhanced IBRS"]]}]}],"mode":"Report"},{"title":"Power and Clocks","items":[{"title":"Frequency policies","items":[{"headers":["CPU","Driver","Governor","Minimum","Current","Maximum"],"rows":[[0,"amd-pstate-epp","powersave","400 MHz","850 MHz","5.10 GHz"],[1,"amd-pstate-epp","powersave","400 MHz","957 MHz","5.10 GHz"],[2,"amd-pstate-epp","powersave","400 MHz","1064 MHz","5.10 GHz"],[3,"amd-pstate-epp","powersave","400 MHz","1171 MHz","5.10 GHz"],[4,"amd-pstate-epp","powersave","400 MHz","1278 MHz","5.10 GHz"],[5,"amd-pstate-epp","powersave","400 MHz","1385 MHz","5.10 GHz"],[6,"amd-pstate-epp","powersave","400 MHz","1492 MHz","5.10 GHz"],[7,"amd-pstate-epp","powersave","400 MHz","1599 MHz","5.10 GHz"],[8,"amd-pstate-epp","powersave","400 MHz","1706 MHz","5.10 GHz"],[9,"amd-pstate-epp","powersave","400 MHz","1813 MHz","5.10 GHz"],[10,"amd-pstate-epp","powersave","400 MHz","1920 MHz","5.10 GHz"],[11,"amd-pstate-epp","powersave","400 MHz","2027 MHz","5.10 GHz"],[12,"amd-pstate-epp","powersave","400 MHz","2134 MHz","5.10 GHz"],[13,"amd-pstate-epp","powersave","400 MHz","2241 MHz","5.10 GHz"],[14,"amd-pstate-epp","powersave","400 MHz","2348 MHz","5.10 GHz"],[15,"amd-pstate-epp","powersave","400 MHz","2455 MHz","5.10 GHz"]]}]}],"mode":"Report"},{"title":"RAM","items":[{"title":"Physical memory","items":[{"fields":[["Installed","32 GiB"],["Type","DDR5-5600"]]}]},{"title":"Socket 1","items":[{"fields":[["Size","16 GiB"],["Speed","5600 MT/s"],["Serial","Redacted"]]}]},{"title":"Socket 2","items":[{"fields":[["Size","16 GiB"],["Speed","5600 MT/s"],["Serial","Redacted"]]}]}],"mode":"Report"},{"title":"DMI","items":[{"title":"SMBIOS 3.5","items":[{"title":"Type 9 · System slot","items":[{"fields":[["Designation","M.2 2280"],["Usage","In use"]]}]},{"title":"Type 17 · Memory device","items":[{"fields":[["Locator","DIMM 0"],["Width","64 bits"]]}]}]}],"mode":"Report"}],"devices":{"d01":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AMD Radeon 780M"],["Category","Display adapters"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","PCI"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"title":"Kernel driver","items":[{"fields":[["Bus","PCI"],["Module","amdgpu"],["Type","Loadable module"],["Running version","Unavailable"]]}]},{"title":"Installed module","items":[{"fields":[["Filename","Redacted"],["Version","Unavailable"],["License","GPL"]]}]}],"mode":"Report"},{"title":"GPU","items":[{"title":"GPU information","items":[{"fields":[["Architecture","RDNA 3"],["Compute units",12],["Memory","Shared system memory"],["Driver","amdgpu"]]}]}],"mode":"Report"},{"title":"PCIe","items":[{"title":"PCIe information","items":[{"fields":[["Current link","8.0 GT/s ×4"],["Maximum link","16.0 GT/s ×4"],["Observation","Idle snapshot"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","PCI"],["Driver","amdgpu"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}},{"title":"Resources","items":[{"title":"Assigned resources","items":[{"headers":["Resource type","Setting","Details"],"rows":[["Memory","Redacted","64-bit, prefetchable"],["IRQ","Unavailable","Kernel masked"]]}]}],"mode":"Rows"}],"d02":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","NVMe storage pool"],["Category","Disk drives"],["Manufacturer","Multiple vendors"],["Bus or subsystem","PCI"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"title":"Kernel driver","items":[{"fields":[["Bus","PCI"],["Module","nvme"],["Type","Loadable module"],["Running version","Unavailable"]]}]},{"title":"Installed module","items":[{"fields":[["Filename","Redacted"],["Version","Unavailable"],["License","GPL"]]}]}],"mode":"Report"},{"title":"PCIe","items":[{"title":"PCIe information","items":[{"fields":[["Current link","8.0 GT/s ×4"],["Maximum link","16.0 GT/s ×4"],["Observation","Idle snapshot"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","PCI"],["Driver","nvme"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Synthetic \u003cdevice> & \"quotes\" · Пример\n\u003c/ScRiPt> · long-value/long-value/long-value/long-value/long-value/long-value/long-value/long-value/long-value/long-value/long-value/long-value/long-value/long-value/long-value/long-value/long-value/long-value/"]]}]}},{"title":"Resources","items":[{"title":"Assigned resources","items":[{"headers":["Resource type","Setting","Details"],"rows":[["Memory","Redacted","64-bit, prefetchable"],["IRQ","Unavailable","Kernel masked"]]}]}],"mode":"Rows"},{"title":"Storage","items":[{"title":"Storage information","items":[{"fields":[["Drives",2],["Transport","NVMe"],["Mapping","Device number"],["Layout","Multiple layers · sizes are not additive"]]}]}],"mode":"Report"},{"title":"Volumes","items":[{"title":"Related volumes","items":[{"headers":["Device / label","Layer","Capacity","Content","Mount points"],"rows":[["Volume A","Partition","1 GiB","FAT32","Redacted"],["Volume B","Partition","920 GiB","Btrfs","Redacted"],["Volume C","Logical","16 GiB","Swap","Not applicable"]]}]},{"title":"Volume A","items":[{"fields":[["Filesystem","FAT32"],["Capacity","1 GiB"],["UUID","Redacted"],["Mount points","Redacted"]]}]},{"title":"Volume B","items":[{"fields":[["Filesystem","Btrfs"],["Capacity","920 GiB"],["UUID","Redacted"],["Mount points","Redacted"]]}]},{"title":"Volume C","items":[{"fields":[["Filesystem","Swap"],["Capacity","16 GiB"],["UUID","Redacted"],["Mount points","Not applicable"]]}]}],"mode":"Summary"},{"title":"Health","items":[{"notice":"Cached drive health · No active queries"},{"title":"Drive 1 · Samsung 980 PRO","items":[{"fields":[["Temperature","38 °C"],["Percentage used","4%"],["Critical warning","None reported"]]}]},{"title":"Drive 2 · WD Blue SN580","items":[{"fields":[["Status","Permission denied"],["Temperature","Unavailable"]]}]}],"mode":"Selector"}],"d03":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","USB flash drive"],["Category","Disk drives"],["Manufacturer","Kingston"],["Bus or subsystem","USB"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Removed"]]}]}],"mode":"Report"},{"title":"Driver","items":[{"title":"Kernel driver","items":[{"fields":[["Bus","USB"],["Module","usb_storage"],["Type","Loadable module"],["Running version","Unavailable"]]}]},{"title":"Installed module","items":[{"fields":[["Filename","Redacted"],["Version","Unavailable"],["License","GPL"]]}]}],"mode":"Report"},{"title":"USB","items":[{"title":"USB information","items":[{"fields":[["Specification","USB 2.0"],["Speed","480 Mbit/s"],["Serial","Redacted"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","USB"],["Driver","usb_storage"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}},{"title":"Storage","items":[{"notice":"Device removed during collection."}],"mode":"Report"}],"d04":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","Intel Wi-Fi 6E AX210"],["Category","Network adapters"],["Manufacturer","Intel"],["Bus or subsystem","PCI"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"title":"Kernel driver","items":[{"fields":[["Bus","PCI"],["Module","iwlwifi"],["Type","Loadable module"],["Running version","Unavailable"]]}]},{"title":"Installed module","items":[{"fields":[["Filename","Redacted"],["Version","Unavailable"],["License","GPL"]]}]}],"mode":"Report"},{"title":"Network","items":[{"title":"Interface","items":[{"fields":[["Type","Wireless"],["State","Connected"],["SSID","Redacted"],["MAC address","Redacted"],["MTU","1500 bytes"]]}]},{"title":"Radio","items":[{"fields":[["Frequency","5220 MHz"],["Signal","−54 dBm"],["Receive rate","866.7 Mbit/s"]]}]}],"mode":"Report"},{"title":"PCIe","items":[{"title":"PCIe information","items":[{"fields":[["Current link","8.0 GT/s ×4"],["Maximum link","16.0 GT/s ×4"],["Observation","Idle snapshot"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","PCI"],["Driver","iwlwifi"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}},{"title":"Resources","items":[{"title":"Assigned resources","items":[{"headers":["Resource type","Setting","Details"],"rows":[["Memory","Redacted","64-bit, prefetchable"],["IRQ","Unavailable","Kernel masked"]]}]}],"mode":"Rows"}],"d05":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","Realtek USB GbE Family Controller"],["Category","Network adapters"],["Manufacturer","Realtek"],["Bus or subsystem","USB"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"title":"Kernel driver","items":[{"fields":[["Bus","USB"],["Module","r8152"],["Type","Loadable module"],["Running version","Unavailable"]]}]},{"title":"Installed module","items":[{"fields":[["Filename","Redacted"],["Version","Unavailable"],["License","GPL"]]}]}],"mode":"Report"},{"title":"Network","items":[{"title":"Network information","items":[{"fields":[["Carrier","Connected"],["Speed","1 Gbit/s"],["Duplex","Full"],["Address","Redacted"]]}]}],"mode":"Report"},{"title":"USB","items":[{"title":"USB information","items":[{"fields":[["Specification","USB 2.0"],["Speed","480 Mbit/s"],["Serial","Redacted"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","USB"],["Driver","r8152"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d06":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","HD Audio Controller"],["Category","Audio devices"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","PCI"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"title":"Kernel driver","items":[{"fields":[["Bus","PCI"],["Module","snd_hda_intel"],["Type","Loadable module"],["Running version","Unavailable"]]}]},{"title":"Installed module","items":[{"fields":[["Filename","Redacted"],["Version","Unavailable"],["License","GPL"]]}]}],"mode":"Report"},{"title":"Audio","items":[{"title":"Audio information","items":[{"fields":[["Endpoint","HDMI / DisplayPort"],["Channels",2],["Sample rate","48 kHz"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","PCI"],["Driver","snd_hda_intel"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d07":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","HD Audio Controller"],["Category","Audio devices"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","PCI"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"title":"Kernel driver","items":[{"fields":[["Bus","PCI"],["Module","snd_hda_intel"],["Type","Loadable module"],["Running version","Unavailable"]]}]},{"title":"Installed module","items":[{"fields":[["Filename","Redacted"],["Version","Unavailable"],["License","GPL"]]}]}],"mode":"Report"},{"title":"Audio","items":[{"title":"Audio information","items":[{"fields":[["Endpoint","Analog stereo"],["Channels",2],["Sample rate","48 kHz"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","PCI"],["Driver","snd_hda_intel"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d08":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","ACP Audio Coprocessor"],["Category","Audio devices"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","PCI"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"title":"Kernel driver","items":[{"fields":[["Bus","PCI"],["Module","snd_pci_acp6x"],["Type","Loadable module"],["Running version","Unavailable"]]}]},{"title":"Installed module","items":[{"fields":[["Filename","Redacted"],["Version","Unavailable"],["License","GPL"]]}]}],"mode":"Report"},{"title":"Audio","items":[{"title":"Audio information","items":[{"fields":[["Endpoint","Redacted"],["Channels",2],["Sample rate","48 kHz"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","PCI"],["Driver","snd_pci_acp6x"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d09":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","eDP-1"],["Category","Display outputs"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","DRM"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Display","items":[{"title":"Display information","items":[{"fields":[["Connection","Connected"],["Mode","2256 × 1504"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","DRM"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d10":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","DP-1"],["Category","Display outputs"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","DRM"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Display","items":[{"title":"Display information","items":[{"fields":[["Connection","Disconnected"],["Mode","Unavailable"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","DRM"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d11":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","DP-2"],["Category","Display outputs"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","DRM"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Display","items":[{"title":"Display information","items":[{"fields":[["Connection","Disconnected"],["Mode","Unavailable"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","DRM"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d12":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","HDMI-A-1"],["Category","Display outputs"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","DRM"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Display","items":[{"title":"Display information","items":[{"fields":[["Connection","Disconnected"],["Mode","Unavailable"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","DRM"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d13":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","Internal battery"],["Category","Power supplies"],["Manufacturer","Redacted"],["Bus or subsystem","ACPI"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"title":"Kernel driver","items":[{"fields":[["Bus","ACPI"],["Module","battery"],["Type","Loadable module"],["Running version","Unavailable"]]}]},{"title":"Installed module","items":[{"fields":[["Filename","Redacted"],["Version","Unavailable"],["License","GPL"]]}]}],"mode":"Report"},{"title":"Battery","items":[{"title":"Battery information","items":[{"fields":[["Charge","78%"],["Status","Discharging"],["Design capacity","61 Wh"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","ACPI"],["Driver","battery"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d14":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AC adapter"],["Category","Power supplies"],["Manufacturer","Unavailable"],["Bus or subsystem","ACPI"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"title":"Kernel driver","items":[{"fields":[["Bus","ACPI"],["Module","ac"],["Type","Loadable module"],["Running version","Unavailable"]]}]},{"title":"Installed module","items":[{"fields":[["Filename","Redacted"],["Version","Unavailable"],["License","GPL"]]}]}],"mode":"Report"},{"title":"Power supply","items":[{"title":"Power supply information","items":[{"fields":[["Online","No"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","ACPI"],["Driver","ac"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d15":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AMD Ryzen 7 7840U · CPU 0"],["Category","Processors"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","CPU"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","CPU"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d16":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AMD Ryzen 7 7840U · CPU 1"],["Category","Processors"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","CPU"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","CPU"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d17":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AMD Ryzen 7 7840U · CPU 2"],["Category","Processors"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","CPU"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","CPU"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d18":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AMD Ryzen 7 7840U · CPU 3"],["Category","Processors"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","CPU"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","CPU"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d19":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AMD Ryzen 7 7840U · CPU 4"],["Category","Processors"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","CPU"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","CPU"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d20":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AMD Ryzen 7 7840U · CPU 5"],["Category","Processors"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","CPU"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","CPU"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d21":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AMD Ryzen 7 7840U · CPU 6"],["Category","Processors"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","CPU"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","CPU"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d22":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AMD Ryzen 7 7840U · CPU 7"],["Category","Processors"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","CPU"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","CPU"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d23":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AMD Ryzen 7 7840U · CPU 8"],["Category","Processors"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","CPU"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","CPU"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d24":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AMD Ryzen 7 7840U · CPU 9"],["Category","Processors"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","CPU"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","CPU"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d25":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AMD Ryzen 7 7840U · CPU 10"],["Category","Processors"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","CPU"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","CPU"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d26":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AMD Ryzen 7 7840U · CPU 11"],["Category","Processors"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","CPU"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","CPU"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d27":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AMD Ryzen 7 7840U · CPU 12"],["Category","Processors"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","CPU"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","CPU"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d28":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AMD Ryzen 7 7840U · CPU 13"],["Category","Processors"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","CPU"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","CPU"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d29":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AMD Ryzen 7 7840U · CPU 14"],["Category","Processors"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","CPU"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","CPU"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d30":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","AMD Ryzen 7 7840U · CPU 15"],["Category","Processors"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","CPU"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","CPU"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d31":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","Integrated camera with infrared sensor and dual microphones"],["Category","USB 2.0 hub · Port 3"],["Manufacturer","Unavailable"],["Bus or subsystem","USB"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"title":"Kernel driver","items":[{"fields":[["Bus","USB"],["Module","uvcvideo"],["Type","Loadable module"],["Running version","Unavailable"]]}]},{"title":"Installed module","items":[{"fields":[["Filename","Redacted"],["Version","Unavailable"],["License","GPL"]]}]}],"mode":"Report"},{"title":"Camera","items":[{"title":"Camera information","items":[{"fields":[["Capability","1920 × 1080 · MJPEG"]]}]}],"mode":"Report"},{"title":"USB","items":[{"title":"USB information","items":[{"fields":[["Specification","USB 2.0"],["Speed","480 Mbit/s"],["Serial","Redacted"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","USB"],["Driver","uvcvideo"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d32":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","Bluetooth radio"],["Category","USB 2.0 hub · Port 3"],["Manufacturer","Unavailable"],["Bus or subsystem","USB"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"title":"Kernel driver","items":[{"fields":[["Bus","USB"],["Module","btusb"],["Type","Loadable module"],["Running version","Unavailable"]]}]},{"title":"Installed module","items":[{"fields":[["Filename","Redacted"],["Version","Unavailable"],["License","GPL"]]}]}],"mode":"Report"},{"title":"Bluetooth","items":[{"title":"Bluetooth information","items":[{"fields":[["Capability","BlueZ unavailable"]]}]}],"mode":"Report"},{"title":"USB","items":[{"title":"USB information","items":[{"fields":[["Specification","USB 2.0"],["Speed","480 Mbit/s"],["Serial","Redacted"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","USB"],["Driver","btusb"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d33":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","External keyboard"],["Category","USB 2.0 hub · Port 3"],["Manufacturer","Unavailable"],["Bus or subsystem","USB"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"title":"Kernel driver","items":[{"fields":[["Bus","USB"],["Module","usbhid"],["Type","Loadable module"],["Running version","Unavailable"]]}]},{"title":"Installed module","items":[{"fields":[["Filename","Redacted"],["Version","Unavailable"],["License","GPL"]]}]}],"mode":"Report"},{"title":"Input","items":[{"title":"Input information","items":[{"fields":[["Capability","Keyboard"]]}]}],"mode":"Report"},{"title":"USB","items":[{"title":"USB information","items":[{"fields":[["Specification","USB 2.0"],["Speed","480 Mbit/s"],["Serial","Redacted"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","USB"],["Driver","usbhid"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d34":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","Optical mouse"],["Category","USB 2.0 hub · Port 3"],["Manufacturer","Unavailable"],["Bus or subsystem","USB"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"title":"Kernel driver","items":[{"fields":[["Bus","USB"],["Module","usbhid"],["Type","Loadable module"],["Running version","Unavailable"]]}]},{"title":"Installed module","items":[{"fields":[["Filename","Redacted"],["Version","Unavailable"],["License","GPL"]]}]}],"mode":"Report"},{"title":"Input","items":[{"title":"Input information","items":[{"fields":[["Capability","Pointer"]]}]}],"mode":"Report"},{"title":"USB","items":[{"title":"USB information","items":[{"fields":[["Specification","USB 2.0"],["Speed","480 Mbit/s"],["Serial","Redacted"]]}]}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","USB"],["Driver","usbhid"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}}],"d35":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","PCI bridge"],["Category","System devices"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","PCI"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","PCI"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}},{"title":"Resources","items":[{"title":"Assigned resources","items":[{"headers":["Resource type","Setting","Details"],"rows":[["Memory","Redacted","64-bit, prefetchable"],["IRQ","Unavailable","Kernel masked"]]}]}],"mode":"Rows"}],"d36":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","IOMMU"],["Category","System devices"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","PCI"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","PCI"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}},{"title":"Resources","items":[{"title":"Assigned resources","items":[{"headers":["Resource type","Setting","Details"],"rows":[["Memory","Redacted","64-bit, prefetchable"],["IRQ","Unavailable","Kernel masked"]]}]}],"mode":"Rows"}],"d37":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","SMBus controller"],["Category","System devices"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","PCI"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","PCI"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}},{"title":"Resources","items":[{"title":"Assigned resources","items":[{"headers":["Resource type","Setting","Details"],"rows":[["Memory","Redacted","64-bit, prefetchable"],["IRQ","Unavailable","Kernel masked"]]}]}],"mode":"Rows"}],"d38":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","Host bridge"],["Category","System devices"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","PCI"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","PCI"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}},{"title":"Resources","items":[{"title":"Assigned resources","items":[{"headers":["Resource type","Setting","Details"],"rows":[["Memory","Redacted","64-bit, prefetchable"],["IRQ","Unavailable","Kernel masked"]]}]}],"mode":"Rows"}],"d39":[{"title":"General","items":[{"title":"Device","items":[{"fields":[["Device name","Encryption controller"],["Category","System devices"],["Manufacturer","Advanced Micro Devices"],["Bus or subsystem","PCI"],["Location","Redacted"]]}]},{"title":"Device status","items":[{"fields":[["Status","Present at the last property read."]]}]}],"mode":"Report"},{"title":"Driver","items":[{"empty":"No directly bound driver. No module information available."}],"mode":"Report"},{"title":"Details","items":[{"title":"Properties","items":[{"fields":[["Subsystem","PCI"],["Driver","Not applicable"],["Hardware ID","Redacted"]]}]}],"mode":"Values","advanced":{"title":"Advanced properties","items":[{"fields":[["Device path","Redacted"],["Diagnostic","Unavailable"]]}]}},{"title":"Resources","items":[{"title":"Assigned resources","items":[{"headers":["Resource type","Setting","Details"],"rows":[["Memory","Redacted","64-bit, prefetchable"],["IRQ","Unavailable","Kernel masked"]]}]}],"mode":"Rows"}]}}</script>
+<script>'use strict';
+
+function offline(data) {
+    return {
+        inventory: () => data.tree,
+        system: () => data.system,
+        device: id => data.devices[id],
+        scope: data.scope
+    };
+}
+
+const provider = offline(JSON.parse(document.getElementById('snapshot').textContent));
+const $ = id => document.getElementById(id);
+function el(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+}
+
+// Original line icons. Only fixed paths can enter SVG.
+const paths = {
+    computer:'M2 4h20v13H2z M12 17v4m-5 0h10',
+    group:'M2 5h8l2 3h10v12H2z',
+    chip:'M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6 0V2M9 19v3m6 0v-3M2 9h3m0 6H2m17 0h3m0-6h-3',
+    disk:'M3 14l3-10h12l3 10v6H3z M3 14h18m-4 3h2m-6 0h2',
+    network:'M8 2h8v6H8z M2 16h7v6H2z M15 16h7v6h-7z M12 8v4M5 16v-4h14v4',
+    usb:'M12 19V3m-3 3 3-4 3 4M5 8v4l7 5m7-11v5l-7 4M10 19h4v3h-4z',
+    audio:'M3 9h4l6-5v16l-6-5H3z M16 8q4 4 0 8m3-11q7 7 0 14',
+    power:'M2 6h18v12H2z M22 10v4M5 12h5m-2.5-2.5v5M13 12h4'
+};
+function icon(key) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', paths[key] || paths.chip);
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.append(path);
+    return svg;
+}
+
+function renderBlock(block, depth = 0) {
+    if (block.notice) return el('p', block.notice, 'notice');
+    if (block.empty) return el('p', block.empty);
+    if (block.fields) {
+        const list = el('dl');
+        for (const [key, value] of block.fields) {
+            const row = el('div');
+            row.append(el('dt', key), el('dd', value));
+            list.append(row);
+        }
+        return list;
+    }
+    if (block.headers) {
+        const wrap = el('div', undefined, 'scroll');
+        const table = el('table');
+        const head = table.createTHead().insertRow();
+        for (const name of block.headers) head.append(el('th', name));
+        const body = table.createTBody();
+        for (const cells of block.rows) {
+            const row = body.insertRow();
+            for (const text of cells) row.insertCell().textContent = text;
+        }
+        wrap.append(table);
+        return wrap;
+    }
+    const group = el(depth ? 'div' : 'section');
+    group.append(el(depth ? 'h4' : 'h3', block.title));
+    for (const item of block.items) group.append(renderBlock(item, depth + 1));
+    return group;
+}
+
+function pageBody(page, full) {
+    const body = el('div');
+    if (full) body.append(el('h2', page.title));
+    for (const item of page.items) body.append(renderBlock(item));
+    if (page.advanced) {
+        const extra = renderBlock(page.advanced);
+        if (!full) {
+            const label = el('label');
+            const toggle = el('input');
+            toggle.type = 'checkbox';
+            toggle.checked = advanced;
+            extra.hidden = !advanced;
+            toggle.onchange = () => {
+                advanced = toggle.checked;
+                extra.hidden = !advanced;
+            };
+            label.append(toggle, 'Show advanced properties');
+            body.append(label);
+        }
+        body.append(extra);
+    }
+    return body;
+}
+
+const root = provider.inventory();
+const nodes = new Map();
+const links = new Map();
+const groups = [];
+function branch(node, parents) {
+    const box = el('div');
+    if (node.id) {
+        nodes.set(node.id, {...node, parents});
+        const link = el('a', undefined, 'node');
+        link.href = '#devices/' + node.id + '/0';
+        link.append(icon(node.icon), node.name);
+        links.set(node.id, link);
+        box.append(link);
+    }
+    for (const child of node.children || []) {
+        if (child.id) {
+            box.append(branch(child, [...parents, node.name]));
+        } else {
+            const group = el('details');
+            const label = el('summary');
+            label.append(icon(child.icon), child.name);
+            group.open = !!child.open;
+            groups.push(group);
+            group.append(label, branch(child, [...parents, node.name]));
+            box.append(group);
+        }
+    }
+    return box;
+}
+$('tree').append(branch(root, []));
+$('scope').textContent = provider.scope;
+let savedExpansion;
+function filterTree() {
+    const query = $('filter').value.trim().toLocaleLowerCase();
+    if (query && !savedExpansion) savedExpansion = groups.map(g => g.open);
+    let count = 0;
+    for (const [id, node] of nodes) {
+        if (id === root.id) continue;
+        const match = [...node.parents.slice(1), node.name].join(' ').toLocaleLowerCase().includes(query);
+        links.get(id).hidden = !match;
+        if (match) ++count;
+    }
+    groups.forEach((group, i) => {
+        group.hidden = !group.querySelector('a:not([hidden])');
+        if (query) group.open = !group.hidden;
+        else if (savedExpansion) group.open = savedExpansion[i];
+    });
+    if (!query) savedExpansion = null;
+    $('empty').hidden = count !== 0;
+    $('count').textContent = count + (count === 1 ? ' device' : ' devices');
+}
+$('filter').oninput = filterTree;
+filterTree();
+$('expand').onclick = () => groups.forEach(group => group.open = true);
+$('collapse').onclick = () => groups.forEach(group => group.open = false);
+
+const pages = id => id === root.id ? provider.system() : provider.device(id);
+function article(node) {
+    const result = el('article');
+    const heading = el('div', undefined, 'identity');
+    const title = el('div');
+    title.append(el('small', node.parents.join(' / ') || 'System Information'), el('h1', node.name));
+    heading.append(icon(node.icon), title);
+    result.append(heading);
+    return result;
+}
+
+let advanced = false;
+let selected;
+let index;
+let reading;
+let detailScroll = 0;
+function navigate(full, id, tab) {
+    location.hash = [full ? 'document' : 'devices', id, tab].join('/');
+}
+function showDevice(node, items) {
+    const result = article(node);
+    const tabs = el('div', undefined, 'tabs');
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', 'Pages');
+    const body = pageBody(items[index], false);
+    body.id = 'panel';
+    body.tabIndex = 0;
+    body.setAttribute('role', 'tabpanel');
+    body.setAttribute('aria-labelledby', 'tab' + index);
+    items.forEach((page, i) => {
+        const button = el('button', page.title);
+        button.id = 'tab' + i;
+        button.tabIndex = i === index ? 0 : -1;
+        button.setAttribute('role', 'tab');
+        button.setAttribute('aria-controls', 'panel');
+        button.setAttribute('aria-selected', i === index);
+        button.onclick = () => navigate(false, selected, i);
+        button.onkeydown = event => {
+            const target = {ArrowRight:i+1, ArrowLeft:i-1, Home:0, End:items.length-1}[event.key];
+            if (target === undefined) return;
+            event.preventDefault();
+            navigate(false, selected, (target + items.length) % items.length);
+        };
+        tabs.append(button);
+    });
+    result.append(tabs, body);
+    const refocus = document.activeElement.matches('[role=tab]');
+    $('detail').replaceChildren(result);
+    $('detail').scrollTop = 0;
+    if (refocus) tabs.children[index].focus();
+}
+
+function fillReport() {
+    if ($('report').childElementCount) return;
+    for (const [id, node] of nodes) {
+        const result = article(node);
+        result.id = 'record-' + id;
+        for (const page of pages(id)) result.append(pageBody(page, true));
+        $('report').append(result);
+    }
+}
+function route() {
+    const [mode, id, position] = location.hash.slice(1).split('/');
+    const previous = selected;
+    const previousTab = index;
+    const wasReading = reading;
+    reading = mode === 'document';
+    selected = nodes.has(id) ? id : root.id;
+    const items = pages(selected);
+    index = Number(position);
+    if (!Number.isInteger(index) || !items[index]) index = 0;
+    $('browse').setAttribute('aria-pressed', !reading);
+    $('read').setAttribute('aria-pressed', reading);
+    if (!wasReading && reading) detailScroll = $('detail').scrollTop;
+    $('workspace').hidden = reading;
+    $('report').hidden = !reading;
+    for (const link of links.values()) link.removeAttribute('aria-current');
+    const link = links.get(selected);
+    link.setAttribute('aria-current', 'page');
+    if (reading) {
+        $('detail').replaceChildren();
+        fillReport();
+        $('record-' + selected).scrollIntoView();
+    } else {
+        $('report').replaceChildren();
+        showDevice(nodes.get(selected), items);
+        if (wasReading && selected === previous && index === previousTab)
+            $('detail').scrollTop = detailScroll;
+        if (previous !== selected && !link.hidden && !link.getClientRects().length) {
+            for (let parent = link.closest('details'); parent; parent = parent.parentElement.closest('details'))
+                parent.open = true;
+            link.scrollIntoView({block:'nearest'});
+        }
+    }
+}
+$('browse').onclick = () => navigate(false, selected, index);
+$('read').onclick = () => navigate(true, selected, index);
+$('print').onclick = () => window.print();
+window.addEventListener('beforeprint', fillReport);
+window.addEventListener('afterprint', () => {
+    if (!reading) $('report').replaceChildren();
+});
+window.addEventListener('hashchange', route);
+route();
+</script>
+</html>

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Hardware snapshot · QLinuxDeviceManager</title>
+<style>/* STYLE */</style>
+<header>
+  <strong><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 0v4m6 0V0M9 20v4m6 0v-4M0 9h4m0 6H0m20 0h4m0-6h-4M9 9h6v6H9z"/></svg>QLinuxDeviceManager</strong>
+  <nav aria-label="View"><button id="browse">Devices</button><button id="read">Document</button></nav>
+  <button id="print">Print all</button>
+</header>
+<noscript>This detailed report needs JavaScript. Enable it and reload, or use compact HTML or TXT.</noscript>
+<div id="workspace" hidden>
+  <aside aria-label="Computer and devices">
+    <input type="search" id="filter" aria-label="Filter devices" placeholder="Filter devices…">
+    <div class="tools"><span id="count" role="status"></span><button id="expand">Expand all</button><button id="collapse">Collapse all</button></div>
+    <div id="tree"></div>
+    <p id="empty" hidden>No matching devices</p>
+  </aside>
+  <main id="detail" tabindex="-1"></main>
+</div>
+<main id="report" hidden></main>
+<footer id="scope"></footer>
+<script id="snapshot" type="application/json">DATA</script>
+<script>/* SCRIPT */</script>
+</html>
