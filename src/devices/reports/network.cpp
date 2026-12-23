@@ -1,6 +1,6 @@
-#include "measurement.h"
+#include "core/measurement.h"
 #include "builders.h"
-#include "propertytext.h"
+#include "devices/propertytext.h"
 
 #include <QLocale>
 #include <cerrno>

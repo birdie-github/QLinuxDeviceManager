@@ -1,6 +1,6 @@
 #include "pages.h"
-#include "smbios.h"
-#include "commonproperties.h"
+#include "devices/smbios.h"
+#include "core/commonproperties.h"
 #include <QLocale>
 
 namespace DeviceReport::System {

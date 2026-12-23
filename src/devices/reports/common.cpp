@@ -1,7 +1,7 @@
 #include "builders.h"
-#include "devicematch.h"
+#include "devices/devicematch.h"
 #include "shared.h"
-#include "propertytext.h"
+#include "devices/propertytext.h"
 
 namespace DeviceReport {
 CommonReports commonReports(const DeviceProperties &snapshot, bool removed)

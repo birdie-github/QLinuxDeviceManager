@@ -1,5 +1,5 @@
 #include "shared.h"
-#include "resourceformat.h"
+#include "devices/resourceformat.h"
 #include <QCoreApplication>
 
 namespace DeviceReport {

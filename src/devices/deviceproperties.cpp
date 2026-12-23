@@ -1,8 +1,8 @@
 #include "deviceproperties.h"
 #include "devicematch.h"
 #include "efivalue.h"
-#include "commonpropertyreader.h"
-#include "propertyreadhelpers.h"
+#include "core/commonpropertyreader.h"
+#include "core/propertyreadhelpers.h"
 #include <utility>
 
 using namespace PropertyRead;

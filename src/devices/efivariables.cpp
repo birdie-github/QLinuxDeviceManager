@@ -1,6 +1,6 @@
 #include "efivariables.h"
 #include "directoryscan.h"
-#include "fileread.h"
+#include "core/fileread.h"
 #include <QFile>
 #include <QHash>
 #include <QResource>

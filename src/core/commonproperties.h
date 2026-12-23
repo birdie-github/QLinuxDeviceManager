@@ -1,5 +1,5 @@
 #pragma once
-#include "device.h"
+#include "devices/device.h"
 #include <QVector>
 
 enum class PropertyGroup { General, Binding, KernelDriver, InstalledModule, Firmware, Detail, Inventory };

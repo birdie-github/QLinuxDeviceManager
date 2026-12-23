@@ -1,5 +1,5 @@
 #include "browsermenu.h"
-#include "systemreport.h"
+#include "core/systemreport.h"
 #include "terminaltext.h"
 #include <utility>
 

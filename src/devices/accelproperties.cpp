@@ -2,7 +2,7 @@
 #include "devicematch.h"
 #include "directoryscan.h"
 #include "naturalsort.h"
-#include "propertyreadhelpers.h"
+#include "core/propertyreadhelpers.h"
 
 #include <QByteArray>
 #include <QFile>

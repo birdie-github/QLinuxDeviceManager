@@ -1,5 +1,5 @@
 #include "systemreport.h"
-#include "cpumetadata.h"
+#include "devices/cpumetadata.h"
 #include "commonproperties.h"
 #include <QCoreApplication>
 #include <QDateTime>

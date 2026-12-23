@@ -1,5 +1,5 @@
 #include "builders.h"
-#include "storagepresentation.h"
+#include "devices/storagepresentation.h"
 
 namespace DeviceReport {
 void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot)

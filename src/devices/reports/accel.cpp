@@ -1,7 +1,7 @@
 #include "builders.h"
-#include "commonproperties.h"
-#include "accelproperties.h"
-#include "measurement.h"
+#include "core/commonproperties.h"
+#include "devices/accelproperties.h"
+#include "core/measurement.h"
 #include <initializer_list>
 
 #include <QLocale>

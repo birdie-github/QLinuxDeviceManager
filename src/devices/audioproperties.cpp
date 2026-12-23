@@ -1,8 +1,8 @@
-#include "measurement.h"
+#include "core/measurement.h"
 #include "audioproperties.h"
 #include "devicematch.h"
 #include "directoryscan.h"
-#include "propertyreadhelpers.h"
+#include "core/propertyreadhelpers.h"
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>

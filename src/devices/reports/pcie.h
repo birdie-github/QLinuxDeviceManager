@@ -1,6 +1,6 @@
 #pragma once
 #include "document.h"
-#include "pcieproperties.h"
+#include "devices/pcieproperties.h"
 
 namespace DeviceReport {
 struct LinkTestState {

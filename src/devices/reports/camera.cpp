@@ -1,6 +1,6 @@
 #include "builders.h"
-#include "cameraproperties.h"
-#include "propertytext.h"
+#include "devices/cameraproperties.h"
+#include "devices/propertytext.h"
 
 #include <QJsonArray>
 #include <QLocale>

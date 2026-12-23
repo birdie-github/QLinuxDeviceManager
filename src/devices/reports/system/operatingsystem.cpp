@@ -1,5 +1,5 @@
 #include "pages.h"
-#include "commonproperties.h"
+#include "core/commonproperties.h"
 
 namespace DeviceReport::System {
 Document operatingSystem(const SystemProperties &snapshot)

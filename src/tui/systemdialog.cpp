@@ -2,7 +2,7 @@
 #include "systemsnapshot.h"
 #include "modalcombobox.h"
 #include "report.h"
-#include "reports/system/pages.h"
+#include "devices/reports/system/pages.h"
 #include "propertypagecontrol.h"
 #include "propertiesstatus.h"
 #include "terminaltext.h"

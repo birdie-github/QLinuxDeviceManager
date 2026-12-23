@@ -1,5 +1,5 @@
 #include "builders.h"
-#include "devicematch.h"
+#include "devices/devicematch.h"
 #include "shared.h"
 
 namespace DeviceReport {

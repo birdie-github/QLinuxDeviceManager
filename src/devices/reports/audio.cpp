@@ -1,6 +1,6 @@
 #include "builders.h"
-#include "audioproperties.h"
-#include "propertytext.h"
+#include "devices/audioproperties.h"
+#include "devices/propertytext.h"
 #include <QLocale>
 #include <cerrno>
 

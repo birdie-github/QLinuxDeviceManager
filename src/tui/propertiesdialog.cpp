@@ -1,14 +1,14 @@
 #include "propertiesdialog.h"
-#include "reports/inventory.h"
+#include "devices/reports/inventory.h"
 #include "report.h"
-#include "deviceresources.h"
-#include "commonpropertyreader.h"
-#include "efivalue.h"
+#include "devices/deviceresources.h"
+#include "core/commonpropertyreader.h"
+#include "devices/efivalue.h"
 #include <QThread>
 #include "propertypagecontrol.h"
 #include "propertiesstatus.h"
 #include "terminaltext.h"
-#include "devicelabel.h"
+#include "devices/devicelabel.h"
 #include <algorithm>
 #include <array>
 

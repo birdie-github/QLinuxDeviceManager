@@ -1,7 +1,7 @@
 #include "builders.h"
-#include "commonproperties.h"
-#include "deviceproperties.h"
-#include "efivalue.h"
+#include "core/commonproperties.h"
+#include "devices/deviceproperties.h"
+#include "devices/efivalue.h"
 #include <efivardecode.h>
 #include <QCoreApplication>
 #include <QStringDecoder>

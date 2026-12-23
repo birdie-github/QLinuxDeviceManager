@@ -1,5 +1,5 @@
 #include "displaybackend.h"
-#include "fileread.h"
+#include "core/fileread.h"
 #include "displayidentity.h"
 #include "directoryscan.h"
 #include <QElapsedTimer>

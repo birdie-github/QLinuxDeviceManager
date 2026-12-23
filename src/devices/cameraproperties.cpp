@@ -1,5 +1,5 @@
 #include "cameraproperties.h"
-#include "propertyreadhelpers.h"
+#include "core/propertyreadhelpers.h"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>

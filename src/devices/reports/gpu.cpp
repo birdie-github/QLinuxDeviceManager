@@ -1,7 +1,7 @@
 #include "builders.h"
-#include "commonproperties.h"
-#include "gpuproperties.h"
-#include "propertytext.h"
+#include "core/commonproperties.h"
+#include "devices/gpuproperties.h"
+#include "devices/propertytext.h"
 
 #include <QJsonArray>
 #include <QJsonObject>

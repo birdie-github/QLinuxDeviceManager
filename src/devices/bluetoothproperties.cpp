@@ -1,8 +1,8 @@
-#include "measurement.h"
+#include "core/measurement.h"
 #include <iterator>
 #include "bluetoothproperties.h"
 #include "devicematch.h"
-#include "propertyreadhelpers.h"
+#include "core/propertyreadhelpers.h"
 #include "naturalsort.h"
 #include "propertytext.h"
 #include <QCoreApplication>

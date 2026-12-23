@@ -1,10 +1,10 @@
-#include "inventory.h"
-#include "typeprojection.h"
+#include "core/inventory.h"
+#include "core/typeprojection.h"
 #include "devicemodel.h"
 #include "icontheme.h"
-#include "devicelabel.h"
-#include "naturalsort.h"
-#include "resourceformat.h"
+#include "devices/devicelabel.h"
+#include "devices/naturalsort.h"
+#include "devices/resourceformat.h"
 #include <QApplication>
 #include <QIcon>
 #include <QStyle>

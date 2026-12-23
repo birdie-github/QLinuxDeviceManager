@@ -1,7 +1,7 @@
 #include "deviceresources.h"
-#include "measurement.h"
+#include "core/measurement.h"
 #include "directoryscan.h"
-#include "fileread.h"
+#include "core/fileread.h"
 #include <QRegularExpression>
 #include <QStringList>
 #include <QThread>

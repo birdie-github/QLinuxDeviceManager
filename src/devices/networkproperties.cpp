@@ -1,8 +1,8 @@
-#include "measurement.h"
+#include "core/measurement.h"
 #include "networkproperties.h"
 #include "devicematch.h"
 #include "directoryscan.h"
-#include "propertyreadhelpers.h"
+#include "core/propertyreadhelpers.h"
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <QByteArray>

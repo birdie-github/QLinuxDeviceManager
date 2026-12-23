@@ -1,7 +1,7 @@
 #pragma once
-#include "propertyreadhelpers.h"
+#include "core/propertyreadhelpers.h"
 
-#include "storageproperties.h"
+#include "devices/storageproperties.h"
 #include <initializer_list>
 #include <QMap>
 #include <QSet>

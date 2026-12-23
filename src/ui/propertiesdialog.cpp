@@ -1,9 +1,9 @@
 #include "propertiesdialog.h"
 #include "documentpage.h"
 #include "pciecontroller.h"
-#include "propertytext.h"
+#include "devices/propertytext.h"
 #include "reportwidgets.h"
-#include "devicelabel.h"
+#include "devices/devicelabel.h"
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QLabel>

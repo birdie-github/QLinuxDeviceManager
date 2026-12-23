@@ -1,5 +1,5 @@
 #include "internal.h"
-#include "iconcredits.h"
+#include "ui/iconcredits.h"
 #include <QFile>
 #include <QResource>
 

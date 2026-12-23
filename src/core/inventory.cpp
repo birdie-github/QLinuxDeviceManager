@@ -1,11 +1,11 @@
 #include "inventory.h"
-#include "devicematch.h"
+#include "devices/devicematch.h"
 #include "propertyreadhelpers.h"
 #include <QCoreApplication>
-#include "cpumetadata.h"
-#include "devicepresentation.h"
-#include "modulenames.h"
-#include "efivariables.h"
+#include "devices/cpumetadata.h"
+#include "devices/devicepresentation.h"
+#include "devices/modulenames.h"
+#include "devices/efivariables.h"
 
 #include <libudev.h>
 #include <QFileInfo>
@@ -16,8 +16,8 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <utility>
-#include "deviceresources.h"
-#include "usbproperties.h"
+#include "devices/deviceresources.h"
+#include "devices/usbproperties.h"
 
 namespace {
 QString text(const char *value)

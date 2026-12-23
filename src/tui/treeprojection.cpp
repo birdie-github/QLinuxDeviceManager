@@ -1,8 +1,8 @@
 #include "treeprojection.h"
 #include "inventoryfilter.h"
-#include "typeprojection.h"
+#include "core/typeprojection.h"
 #include "terminaltext.h"
-#include "devicelabel.h"
+#include "devices/devicelabel.h"
 #include <QSysInfo>
 #include <algorithm>
 #include <stdexcept>

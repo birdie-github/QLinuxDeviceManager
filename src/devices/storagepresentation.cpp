@@ -1,4 +1,4 @@
-#include "measurement.h"
+#include "core/measurement.h"
 #include "storagepresentation.h"
 #include "sysfsselection.h"
 #include "pcielinktext.h"

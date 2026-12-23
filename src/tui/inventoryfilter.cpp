@@ -1,6 +1,6 @@
 #include "inventoryfilter.h"
-#include "devicelabel.h"
-#include "typeprojection.h"
+#include "devices/devicelabel.h"
+#include "core/typeprojection.h"
 
 // Snapshot-only matching: do not trigger deep collectors or filesystem reads.
 bool matches(const Device &d, const QString &query)

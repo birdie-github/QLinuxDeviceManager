@@ -1,6 +1,6 @@
 #pragma once
 
-#include "propertyreadhelpers.h"
+#include "core/propertyreadhelpers.h"
 #include "sysfsname.h"
 #include <QStringList>
 

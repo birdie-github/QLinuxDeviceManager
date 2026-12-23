@@ -1,5 +1,5 @@
 #pragma once
-#include "systemproperties.h"
+#include "devices/systemproperties.h"
 #include <optional>
 
 // Worker results are consumed only on the terminal thread. No Qt event loop,

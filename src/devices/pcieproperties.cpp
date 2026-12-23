@@ -1,5 +1,5 @@
 #include "pcieproperties.h"
-#include "propertyreadhelpers.h"
+#include "core/propertyreadhelpers.h"
 #include <QThread>
 #include <cerrno>
 #include <fcntl.h>

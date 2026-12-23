@@ -1,4 +1,4 @@
-#include "reports/inventory.h"
+#include "inventory.h"
 #include <utility>
 
 namespace DeviceReport {

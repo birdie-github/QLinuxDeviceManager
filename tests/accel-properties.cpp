@@ -1,7 +1,7 @@
-#include "accelproperties.h"
-#include "commonproperties.h"
-#include "device.h"
-#include "devicepresentation.h"
+#include "devices/accelproperties.h"
+#include "core/commonproperties.h"
+#include "devices/device.h"
+#include "devices/devicepresentation.h"
 
 #include <QCoreApplication>
 #include <QDir>

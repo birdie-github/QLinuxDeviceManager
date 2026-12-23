@@ -1,5 +1,5 @@
 #include "measurementfield.h"
-#include "commonproperties.h"
+#include "core/commonproperties.h"
 #include <QCoreApplication>
 
 namespace DeviceReport {

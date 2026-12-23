@@ -1,4 +1,4 @@
-#include "pcielinktext.h"
+#include "devices/pcielinktext.h"
 #include <QCoreApplication>
 #include <limits>
 #include <cstdio>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "reportexport.h"
+#include "ui/reportexport.h"
 #include <QCoreApplication>
 #include <QRegularExpression>
 #include <QString>

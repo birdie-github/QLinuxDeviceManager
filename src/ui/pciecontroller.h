@@ -1,5 +1,5 @@
 #pragma once
-#include "reports/pcie.h"
+#include "devices/reports/pcie.h"
 #include <QCoreApplication>
 #include <QPointer>
 #include <QProcess>

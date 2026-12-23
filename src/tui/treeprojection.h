@@ -1,5 +1,5 @@
 #pragma once
-#include "inventory.h"
+#include "core/inventory.h"
 #include "devicetree.h"
 #include <QSet>
 #include <array>

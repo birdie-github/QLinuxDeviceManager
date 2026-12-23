@@ -1,7 +1,7 @@
 #include "builders.h"
 #include "measurementfield.h"
-#include "powerfields.h"
-#include "reports/tokenlabels.h"
+#include "devices/powerfields.h"
+#include "tokenlabels.h"
 
 #include <cerrno>
 #include <utility>

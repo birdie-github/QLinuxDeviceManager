@@ -1,5 +1,5 @@
 #pragma once
-#include "systemproperties.h"
+#include "devices/systemproperties.h"
 #include <QStringList>
 
 // Shared System Information wording and interpretation; no frontend widgets.

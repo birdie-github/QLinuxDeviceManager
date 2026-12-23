@@ -1,5 +1,5 @@
 #include "acpivendors.h"
-#include "fileread.h"
+#include "core/fileread.h"
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QStringDecoder>

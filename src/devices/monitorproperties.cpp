@@ -1,6 +1,6 @@
 #include "monitorproperties.h"
-#include "measurement.h"
-#include "propertyreadhelpers.h"
+#include "core/measurement.h"
+#include "core/propertyreadhelpers.h"
 #include "directoryscan.h"
 #include "displayidentity.h"
 #include <QByteArray>

@@ -1,11 +1,11 @@
 // Fixture-only checks. No live hardware is touched and no GUI is launched.
-#include "device.h"
-#include "cpumetadata.h"
-#include "devicepresentation.h"
-#include "functionnames.h"
-#include "acpivendors.h"
-#include "devicelabel.h"
-#include "efivariables.h"
+#include "devices/device.h"
+#include "devices/cpumetadata.h"
+#include "devices/devicepresentation.h"
+#include "devices/functionnames.h"
+#include "devices/acpivendors.h"
+#include "devices/devicelabel.h"
+#include "devices/efivariables.h"
 #include <QFile>
 #include <QTemporaryDir>
 #include <cstdio>

@@ -1,6 +1,6 @@
-#include "measurement.h"
+#include "core/measurement.h"
 #include "wirelessproperties.h"
-#include "propertyreadhelpers.h"
+#include "core/propertyreadhelpers.h"
 #include "genericnetlink.h"
 #include "propertytext.h"
 #include <QCoreApplication>

@@ -1,4 +1,4 @@
-#include "measurement.h"
+#include "core/measurement.h"
 #include "devicematch.h"
 #include "propertytext.h"
 #include "efivalue.h"

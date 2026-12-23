@@ -1,5 +1,5 @@
 #include "internal.h"
-#include "directoryscan.h"
+#include "devices/directoryscan.h"
 
 #include <QCoreApplication>
 #include <QDir>

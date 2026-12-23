@@ -1,5 +1,5 @@
 #include "resourceformat.h"
-#include "commonproperties.h"
+#include "core/commonproperties.h"
 #include <QCoreApplication>
 #include <QStringList>
 

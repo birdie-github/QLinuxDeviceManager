@@ -1,5 +1,5 @@
 #pragma once
-#include "reports/shared.h"
+#include "shared.h"
 
 namespace DeviceReport {
 CommonProperties inventoryCommonProperties(const Device &device);

@@ -1,7 +1,7 @@
-#include "propertyreadhelpers.h"
-#include "naturalsort.h"
-#include "sysfsselection.h"
-#include "systemproperties.h"
+#include "core/propertyreadhelpers.h"
+#include "devices/naturalsort.h"
+#include "devices/sysfsselection.h"
+#include "devices/systemproperties.h"
 #include <QCoreApplication>
 #include <QFile>
 #include <QTemporaryDir>

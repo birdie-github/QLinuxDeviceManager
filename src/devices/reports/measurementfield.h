@@ -1,7 +1,7 @@
 #pragma once
 
 #include "document.h"
-#include "measurement.h"
+#include "core/measurement.h"
 #include <QLocale>
 
 namespace DeviceReport {

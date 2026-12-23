@@ -1,5 +1,5 @@
 #include "ethernetproperties.h"
-#include "propertyreadhelpers.h"
+#include "core/propertyreadhelpers.h"
 #include "genericnetlink.h"
 #include "naturalsort.h"
 #include <QByteArray>

@@ -1,6 +1,6 @@
 #include "typeprojection.h"
 #include "inventory.h"
-#include "devicelabel.h"
+#include "devices/devicelabel.h"
 #include <QCoreApplication>
 #include <algorithm>
 

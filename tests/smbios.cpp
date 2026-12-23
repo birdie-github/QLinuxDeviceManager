@@ -1,4 +1,4 @@
-#include "smbios.h"
+#include "devices/smbios.h"
 
 #include <QCoreApplication>
 #include <QLocale>

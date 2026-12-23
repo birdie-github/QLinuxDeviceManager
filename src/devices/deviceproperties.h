@@ -1,7 +1,7 @@
 #pragma once
 
 #include "collectionpurpose.h"
-#include "commonproperties.h"
+#include "core/commonproperties.h"
 #include "usbproperties.h"
 #include "deviceresources.h"
 #include "storageproperties.h"

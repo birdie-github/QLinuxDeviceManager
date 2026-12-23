@@ -95,7 +95,7 @@ add_library(qldm-core STATIC
     src/devices/reports/shared.h src/devices/reports/shared.cpp
     src/devices/resourceformat.h src/devices/resourceformat.cpp
 )
-target_include_directories(qldm-core PUBLIC src/core src/devices)
+target_include_directories(qldm-core PUBLIC src)
 target_link_libraries(qldm-core PUBLIC Qt6::Core PRIVATE Qt6::Network PkgConfig::UDEV)
 target_compile_definitions(qldm-core PRIVATE
     QT_ENABLE_STRICT_MODE_UP_TO=${APP_QT_STRICT_VERSION})
@@ -103,6 +103,25 @@ if(KMOD AND TARGET PkgConfig::KMOD)
     target_link_libraries(qldm-core PRIVATE PkgConfig::KMOD)
     target_compile_definitions(qldm-core PRIVATE QLDM_HAVE_KMOD)
 endif()
+
+# Shared with standalone fixtures even when the GUI is disabled.
+set(STORAGE_SOURCES
+    src/devices/collectionpurpose.h
+    src/devices/storageproperties.h
+    src/devices/storage/internal.h
+    src/devices/storage/properties.cpp
+    src/devices/storage/topology.cpp
+    src/devices/storage/media.cpp
+    src/devices/storage/udisks.cpp
+    src/devices/storage/health.cpp
+    src/devices/searchdocument.h
+    src/devices/storagepresentation.cpp src/devices/storagepresentation.h
+    src/devices/propertytext.cpp src/devices/propertytext.h)
+set(NETWORK_PROTOCOL_SOURCES
+    src/devices/ethernetproperties.cpp src/devices/ethernetproperties.h
+    src/devices/wirelessproperties.cpp src/devices/wirelessproperties.h
+    src/devices/genericnetlink.h)
+
 if(GUI)
     include(cmake/GuiFrontend.cmake)
 endif()
@@ -130,7 +149,6 @@ if(TUI)
             src/tui/propertiesstatus.h src/tui/propertiesstatus.cpp
             src/devices/reports/inventory.h src/devices/reports/inventory.cpp
             src/tui/devicetree.h src/tui/devicetree.cpp)
-        target_include_directories(qlinuxdevicemanager-tui PRIVATE src/tui)
         target_link_libraries(qlinuxdevicemanager-tui PRIVATE
             qldm-core PkgConfig::FINALCUT ${TUI_FINALCUT_EXTRA_LIBRARIES})
         target_compile_options(qlinuxdevicemanager-tui PRIVATE -Wall -Wextra -Wpedantic)
@@ -146,16 +164,7 @@ include(CTest)
 if(BUILD_TESTING)
     if(GUI)
         add_executable(report-export-test tests/report-export.cpp
-            ${REPORT_EXPORT_RESOURCES}
-            src/ui/reportexport.h
-            src/ui/report/internal.h
-            src/ui/report/redaction.cpp
-            src/ui/report/sections.cpp
-            src/ui/report/text.cpp
-            src/ui/report/html.cpp
-            src/ui/report/exportdialog.cpp
-            src/ui/treeexport.h src/ui/treeexport.cpp)
-        target_include_directories(report-export-test PRIVATE src/ui)
+            ${REPORT_EXPORT_SOURCES})
         target_link_libraries(report-export-test PRIVATE qldm-core Qt6::Widgets)
         add_test(NAME report-export COMMAND report-export-test)
         add_executable(camera-properties-test tests/camera-properties.cpp
@@ -164,7 +173,7 @@ if(BUILD_TESTING)
         add_test(NAME camera-properties COMMAND camera-properties-test)
     endif()
     add_executable(pcie-link-text-test tests/pcie-link-text.cpp src/devices/pcielinktext.h)
-    target_include_directories(pcie-link-text-test PRIVATE src/devices)
+    target_include_directories(pcie-link-text-test PRIVATE src)
     target_link_libraries(pcie-link-text-test PRIVATE Qt6::Core)
     add_test(NAME pcie-link-text COMMAND pcie-link-text-test)
     add_executable(pcie-properties-test tests/pcie-properties.cpp
@@ -193,32 +202,20 @@ if(BUILD_TESTING)
     target_link_libraries(power-supply-properties-test PRIVATE qldm-core)
     add_test(NAME power-supply-properties COMMAND power-supply-properties-test)
     add_executable(storage-media-test tests/storage-media.cpp
-        src/devices/collectionpurpose.h
-        src/devices/storageproperties.h
-        src/devices/storage/internal.h
-        src/devices/storage/properties.cpp
-        src/devices/storage/topology.cpp
-        src/devices/storage/media.cpp
-        src/devices/storage/udisks.cpp
-        src/devices/storage/health.cpp
-        src/devices/searchdocument.h
-        src/devices/storagepresentation.cpp src/devices/storagepresentation.h
-        src/devices/propertytext.cpp src/devices/propertytext.h)
+        ${STORAGE_SOURCES})
     target_link_libraries(storage-media-test PRIVATE qldm-core PkgConfig::UDEV)
     add_test(NAME storage-media COMMAND storage-media-test)
     add_executable(network-properties-test tests/network-properties.cpp
-        src/devices/ethernetproperties.cpp src/devices/ethernetproperties.h
-        src/devices/wirelessproperties.cpp src/devices/wirelessproperties.h
-        src/devices/genericnetlink.h)
+        ${NETWORK_PROTOCOL_SOURCES})
     target_link_libraries(network-properties-test PRIVATE qldm-core)
     add_test(NAME network-properties COMMAND network-properties-test)
     add_executable(gpu-link-sample-test tests/gpu-link-sample.cpp src/devices/gpulinksample.h)
-    target_include_directories(gpu-link-sample-test PRIVATE src/devices)
+    target_include_directories(gpu-link-sample-test PRIVATE src)
     target_link_libraries(gpu-link-sample-test PRIVATE Qt6::Core)
     add_test(NAME gpu-link-sample COMMAND gpu-link-sample-test)
     add_executable(display-identity-test tests/display-identity.cpp
         src/devices/displayidentity.cpp src/devices/displayidentity.h)
-    target_include_directories(display-identity-test PRIVATE src/devices)
+    target_include_directories(display-identity-test PRIVATE src)
     target_link_libraries(display-identity-test PRIVATE Qt6::Core)
     add_test(NAME display-identity COMMAND display-identity-test)
     add_executable(monitor-properties-test tests/monitor-properties.cpp
@@ -240,12 +237,12 @@ if(BUILD_TESTING)
     target_link_libraries(property-read-test PRIVATE qldm-core)
     add_test(NAME property-read COMMAND property-read-test)
     add_executable(directory-scan-test tests/directory-scan.cpp src/devices/directoryscan.h)
-    target_include_directories(directory-scan-test PRIVATE src/devices)
+    target_include_directories(directory-scan-test PRIVATE src)
     target_link_libraries(directory-scan-test PRIVATE Qt6::Core)
     add_test(NAME directory-scan COMMAND directory-scan-test)
     add_executable(monitor-state-test tests/monitor-state.cpp
         src/devices/monitorstate.cpp src/devices/monitorstate.h)
-    target_include_directories(monitor-state-test PRIVATE src/devices)
+    target_include_directories(monitor-state-test PRIVATE src)
     target_link_libraries(monitor-state-test PRIVATE Qt6::Core)
     add_test(NAME monitor-state COMMAND monitor-state-test)
     add_executable(device-events-test tests/device-events.cpp)
@@ -261,12 +258,12 @@ if(BUILD_TESTING)
     if(GUI)
         add_executable(device-search-test tests/device-search.cpp
             ${DEVICE_PROPERTY_SOURCES}
-            src/ui/devicemodel.cpp src/ui/devicemodel.h
-            src/ui/icontheme.cpp src/ui/icontheme.h
-            src/ui/devicefilter.cpp src/ui/devicefilter.h)
+            ${DEVICE_MODEL_SOURCES})
         enable_efi_report(device-search-test)
-        target_include_directories(device-search-test PRIVATE src/ui
-            ${DISPLAY_X11_INCLUDE_DIRS} ${DISPLAY_WAYLAND_INCLUDE_DIRS})
+        if(DISPLAY_X11_INCLUDE_DIRS OR DISPLAY_WAYLAND_INCLUDE_DIRS)
+            target_include_directories(device-search-test PRIVATE
+                ${DISPLAY_X11_INCLUDE_DIRS} ${DISPLAY_WAYLAND_INCLUDE_DIRS})
+        endif()
         target_link_libraries(device-search-test PRIVATE qldm-core Qt6::Widgets PkgConfig::UDEV PkgConfig::V4L2 ${CMAKE_DL_LIBS})
         if(DISPLAY_INFO AND TARGET PkgConfig::DISPLAY_INFO)
             target_link_libraries(device-search-test PRIVATE PkgConfig::DISPLAY_INFO)

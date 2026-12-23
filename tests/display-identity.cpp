@@ -1,4 +1,4 @@
-#include "displayidentity.h"
+#include "devices/displayidentity.h"
 #include <QCoreApplication>
 #include <cstdio>
 #include <cerrno>

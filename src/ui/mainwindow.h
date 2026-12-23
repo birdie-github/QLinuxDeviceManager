@@ -1,7 +1,7 @@
 #pragma once
-#include "enumerator.h"
-#include "deviceproperties.h"
-#include "systemproperties.h"
+#include "devices/enumerator.h"
+#include "devices/deviceproperties.h"
+#include "devices/systemproperties.h"
 #include <QPointer>
 #include <optional>
 #include <QCache>
@@ -11,7 +11,7 @@
 #include <QModelIndex>
 #include <QSet>
 #include <QTimer>
-#include "devicesearch.h"
+#include "devices/devicesearch.h"
 
 class QAction;
 class QLineEdit;

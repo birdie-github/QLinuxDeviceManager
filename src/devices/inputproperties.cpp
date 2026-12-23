@@ -3,7 +3,7 @@
 #include "directoryscan.h"
 #include "sysfsname.h"
 #include "naturalsort.h"
-#include "propertyreadhelpers.h"
+#include "core/propertyreadhelpers.h"
 
 #include <QThread>
 #include <algorithm>

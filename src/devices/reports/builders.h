@@ -1,6 +1,6 @@
 #pragma once
 #include "document.h"
-#include "deviceproperties.h"
+#include "devices/deviceproperties.h"
 #include <QCoreApplication>
 #include <QLocale>
 

@@ -1,6 +1,6 @@
 #pragma once
 #include "document.h"
-#include "usbproperties.h"
+#include "devices/usbproperties.h"
 
 namespace DeviceReport {
 Document general(const QVector<PropertyEntry> &entries);

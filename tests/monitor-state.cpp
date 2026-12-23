@@ -1,4 +1,4 @@
-#include "monitorstate.h"
+#include "devices/monitorstate.h"
 #include <QCoreApplication>
 #include <cstdio>
 

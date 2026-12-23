@@ -1,5 +1,5 @@
 #include "pages.h"
-#include "commonproperties.h"
+#include "core/commonproperties.h"
 #include <algorithm>
 
 namespace DeviceReport::System {

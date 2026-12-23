@@ -758,6 +758,15 @@ optional Qt components, and derives `QT_ENABLE_STRICT_MODE_UP_TO` from that vers
 for the application and fixture targets. A major.minor Qt minimum uses patch zero
 for this encoding. The requirements remain Qt 6.8 and C++17.
 
+Both frontends and linked fixtures inherit the project include root `src/`
+from `qldm-core`. Give independent fixtures that root privately. Follow the
+[include convention](architecture.md#files-includes-and-examples) and keep
+generated headers private to the GUI. The root CMake file owns storage and
+network protocol lists used by fixtures even in TUI-only builds.
+`cmake/GuiFrontend.cmake` owns the device property, model and report export
+lists shared with GUI fixtures. Each target supplies its own feature flags
+and libraries.
+
 Requirements:
 
 - Linux and a C++17 compiler.

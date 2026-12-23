@@ -1,7 +1,7 @@
 #pragma once
 
-#include "reports/builders.h"
-#include "reports/events.h"
+#include "devices/reports/builders.h"
+#include "devices/reports/events.h"
 #include "reportdialog.h"
 #include <QHash>
 

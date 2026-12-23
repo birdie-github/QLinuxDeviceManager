@@ -1,5 +1,5 @@
 #pragma once
-#include "fileread.h"
+#include "core/fileread.h"
 // Bounded single-reply generic-netlink transport shared by Ethernet and Wi-Fi.
 #include <QByteArray>
 #include <QElapsedTimer>

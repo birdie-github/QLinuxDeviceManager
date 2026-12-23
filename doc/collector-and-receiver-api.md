@@ -506,9 +506,10 @@ from its owned result. In production dispatch already performs both steps.
 Never call this a second time to render a page.
 
 ```cpp
-#include "reports/builders.h"
-#include "powerfields.h"
-#include "reports/measurementfield.h"
+#include "devices/reports/builders.h"
+#include "devices/powerfields.h"
+#include "devices/powersupplyproperties.h"
+#include "devices/reports/measurementfield.h"
 
 BatteryProperties capturePower(int fd, const Device &device,
                                const QHash<QString, Attribute> &common)
@@ -556,7 +557,7 @@ use DocumentPage::copyText() instead. Local text may include private values
 and paths. Never feed it to a public report writer.
 
 ```cpp
-#include "reports/document.h"
+#include "devices/reports/document.h"
 
 QString localText(const DeviceReport::Document &document, bool includeAdvanced)
 {

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "measurement.h"
+#include "core/measurement.h"
 #include <QCoreApplication>
 
 namespace PowerFields {

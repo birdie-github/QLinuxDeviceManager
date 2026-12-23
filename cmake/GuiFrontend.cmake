@@ -37,8 +37,7 @@ set(DEVICE_PROPERTY_SOURCES
     src/devices/powersupplyproperties.h src/devices/powersupplyproperties.cpp
     src/devices/pcieproperties.h src/devices/pcieproperties.cpp
     src/devices/networkproperties.h src/devices/networkproperties.cpp
-    src/devices/ethernetproperties.h src/devices/ethernetproperties.cpp
-    src/devices/genericnetlink.h src/devices/wirelessproperties.h src/devices/wirelessproperties.cpp
+    ${NETWORK_PROTOCOL_SOURCES}
     src/devices/displayproperties.h src/devices/displayproperties.cpp
     src/devices/monitorproperties.h src/devices/monitorproperties.cpp
     src/devices/cameraproperties.h src/devices/cameraproperties.cpp
@@ -49,18 +48,8 @@ set(DEVICE_PROPERTY_SOURCES
     src/devices/inputproperties.h src/devices/inputproperties.cpp
     src/devices/displaybackend.h src/devices/displayx11.cpp src/devices/displaywayland.cpp
     src/devices/displayidentity.h src/devices/displayidentity.cpp
-    src/devices/collectionpurpose.h
-    src/devices/storageproperties.h
-    src/devices/storage/internal.h
-    src/devices/storage/properties.cpp
-    src/devices/storage/topology.cpp
-    src/devices/storage/media.cpp
-    src/devices/storage/udisks.cpp
-    src/devices/storage/health.cpp
-    src/devices/storagepresentation.h src/devices/storagepresentation.cpp
-    src/devices/searchdocument.h
+    ${STORAGE_SOURCES}
     src/devices/devicesearch.h src/devices/devicesearch.cpp
-    src/devices/propertytext.h src/devices/propertytext.cpp
     src/devices/reports/power.cpp
     src/devices/reports/accel.cpp
     src/devices/reports/audio.cpp
@@ -92,20 +81,8 @@ function(enable_efi_report target)
 endfunction()
 
 qt_add_resources(REPORT_EXPORT_RESOURCES resources/embedded/report_assets.qrc)
-add_executable(qlinuxdevicemanager
+set(REPORT_EXPORT_SOURCES
     ${REPORT_EXPORT_RESOURCES}
-    ${DEVICE_PROPERTY_SOURCES}
-    src/main.cpp
-    src/ui/reporttable.h src/ui/reporttable.cpp
-    src/devices/enumerator.h src/devices/enumerator.cpp
-    src/devices/monitorstate.h src/devices/monitorstate.cpp
-    src/ui/devicefilter.h src/ui/devicefilter.cpp
-    src/ui/deviceroles.h
-    src/ui/devicemodel.h src/ui/devicemodel.cpp
-    src/ui/icontheme.h src/ui/icontheme.cpp
-    src/ui/mainwindow.h src/ui/mainwindow.cpp
-    src/ui/aboutdialog.h src/ui/aboutdialog.cpp
-    src/ui/treeexport.h src/ui/treeexport.cpp src/ui/iconcredits.h
     src/ui/reportexport.h
     src/ui/report/internal.h
     src/ui/report/redaction.cpp
@@ -113,6 +90,24 @@ add_executable(qlinuxdevicemanager
     src/ui/report/text.cpp
     src/ui/report/html.cpp
     src/ui/report/exportdialog.cpp
+    src/ui/treeexport.h src/ui/treeexport.cpp)
+set(DEVICE_MODEL_SOURCES
+    src/ui/devicefilter.h src/ui/devicefilter.cpp
+    src/ui/devicemodel.h src/ui/devicemodel.cpp
+    src/ui/icontheme.h src/ui/icontheme.cpp)
+
+add_executable(qlinuxdevicemanager
+    ${DEVICE_PROPERTY_SOURCES}
+    src/main.cpp
+    src/ui/reporttable.h src/ui/reporttable.cpp
+    src/devices/enumerator.h src/devices/enumerator.cpp
+    src/devices/monitorstate.h src/devices/monitorstate.cpp
+    src/ui/deviceroles.h
+    ${DEVICE_MODEL_SOURCES}
+    src/ui/mainwindow.h src/ui/mainwindow.cpp
+    src/ui/aboutdialog.h src/ui/aboutdialog.cpp
+    ${REPORT_EXPORT_SOURCES}
+    src/ui/iconcredits.h
     src/devices/pcielinktext.h
     src/ui/gpulinktest.h src/ui/gpulinktest.cpp
     src/ui/propertiesdialog.h src/ui/propertiesdialog.cpp
@@ -146,7 +141,7 @@ qt_add_resources(qlinuxdevicemanager app_icons
     FILES ${APP_ICON_FILES})
 
 target_include_directories(qlinuxdevicemanager PRIVATE
-    src/devices src/ui "${CMAKE_CURRENT_BINARY_DIR}/generated"
+    "${CMAKE_CURRENT_BINARY_DIR}/generated"
     ${DISPLAY_X11_INCLUDE_DIRS} ${DISPLAY_WAYLAND_INCLUDE_DIRS})
 target_link_libraries(qlinuxdevicemanager PRIVATE Qt6::Widgets Qt6::Network PkgConfig::UDEV PkgConfig::V4L2 ${CMAKE_DL_LIBS})
 if(TARGET PkgConfig::EVD)

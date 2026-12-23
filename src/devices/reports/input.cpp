@@ -1,6 +1,6 @@
 #include "builders.h"
-#include "inputproperties.h"
-#include "propertytext.h"
+#include "devices/inputproperties.h"
+#include "devices/propertytext.h"
 
 #include <QLocale>
 

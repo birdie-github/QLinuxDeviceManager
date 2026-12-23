@@ -1,5 +1,5 @@
 #include "secureboot.h"
-#include "propertyreadhelpers.h"
+#include "core/propertyreadhelpers.h"
 #include <QSslCertificate>
 #include <QSslSocket>
 #include <QDateTime>

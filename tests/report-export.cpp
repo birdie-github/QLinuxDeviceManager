@@ -1,6 +1,6 @@
-#include "reportexport.h"
-#include "report/internal.h"
-#include "reports/document.h"
+#include "ui/reportexport.h"
+#include "ui/report/internal.h"
+#include "devices/reports/document.h"
 
 #include <QCoreApplication>
 #include <cstdio>

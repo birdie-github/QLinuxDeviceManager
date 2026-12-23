@@ -1,5 +1,5 @@
 #include "commonproperties.h"
-#include "devicelabel.h"
+#include "devices/devicelabel.h"
 #include <QCoreApplication>
 #include <QLocale>
 #include <QStringList>
