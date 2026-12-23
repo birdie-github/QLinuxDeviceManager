@@ -781,10 +781,10 @@ to the GUI and report-export-test separately.
 
 | GUI | TUI | With BUILD_TESTING enabled | CTest count |
 | --- | --- | --- | --- |
-| ON | OFF | Desktop, full headless fixture, camera and model/search tests | 26 |
-| ON | ON | Same tests plus the terminal executable when FINAL CUT is available | 26 |
+| ON | OFF | Desktop, full headless fixture, camera, collection session and model/search tests | 27 |
+| ON | ON | Same tests plus the terminal executable when FINAL CUT is available | 27 |
 | OFF | ON | [Terminal build](TUI.md) with lightweight family and export tests | 23 |
-| OFF | OFF | Test-only build with full headless and camera fixtures | 25 |
+| OFF | OFF | Test-only build with full headless, collection session and camera fixtures | 26 |
 
 With testing off, at least one frontend must be enabled. To exercise the
 full stack without either toolkit, use a clean directory from the repo root.

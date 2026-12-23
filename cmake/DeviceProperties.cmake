@@ -22,6 +22,7 @@ if(DISPLAY_INFO)
 endif()
 # Full snapshots and documents. Keep receiver sources and desktop services out.
 set(DEVICE_PROPERTY_SOURCES
+    src/collectors/collectionsession.h src/collectors/collectionsession.cpp
     src/reports/devices/propertytext.cpp src/reports/devices/propertytext.h
     src/collectors/devices/deviceproperties.h src/collectors/devices/deviceproperties.cpp
     src/collectors/devices/power/powersupplyproperties.h src/collectors/devices/power/powersupplyproperties.cpp

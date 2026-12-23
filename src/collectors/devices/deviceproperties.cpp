@@ -18,7 +18,8 @@ DeviceProperties PropertiesReader::takeResult()
     Q_ASSERT(!isRunning());
     return std::move(result_);
 }
-DeviceProperties collectDeviceProperties(const Device &device, CollectionPurpose purpose)
+DeviceProperties collectDeviceProperties(const Device &device, CollectionPurpose purpose,
+                                          StorageObservations *observations)
 {
     DeviceProperties result;
     result.device = device;
@@ -38,22 +39,22 @@ DeviceProperties collectDeviceProperties(const Device &device, CollectionPurpose
     }
     collectCommonDeviceProperties(result, [&](int fd, const QString &devnode) {
         const auto interrupted = [] { return QThread::currentThread()->isInterruptionRequested(); };
-        if (purpose == CollectionPurpose::Properties && !interrupted())
+        if (purpose != CollectionPurpose::DeepSearch && !interrupted())
             result.pcie = collectPcieProperties(fd, d, result.values, result.sources);
         if (!interrupted()) result.resources = collectDeviceResources(fd, d);
         if (!interrupted())
-            result.storage = collectStorageProperties(d, purpose);
+            result.storage = collectStorageProperties(d, purpose, observations);
         if (!interrupted())
             result.networkState = collectNetworkInterfaces(fd, d, purpose, result.network);
 
-        if (purpose != CollectionPurpose::Properties) return;
+        if (purpose == CollectionPurpose::DeepSearch) return;
         if (!interrupted())
             result.usb = collectUsbProperties(fd, d);
         if (DeviceMatch::power(d) && !interrupted())
             result.battery = collectPowerSupplyProperties(fd, d, result.values);
         if (DeviceMatch::videoNode(d) && !interrupted())
             result.camera = collectCameraProperties(fd, d, devnode);
-        // Desktop-session queries belong to explicit properties requests.
+        // Keep session queries out of deep search.
         if (DeviceMatch::connector(d) && !interrupted()) {
             result.monitor = collectMonitorProperties(fd, d.path);
             if (!interrupted())

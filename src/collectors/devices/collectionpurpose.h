@@ -1,4 +1,4 @@
 #pragma once
 
-// Only an explicit Properties request may run supplemental device queries.
-enum class CollectionPurpose { Properties, DeepSearch };
+// Detailed export uses passive Properties reads without external SMART tools.
+enum class CollectionPurpose { Properties, DeepSearch, DetailedExport };

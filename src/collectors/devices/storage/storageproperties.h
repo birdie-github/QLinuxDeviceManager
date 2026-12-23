@@ -48,8 +48,10 @@ struct StorageProperties {
     QVector<StorageField> notes;
 };
 
-// Both purposes include native topology. Only Properties may open optical nodes or query UDisks2.
-StorageProperties collectStorageProperties(const Device &device, CollectionPurpose purpose);
+// Deep search stays native. Detailed export skips smartctl but includes cached health.
+struct StorageObservations;
+StorageProperties collectStorageProperties(const Device &device, CollectionPurpose purpose,
+                                          StorageObservations *observations = nullptr);
 
 // Edge-case storage helpers (MMC/SD/eMMC and optical drives).
 struct OpticalDriveInfo {

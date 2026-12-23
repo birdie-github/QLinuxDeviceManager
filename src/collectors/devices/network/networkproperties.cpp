@@ -174,7 +174,7 @@ NetworkProperties networkInterface(int fd, const QString &path, const QString &n
     if (type.state != ReadState::Available) result.permanentAddress = type;
     PropertyRead::readFields(fd, {{"address", result.currentAddress}, {"addr_assign_type", result.assignmentType},
                     {"mtu", result.mtu}});
-    if (purpose == CollectionPurpose::Properties && type.state == ReadState::Available && type.value == "1") {
+    if (purpose != CollectionPurpose::DeepSearch && type.state == ReadState::Available && type.value == "1") {
         // ARPHRD_ETHER describes MAC framing and includes Wi-Fi. Check both
         // kernel wireless markers before issuing Ethernet-only ethtool queries.
         bool wireless = false;

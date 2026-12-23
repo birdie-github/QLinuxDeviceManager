@@ -478,6 +478,49 @@ excluding allocator and container overhead. Over-budget documents are still
 searched. F5 refreshes the inventory revision. Reloading one properties dialog
 does not invalidate search. Interruption checks cannot abort a blocked syscall.
 
+### Collection sessions
+
+Use [Collection::run](../src/collectors/collectionsession.h) synchronously
+on a worker. Pass an owned Request. A GUI caller can supply a Selection
+output to captureTreeExportSnapshot on the GUI thread. Retain the matching
+tree for icons and expansion. Set includeSystem separately. Compact capture
+leaves the selection pointer null. Headless callers can append rows directly.
+
+Rows preserve preorder, depth, label, group and resource context. Resolve
+device and owner roles through DeviceModel::device(path, generation).
+The inventory revision identifies the captured inventory, while the device
+generation and incarnation distinguish replacements. Never serialize these
+internal keys. Reject stale worker responses against the captured revision.
+A repeated path with the same identity points at the first device index.
+A conflicting instance invalidates the selection. Request::single accepts
+a captured device index and skips system and sibling acquisition.
+
+The worker collects system information first when requested. Progress counts
+completed observations and identifies the next device (null for system).
+Callbacks borrow one observation at a time. Stage the approved projection
+during the callback, then release the raw observation. Rendering needs no
+further reads. A failed device still gets a callback with state and errno,
+without stale family payloads. Successful families retain partial readings.
+Revalidation is per observation, not an atomic machine-wide snapshot.
+Only Complete permits committing staged output. Inspect failed and the UTC
+interval even on completion. Discard staging on sink failure, invalid scope,
+changed effective credentials, cancellation or budget exhaustion.
+
+Selection caps are 65,536 rows, 4,096 characters per label and 8,192 distinct
+devices. The request may lower the device count and five-minute elapsed
+budget. Cancellation and deadlines are cooperative between observations.
+Use QThread interruption during a read as well. A running backend can finish
+its own bounded wait before control returns. Serialize full scans with other
+Properties work because child helpers track outstanding processes.
+
+DetailedExport uses passive Properties acquisition and skips smartctl.
+One worker retains at most one successful UDisks2 object snapshot for under
+two seconds within the request, only for identical nonempty native path and
+inode maps. Native topology is checked again after enrichment. Health methods
+keep their own budgets. Separate requests repeat acquisition. Never cache
+failures or share observations across credentials or scans. Aliases do not
+repeat GPU, camera, network, desktop, audio or Bluetooth queries.
+
 ### Collection purposes
 
 Pass an explicit value from collectors/devices/collectionpurpose.h to the worker API in
@@ -488,18 +531,18 @@ entry points (section 1). The TUI uses the common reader directly.
   common data, resources, native storage topology, mounts and metadata, plus
   interface discovery, addresses and the existing permanent MAC lookup for
   type 1. The search document indexes common net attributes, not the
-  separate Network report or its address list. EFI uses its separate validated snapshot for both purposes.
+  separate Network report or its address list. EFI uses its separate validated snapshot for all purposes.
 - `CollectionPurpose::Properties` also permits PCIe, USB, power, camera,
   DRM monitor and desktop display queries, Bluetooth, audio, input, accelerator
-  and GPU collection. Only this path requests Ethernet or Wi-Fi details.
+  and GPU collection. These queries include Ethernet and Wi-Fi details.
   Keep additional expensive calls below the early return in the callback.
 - Forward purpose unchanged to collectNetworkInterfaces (fresh output vector,
   separate discovery status) and collectStorageProperties in collectors/devices/storage/storageproperties.h.
-  Only Properties allows verified optical node opens, even without QtDBus.
-  With QtDBus it also permits cached UDisks2 SMART reads without updates or tests.
+  Properties and DetailedExport allow verified optical node opens, even without QtDBus.
+  With QtDBus both permit cached UDisks2 SMART reads without updates or tests.
   Explicit properties may additionally run smartctl for matching ATA LBA
   counters. See the [storage reference](implementation.md) for budgets and
-  identity checks. Without QtDBus both paths retain the unsupported service note.
+  identity checks. Without QtDBus all paths retain the unsupported service note.
   Storage rechecks related identities after enrichment.
   In collectors/devices/storage/health.cpp validate SmartUpdated before interpreting cached
   evidence. In collectors/devices/storage/udisks.cpp preserve the D-Bus types of Boolean flags

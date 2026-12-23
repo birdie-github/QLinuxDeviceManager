@@ -213,3 +213,29 @@ void collectCommonDeviceProperties(CommonProperties &result, const CollectDevice
         result.sources.clear();
     }
 }
+
+Attribute checkDeviceIdentity(const Device &device)
+{
+    const QByteArray path = device.path.toUtf8();
+    struct stat info {};
+    if (lstat(path.constData(), &info) != 0) {
+        const int code = errno;
+        if (code == ENOENT || code == ENODEV) return {ReadState::Removed, {}, code};
+        return failure(code);
+    }
+    const QString identity = inodeIdentity(info);
+    if (DeviceMatch::efi(device)) {
+        if (identity != device.incarnation) return failure(ENODEV);
+        if (!S_ISREG(info.st_mode) || !(info.st_mode & S_IROTH)) return failure(EACCES);
+    } else {
+        if (!device.incarnation.startsWith(identity + ':')) return failure(ENODEV);
+        std::unique_ptr<udev, decltype(&udev_unref)> context(udev_new(), &udev_unref);
+        if (!context) return failure(ENOMEM);
+        std::unique_ptr<udev_device, decltype(&udev_device_unref)> raw(
+            udev_device_new_from_syspath(context.get(), path.constData()), &udev_device_unref);
+        if (!raw) return failure(EIO);
+        const QString stamp = boundedText(udev_device_get_property_value(raw.get(), "USEC_INITIALIZED")).value;
+        if (identity + ':' + stamp != device.incarnation) return failure(ENODEV);
+    }
+    return available(QString());
+}

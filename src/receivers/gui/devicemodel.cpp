@@ -168,6 +168,7 @@ bool DeviceModel::setInventory(QVector<Device> devices, const QSet<QString> &rem
     // Build a temporary projection, then update only changed branches. Existing
     // Node addresses (and persistent indexes) survive unchanged inventory entries.
     auto existing = std::move(root_.children);
+    ++revision_;
     devices_ = std::move(devices);
     rebuild();
     Node desired;

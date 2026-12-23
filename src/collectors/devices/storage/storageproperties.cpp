@@ -59,7 +59,8 @@ void link(StorageProperties &result, const QString &from, const QString &to, con
 }
 } // namespace StorageInternal
 
-StorageProperties collectStorageProperties(const Device &device, CollectionPurpose purpose)
+StorageProperties collectStorageProperties(const Device &device, CollectionPurpose purpose,
+                                          StorageObservations *observations)
 {
     using namespace StorageInternal;
 
@@ -102,9 +103,10 @@ StorageProperties collectStorageProperties(const Device &device, CollectionPurpo
                      QT_TRANSLATE_NOOP("Storage", "Controller namespace / partition"), "sysfs ancestry");
     }
 #ifdef QLDM_HAVE_DBUS
-    if (purpose == CollectionPurpose::Properties && !QThread::currentThread()->isInterruptionRequested())
-        addService(result, wanted, device.path);
+    if (purpose != CollectionPurpose::DeepSearch && !QThread::currentThread()->isInterruptionRequested())
+        addService(result, identities, device.path, purpose, observations);
 #else
+    Q_UNUSED(observations);
     field(result.notes, "service", QT_TRANSLATE_NOOP("Storage", "UDisks2 metadata"),
           {ReadState::Unsupported, {}, 0}, "QtDBus not enabled in this build");
 #endif

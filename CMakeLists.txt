@@ -208,6 +208,9 @@ if(BUILD_TESTING)
         # Compile once for both fixtures, always without the GUI child dispatcher.
         add_library(qldm-fixture-properties OBJECT)
         target_device_properties(qldm-fixture-properties PUBLIC)
+        add_executable(collection-session-test tests/collection-session.cpp)
+        target_link_libraries(collection-session-test PRIVATE qldm-fixture-properties)
+        add_test(NAME collection-session COMMAND collection-session-test)
         add_executable(headless-properties-test tests/headless-properties.cpp)
         target_link_libraries(headless-properties-test PRIVATE qldm-fixture-properties)
         add_test(NAME headless-properties COMMAND headless-properties-test)
@@ -315,7 +318,7 @@ if(BUILD_TESTING)
 endif()
 
 # Apply the declared Qt baseline's API checks to project executables and fixture targets.
-foreach(qldm_target IN ITEMS qlinuxdevicemanager qldm-fixture-properties headless-properties-test monitor-state-test device-events-test
+foreach(qldm_target IN ITEMS qlinuxdevicemanager collection-session-test qldm-fixture-properties headless-properties-test monitor-state-test device-events-test
         device-rules-test device-resources-test device-search-test system-properties-test system-report-test
         property-read-test directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test power-supply-properties-test storage-media-test network-properties-test camera-properties-test smbios-test report-export-test)
     if(TARGET ${qldm_target})

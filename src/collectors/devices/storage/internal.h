@@ -23,6 +23,15 @@ Q_DECLARE_METATYPE(StorageInterfaces)
 Q_DECLARE_METATYPE(StorageObjects)
 #endif
 
+// Worker-local, single export only. Never retain across requests.
+struct StorageObservations {
+#ifdef QLDM_HAVE_DBUS
+    StorageObjects objects;
+    QMap<QString, QString> identities;
+    QElapsedTimer age;
+#endif
+};
+
 namespace StorageInternal {
 inline constexpr int recordLimit = 4096;
 inline constexpr int relatedLimit = 256;
@@ -69,7 +78,8 @@ StorageEntity collectNativeEntity(udev *context, const QString &path, const Attr
 QString objectPath(const QVariant &value);
 void serviceField(StorageEntity &entity, const QVariantMap &properties, const QString &interface,
                   const char *key, const char *label, Format format = Format::Text, bool zeroUnknown = false);
-void addService(StorageProperties &result, const QSet<QString> &nativePaths, const QString &selectedPath);
+void addService(StorageProperties &result, const QMap<QString, QString> &identities,
+                const QString &selectedPath, CollectionPurpose purpose, StorageObservations *observations);
 
 // UDisks2 SMART / NVMe health & smartctl counters (health.cpp)
 void addServiceHealth(StorageEntity &entity, const StorageInterfaces &interfaces, const QString &prefix,

@@ -41,6 +41,7 @@ public:
     QModelIndex findNode(const QString &key, const QString &path, quint64 generation) const;
     QVector<SearchRecord> searchRecords() const;
     int visibleCount() const { return visible_; }
+    quint64 inventoryRevision() const { return revision_; }
     int inventoryCount() const { return static_cast<int>(devices_.size()); }
 private:
     struct Node {
@@ -65,5 +66,6 @@ private:
     bool showInternal_ = false;
     View view_ = View::Type;
     quint64 generation_ = 0;
+    quint64 revision_ = 0;
     int visible_ = 0;
 };

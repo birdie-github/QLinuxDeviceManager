@@ -184,9 +184,28 @@ void serviceField(StorageEntity &entity, const QVariantMap &properties, const QS
           entity.id + " : " + interface + '.' + QLatin1String(key), format);
 }
 
-void addService(StorageProperties &result, const QSet<QString> &nativePaths, const QString &selectedPath)
+void addService(StorageProperties &result, const QMap<QString, QString> &identities,
+                const QString &selectedPath, CollectionPurpose purpose, StorageObservations *observations)
 {
-    const StorageObjects objects = serviceSnapshot(result);
+    // A mount or service mapping from a different topology is unsafe even
+    // within one scan. Recheck all native identities after projection too.
+    const bool cache = observations && purpose == CollectionPurpose::DetailedExport;
+    StorageObjects objects;
+    if (cache && observations->age.isValid() && observations->age.elapsed() < 2000
+        && observations->identities == identities && !identities.isEmpty()) {
+        objects = observations->objects;
+        field(result.notes, "service", QT_TRANSLATE_NOOP("Storage", "UDisks2 metadata"), available("cached"),
+              QStringLiteral("org.freedesktop.UDisks2: ObjectManager.GetManagedObjects"));
+    } else {
+        if (cache) *observations = {};
+        objects = serviceSnapshot(result);
+        if (cache && !objects.isEmpty() && !identities.isEmpty()
+            && std::none_of(identities.cbegin(), identities.cend(), [](const QString &id) { return id.isEmpty(); })) {
+            observations->objects = objects;
+            observations->identities = identities;
+            observations->age.start();
+        }
+    }
     if (objects.isEmpty())
         return;
     const QString prefix = QStringLiteral("org.freedesktop.UDisks2.");
@@ -201,7 +220,7 @@ void addService(StorageProperties &result, const QSet<QString> &nativePaths, con
         const QString path =
             QFileInfo(QStringLiteral("/sys/dev/block/%1:%2").arg(major(number)).arg(minor(number)))
                 .canonicalFilePath();
-        if (nativePaths.contains(path)) {
+        if (identities.contains(path)) {
             wanted.insert(it.key().path());
             blocks.insert(it.key().path(), path);
             if (path == selectedPath || path.startsWith(selectedPath + '/')) {
@@ -263,7 +282,8 @@ void addService(StorageProperties &result, const QSet<QString> &nativePaths, con
         const auto &interfaces = object.value();
         addServiceFields(entity, interfaces, prefix);
         addServiceHealth(entity, interfaces, prefix, healthBudget);
-        smartctlCounters(entity, objects, blocks, smartctlBudget);
+        if (purpose == CollectionPurpose::Properties)
+            smartctlCounters(entity, objects, blocks, smartctlBudget);
         for (auto iface = interfaces.cbegin(); iface != interfaces.cend(); ++iface) {
             for (const char *key : {"Drive", "CryptoBackingDevice", "MDRaid", "MDRaidMember", "Table",
                                     "LogicalVolume", "VolumeGroup"}) {

@@ -89,7 +89,7 @@ void collectOpticalAttrs(StorageEntity &entity, const QString &path, const QStri
 
     // Issue read-only CDROM_GET_CAPABILITY on the verified /dev/srN node.
     // O_NONBLOCK ensures empty trays never block or fail with ENOMEDIUM.
-    if (purpose == CollectionPurpose::Properties && devName.startsWith(QLatin1String("/dev/"))
+    if (purpose != CollectionPurpose::DeepSearch && devName.startsWith(QLatin1String("/dev/"))
         && devNumber.state == ReadState::Available) {
         if (const auto expected = PropertyRead::deviceNumber(devNumber.value)) {
             const QByteArray encodedNode = QFile::encodeName(devName);
