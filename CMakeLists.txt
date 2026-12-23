@@ -26,8 +26,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 option(GUI "Build the Qt Widgets desktop frontend" ON)
 option(TUI "Build the optional FINAL CUT terminal frontend" OFF)
-if(NOT GUI AND NOT TUI)
-    message(FATAL_ERROR "Enable at least one frontend with -DGUI=ON or -DTUI=ON")
+include(CTest)
+if(NOT GUI AND NOT TUI AND NOT BUILD_TESTING)
+    message(FATAL_ERROR "Enable GUI, TUI or BUILD_TESTING")
 endif()
 
 find_package(Qt6 ${APP_MINIMUM_QT} REQUIRED COMPONENTS Core Network)
@@ -129,21 +130,20 @@ set(NETWORK_PROTOCOL_SOURCES
     src/reports/devices/wirelessformat.cpp src/reports/devices/wirelessformat.h
     src/collectors/devices/network/genericnetlink.h)
 
-# Keep the monitor reader's API version gates identical in all three targets.
-function(enable_monitor_decoder target)
+# Keep the monitor decoder version gates identical across consumers.
+function(enable_monitor_decoder target scope)
     if(DISPLAY_INFO AND TARGET PkgConfig::DISPLAY_INFO)
-        target_link_libraries(${target} PRIVATE PkgConfig::DISPLAY_INFO)
-        target_compile_definitions(${target} PRIVATE QLDM_HAVE_DISPLAY_INFO)
+        target_link_libraries(${target} ${scope} PkgConfig::DISPLAY_INFO)
+        target_compile_definitions(${target} ${scope} QLDM_HAVE_DISPLAY_INFO)
         if(DISPLAY_INFO_VERSION VERSION_GREATER_EQUAL "0.2.0")
-            target_compile_definitions(${target} PRIVATE QLDM_DISPLAY_INFO_0_2)
+            target_compile_definitions(${target} ${scope} QLDM_DISPLAY_INFO_0_2)
         endif()
         if(DISPLAY_INFO_VERSION VERSION_GREATER_EQUAL "0.3.0")
-            target_compile_definitions(${target} PRIVATE QLDM_DISPLAY_INFO_0_3)
+            target_compile_definitions(${target} ${scope} QLDM_DISPLAY_INFO_0_3)
         endif()
     endif()
 endfunction()
 
-include(CTest)
 if(GUI OR BUILD_TESTING)
     qt_add_resources(REPORT_EXPORT_RESOURCES resources/embedded/report_assets.qrc)
     set(REPORT_EXPORT_SOURCES
@@ -157,6 +157,11 @@ if(GUI OR BUILD_TESTING)
         src/receivers/export/html.cpp)
 endif()
 
+# A test-only configuration exercises the full stack without either toolkit.
+# TUI-only builds retain the lightweight family fixtures and dependencies.
+if(GUI OR (BUILD_TESTING AND NOT TUI))
+    include(cmake/DeviceProperties.cmake)
+endif()
 if(GUI)
     include(cmake/GuiFrontend.cmake)
 endif()
@@ -199,7 +204,13 @@ if(BUILD_TESTING)
     add_executable(report-export-test tests/report-export.cpp ${REPORT_EXPORT_SOURCES})
     target_link_libraries(report-export-test PRIVATE qldm-core)
     add_test(NAME report-export COMMAND report-export-test)
-    if(GUI)
+    if(COMMAND target_device_properties)
+        # Compile once for both fixtures, always without the GUI child dispatcher.
+        add_library(qldm-fixture-properties OBJECT)
+        target_device_properties(qldm-fixture-properties PUBLIC)
+        add_executable(headless-properties-test tests/headless-properties.cpp)
+        target_link_libraries(headless-properties-test PRIVATE qldm-fixture-properties)
+        add_test(NAME headless-properties COMMAND headless-properties-test)
         add_executable(camera-properties-test tests/camera-properties.cpp
             src/collectors/devices/cameraproperties.cpp src/collectors/devices/cameraproperties.h)
         target_link_libraries(camera-properties-test PRIVATE qldm-core PkgConfig::V4L2)
@@ -258,7 +269,7 @@ if(BUILD_TESTING)
         src/collectors/devices/display/monitorproperties.cpp src/collectors/devices/display/monitorproperties.h
         src/collectors/devices/display/displayidentity.cpp src/collectors/devices/display/displayidentity.h)
     target_link_libraries(monitor-properties-test PRIVATE qldm-core)
-    enable_monitor_decoder(monitor-properties-test)
+    enable_monitor_decoder(monitor-properties-test PRIVATE)
     add_test(NAME monitor-properties COMMAND monitor-properties-test)
     add_executable(property-read-test tests/property-read.cpp)
     target_link_libraries(property-read-test PRIVATE qldm-core)
@@ -284,23 +295,9 @@ if(BUILD_TESTING)
     add_test(NAME device-resources COMMAND device-resources-test)
     if(GUI)
         add_executable(device-search-test tests/device-search.cpp
-            ${DEVICE_PROPERTY_SOURCES}
+            ${DEVICE_SEARCH_SOURCES}
             ${DEVICE_MODEL_SOURCES})
-        enable_efi_report(device-search-test)
-        if(DISPLAY_X11_INCLUDE_DIRS OR DISPLAY_WAYLAND_INCLUDE_DIRS)
-            target_include_directories(device-search-test PRIVATE
-                ${DISPLAY_X11_INCLUDE_DIRS} ${DISPLAY_WAYLAND_INCLUDE_DIRS})
-        endif()
-        target_link_libraries(device-search-test PRIVATE qldm-core Qt6::Widgets PkgConfig::UDEV PkgConfig::V4L2 ${CMAKE_DL_LIBS})
-        enable_monitor_decoder(device-search-test)
-        if(BLUETOOTH AND TARGET Qt6::DBus)
-            target_link_libraries(device-search-test PRIVATE Qt6::DBus)
-            target_compile_definitions(device-search-test PRIVATE QLDM_HAVE_BLUEZ)
-        endif()
-        if(UDISKS2 AND TARGET Qt6::DBus)
-            target_link_libraries(device-search-test PRIVATE Qt6::DBus)
-            target_compile_definitions(device-search-test PRIVATE QLDM_HAVE_DBUS)
-        endif()
+        target_link_libraries(device-search-test PRIVATE qldm-fixture-properties Qt6::Widgets)
         add_test(NAME device-search COMMAND device-search-test)
     endif()
     add_executable(system-properties-test tests/system-properties.cpp)
@@ -318,7 +315,7 @@ if(BUILD_TESTING)
 endif()
 
 # Apply the declared Qt baseline's API checks to project executables and fixture targets.
-foreach(qldm_target IN ITEMS qlinuxdevicemanager monitor-state-test device-events-test
+foreach(qldm_target IN ITEMS qlinuxdevicemanager qldm-fixture-properties headless-properties-test monitor-state-test device-events-test
         device-rules-test device-resources-test device-search-test system-properties-test system-report-test
         property-read-test directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test power-supply-properties-test storage-media-test network-properties-test camera-properties-test smbios-test report-export-test)
     if(TARGET ${qldm_target})

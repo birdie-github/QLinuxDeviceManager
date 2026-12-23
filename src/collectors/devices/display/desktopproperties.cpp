@@ -17,6 +17,9 @@ DisplayProperties collectDisplayProperties(const Device &device, const Attribute
         result.sources.insert("configuration", device.path + "/status");
         return result;
     }
+#ifndef QLDM_DESKTOP_SESSION
+    result.status.state = ReadState::Unsupported;
+#else
     const QString connector = device.sysname.mid(device.sysname.indexOf('-') + 1);
     // Session protocols name outputs, not GPU-qualified kernel connectors.
     // Do not silently attribute eDP-1/DP-1 to the wrong GPU on multi-card systems.
@@ -34,5 +37,6 @@ DisplayProperties collectDisplayProperties(const Device &device, const Attribute
     if (wayland) result = DisplayBackend::wayland(connector);
     else if (!qgetenv("DISPLAY").isEmpty()) result = DisplayBackend::x11(connector, device.path);
     // Never fall back to XWayland's emulated outputs after a Wayland failure.
+#endif
     return result;
 }

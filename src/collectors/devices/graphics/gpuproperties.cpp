@@ -743,6 +743,11 @@ GpuProperties collectGpuProperties(int fd, const Device &device)
     if (!result.drmNodes.isEmpty())
         result.sources.insert(QStringLiteral("drm"), drmDirPath);
 
+#ifndef QLDM_QUERY_HELPERS
+    // The embedding executable may have no private command dispatcher.
+    result.helperState.state = ReadState::Unsupported;
+    return result;
+#endif
     const HelperReply reply = runGpuHelper(device.sysname, renderNode, renderDevNum);
     if (reply.error) {
         result.helperState = failure(reply.error);

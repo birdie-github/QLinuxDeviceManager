@@ -840,6 +840,11 @@ CameraProperties collectCameraProperties(int directory, const Device &device, co
         result.state = failure(EPROTO);
         return result;
     }
+#ifndef QLDM_QUERY_HELPERS
+    // The embedding executable may have no private command dispatcher.
+    result.state.state = ReadState::Unsupported;
+    return result;
+#endif
     const HelperReply reply = runCameraHelper(directory, device.path, node);
     if (reply.error) {
         result.state = failure(reply.error);

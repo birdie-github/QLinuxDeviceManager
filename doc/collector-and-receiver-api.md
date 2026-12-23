@@ -181,8 +181,11 @@ optional.read({{"control"}}, "power");
    same DeviceMatch predicate to retain a page during loading and failures.
    Only gate on snapshot evidence if it determines applicability.
 6. Add collector and builder once to DEVICE_PROPERTY_SOURCES in
-   cmake/GuiFrontend.cmake. Both the GUI and device-search-test use it.
-   Check optional dependencies on both targets. Extend tests/device-search.cpp
+   cmake/DeviceProperties.cmake. Use target_device_properties for the full
+   stack. Check optional dependencies in both GUI and headless configurations.
+   Keep session access and child dispatch explicit (see the
+   [build matrix](implementation.md#full-device-properties)).
+   Extend tests/headless-properties.cpp for headless behavior and tests/device-search.cpp
    for tab selection. Add `tests/<family>-properties.cpp` and a root CMakeLists.txt
    target for independent family tests.
 

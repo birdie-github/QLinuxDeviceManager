@@ -214,7 +214,7 @@ System Information and Device Properties share three layers.
 1. Builders under `src/reports/` turn snapshots into widget-free
    `DeviceReport::Document` values. For a new device report, give the tab a
    stable unique ID, title and placement in `reports/devices/builders.cpp`. Register full device
-   builders in `cmake/GuiFrontend.cmake` and shared builders in the root
+   builders in `cmake/DeviceProperties.cmake` and shared builders in the root
    `CMakeLists.txt`. System reports use the
    `DeviceReport::System::SystemPage` enumeration in `reports/system/pagetitles.h`
    and builders under `reports/system/`. The processor formatter groups cache

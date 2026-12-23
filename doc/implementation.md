@@ -766,18 +766,55 @@ network source lists used by fixtures even in TUI-only builds. These include
 storageformat and wirelessformat. The storage fixture needs no Details builder.
 The power fixture links powerformat with the power reader and builder.
 Shared USB reports and EFI hex text belong to qldm-core in both configurations.
-`cmake/GuiFrontend.cmake` owns the device property and model lists shared
-with device-search-test. Only the GUI builds the export dialog and tree
-capture. The root REPORT_EXPORT_SOURCES list supplies both writers and their
-embedded stylesheet to the GUI and report-export-test. The latter links
-qldm-core without Widgets and runs in TUI-only test builds too.
 
-For a [terminal-only build](TUI.md), use `-DGUI=OFF -DTUI=ON`. With
-`BUILD_TESTING=ON`, CTest registers 23 tests in this configuration.
-GUI and combined builds also register camera-properties and device-search.
-The GUI discovers libdisplay-info. The monitor reader uses the same version
-checks in the application and both relevant fixtures through
-`enable_monitor_decoder`. Terminal-only tests use the native fallback.
+### Full device properties
+
+[DeviceProperties.cmake](../cmake/DeviceProperties.cmake) adds full readers
+and document builders to a target through `target_device_properties`.
+Use PRIVATE on executables. The two dispatch fixtures share one OBJECT
+target with PUBLIC usage requirements so the final links retain optional
+libraries, flags and conditional declarations. The GUI compiles its own
+copy with desktop features. Keep toolkit, search, live tree capture, actions
+and dialog code in [GuiFrontend.cmake](../cmake/GuiFrontend.cmake).
+The root REPORT_EXPORT_SOURCES list supplies compact writers and stylesheet
+to the GUI and report-export-test separately.
+
+| GUI | TUI | With BUILD_TESTING enabled | CTest count |
+| --- | --- | --- | --- |
+| ON | OFF | Desktop, full headless fixture, camera and model/search tests | 26 |
+| ON | ON | Same tests plus the terminal executable when FINAL CUT is available | 26 |
+| OFF | ON | [Terminal build](TUI.md) with lightweight family and export tests | 23 |
+| OFF | OFF | Test-only build with full headless and camera fixtures | 25 |
+
+With testing off, at least one frontend must be enabled. To exercise the
+full stack without either toolkit, use a clean directory from the repo root.
+
+```sh
+cmake -S . -B build-headless -DGUI=OFF -DTUI=OFF -DBUILD_TESTING=ON
+cmake --build build-headless
+ctest --test-dir build-headless --output-on-failure
+```
+
+The test-only build needs the normal Linux compiler, CMake, pkg-config,
+Qt Core and Network, libudev and libv4l2. It needs no Widgets, FINAL CUT,
+PulseAudio, XCB or Wayland development packages. Optional features include
+libkmod (KMOD), libdisplay-info (DISPLAY_INFO), libefivardecode when detected,
+and Qt DBus for system BlueZ (BLUETOOTH) and UDisks2 (UDISKS2). All monitor
+consumers use the same version gates. TUI-only tests keep native fallback.
+Network readers use Linux interfaces directly. Native storage survives
+missing D-Bus. Existing explicit Properties reads can still consult cached
+health and installed smartctl in fixed system directories. DeepSearch keeps
+its cheaper query policy.
+
+Only the GUI entry point handles private GPU, camera and X11 child commands.
+Enable QLDM_QUERY_HELPERS only in a host implementing the GPU and camera
+commands. Without it, DRM nodes remain readable and helper queries report
+Unsupported. QLDM_DESKTOP_SESSION requires both display backends and the
+X11 child dispatcher. Without it the kernel disconnect state and monitor
+reader remain available while desktop configuration is unsupported. Pulse
+session queries require the GUI AUDIO backend. ALSA and codec reads remain
+independent. [The fixture](../tests/headless-properties.cpp) uses a temporary
+DRM tree and a missing device path, without querying live devices or services.
 
 ### Regression checks after moving sources
 
