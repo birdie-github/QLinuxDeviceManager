@@ -90,7 +90,7 @@ static Document boardSummary(const SystemProperties &snapshot, bool collected)
     Document doc;
 
     // System and board
-    auto *board = doc.group(tr("System and board"));
+    auto *board = doc.reportGroup(tr("System and board"));
     if (!collected) {
         board->field(tr("System"), tr("Not collected"));
         board->field(tr("Motherboard"), tr("Not collected"));
@@ -116,7 +116,7 @@ static Document boardSummary(const SystemProperties &snapshot, bool collected)
     }
 
     // Firmware
-    auto *fw = doc.group(tr("Firmware"));
+    auto *fw = doc.reportGroup(tr("Firmware"));
     if (!collected) {
         fw->field(tr("BIOS / UEFI"), tr("Not collected"));
     } else {
@@ -141,7 +141,7 @@ static Document boardSummary(const SystemProperties &snapshot, bool collected)
         const QString sleep = systemSleepStatesSummary(snapshot);
         const QString profile = systemPlatformProfileSummary(snapshot);
         if (!iommu.isEmpty() || !sleep.isEmpty() || !profile.isEmpty()) {
-            auto *cap = doc.group(tr("Platform capabilities"));
+            auto *cap = doc.reportGroup(tr("Platform capabilities"));
             if (!iommu.isEmpty()) {
                 QStringList iommuSources;
                 const QString details = systemIommuDetails(snapshot);
@@ -192,7 +192,7 @@ Document motherboard(const SystemProperties &snapshot)
     auto doc = boardSummary(snapshot, collected);
 
     // Security and TPM
-    auto *sec = doc.group(tr("Security and TPM"));
+    auto *sec = doc.reportGroup(tr("Security and TPM"));
     if (!collected) {
         sec->field(tr("TPM (Linux)"), tr("Not collected"));
         sec->field(tr("TPM (SMBIOS)"), tr("Not collected"));
@@ -243,7 +243,7 @@ Document motherboard(const SystemProperties &snapshot)
     }
 
     // Expansion slots
-    auto *expansion = doc.group(tr("Expansion slots"));
+    auto *expansion = doc.reportGroup(tr("Expansion slots"));
     expansion->hint = tr(
         "Firmware fields come from SMBIOS Type 9. Linux slot names come from /sys/bus/pci/slots. "
         "The PCI address can identify an upstream bridge. Current width describes the link of the exact firmware address, "

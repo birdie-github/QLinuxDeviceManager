@@ -184,7 +184,7 @@ Document pcieReport(const Device &device, const PcieProperties &pcie, const Link
     };
     if (!pcie.applicable) {
         doc.hint = tr("No PCIe link information is available for this GPU.");
-        addTest(doc.reportGroup(tr("Offscreen rendering")));
+        addTest(doc.group(tr("Offscreen rendering")));
         return doc;
     }
     const QLocale locale;
@@ -296,7 +296,7 @@ Document pcieReport(const Device &device, const PcieProperties &pcie, const Link
         entry(current, "current_link_width", tr("Link width"), false, currentScope);
     }
 
-    if (hasGpuTest(device) && test.shaderOnly) addTest(doc.reportGroup(tr("Offscreen rendering")));
+    if (hasGpuTest(device) && test.shaderOnly) addTest(doc.group(tr("Offscreen rendering")));
 
     const bool hasPayload = validType && cfg.hasDevCap
         && (cfg.maxPayloadConfigured > 0 || cfg.maxPayloadSupported > 0 || cfg.maxReadRequest > 0);

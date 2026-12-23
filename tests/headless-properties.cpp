@@ -1,6 +1,7 @@
 #include "collectors/devices/deviceproperties.h"
 #include "core/fileread.h"
 #include "reports/devices/builders.h"
+#include "reports/disclosure.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -56,6 +57,32 @@ int main(int argc, char **argv)
     const auto tabs = DeviceReport::tabs(snapshot, QStringLiteral("Unavailable"));
     check(!tabs.isEmpty() && tabs.first().id == "gpu" && !tabs.first().document.sections.empty(),
           "GPU document missing");
+
+    DeviceProperties variable;
+    variable.device.subsystem = QStringLiteral("efivarfs");
+    variable.efiBytes = QByteArray("raw-private-efi");
+    variable.values.insert("efi/hex", {ReadState::Available, {}, 0});
+    const auto local = DeviceReport::commonReports(variable, false);
+    check(!local.details.values.isEmpty(), "Local EFI fixture has no content");
+    for (bool redact : {true, false}) {
+        check(ReportInternal::disclosed(local.details, redact).values.isEmpty(),
+              "EFI details must remain local even without redaction");
+        if (!tabs.isEmpty()) {
+            const auto gpu = ReportInternal::disclosed(tabs.first().document, redact);
+            check(!gpu.sections.empty(), "Passive GPU status lost");
+        }
+        const auto general = ReportInternal::disclosed(common.general, redact);
+        bool found = false;
+        for (const auto &section : general.sections) {
+            for (const auto &item : section.items) {
+                const auto *field = std::get_if<DeviceReport::Field>(&item);
+                if (!field) continue;
+                check(field->source.isEmpty() && field->copySource.isEmpty(), "Local provenance escaped");
+                if (field->value == device.path) found = true;
+            }
+        }
+        check(found == !redact, "General location privacy");
+    }
 
     Device camera;
     camera.path = root.path();

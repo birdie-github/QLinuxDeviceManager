@@ -19,7 +19,7 @@ Document processor(const SystemProperties &snapshot)
     const bool collected = !snapshot.values.isEmpty();
 
     // Identification
-    auto *id = doc.group(tr("Identification"));
+    auto *id = doc.reportGroup(tr("Identification"));
     if (!collected) {
         id->field(tr("Model"), tr("Not collected"));
     } else {
@@ -98,7 +98,7 @@ Document processor(const SystemProperties &snapshot)
     // NUMA topology (only shown on multi-node systems)
     const QString numaText = systemNumaSummary(snapshot);
     if (!numaText.isEmpty()) {
-        auto *numa = doc.group(tr("NUMA topology"));
+        auto *numa = doc.reportGroup(tr("NUMA topology"));
         numa->reportField(tr("Nodes"), numaText, snapshot.sources.value("numa"));
     }
 
@@ -134,7 +134,7 @@ Document processor(const SystemProperties &snapshot)
             return rank(a->state) < rank(b->state);
         });
 
-        auto *mit = doc.group(tr("Hardware vulnerability mitigations"));
+        auto *mit = doc.reportGroup(tr("Hardware vulnerability mitigations"));
         const QString summary = tr("%1 mitigated · %2 not affected · %3 vulnerable")
             .arg(mitigatedCount).arg(notAffectedCount).arg(vulnCount);
         mit->field(tr("Status"), summary, snapshot.cpuVulnerabilities.source);

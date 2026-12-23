@@ -9,7 +9,7 @@ Document operatingSystem(const SystemProperties &snapshot)
     const bool collected = !snapshot.values.isEmpty();
 
     // System
-    auto *sys = doc.group(tr("System"));
+    auto *sys = doc.reportGroup(tr("System"));
     if (!collected) {
         sys->field(tr("Hostname"), tr("Not collected"));
         sys->field(tr("Distribution"), tr("Not collected"));
@@ -29,7 +29,7 @@ Document operatingSystem(const SystemProperties &snapshot)
     }
 
     // Kernel and boot
-    auto *kernel = doc.group(tr("Kernel and boot"));
+    auto *kernel = doc.reportGroup(tr("Kernel and boot"));
     if (!collected) {
         kernel->field(tr("Kernel"), tr("Not collected"));
         kernel->field(tr("Boot and trust"), tr("Not collected"));
@@ -68,7 +68,7 @@ Document operatingSystem(const SystemProperties &snapshot)
     }
 
     // Resizable BAR (GPU)
-    auto *rebar = doc.group(tr("Resizable BAR (GPU)"));
+    auto *rebar = doc.reportGroup(tr("Resizable BAR (GPU)"));
     if (!collected) {
         rebar->field({}, tr("Not collected"));
     } else {

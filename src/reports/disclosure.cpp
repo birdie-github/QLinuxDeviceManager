@@ -122,7 +122,7 @@ Document disclosed(const Document &source, bool redact, const ReportRedactor &re
         safe.id = project.id();
         safe.label = project.text(value.label);
         safe.text = project.text(value.text, value.disclosure);
-        safe.status = project.text(value.status, value.disclosure);
+        if (!value.status.isEmpty()) safe.status = project.text(value.status, value.disclosure);
         safe.advanced = value.advanced;
         safe.preformatted = value.preformatted;
         out.values.append(std::move(safe));
