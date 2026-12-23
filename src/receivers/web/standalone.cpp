@@ -1,4 +1,4 @@
-#include "receivers/export/internal.h"
+#include "receivers/compact.h"
 #include "reports/iconcredits.h"
 #include <QFile>
 #include <QResource>
@@ -19,9 +19,8 @@ QByteArray buildReportHtml(const ReportExportData &data, const ReportExportOptio
 {
     using namespace ReportInternal;
 
-    const ReportRedactor redactor = options.redactPrivate
-        ? ReportRedactor(data.system, data.tree)
-        : ReportRedactor();
+    const auto redactor = compactRedactor(data, options.redactPrivate);
+    const auto view = options.redactPrivate ? redactor.redact(data.tree.view) : data.tree.view;
     const QVector<ReportSection> sections = options.includeSystem
         ? buildSystemSections(data.system, options.redactPrivate, redactor)
         : QVector<ReportSection>();
@@ -30,7 +29,7 @@ QByteArray buildReportHtml(const ReportExportData &data, const ReportExportOptio
         ? trExport("QLinuxDeviceManager — System Report")
         : options.includeSystem
             ? trExport("QLinuxDeviceManager — System Information")
-            : trExport("Device Tree — %1").arg(data.tree.view);
+            : trExport("Device Tree — %1").arg(view);
 
     QString html = QStringLiteral(
         "<!doctype html>\n"
@@ -119,7 +118,7 @@ QByteArray buildReportHtml(const ReportExportData &data, const ReportExportOptio
     if (options.includeTree) {
         const QString treeTitle = data.tree.view.isEmpty()
             ? trExport("Device Tree")
-            : trExport("Device Tree — %1").arg(data.tree.view);
+            : trExport("Device Tree — %1").arg(view);
         html += QStringLiteral("<section class=\"card\" id=\"sec-device-tree\"><h2>%1</h2>\n")
             .arg(treeTitle.toHtmlEscaped());
         html += QStringLiteral("<div class=\"tree-controls\">"

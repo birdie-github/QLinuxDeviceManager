@@ -10,7 +10,7 @@ Document powerClocks(const SystemProperties &snapshot)
     const CpuPowerInfo &power = snapshot.cpuPower;
 
     // Frequency scaling (P-states): common Driver + one subsection per distinct core group.
-    auto *scaling = doc.group(tr("Frequency scaling (P-states)"));
+    auto *scaling = doc.reportGroup(tr("Frequency scaling (P-states)"));
     if (!collected) {
         scaling->field(tr("Driver"), tr("Not collected"));
     } else if (power.frequencyGroups.isEmpty() && power.scalingDriver.isEmpty()) {
@@ -26,6 +26,7 @@ Document powerClocks(const SystemProperties &snapshot)
         for (const CpuFrequencyGroup &group : power.frequencyGroups) {
             const QString groupTitle = systemFrequencyGroupTitle(group, totalGroups, showPackage);
             auto &subsection = scaling->subgroup(groupTitle);
+            subsection.titleDisclosure = Disclosure::Include;
 
             const QString policy = systemFrequencyGroupPolicy(group);
             if (!policy.isEmpty()) {
@@ -51,7 +52,7 @@ Document powerClocks(const SystemProperties &snapshot)
 
     // ACPI CPPC (only shown when exposed by kernel)
     if (collected && power.cppc.present) {
-        auto *cppc = doc.group(tr("ACPI CPPC"));
+        auto *cppc = doc.reportGroup(tr("ACPI CPPC"));
         const QString freqs = systemCppcFrequencies(power.cppc);
         if (!freqs.isEmpty())
             cppc->reportField(tr("Frequencies"), freqs, power.cppc.source);
@@ -69,7 +70,7 @@ Document powerClocks(const SystemProperties &snapshot)
 
     // Idle states (C-states)
     if (collected && power.idle.present) {
-        auto *idle = doc.group(tr("Idle states (C-states)"));
+        auto *idle = doc.reportGroup(tr("Idle states (C-states)"));
         if (!power.idle.driver.isEmpty()) {
             idle->field(tr("Driver"), power.idle.driver, power.idle.source);
         }

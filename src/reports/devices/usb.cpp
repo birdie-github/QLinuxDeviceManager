@@ -237,9 +237,9 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
 {
     const auto source = [&](const QString &key) { return devicePath + QLatin1Char('/') + key; };
 
-    auto *port = doc.group(tr("Type-C port"));
+    auto *port = doc.reportGroup(tr("Type-C port"));
     if (tc.state.state != ReadState::Available && tc.state.state != ReadState::Unavailable) {
-        port->field(tr("Status"), propertyReadValue(tc.state), devicePath);
+        port->reportField(tr("Status"), propertyReadValue(tc.state), devicePath);
         return;
     }
 
@@ -258,7 +258,7 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
             sources.append(source(QStringLiteral("usb_power_delivery_revision")));
         }
         if (sources.isEmpty()) sources.append(devicePath);
-        port->field(tr("Port"), parts.join(QStringLiteral(" · ")), combineSources(sources));
+        port->reportField(tr("Port"), parts.join(QStringLiteral(" · ")), combineSources(sources));
     }
     if (!tc.usbCapability.isEmpty() || !tc.physicalLocation.isEmpty()) {
         QStringList parts, sources;
@@ -281,7 +281,7 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
                 sources.append(tr("Physical location: %1").arg(tc.physicalLocationRaw));
             sources.append(source(QStringLiteral("physical_location")));
         }
-        port->field(tr("Capabilities"), parts.join(QStringLiteral(" · ")), combineSources(sources));
+        port->reportField(tr("Capabilities"), parts.join(QStringLiteral(" · ")), combineSources(sources));
     }
     const auto appendRole = [&](const QString &raw, const QString &key, const QString &supported,
                                 QStringList &parts, QStringList &sources) {
@@ -311,7 +311,7 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
                          : vconn == TypeCFlag::No ? tr("VCONN off") : tr("VCONN: %1").arg(tc.vconnSource));
             sources.append(source(QStringLiteral("vconn_source")));
         }
-        port->field(tr("Power role"), parts.join(QStringLiteral(" · ")), combineSources(sources));
+        port->reportField(tr("Power role"), parts.join(QStringLiteral(" · ")), combineSources(sources));
     }
     if (!tc.dataRole.isEmpty() || !tc.orientation.isEmpty()) {
         QStringList parts, sources;
@@ -321,7 +321,7 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
             sources.append(source(QStringLiteral("orientation")));
         }
         if (!parts.isEmpty())
-            port->field(tr("Data role"), parts.join(QStringLiteral(" · ")), combineSources(sources));
+            port->reportField(tr("Data role"), parts.join(QStringLiteral(" · ")), combineSources(sources));
     }
     const auto appendAltModes = [](auto *section, const QVector<UsbTypeCAltMode> &modes, const QString &base) {
         if (modes.isEmpty()) return;
@@ -330,14 +330,14 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
             labels.append(formatAltMode(mode));
             sources.append(base + QLatin1Char('/') + mode.name);
         }
-        section->field(tr("Alt modes"), labels.join(QStringLiteral(" · ")), combineSources(sources));
+        section->reportField(tr("Alt modes"), labels.join(QStringLiteral(" · ")), combineSources(sources));
     };
     appendAltModes(port, tc.portAltModes, devicePath);
     if (!tc.partnerPresent)
-        port->field(tr("Partner"), tr("None connected"), devicePath);
+        port->reportField(tr("Partner"), tr("None connected"), devicePath);
 
     if (tc.partnerPresent) {
-        auto *partner = doc.group(tr("Connected partner"));
+        auto *partner = doc.reportGroup(tr("Connected partner"));
         const QString pBase = tc.partnerPath.isEmpty() ? devicePath : tc.partnerPath;
         const auto pSource = [&](const QString &key) { return pBase + QLatin1Char('/') + key; };
         const auto pdSupport = typeCFlag(tc.partnerPdSupported);
@@ -368,17 +368,17 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
                 parts.append(pdSupport == TypeCFlag::No ? tr("Not supported") : tc.partnerPdSupported);
                 sources.append(pSource(QStringLiteral("supports_usb_power_delivery")));
             }
-            partner->field(tr("Power Delivery"), parts.join(QStringLiteral(" · ")), combineSources(sources));
+            partner->reportField(tr("Power Delivery"), parts.join(QStringLiteral(" · ")), combineSources(sources));
         }
         if (!tc.partnerAccessory.isEmpty() && tc.partnerAccessory.compare(QLatin1String("none"), Qt::CaseInsensitive) != 0)
-            partner->field(tr("Accessory mode"), tc.partnerAccessory, pSource(QStringLiteral("accessory_mode")));
+            partner->reportField(tr("Accessory mode"), tc.partnerAccessory, pSource(QStringLiteral("accessory_mode")));
         appendAltModes(partner, tc.partnerAltModes, pBase);
         if (partner->items.isEmpty())
-            partner->field(tr("Status"), tr("Connected"), pBase);
+            partner->reportField(tr("Status"), tr("Connected"), pBase);
     }
 
     if (tc.cablePresent) {
-        auto *cable = doc.group(tr("Cable"));
+        auto *cable = doc.reportGroup(tr("Cable"));
         const QString cBase = tc.cablePath.isEmpty() ? devicePath : tc.cablePath;
         const auto cSource = [&](const QString &key) { return cBase + QLatin1Char('/') + key; };
         QStringList parts, sources;
@@ -394,7 +394,7 @@ void appendTypeCSections(DeviceReport::Document &doc, const UsbTypeCInfo &tc, co
             parts.append(tr("USB PD %1").arg(tc.cablePdRevision));
             sources.append(cSource(QStringLiteral("usb_power_delivery_revision")));
         }
-        cable->field(tr("Cable"), parts.isEmpty() ? tr("Detected") : parts.join(QStringLiteral(" · ")),
+        cable->reportField(tr("Cable"), parts.isEmpty() ? tr("Detected") : parts.join(QStringLiteral(" · ")),
               sources.isEmpty() ? cBase : combineSources(sources));
     }
 }
@@ -403,9 +403,9 @@ void appendThunderboltSections(DeviceReport::Document &doc, const ThunderboltInf
 {
     const auto source = [&](const QString &key) { return devicePath + QLatin1Char('/') + key; };
 
-    auto *main = doc.group(tr("USB4 / Thunderbolt"));
+    auto *main = doc.reportGroup(tr("USB4 / Thunderbolt"));
     if (tb.state.state != ReadState::Available && tb.state.state != ReadState::Unavailable) {
-        main->field(tr("Status"), propertyReadValue(tb.state), devicePath);
+        main->reportField(tr("Status"), propertyReadValue(tb.state), devicePath);
         return;
     }
 
@@ -437,7 +437,7 @@ void appendThunderboltSections(DeviceReport::Document &doc, const ThunderboltInf
         else if (tb.usb4Type.compare(QLatin1String("hub"), Qt::CaseInsensitive) == 0) parts.append(tr("Hub"));
         else if (tb.usb4Type.compare(QLatin1String("peripheral"), Qt::CaseInsensitive) == 0) parts.append(tr("Peripheral"));
         if (!parts.isEmpty())
-            main->field(tr("Protocol"), parts.join(QStringLiteral(" · ")), combineSources(sources));
+            main->reportField(tr("Protocol"), parts.join(QStringLiteral(" · ")), combineSources(sources));
     }
     QStringList linkSources;
     const auto direction = [&](const QString &speed, const QString &lanes, const QString &prefix) {
@@ -456,7 +456,7 @@ void appendThunderboltSections(DeviceReport::Document &doc, const ThunderboltInf
         else if (!rx.isEmpty() && !tx.isEmpty()) text = tr("RX %1 · TX %2").arg(rx, tx);
         else text = !rx.isEmpty() ? tr("RX %1").arg(rx) : tr("TX %1").arg(tx);
         linkSources.append(tr("Kernel-reported link rate, not measured throughput."));
-        main->field(tr("Link speed"), text, combineSources(linkSources));
+        main->reportField(tr("Link speed"), text, combineSources(linkSources));
     }
     if (!tb.usb4Ports.isEmpty()) {
         QStringList portItems, sources;
@@ -467,7 +467,7 @@ void appendThunderboltSections(DeviceReport::Document &doc, const ThunderboltInf
         }
         const QString count = tb.usb4Ports.size() == 1
             ? tr("1 port") : tr("%1 ports").arg(tb.usb4Ports.size());
-        main->field(tr("USB4 ports"), tr("%1 (%2)").arg(count, portItems.join(QStringLiteral(" · "))),
+        main->privateField(tr("USB4 ports"), tr("%1 (%2)").arg(count, portItems.join(QStringLiteral(" · "))),
               combineSources(sources));
     }
     if (!tb.nvmVersion.isEmpty()) {
@@ -476,9 +476,9 @@ void appendThunderboltSections(DeviceReport::Document &doc, const ThunderboltInf
             sources.prepend(tr("Unique ID: %1").arg(tb.uniqueId));
             sources.append(source(QStringLiteral("unique_id")));
         }
-        main->field(tr("Firmware"), tr("NVM %1").arg(tb.nvmVersion), combineSources(sources));
+        main->privateField(tr("Firmware"), tr("NVM %1").arg(tb.nvmVersion), combineSources(sources));
     } else if (!tb.uniqueId.isEmpty()) {
-        main->field(tr("Unique ID"), tb.uniqueId, source(QStringLiteral("unique_id")));
+        main->privateField(tr("Unique ID"), tb.uniqueId, source(QStringLiteral("unique_id")));
     }
 
     QStringList domain, domainSources, status, statusSources;
@@ -502,9 +502,9 @@ void appendThunderboltSections(DeviceReport::Document &doc, const ThunderboltInf
     appendFlag(status, statusSources, source(QStringLiteral("boot")),
                tb.boot, kBootLabels, QT_TRANSLATE_NOOP("PropertiesDialog", "Boot status: %1"));
     if (!domain.isEmpty() || !status.isEmpty()) {
-        auto *sec = doc.group(tr("Security and authorization"));
-        if (!domain.isEmpty()) sec->field(tr("Domain"), domain.join(QStringLiteral(" · ")), combineSources(domainSources));
-        if (!status.isEmpty()) sec->field(tr("Status"), status.join(QStringLiteral(" · ")), combineSources(statusSources));
+        auto *sec = doc.reportGroup(tr("Security and authorization"));
+        if (!domain.isEmpty()) sec->privateField(tr("Domain"), domain.join(QStringLiteral(" · ")), combineSources(domainSources));
+        if (!status.isEmpty()) sec->reportField(tr("Status"), status.join(QStringLiteral(" · ")), combineSources(statusSources));
     }
 }
 } // namespace
@@ -550,7 +550,7 @@ DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPro
     const auto source = [&](const QString &key) { return devicePath + '/' + key; };
 
     // 1. Connection
-    auto *connection = doc.group(tr("Connection"));
+    auto *connection = doc.reportGroup(tr("Connection"));
     {
         QStringList addrParts, addrSources;
         const QString bus = avail(QStringLiteral("busnum"));
@@ -563,7 +563,7 @@ DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPro
             addrSources.append(source("devpath"));
         }
         if (!addrParts.isEmpty())
-            connection->field(tr("Bus address"), addrParts.join(QStringLiteral(" · ")), combineSources(addrSources));
+            connection->privateField(tr("Bus address"), addrParts.join(QStringLiteral(" · ")), combineSources(addrSources));
     }
     {
         QString verText = propertyReadValue(version);
@@ -584,7 +584,7 @@ DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPro
             verSources.append(source("bcdDevice"));
         }
         verSources.append(tr("USB specification version reported by the device descriptor; not the port's maximum capability."));
-        connection->field(tr("USB version"), verText, combineSources(verSources));
+        connection->reportField(tr("USB version"), verText, combineSources(verSources));
     }
     {
         QString speedText = propertyReadValue(speed);
@@ -625,7 +625,7 @@ DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPro
             }
         }
         speedSources.append(tr("Kernel-reported link rate, not measured throughput. For root hubs this describes the USB bus."));
-        connection->field(tr("Link speed"), speedText, combineSources(speedSources));
+        connection->reportField(tr("Link speed"), speedText, combineSources(speedSources));
     }
     {
         QStringList portParts, portSources;
@@ -656,11 +656,11 @@ DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPro
             portSources.append(source("port/connector"));
         }
         if (!portParts.isEmpty())
-            connection->field(tr("Port type"), portParts.join(QStringLiteral(" · ")), combineSources(portSources));
+            connection->reportField(tr("Port type"), portParts.join(QStringLiteral(" · ")), combineSources(portSources));
     }
 
     // 2. Power
-    auto *power = doc.group(tr("Power"));
+    auto *power = doc.reportGroup(tr("Power"));
     const Attribute attributes = data.values.value("bmAttributes");
     bool valid = false;
     const uint flags = attributes.value.toUInt(&valid, 16);
@@ -683,7 +683,7 @@ DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPro
         supplyText += tr(" · %1 max declared").arg(maxPower.value);
         supplySources.append(source("bMaxPower"));
     }
-    power->field(tr("Supply"), supplyText, combineSources(supplySources));
+    power->reportField(tr("Supply"), supplyText, combineSources(supplySources));
 
     QString wakeText = wake;
     QStringList wakeSources {source("bmAttributes")};
@@ -697,10 +697,10 @@ DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPro
         wakeSources.prepend(tr("Runtime power management control: %1").arg(pmCtrl));
         wakeSources.append(source("power/control"));
     }
-    power->field(tr("Wakeup"), wakeText, combineSources(wakeSources));
+    power->reportField(tr("Wakeup"), wakeText, combineSources(wakeSources));
 
     // 3. Configuration
-    auto *configuration = doc.group(tr("Configuration"));
+    auto *configuration = doc.reportGroup(tr("Configuration"));
     {
         const Attribute active = data.values.value("bConfigurationValue");
         const Attribute numCfg = data.values.value("bNumConfigurations");
@@ -734,7 +734,7 @@ DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPro
         } else {
             activeText = propertyReadValue(active);
         }
-        configuration->field(tr("Active"), activeText, combineSources(cfgSources));
+        configuration->reportField(tr("Active"), activeText, combineSources(cfgSources));
     }
     const auto appendClass = [](auto *section, const QString &caption, const auto &values,
                                 const QString &path, const QString &prefix) {
@@ -767,14 +767,14 @@ DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPro
 
     // 4. Interfaces (compact 3-row box per interface)
     if (data.interfaceState.state != ReadState::Available || data.interfaces.isEmpty()) {
-        auto *interfaces = doc.group(tr("Interfaces"));
-        interfaces->field(tr("Interfaces"), data.interfaceState.state == ReadState::Available
+        auto *interfaces = doc.reportGroup(tr("Interfaces"));
+        interfaces->privateField(tr("Interfaces"), data.interfaceState.state == ReadState::Available
             ? tr("None observed") : propertyReadValue(data.interfaceState), devicePath);
     }
     for (const UsbInterfaceProperties &interface : data.interfaces) {
         auto *form = doc.group(tr("Interface %1").arg(interface.name));
         if (interface.values.contains("state")) {
-            form->field(tr("Status"), propertyReadValue(interface.values.value("state")), interface.path);
+            form->reportField(tr("Status"), propertyReadValue(interface.values.value("state")), interface.path);
             continue;
         }
         appendClass(form, tr("Function"), interface.values, interface.path, QStringLiteral("bInterface"));
@@ -806,10 +806,10 @@ DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPro
             detSources.append(interface.path + QStringLiteral("/interface"));
         }
         if (!detParts.isEmpty())
-            form->field(tr("Details"), detParts.join(QStringLiteral(" · ")), combineSources(detSources));
+            form->privateField(tr("Details"), detParts.join(QStringLiteral(" · ")), combineSources(detSources));
 
         const Attribute driver = interface.values.value(QStringLiteral("driver"));
-        form->field(tr("Bound driver"), driver.state == ReadState::Available && driver.value.isEmpty()
+        form->privateField(tr("Bound driver"), driver.state == ReadState::Available && driver.value.isEmpty()
             ? tr("Unbound") : propertyReadValue(driver), interface.path + QStringLiteral("/driver"));
     }
     return doc;

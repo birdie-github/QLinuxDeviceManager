@@ -33,15 +33,15 @@ Document camera(const DeviceProperties &snapshot)
     const QJsonArray modes = report.value(QStringLiteral("modes")).toArray();
     const QJsonArray controls = report.value(QStringLiteral("controls")).toArray();
 
-    auto *identity = doc.group(tr("Capture device"));
+    auto *identity = doc.reportGroup(tr("Capture device"));
     const QString querySource = data.node + QStringLiteral(": VIDIOC_QUERYCAP via libv4l2 native passthrough");
 
     if (report.contains(QStringLiteral("card"))) {
         const QString card = report.value(QStringLiteral("card")).toString().trimmed();
-        identity->field(tr("Device name"), card.isEmpty() ? tr("Unavailable") : card, querySource);
+        identity->privateField(tr("Device name"), card.isEmpty() ? tr("Unavailable") : card, querySource);
     }
 
-    identity->field(tr("Device node"), data.node.isEmpty() ? tr("Unavailable") : data.node,
+    identity->privateField(tr("Device node"), data.node.isEmpty() ? tr("Unavailable") : data.node,
           devicePath + QStringLiteral(" / udev devnode; verified sysfs dev and /sys/dev/char binding"));
 
     if (report.contains(QStringLiteral("driver")) || report.contains(QStringLiteral("bus"))) {
@@ -53,7 +53,7 @@ Document camera(const DeviceProperties &snapshot)
             drvParts.append(ver.isEmpty() ? drv : QStringLiteral("%1 %2").arg(drv, ver));
         if (!bus.isEmpty())
             drvParts.append(bus);
-        identity->field(tr("Driver / Bus"),
+        identity->privateField(tr("Driver / Bus"),
               drvParts.isEmpty() ? tr("Unavailable") : drvParts.join(QStringLiteral(" · ")), querySource);
     }
 
@@ -66,14 +66,14 @@ Document camera(const DeviceProperties &snapshot)
         QString capText = nodeCaps.isEmpty() ? tr("None reported") : nodeCaps.join(QStringLiteral(" · "));
         if (!extraCaps.isEmpty())
             capText += tr(" (device also supports: %1)").arg(extraCaps.join(QStringLiteral(", ")));
-        identity->field(tr("Capabilities"), capText, querySource);
+        identity->reportField(tr("Capabilities"), capText, querySource);
     }
 
     if (data.state.state != ReadState::Available) {
         QString status = data.state.error ? errorText(data.state.error) : propertyReadValue(data.state);
         if (!modes.isEmpty())
             status = tr("Incomplete enumeration: %1").arg(status);
-        identity->field(tr("Query status"), status,
+        identity->reportField(tr("Query status"), status,
               data.node + QStringLiteral(": read-only capability enumeration; two-second worker wait budget"));
         if (data.state.state == ReadState::PermissionDenied || data.state.error == EACCES || data.state.error == EPERM) {
             identity->field(tr("Access"),
@@ -131,7 +131,7 @@ Document camera(const DeviceProperties &snapshot)
             }
         }
         if (anyControls) {
-            auto *ctrlGroup = doc.group(tr("Hardware controls"));
+            auto *ctrlGroup = doc.reportGroup(tr("Hardware controls"));
             const QString ctrlSource = data.node + QStringLiteral(": VIDIOC_QUERY_EXT_CTRL / VIDIOC_QUERYMENU (read-only metadata)");
             for (const ControlBucket &bucket : buckets) {
                 if (bucket.items.isEmpty())
@@ -210,6 +210,7 @@ Document camera(const DeviceProperties &snapshot)
                 lines.append(headers.at(column) + ": " + copyValues.at(column));
             formats.rows.append(Row{values, source, lines.join('\n')});
         }
+        formats.reportTitle = title;
         doc.group(title)->table(std::move(formats));
     }
     return doc;

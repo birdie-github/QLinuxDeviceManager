@@ -38,9 +38,9 @@ Choose the owner by what a function knows and produces. The static library
 | `collectors/inventory/` | Device and Inventory, discovery, names, classification, grouping, event history, reconciliation and tree relationships. Record definitions depend on core and local value types. Discovery may call the specific readers described below. |
 | `collectors/devices/` | Common validated read, purpose, eligibility, family snapshots, protocol readers and typed dispatch. Uses core and inventory records or identity helpers. Family readers never call enumeration, full dispatch or a receiver. |
 | `collectors/system/` | SystemProperties, CPU topology, memory, firmware and platform readers. Use core and narrowly scoped hardware parsers. Keep machine snapshots independent of tree records and selected-device dispatch. |
-| `reports/` | Document, text serialization and pure formatting. Keep the model independent of snapshots. Builders in `reports/devices/` and `reports/system/` depend on the model, relevant snapshots and pure interpretation. No reads, search, export writers or frontend state. |
+| `reports/` | Document, disclosure, redaction, text serialization and pure formatting. Keep the model independent of snapshots. Builders in `reports/devices/` and `reports/system/` depend on the model, relevant snapshots and pure interpretation. No reads, search, export writers or frontend state. |
 | `receivers/search/` | Search fields, aliases, matching, worker and revision cache. The worker requests DeepSearch. Projections consume owned facts and may reuse pure report text. |
-| `receivers/export/` | Owned capture data, disclosure, redaction and writers. May consume system snapshots and standalone report projections. No live views, dialogs or search workers. |
+| `receivers/` | Owned capture and compact adapter. The text/ and web/ writers consume approved display data. |
 | `receivers/gui/`, `receivers/tui/` | Each adapts the supported subset of these APIs, owns interaction and lifecycle, and stays independent of the other frontend. Live model capture and interactive GPU tests belong in the GUI. |
 
 ### Shared types and dependency direction
@@ -63,8 +63,8 @@ status, byte counts and source text without pulling in device records.
 
 Builders and search share `reports/devices/storageformat.h`. Only the search
 adapter knows SearchDocument. Likewise a standalone system page can declare
-fields eligible for publication, but only the export projection applies the
-disclosure policy before writing. Neither copying nor rendering triggers I/O.
+fields eligible for publication, and [reports/disclosure.h](../src/reports/disclosure.h) applies
+the policy before writing. Neither copying nor rendering triggers I/O.
 
 ### Files, includes and examples
 

@@ -21,7 +21,5 @@ struct ReportExportData {
 };
 
 // Pure helpers shared by ExportDialog and unit tests.
-bool isPublicMokCertificate(const MokCertificate &cert);
-QString redactPrivateText(const QString &text, const QStringList &extraSecrets = {});
 QByteArray buildReportText(const ReportExportData &data, const ReportExportOptions &options);
 QByteArray buildReportHtml(const ReportExportData &data, const ReportExportOptions &options);

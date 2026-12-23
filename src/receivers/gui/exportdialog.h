@@ -1,7 +1,7 @@
 #pragma once
 
 #include "collectors/system/systemproperties.h"
-#include "receivers/export/treesnapshot.h"
+#include "receivers/treesnapshot.h"
 #include <QDialog>
 #include <QString>
 

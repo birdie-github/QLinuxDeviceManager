@@ -157,11 +157,11 @@ private:
             state = Text::tr("Malformed battery presence value: %1")
                 .arg(raw(P::present).value);
         }
-        current.field(Text::tr("Collection status"), state,
+        current.reportField(Text::tr("Collection status"), state,
                  source(P::type) + QLatin1Char('\n')
                      + source(battery_ ? P::present : P::online));
         if (data_.values.contains(P::type))
-            current.field(Text::tr("Supply type"), textValue(P::type), source(P::type));
+            current.reportField(Text::tr("Supply type"), textValue(P::type), source(P::type));
     }
 
     void appendChargeStatus(QStringList &statusParts, QStringList &statusSources) const
@@ -198,9 +198,9 @@ private:
 
     void addBatteryState(bool absent)
     {
-        auto &current = *result_.group(Text::tr("Current state"));
+        auto &current = *result_.reportGroup(Text::tr("Current state"));
         if (absent) {
-            current.field(Text::tr("Status"), Text::tr("Absent"), source(P::present));
+            current.reportField(Text::tr("Status"), Text::tr("Absent"), source(P::present));
             return;
         }
 
@@ -216,7 +216,7 @@ private:
         }
 
         appendChargeStatus(statusParts, statusSources);
-        current.field(Text::tr("Status"),
+        current.reportField(Text::tr("Status"),
                  statusParts.isEmpty() ? Text::tr("Not reported") : statusParts.join(QStringLiteral(" · ")),
                  combineSources(statusSources));
 
@@ -248,7 +248,7 @@ private:
             chargeSources.append(source(P::level));
         }
         if (!chargeParts.isEmpty()) {
-            current.field(Text::tr(P::capacity.caption), chargeParts.join(QStringLiteral(" · ")),
+            current.reportField(Text::tr(P::capacity.caption), chargeParts.join(QStringLiteral(" · ")),
                      combineSources(chargeSources));
         }
     }
@@ -288,7 +288,7 @@ private:
             if (!battery_) addMeasurement(group, high.visible() ? high : low, locale_);
             return;
         }
-        group.field(Text::tr(P::voltage.caption), detail, combineSources(sources));
+        group.reportField(Text::tr(P::voltage.caption), detail, combineSources(sources));
     }
 
     void addBatteryPowerCurrentField(Section &group)
@@ -296,14 +296,14 @@ private:
         const auto power = reading(P::power);
         const auto current = reading(P::current);
         if (power.visible() && current.visible()) {
-            group.field(Text::tr("Power / Current"), QStringLiteral("%1 · %2").arg(text(power), text(current)),
+            group.reportField(Text::tr("Power / Current"), QStringLiteral("%1 · %2").arg(text(power), text(current)),
                         combineSources({power.source, current.source,
                             Text::tr("Driver-reported instantaneous power and current; reported signs are preserved and neither is calculated from the other.")}));
         } else if (power.visible()) {
-            group.field(Text::tr(P::power.caption), text(power), combineSources({power.source,
+            group.reportField(Text::tr(P::power.caption), text(power), combineSources({power.source,
                         Text::tr("Driver-reported instantaneous power; not calculated from voltage and current.")}));
         } else if (current.visible()) {
-            group.field(Text::tr(P::current.caption), text(current), combineSources({current.source,
+            group.reportField(Text::tr(P::current.caption), text(current), combineSources({current.source,
                         Text::tr("Driver-reported instantaneous current; the reported sign is preserved. Charging state is reported separately.")}));
         }
     }
@@ -351,15 +351,15 @@ private:
         const auto cycles = reading(P::cycles);
         if (!energy.visible() && !charge.visible() && !cycles.visible()) {
             if (raw(P::scope).value.trimmed() != QLatin1String("Device"))
-                result_.group(Text::tr("Capacity"))->field(Text::tr("Reported capacities"), Text::tr("Not exposed by kernel/firmware"), devicePath_);
+                result_.reportGroup(Text::tr("Capacity"))->reportField(Text::tr("Reported capacities"), Text::tr("Not exposed by kernel/firmware"), devicePath_);
             return;
         }
-        auto &group = *result_.group(Text::tr("Capacity"));
+        auto &group = *result_.reportGroup(Text::tr("Capacity"));
         const bool both = energy.visible() && charge.visible();
         addCapacityRows(group, energy, both ? Text::tr("Energy") : QString());
         addCapacityRows(group, charge, both ? Text::tr("Charge") : QString());
         if (cycles.visible())
-            group.field(Text::tr(P::cycles.caption), text(cycles), combineSources({cycles.source,
+            group.reportField(Text::tr(P::cycles.caption), text(cycles), combineSources({cycles.source,
                         Text::tr("Reported full charge/discharge cycles. The kernel ABI defines zero as unavailable.")}));
     }
 
@@ -387,7 +387,7 @@ private:
                 sources.append(stop.source);
             }
             sources.append(Text::tr("Firmware charge control thresholds reported by the kernel (read-only)."));
-            group.field(Text::tr(P::start.caption), parts.join(QStringLiteral(" · ")), combineSources(sources));
+            group.reportField(Text::tr(P::start.caption), parts.join(QStringLiteral(" · ")), combineSources(sources));
         }
         addSelection(group, P::behaviour, Text::tr("Charge behaviour"), formatChargeBehaviour);
         if (group.items.isEmpty()) return;
@@ -397,7 +397,7 @@ private:
 
     void addPowerSupplyStatus()
     {
-        auto &supplyGroup = *result_.group(Text::tr("Power supply"));
+        auto &supplyGroup = *result_.reportGroup(Text::tr("Power supply"));
 
         QStringList statusParts;
         QStringList statusSources;
@@ -413,7 +413,7 @@ private:
         }
 
         appendChargeStatus(statusParts, statusSources);
-        supplyGroup.field(Text::tr("Status"),
+        supplyGroup.reportField(Text::tr("Status"),
                  statusParts.isEmpty() ? Text::tr("Not reported") : statusParts.join(QStringLiteral(" · ")),
                  combineSources(statusSources));
 
@@ -426,7 +426,7 @@ private:
             typeText = QStringLiteral("%1 · %2").arg(typeText, tokenLabel(kScopeLabels, scope.value.trimmed()));
             typeSources.append(source(P::scope));
         }
-        supplyGroup.field(Text::tr("Supply type"), typeText, combineSources(typeSources));
+        supplyGroup.reportField(Text::tr("Supply type"), typeText, combineSources(typeSources));
 
         addSelection(supplyGroup, P::usbType, Text::tr("USB type"), formatUsbPowerType,
                      Text::tr("Active USB power protocol in brackets; remaining entries are protocols supported by the controller."));
@@ -488,20 +488,20 @@ private:
         const bool modelErr = !isOmissibleOptional(model) && model.state != ReadState::Available;
 
         if (hasMfgVal && hasModelVal) {
-            identity.field(Text::tr("Manufacturer / Model"),
+            identity.privateField(Text::tr("Manufacturer / Model"),
                          QStringLiteral("%1 · %2").arg(mfg.value.trimmed(), model.value.trimmed()),
                          combineSources({source(P::manufacturer), source(P::model)}));
         } else {
             if (hasMfgVal || mfgErr)
-                identity.field(Text::tr("Manufacturer"), readValue(mfg).trimmed(), source(P::manufacturer));
+                identity.privateField(Text::tr("Manufacturer"), readValue(mfg).trimmed(), source(P::manufacturer));
             if (hasModelVal || modelErr)
-                identity.field(Text::tr("Model"), readValue(model).trimmed(), source(P::model));
+                identity.privateField(Text::tr("Model"), readValue(model).trimmed(), source(P::model));
         }
 
         if (battery_) {
             if (!isOmissibleOptional(tech)
                 && (tech.state != ReadState::Available || !tech.value.trimmed().isEmpty())) {
-                identity.field(Text::tr("Chemistry"), textValue(P::technology),
+                identity.reportField(Text::tr("Chemistry"), textValue(P::technology),
                              source(P::technology));
             }
             if (scope.state == ReadState::Available && !scope.value.trimmed().isEmpty()
@@ -513,7 +513,7 @@ private:
 
         if (!isOmissibleOptional(serial)
             && (serial.state != ReadState::Available || !serial.value.trimmed().isEmpty())) {
-            identity.field(Text::tr("Serial number"), textValue(P::serial),
+            identity.privateField(Text::tr("Serial number"), textValue(P::serial),
                          source(P::serial));
         }
 

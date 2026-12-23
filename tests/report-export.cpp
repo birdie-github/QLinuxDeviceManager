@@ -1,5 +1,5 @@
-#include "receivers/export/reportexport.h"
-#include "receivers/export/internal.h"
+#include "receivers/reportexport.h"
+#include "receivers/compact.h"
 #include "reports/document.h"
 #include "collectors/system/cputopology.h"
 
@@ -35,7 +35,9 @@ int main(int argc, char **argv)
         field.copyText = "clipboard override";
         field.copyNote = "copy note";
         field.action.fallback = "action payload";
-        group->subgroup("Identity").field("Owner", "A1").disclosure = DeviceReport::Disclosure::Private;
+        auto &identity = group->subgroup("Identity");
+        identity.titleDisclosure = DeviceReport::Disclosure::Include;
+        identity.field("Owner", "A1").disclosure = DeviceReport::Disclosure::Private;
         DeviceReport::Table table({"Model", "Serial"});
         table.rows.append(DeviceReport::Row{{"Disk", "B2"}, "row hint", "row override"});
         group->table(table);
@@ -54,6 +56,114 @@ int main(int argc, char **argv)
                   && section.tables.first().rows.first() == QStringList{"Disk", redact ? "[redacted]" : "B2"},
                   "Unnamed tables stay local and private columns redact structurally");
         }
+    }
+
+    // Exercise the same projection the offline and live providers consume.
+    {
+        using namespace DeviceReport;
+        using ReportInternal::disclosed;
+        const ReportInternal::ReportRedactor secrets(QStringList{"SECRET"});
+        Document doc;
+        doc.notice = "SECRET notice";
+        doc.noticeDisclosure = Disclosure::Include;
+        doc.emptyText = "LOCAL";
+        doc.copyFooter = doc.hint = doc.preferredId = "LOCAL";
+        auto *section = doc.group("LOCAL");
+        section->field("raw EFI", "LOCAL");
+        auto &shown = section->reportField("Label SECRET", "visible", "LOCAL");
+        shown.action.caption = shown.copyText = "LOCAL";
+        Table table({"Header SECRET", "Identifier"});
+        table.reportTitle = "Facts SECRET";
+        table.privateColumns = {1};
+        table.rows.append(Row{{"ok", "opaque-serial"}, "LOCAL", "LOCAL"});
+        table.rows.last().info.append(CellInfo{"LOCAL", "LOCAL"});
+        section->table(table);
+        section->privateField("Wireless", "opaque-ssid");
+        Record record{"LOCAL", "peer-alias", {}};
+        record.body.reportField("State", "paired");
+        record.body.field("raw", "LOCAL");
+        section->records.append(record);
+        record.disclosure = Disclosure::Private;
+        section->records.append(record);
+
+        for (bool redact : {true, false}) {
+            const auto safe = disclosed(doc, redact, secrets);
+            check(safe.mode == Document::Mode::Report && safe.sections.size() == 1
+                      && safe.emptyText.isEmpty() && safe.preferredId.isEmpty() && safe.hint.isEmpty()
+                      && safe.copyFooter.isEmpty() && safe.notice.contains("SECRET") == !redact,
+                  "Only approved report metadata survives");
+            if (safe.sections.empty()) continue;
+            const auto &group = safe.sections.front();
+            check(group.title.isEmpty() && group.items.size() == 3 && group.records.size() == 1,
+                  "Local headings, fields and records stay local");
+            if (group.items.size() != 3 || group.records.size() != 1) continue;
+            const auto *first = std::get_if<Field>(&group.items.at(0));
+            const auto *middle = std::get_if<Table>(&group.items.at(1));
+            const auto *last = std::get_if<Field>(&group.items.at(2));
+            check(first && first->value == "visible" && first->caption.contains("SECRET") == !redact
+                      && first->action.caption.isEmpty() && first->source.isEmpty() && first->copyText.isEmpty()
+                      && last && last->value == (redact ? "[redacted]" : "opaque-ssid"),
+                  "Ordered fields exclude action and clipboard data");
+            check(middle && middle->title.contains("SECRET") == !redact
+                      && middle->headers.first().contains("SECRET") == !redact
+                      && middle->rows.first().info.isEmpty() && middle->rows.first().hint.isEmpty()
+                      && middle->rows.first().cells.last() == (redact ? "[redacted]" : "opaque-serial"),
+                  "Table captions, headers, private columns and cell metadata");
+            const auto &peer = group.records.first();
+            check(peer.id != "LOCAL" && peer.title == (redact ? "[redacted]" : "peer-alias")
+                      && peer.body.items.size() == 1, "Nested records use fresh IDs and filtered content");
+
+            for (auto mode : {Document::Mode::Selector, Document::Mode::Summary}) {
+                Document entries;
+                entries.mode = mode;
+                entries.summaryHeaders = {"Layer", "Mount"};
+                entries.headersDisclosure = Disclosure::Include;
+                entries.privateColumns = {1};
+                Entry item;
+                item.id = item.hint = item.copyText = "LOCAL";
+                item.title = "volume-label";
+                item.cells = {"partition", "/media/owner"};
+                item.group("LOCAL")->reportField("Capacity", "128 GiB");
+                entries.entries.append(item);
+                item.disclosure = Disclosure::Private;
+                entries.entries.append(item);
+                const auto projected = disclosed(entries, redact, secrets);
+                check(projected.mode == mode && projected.entries.size() == 1
+                          && projected.entries.first().title == (redact ? "[redacted]" : "volume-label")
+                          && projected.entries.first().cells.last() == (redact ? "[redacted]" : "/media/owner")
+                          && projected.entries.first().copyText.isEmpty() && projected.entries.first().id != "LOCAL"
+                          && projected.entries.first().sections.size() == 1, "Selector and summary bodies");
+            }
+            Document rows;
+            rows.mode = Document::Mode::Rows;
+            rows.summaryHeaders = {"Resource", "Address"};
+            rows.headersDisclosure = Disclosure::Include;
+            rows.privateColumns = {1};
+            rows.rows.append(Row{{"IRQ", "address"}, "LOCAL", "LOCAL"});
+            rows.rows.append(rows.rows.first());
+            rows.rows.last().disclosure = Disclosure::Include;
+            const auto resources = disclosed(rows, redact, secrets);
+            check(resources.rows.size() == 1 && resources.rows.first().hint.isEmpty()
+                      && resources.rows.first().cells.last() == (redact ? "[redacted]" : "address"),
+                  "Resource rows opt in separately");
+            Document values;
+            values.mode = Document::Mode::Values;
+            values.values.append(Value{"efi/hex", "EFI", "LOCAL", "LOCAL", {}, true, true});
+            values.values.append(Value{"LOCAL", "Firmware", "opaque-version", "LOCAL", {}, true, false,
+                                       Disclosure::Private});
+            const auto details = disclosed(values, redact, secrets);
+            check(details.values.size() == 1 && details.values.first().advanced
+                      && details.values.first().id != "LOCAL" && details.values.first().source.isEmpty()
+                      && details.values.first().text == (redact ? "[redacted]" : "opaque-version"),
+                  "Advanced values preserve flags without leaking raw EFI, IDs or sources");
+            const auto alias = ReportInternal::disclosedLabel("peer", false, Disclosure::Private, redact, secrets, 7);
+            check(alias == (redact ? "Device 7" : "peer"), "Private aliases use local numbering");
+        }
+        check(doc.sections.front().title == "LOCAL" && doc.sections.front().items.size() == 4,
+              "Projection leaves the local report intact");
+        const auto text = secrets.redact("10.20.30.40 fe80::1234 /home/alice/file /mnt/data");
+        check(!text.contains("10.20") && !text.contains("1234") && !text.contains("alice")
+                  && !text.contains("mnt"), "Address and path patterns");
     }
 
     // 1. Public vs private MOK certificate classification.

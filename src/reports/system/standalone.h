@@ -8,7 +8,8 @@ enum class EmptyPage { Keep, Omit };
 // potentially large DMI table. The receiver still enforces field disclosure.
 template<class Consumer>
 void forEachStandalonePage(const SystemProperties &sys, bool redact,
-                           bool (&publicCertificate)(const MokCertificate &), Consumer consume)
+                           bool (&publicCertificate)(const MokCertificate &), Consumer consume,
+                           MemoryLayout memoryLayout = MemoryLayout::Table)
 {
     const auto titles = systemPageTitles();
     const auto title = [&](SystemPage page) { return titles.at(static_cast<int>(page)); };
@@ -25,7 +26,7 @@ void forEachStandalonePage(const SystemProperties &sys, bool redact,
         consume(QStringLiteral("sec-processor"), title(SystemPage::Processor), cpu, EmptyPage::Keep);
     }
     consume(QStringLiteral("sec-power"), title(SystemPage::PowerAndClocks), powerClocks(sys), EmptyPage::Omit);
-    consume(QStringLiteral("sec-ram"), title(SystemPage::Ram), ram(sys), EmptyPage::Keep);
+    consume(QStringLiteral("sec-ram"), title(SystemPage::Ram), ram(sys, memoryLayout), EmptyPage::Keep);
     if (sys.dmi.status.state == ReadState::Available && !sys.dmi.records.isEmpty()) {
         const auto heading = sys.dmi.version.isEmpty() ? title(SystemPage::Dmi)
             : QCoreApplication::translate("ExportDialog", "DMI (SMBIOS %1)").arg(sys.dmi.version);

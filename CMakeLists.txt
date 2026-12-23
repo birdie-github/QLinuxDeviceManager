@@ -89,6 +89,7 @@ add_library(qldm-core STATIC
     src/reports/devices/usb.cpp src/reports/devices/usb.h
     src/collectors/devices/efivalue.h src/collectors/devices/efivalue.cpp
     src/reports/devices/efitext.cpp src/reports/devices/efitext.h
+    src/reports/disclosure.h src/reports/disclosure.cpp src/reports/redaction.cpp
     src/reports/document.cpp
     src/reports/document.h
     src/reports/tokenlabels.h
@@ -149,10 +150,9 @@ if(GUI OR BUILD_TESTING)
     set(REPORT_EXPORT_SOURCES
         ${REPORT_EXPORT_RESOURCES}
         src/reports/iconcredits.h
-        src/receivers/export/treesnapshot.h src/receivers/export/reportexport.h
-        src/receivers/export/internal.h
-        src/receivers/export/redaction.cpp
-        src/receivers/export/sections.cpp
+        src/receivers/treesnapshot.h src/receivers/reportexport.h
+        src/receivers/compact.h
+        src/receivers/compact.cpp
         src/receivers/text/standalone.cpp
         src/receivers/web/standalone.cpp)
 endif()

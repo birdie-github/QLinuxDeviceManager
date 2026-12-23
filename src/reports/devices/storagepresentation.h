@@ -6,6 +6,7 @@
 struct StorageDisplayField {
     QString label, value, source;
     QString tooltip = {};
+    DeviceReport::Disclosure disclosure = DeviceReport::Disclosure::Local;
 };
 struct StorageDisplayGroup { QString title; QVector<StorageDisplayField> fields; };
 struct StoragePresentation {

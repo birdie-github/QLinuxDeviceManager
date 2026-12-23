@@ -39,6 +39,7 @@ struct Row {
     QString copyText;
     QVector<CellInfo> info = {};
     QString id = {};
+    Disclosure disclosure = Disclosure::Local; // Standalone Rows. Tables opt in via reportTitle.
 };
 
 struct Table {
@@ -65,9 +66,19 @@ struct Content {
         items.append(Field{caption, value, source, copySource});
         return std::get<Field>(items.last());
     }
-    void reportField(const QString &caption, const QString &value, const QString &source = {})
+    Field &reportField(const QString &caption, const QString &value, const QString &source = {},
+                       const QString &copySource = {})
     {
-        field(caption, value, source).disclosure = Disclosure::Include;
+        auto &item = field(caption, value, source, copySource);
+        item.disclosure = Disclosure::Include;
+        return item;
+    }
+    Field &privateField(const QString &caption, const QString &value, const QString &source = {},
+                        const QString &copySource = {})
+    {
+        auto &item = field(caption, value, source, copySource);
+        item.disclosure = Disclosure::Private;
+        return item;
     }
     void table(Table value) { items.append(std::move(value)); }
 };
@@ -75,10 +86,12 @@ struct Content {
 struct Record {
     QString id, title;
     Content body;
+    Disclosure disclosure = Disclosure::Local;
 };
 
 struct Subgroup : Content {
     QString title;
+    Disclosure titleDisclosure = Disclosure::Local;
 };
 
 struct Section : Content {
@@ -93,11 +106,19 @@ struct Section : Content {
     QString selectorLabel;
     QVector<Record> records;
     QString footer, footerHint;
+    Disclosure titleDisclosure = Disclosure::Local;
 };
 
 struct Body {
     // Builders may return to an earlier section after adding another.
     std::deque<Section> sections;
+
+    Section *reportGroup(const QString &title)
+    {
+        auto *section = group(title);
+        section->titleDisclosure = Disclosure::Include;
+        return section;
+    }
 
     Section *group(const QString &title)
     {
@@ -110,6 +131,7 @@ struct Body {
 struct Entry : Body {
     QString id, title, hint, copyText;
     QStringList cells;
+    Disclosure disclosure = Disclosure::Local;
 };
 
 // Preserve input order for copying. The picker groups unavailable values last.
@@ -117,6 +139,7 @@ struct Value {
     QString id, label, text, source, status;
     bool advanced = false;
     bool preformatted = false;
+    Disclosure disclosure = Disclosure::Local;
 };
 
 // A page with entries uses a fixed selector or a summary table with a details dialog.
@@ -135,6 +158,10 @@ struct Document : Body {
     QString detailsAction, detailsTitle, detailsCopy;
     QVector<Value> values;
     QString advancedCaption, copyValue;
+    Disclosure noticeDisclosure = Disclosure::Local;
+    Disclosure emptyDisclosure = Disclosure::Local;
+    Disclosure headersDisclosure = Disclosure::Local;
+    QVector<qsizetype> privateColumns = {};
     QStringList copyIntroduction() const;
     QString text(bool includeAdvanced = false) const;
 };

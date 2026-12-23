@@ -77,7 +77,8 @@ global names. Examples assume the indicated input variables already exist.
 | reports/devices/ | builders.cpp selects tabs. commontabs.cpp assembles General, Driver and Details for full snapshots. commonpages.cpp builds General, Driver and Resources for both frontends. inventorydetails.cpp adapts inventory for the TUI. |
 | reports/system/ | System page builders, formatting and standalone selection |
 | receivers/search/ | Deep search projection, matching and worker cache |
-| receivers/export/ | Standalone sections, privacy filtering and HTML and TXT writers |
+| reports/disclosure.h | Approved document projection and redaction |
+| receivers/compact.h | Shared compact adapter for text/ and web/ writers |
 | receivers/gui/ | Dialogs, rendering, clipboard coordination and live tree capture |
 | receivers/tui/ | Terminal adaptation of the supported subset |
 
@@ -245,17 +246,17 @@ choices visible at the two call sites. Rendering and copying remain automatic.
    supplies resource interpretation and pnpDisabledNotice even without rows.
    Numeric aliases, raw IRQ mode, error numbers and paths are search terms.
    Adding a field to a tab does not make it searchable.
-5. For publication use receivers/export/reportexport.h · `buildReportHtml(data, options)`
+5. For publication use receivers/reportexport.h · `buildReportHtml(data, options)`
    and `buildReportText(data, options)`. Both use buildSystemSections in
-   receivers/export/sections.cpp. A new format should reuse its ReportSection
-   output and the same redactor and treeRowLabel from receivers/export/internal.h.
+   receivers/compact.cpp. Reserve ReportSection for compact TXT and HTML.
+   New detailed writers consume the ordered projection described below.
    Escape values for the target format. Keep the tree query private when
    redacting. Check both privacy settings in tests/report-export.cpp.
 6. Put a new adapter beside its consumer. Link qldm-core for document
-   operations. Full device acquisition belongs to the GUI source list.
+   operations. Full device acquisition uses target_device_properties.
    Register new standalone writers in `REPORT_EXPORT_SOURCES` in the root
    CMakeLists.txt. Both the GUI and report-export-test use this list.
-   Keep it independent of Widgets, reuse the existing section projection
+   Keep it independent of Widgets, reuse shared disclosure
    and test the resulting bytes with a synthetic private value. Check empty sections,
    order and escaping as well as redaction. A local copy adapter can use
    the complete example in section 14.
@@ -277,19 +278,36 @@ choices visible at the two call sites. Rendering and copying remain automatic.
   vulnerability summaries, checks DMI availability and formats sensitive
   DMI segments before publication. Pass the public certificate predicate.
   Empty power pages are omitted after filtering.
-- ReportInternal::appendDisclosedContent walks sections and subgroups only.
-  Disclosure defaults to Local. Use reportField to include a display value,
-  or mark a field Private for structural redaction. Tables require reportTitle
-  and rows. Mark privateColumns by zero-based index. Never implicitly publish
-  sources, hints, copy overrides, actions, records, footers or selectors.
-  Standalone documents still contain local data until this projection runs.
+- [ReportInternal::disclosed](../src/reports/disclosure.h) rebuilds a
+  document from approved content. Use the returned value once, before
+  serialization. Use the same redaction setting for the system producer,
+  label policy and projection. Pass MemoryLayout::Records for detailed RAM.
+  Pass ReportRedactor the system snapshot and computer labels. Serialize
+  only approved display fields. Sources, clipboard text, actions, tooltips,
+  preferred IDs and local notices are never fallback content.
+- Local is the default even with redaction off. reportField approves a
+  caption and value. privateField approves a static caption and masks the
+  value by default. Use reportGroup for fixed headings. Dynamic headings
+  need separate titleDisclosure review. A nonempty Table::reportTitle
+  approves the title, headers and row data. Mark sensitive privateColumns.
+  Keep cell hints and auxiliary notices local. Mark record and entry titles,
+  standalone rows, values, summary headers, notices and empty text explicitly.
+  Review each child separately. The projection generates IDs local to each
+  document. Scope them by page in receivers.
+- Pass an opaque positive device number to disclosedLabel with Private for
+  detailed device and resource aliases. Reuse the number for the same device.
+  Fixed group labels may use Include. Omit raw filter queries when redacted.
+  Compact labels retain their existing pattern-based scrubbing and root
+  substitution. Arbitrary free-form names can still identify hardware.
+  Review exports before sharing. Do not serialize raw device or collection
+  structures, EFI contents, decoded EFI Value data, Events or test controls.
 - GUI DocumentPage owns selection and action signals. Keep PCIe sampling,
   GPU actions and Events lifecycle with the GUI. The TUI renderer in
   receivers/tui/report.cpp uses action fallbacks and terminal-specific wrapping.
   Its common device subset and RAM record layout need no GUI dispatch.
   Search visits storage fields directly in receivers/search/devicesearch.cpp using
   storageFieldValue. Keep native links in input order and sources separate.
-  receivers/gui/treeexport.h captures the live view into receivers/export/treesnapshot.h values.
+  receivers/gui/treeexport.h captures the live view into receivers/treesnapshot.h values.
   Pass owned data to the writers. Only receivers/gui/exportdialog.h needs the dialog
   lifecycle. The standalone producer needs no widgets or export code.
 
@@ -645,7 +663,7 @@ QString localText(const DeviceReport::Document &document, bool includeAdvanced)
 ```
 
 For a complete publication receiver follow
-[buildSystemSections](../src/receivers/export/sections.cpp) from
+[buildSystemSections](../src/receivers/compact.cpp) from
 [standalone page selection](../src/reports/system/standalone.h)
 through appendDisclosedContent. Compare both output formats in
 [report-export](../tests/report-export.cpp). The
@@ -667,7 +685,7 @@ that needs raw aliases and match reasons instead of document text.
   local hints and copy text on each Row. Mark private columns when adding
   headers. Only page builders set reportTitle to opt into publication.
   platformformat.h owns OS, firmware and certificate wording. Compare
-  the [export projection](../src/receivers/export/sections.cpp) and
+  the [export projection](../src/receivers/compact.cpp) and
   [system fixture](../tests/system-report.cpp).
 
 ## 15. Mistakes to avoid

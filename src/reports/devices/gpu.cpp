@@ -30,9 +30,9 @@ Document gpu(const DeviceProperties &snapshot)
     const auto &devicePath = snapshot.device.path;
     const QLocale locale;
 
-    auto *adapter = doc.group(tr("Graphics adapter"));
+    auto *adapter = doc.reportGroup(tr("Graphics adapter"));
     if (!data.applicable) {
-        adapter->field(tr("Status"), tr("Unavailable"), devicePath);
+        adapter->reportField(tr("Status"), tr("Unavailable"), devicePath);
         return doc;
     }
 
@@ -43,7 +43,7 @@ Document gpu(const DeviceProperties &snapshot)
         QString statusText = propertyReadValue(data.helperState);
         if (data.helperState.error == ETIMEDOUT) statusText = tr("GPU query timed out");
         else if (data.helperState.error == EAGAIN) statusText = tr("Previous GPU query is still exiting; reload properties");
-        adapter->field(tr("Query status"), statusText, devicePath);
+        adapter->reportField(tr("Query status"), statusText, devicePath);
     }
 
     const QJsonObject vk = data.report.value(QStringLiteral("vulkan")).toObject();
@@ -53,7 +53,7 @@ Document gpu(const DeviceProperties &snapshot)
     if (vkOk) {
         const QString devName = vk.value(QStringLiteral("device_name")).toString();
         const QString devType = formatVulkanDeviceType(vk.value(QStringLiteral("device_type")).toInt());
-        adapter->field(tr("Device"),
+        adapter->privateField(tr("Device"),
               devName.isEmpty() ? devType : QStringLiteral("%1 · %2").arg(devName, devType),
               vkSource);
 
@@ -61,7 +61,7 @@ Document gpu(const DeviceProperties &snapshot)
         QString apiText = formatVulkanApiVersion(apiRaw);
         const QString conf = vk.value(QStringLiteral("conformance")).toString();
         if (!conf.isEmpty()) apiText += tr(" · Conformance %1").arg(conf);
-        adapter->field(tr("Vulkan API"), apiText, vkSource);
+        adapter->reportField(tr("Vulkan API"), apiText, vkSource);
 
         const QString drvName = vk.value(QStringLiteral("driver_name")).toString();
         const QString drvInfo = vk.value(QStringLiteral("driver_info")).toString();
@@ -74,20 +74,20 @@ Document gpu(const DeviceProperties &snapshot)
         } else if (!drvInfo.isEmpty()) {
             drvText = drvInfo;
         }
-        if (!drvText.isEmpty()) adapter->field(tr("Driver"), drvText, vkSource);
+        if (!drvText.isEmpty()) adapter->privateField(tr("Driver"), drvText, vkSource);
     } else if (data.helperState.state == ReadState::Available) {
         QString reason = tr("Unavailable");
         if (vkStatus == QLatin1String("no_library")) reason = tr("Vulkan loader (libvulkan.so.1) not installed");
         else if (vkStatus == QLatin1String("no_match")) reason = tr("No Vulkan driver matched this PCI device");
         else if (vkStatus == QLatin1String("init_failed")) reason = tr("Vulkan initialization failed");
         else if (vkStatus == QLatin1String("not_built")) reason = tr("Built without Vulkan headers");
-        adapter->field(tr("Vulkan"), reason, vkSource);
+        adapter->privateField(tr("Vulkan"), reason, vkSource);
     }
 
     if (!data.drmNodes.isEmpty()) {
         QStringList nodes;
         for (const GpuDrmNode &node : data.drmNodes) nodes.append(node.devNode);
-        adapter->field(tr("DRM nodes"), nodes.join(QStringLiteral(", ")),
+        adapter->privateField(tr("DRM nodes"), nodes.join(QStringLiteral(", ")),
               data.sources.value(QStringLiteral("drm"), devicePath));
     }
 
@@ -100,7 +100,7 @@ Document gpu(const DeviceProperties &snapshot)
         const QStringList queues = stringList(vk, QStringLiteral("queues"));
 
         if (devLocal > 0 || hostOnly > 0 || !queues.isEmpty()) {
-            auto *memGroup = doc.group(tr("Memory and queues"));
+            auto *memGroup = doc.reportGroup(tr("Memory and queues"));
             if (devLocal > 0 || hostOnly > 0) {
                 QStringList memParts;
                 if (devLocal > 0) {
@@ -119,10 +119,10 @@ Document gpu(const DeviceProperties &snapshot)
                 }
                 if (hostOnly > 0)
                     memParts.append(tr("%1 host memory").arg(formatMemorySize(hostOnly)));
-                memGroup->field(tr("Device memory"), memParts.join(QStringLiteral(" · ")), vkSource);
+                memGroup->reportField(tr("Device memory"), memParts.join(QStringLiteral(" · ")), vkSource);
             }
             if (!queues.isEmpty())
-                memGroup->field(tr("Hardware queues"), queues.join(QStringLiteral(" · ")), vkSource);
+                memGroup->reportField(tr("Hardware queues"), queues.join(QStringLiteral(" · ")), vkSource);
         }
 
         // --- Hardware capabilities ---
@@ -139,11 +139,11 @@ Document gpu(const DeviceProperties &snapshot)
 
         if (!rendering.isEmpty() || !compression.isEmpty() || !precisions.isEmpty()
             || sgSize > 0 || hasCoop || !vkVidDec.isEmpty() || !vkVidEnc.isEmpty()) {
-            auto *capGroup = doc.group(tr("Hardware capabilities"));
+            auto *capGroup = doc.reportGroup(tr("Hardware capabilities"));
             if (!rendering.isEmpty())
-                capGroup->field(tr("Rendering"), rendering.join(QStringLiteral(" · ")), vkSource);
+                capGroup->reportField(tr("Rendering"), rendering.join(QStringLiteral(" · ")), vkSource);
             if (!compression.isEmpty())
-                capGroup->field(tr("Compression"), compression.join(QStringLiteral(" · ")), vkSource);
+                capGroup->reportField(tr("Compression"), compression.join(QStringLiteral(" · ")), vkSource);
 
             QStringList computeParts;
             if (sgMin > 0 && sgMax > sgMin)
@@ -158,13 +158,13 @@ Document gpu(const DeviceProperties &snapshot)
                                         : tr("Cooperative Matrix (%1)").arg(coopTypes.join(QStringLiteral(", "))));
             }
             if (!computeParts.isEmpty())
-                capGroup->field(tr("Compute & AI"), computeParts.join(QStringLiteral(" · ")), vkSource);
+                capGroup->reportField(tr("Compute & AI"), computeParts.join(QStringLiteral(" · ")), vkSource);
 
             if (!vkVidDec.isEmpty() || !vkVidEnc.isEmpty()) {
                 QStringList vidParts;
                 if (!vkVidDec.isEmpty()) vidParts.append(tr("Decode: %1").arg(vkVidDec.join(QStringLiteral(", "))));
                 if (!vkVidEnc.isEmpty()) vidParts.append(tr("Encode: %1").arg(vkVidEnc.join(QStringLiteral(", "))));
-                capGroup->field(tr("Vulkan Video"), vidParts.join(QStringLiteral(" · ")), vkSource);
+                capGroup->reportField(tr("Vulkan Video"), vidParts.join(QStringLiteral(" · ")), vkSource);
             }
         }
     }
@@ -174,7 +174,7 @@ Document gpu(const DeviceProperties &snapshot)
     const QString vaStatus = va.value(QStringLiteral("status")).toString();
     if (data.helperState.state == ReadState::Available && !vaStatus.isEmpty()
         && vaStatus != QLatin1String("unavailable")) {
-        auto *vaGroup = doc.group(tr("Video acceleration (VA-API)"));
+        auto *vaGroup = doc.reportGroup(tr("Video acceleration (VA-API)"));
         if (vaStatus == QLatin1String("ok")) {
             const QString vaVer = va.value(QStringLiteral("version")).toString();
             const QString vaVendor = va.value(QStringLiteral("vendor")).toString();
@@ -182,14 +182,14 @@ Document gpu(const DeviceProperties &snapshot)
             if (!vaVer.isEmpty()) drvParts.append(QStringLiteral("VA-API %1").arg(vaVer));
             if (!vaVendor.isEmpty()) drvParts.append(vaVendor);
             if (!drvParts.isEmpty())
-                vaGroup->field(tr("Driver"), drvParts.join(QStringLiteral(" · ")), vaSource);
+                vaGroup->privateField(tr("Driver"), drvParts.join(QStringLiteral(" · ")), vaSource);
 
             const QStringList dec = stringList(va, QStringLiteral("decode"));
             const QStringList enc = stringList(va, QStringLiteral("encode"));
             if (!dec.isEmpty())
-                vaGroup->field(tr("Decode"), dec.join(QStringLiteral(" · ")), vaSource);
+                vaGroup->reportField(tr("Decode"), dec.join(QStringLiteral(" · ")), vaSource);
             if (!enc.isEmpty())
-                vaGroup->field(tr("Encode"), enc.join(QStringLiteral(" · ")), vaSource);
+                vaGroup->reportField(tr("Encode"), enc.join(QStringLiteral(" · ")), vaSource);
 
             QStringList procParts;
             if (va.value(QStringLiteral("vpp")).toBool())
@@ -197,21 +197,21 @@ Document gpu(const DeviceProperties &snapshot)
             if (va.value(QStringLiteral("protected")).toBool())
                 procParts.append(tr("Protected Content"));
             if (!procParts.isEmpty())
-                vaGroup->field(tr("Features"), procParts.join(QStringLiteral(" · ")), vaSource);
+                vaGroup->reportField(tr("Features"), procParts.join(QStringLiteral(" · ")), vaSource);
             if (dec.isEmpty() && enc.isEmpty() && procParts.isEmpty())
-                vaGroup->field(tr("Profiles"), tr("No codec profiles advertised"), vaSource);
+                vaGroup->reportField(tr("Profiles"), tr("No codec profiles advertised"), vaSource);
         } else {
             QString reason = tr("Unavailable");
             if (vaStatus == QLatin1String("no_library")) reason = tr("libva / libva-drm not installed");
             else if (vaStatus == QLatin1String("permission_denied")) reason = tr("Permission denied opening DRM render node");
             else if (vaStatus == QLatin1String("init_failed")) reason = tr("No VA-API driver initialized for this GPU");
-            vaGroup->field(tr("Status"), reason, vaSource);
+            vaGroup->reportField(tr("Status"), reason, vaSource);
         }
     }
 
     // --- Vulkan Limits ---
     if (vkOk) {
-        auto *limGroup = doc.group(tr("Limits"));
+        auto *limGroup = doc.reportGroup(tr("Limits"));
         const quint64 img2d = static_cast<quint64>(vk.value(QStringLiteral("max_image_2d")).toInteger());
         const quint64 img3d = static_cast<quint64>(vk.value(QStringLiteral("max_image_3d")).toInteger());
         const quint64 fbW = static_cast<quint64>(vk.value(QStringLiteral("max_fb_width")).toInteger());
@@ -229,7 +229,7 @@ Document gpu(const DeviceProperties &snapshot)
         const QString msaa = formatVulkanMsaa(msaaMask);
         if (!msaa.isEmpty()) imgParts.append(msaa);
         if (!imgParts.isEmpty())
-            limGroup->field(tr("Images & MSAA"), imgParts.join(QStringLiteral(" · ")), vkSource);
+            limGroup->reportField(tr("Images & MSAA"), imgParts.join(QStringLiteral(" · ")), vkSource);
 
         const quint64 wgInv = static_cast<quint64>(vk.value(QStringLiteral("max_wg_invocations")).toInteger());
         const quint64 wgX = static_cast<quint64>(vk.value(QStringLiteral("max_wg_x")).toInteger());
@@ -246,7 +246,7 @@ Document gpu(const DeviceProperties &snapshot)
         }
         if (sharedMem > 0) wgParts.append(tr("%1 shared memory").arg(formatMemorySize(sharedMem)));
         if (!wgParts.isEmpty())
-            limGroup->field(tr("Compute workgroups"), wgParts.join(QStringLiteral(" · ")), vkSource);
+            limGroup->reportField(tr("Compute workgroups"), wgParts.join(QStringLiteral(" · ")), vkSource);
 
         const quint64 maxBuf = static_cast<quint64>(vk.value(QStringLiteral("max_storage_buf")).toInteger());
         const quint64 maxAlloc = static_cast<quint64>(vk.value(QStringLiteral("max_mem_alloc")).toInteger());
@@ -254,7 +254,7 @@ Document gpu(const DeviceProperties &snapshot)
         if (maxBuf > 0) bufParts.append(tr("%1 storage buffer").arg(formatMemorySize(maxBuf)));
         if (maxAlloc > 0) bufParts.append(tr("%1 single allocation").arg(formatMemorySize(maxAlloc)));
         if (!bufParts.isEmpty())
-            limGroup->field(tr("Max buffer / alloc"), bufParts.join(QStringLiteral(" · ")), vkSource);
+            limGroup->reportField(tr("Max buffer / alloc"), bufParts.join(QStringLiteral(" · ")), vkSource);
     }
     return doc;
 }

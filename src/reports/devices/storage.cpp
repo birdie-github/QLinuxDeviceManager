@@ -20,12 +20,15 @@ void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot)
     volumes.hint = scope + '\n' + tr("Related volumes may span several drives. Mount points cover only the application "
         "mount namespace. No filesystem is probed, mounted or unlocked.") + "\n\n" + data.notes;
     volumes.summaryHeaders = {tr("Device / label"), tr("Layer"), tr("Capacity"), tr("Content"), tr("Mount points")};
+    volumes.headersDisclosure = Disclosure::Include;
+    volumes.privateColumns = {0, 4};
     volumes.preferredId = path;
     volumes.detailsAction = tr("Volume details…");
     volumes.detailsTitle = tr("Volume details");
     volumes.detailsCopy = tr("Copy volume details");
     volumes.copySelected = tr("Copy selected volume");
     volumes.entries = std::move(data.volumes);
+    for (auto &volume : volumes.entries) volume.disclosure = Disclosure::Private;
     result.append(Tab{"volumes", tr("Volumes"), std::move(volumes), Placement::Related});
 
     Document health;
@@ -38,7 +41,9 @@ void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot)
     health.preferredId = data.preferredHealthDrive;
     health.emptyText = tr("Cached health unavailable.");
     health.copySelected = tr("Copy selected drive health");
+    health.noticeDisclosure = health.emptyDisclosure = Disclosure::Include;
     health.entries = std::move(data.health);
+    for (auto &drive : health.entries) drive.disclosure = Disclosure::Private;
     result.append(Tab{"health", tr("Health"), std::move(health), Placement::Related});
 }
 }

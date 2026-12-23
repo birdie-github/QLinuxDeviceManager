@@ -9,7 +9,7 @@ Document ram(const SystemProperties &snapshot, MemoryLayout layout)
     const bool collected = !snapshot.values.isEmpty();
 
     // Memory summary
-    auto *summary = doc.group(tr("Memory summary"));
+    auto *summary = doc.reportGroup(tr("Memory summary"));
     if (!collected) {
         summary->field(tr("Installed"), tr("Not collected"));
         summary->field(tr("Usable"), tr("Not collected"));
@@ -55,7 +55,7 @@ Document ram(const SystemProperties &snapshot, MemoryLayout layout)
     }
 
     // Memory devices
-    auto *devices = doc.group(systemMemoryHeading());
+    auto *devices = doc.reportGroup(systemMemoryHeading());
     devices->hint = combineSources({snapshot.sources.value(QStringLiteral("memory_devices")),
                                           systemMemoryScope()});
     if (!collected) {
@@ -72,7 +72,9 @@ Document ram(const SystemProperties &snapshot, MemoryLayout layout)
             Record record;
             record.id = QString::number(device.index);
             record.title = systemMemoryTitle(device.index);
+            record.disclosure = Disclosure::Include;
             Table table(systemPropertyHeaders());
+            table.reportTitle = record.title;
             for (const auto &field : fields) {
                 const auto value = device.values.value(field.first);
                 if (field.first != "PRESENT" && field.first != "SIZE" && value.state == ReadState::Unavailable)

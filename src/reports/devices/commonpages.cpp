@@ -11,6 +11,7 @@ void appendGroup(Document &doc, const QVector<PropertyEntry> &entries, PropertyG
                  const QString &hint = {})
 {
     Section section;
+    section.titleDisclosure = Disclosure::Include;
     section.title = propertyGroupTitle(group);
     section.hint = hint;
     bool useful = false;
@@ -18,7 +19,16 @@ void appendGroup(Document &doc, const QVector<PropertyEntry> &entries, PropertyG
         if (!entry.belongsTo(group) || entry.state == ReadState::NotApplicable) continue;
         const auto caption = group == PropertyGroup::General ? entry.qualifiedLabel() : entry.label;
         const auto fieldHint = entry.explanation.isEmpty() ? entry.source : combineSources({entry.explanation, entry.source});
-        section.field(caption, entry.value, fieldHint);
+        auto &field = section.field(caption, entry.value, fieldHint);
+        if (entry.id == "category" || entry.id == "bus" || entry.id == "status"
+            || entry.id == "driver/name" || entry.id == "driver/bus" || entry.id == "module/name"
+            || entry.id == "module/type" || entry.id == "module/runtime_version"
+            || entry.id == "module/version" || entry.id == "module/license")
+            field.disclosure = Disclosure::Include;
+        else if (entry.id == "name" || entry.id == "manufacturer" || entry.id == "identifiers"
+                 || entry.id == "location" || entry.id == "module/filename" || entry.id == "module/description"
+                 || entry.id == "module/author" || entry.id == "module/firmware" || entry.id == "sysfs/firmware_rev")
+            field.disclosure = Disclosure::Private;
         // Suppress wholly missing groups, never diagnostics or literal status-like values.
         if (entry.state != ReadState::Unavailable) useful = true;
     }
@@ -42,7 +52,7 @@ Document driver(const QVector<PropertyEntry> &entries)
     appendGroup(doc, entries, PropertyGroup::Firmware,
                 Text::tr("Declared filenames do not indicate which firmware is loaded or its version."));
     if (doc.sections.empty())
-        doc.group({})->field({}, Text::tr("No driver information available."));
+        doc.group({})->reportField({}, Text::tr("No driver information available."));
     return doc;
 }
 
@@ -50,12 +60,15 @@ Document resources(const DeviceResources &data)
 {
     Document doc;
     doc.mode = Document::Mode::Rows;
+    doc.headersDisclosure = doc.noticeDisclosure = Disclosure::Include;
+    doc.privateColumns = {1, 2};
     doc.summaryHeaders = {Text::tr("Resource type"), Text::tr("Setting"), Text::tr("Details")};
     doc.copySelected = Text::tr("Copy selection");
     if (!data.pnpState.isEmpty())
         doc.notice = Text::tr("PnP device state: %1").arg(data.pnpState == "active" ? Text::tr("Active") : Text::tr("Disabled"));
     for (const auto &row : resourceRows(data)) {
         Row entry;
+        entry.disclosure = Disclosure::Include;
         entry.id = row.key;
         entry.cells = {row.type, row.setting, row.details};
         entry.hint = row.source;

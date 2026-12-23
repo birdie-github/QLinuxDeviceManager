@@ -1,4 +1,4 @@
-#include "receivers/export/internal.h"
+#include "receivers/compact.h"
 
 namespace {
 using namespace ReportInternal;
@@ -64,9 +64,8 @@ QByteArray buildReportText(const ReportExportData &data, const ReportExportOptio
 {
     using namespace ReportInternal;
 
-    const ReportRedactor redactor = options.redactPrivate
-        ? ReportRedactor(data.system, data.tree)
-        : ReportRedactor();
+    const auto redactor = compactRedactor(data, options.redactPrivate);
+    const auto view = options.redactPrivate ? redactor.redact(data.tree.view) : data.tree.view;
     QStringList lines;
 
     const QString version = !data.appVersion.isEmpty() ? data.appVersion : QCoreApplication::applicationVersion();
@@ -77,7 +76,7 @@ QByteArray buildReportText(const ReportExportData &data, const ReportExportOptio
         ? trExport("%1 — System Report").arg(appLabel)
         : options.includeSystem
             ? trExport("%1 — System Information").arg(appLabel)
-            : trExport("%1 — Device Tree (%2)").arg(appLabel, data.tree.view);
+            : trExport("%1 — Device Tree (%2)").arg(appLabel, view);
 
     lines.append(reportTitle);
     const QString stamp = !data.capturedAt.isEmpty() ? data.capturedAt : data.tree.capturedAt;
@@ -120,7 +119,7 @@ QByteArray buildReportText(const ReportExportData &data, const ReportExportOptio
         lines.append(QString(72, QLatin1Char('=')));
         lines.append(data.tree.view.isEmpty()
                          ? trExport("Device Tree")
-                         : trExport("Device Tree — %1").arg(data.tree.view));
+                         : trExport("Device Tree — %1").arg(view));
         lines.append(QString(72, QLatin1Char('=')));
         for (const TreeExportRow &row : data.tree.rows) {
             lines.append(QString(row.depth * 2, QLatin1Char(' '))

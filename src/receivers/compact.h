@@ -2,7 +2,7 @@
 
 #include "reportexport.h"
 #include <QCoreApplication>
-#include <QRegularExpression>
+#include "reports/disclosure.h"
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -15,17 +15,7 @@ inline QString trExport(const char *source)
     return QCoreApplication::translate("ExportDialog", source);
 }
 
-class ReportRedactor {
-public:
-    ReportRedactor() = default;
-    explicit ReportRedactor(const QStringList &secrets);
-    ReportRedactor(const SystemProperties &sys, const TreeExportSnapshot &tree);
-
-    QString redact(const QString &text) const;
-
-private:
-    QVector<QRegularExpression> secretPatterns_;
-};
+ReportRedactor compactRedactor(const ReportExportData &data, bool redact);
 
 struct ReportKV {
     QString key;

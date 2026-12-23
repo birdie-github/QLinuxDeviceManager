@@ -34,6 +34,9 @@ Document audio(const DeviceProperties &snapshot)
             return;
         }
         Table endpoints(headers);
+        endpoints.reportTitle = audioTr("Audio");
+        for (qsizetype column = 0; column < headers.size(); ++column)
+            endpoints.privateColumns.append(column);
         for (qsizetype row = 0; row < rows.size(); ++row) {
             const QString hint = hints.value(row);
             const QString text = hint.isEmpty() ? QString() : rows.at(row).join('\t') + '\n' + hint;
@@ -71,8 +74,8 @@ Document audio(const DeviceProperties &snapshot)
             idSources.append(codec.path + QStringLiteral("/revision_id"));
         }
         if (!idParts.isEmpty())
-            hardware->field(audioTr("Identifiers"), idParts.join(QStringLiteral(" · ")), idSources.join(QLatin1Char('\n')));
-        hardware->field(audioTr("Hardware path"), codec.path);
+            hardware->privateField(audioTr("Identifiers"), idParts.join(QStringLiteral(" · ")), idSources.join(QLatin1Char('\n')));
+        hardware->privateField(audioTr("Hardware path"), codec.path);
 
         if (!codec.pcmRates.isEmpty() || !codec.pcmBits.isEmpty() || !codec.pcmFormats.isEmpty()) {
             QStringList pcmParts;
@@ -88,7 +91,7 @@ Document audio(const DeviceProperties &snapshot)
                                     ? audioTr("up to %1 ch Digital").arg(codec.maxChannels)
                                     : audioTr("up to %1 ch").arg(codec.maxChannels));
             }
-            hardware->field(audioTr("Hardware PCM"), pcmParts.join(QStringLiteral(" · ")), codec.procPath);
+            hardware->reportField(audioTr("Hardware PCM"), pcmParts.join(QStringLiteral(" · ")), codec.procPath);
         }
 
         if (!codec.powerState.isEmpty() || !codec.powerStates.isEmpty()) {
@@ -98,15 +101,15 @@ Document audio(const DeviceProperties &snapshot)
                     ? codec.powerStates
                     : audioTr("%1 (supports %2)").arg(pwr, codec.powerStates);
             }
-            hardware->field(audioTr("AFG power"), pwr, codec.procPath);
+            hardware->reportField(audioTr("AFG power"), pwr, codec.procPath);
         }
 
         if (!codec.pins.isEmpty())
-            hardware->field(audioTr("Physical pins"), codec.pins.join(QLatin1Char('\n')), codec.procPath);
+            hardware->reportField(audioTr("Physical pins"), codec.pins.join(QLatin1Char('\n')), codec.procPath);
     }
     if (data.codecStatus.state == ReadState::Error || data.codecStatus.state == ReadState::PermissionDenied) {
-        auto *hardware = doc.group(audioTr("HDA codec collection"));
-        hardware->field(audioTr("Query status"), propertyReadValue(data.codecStatus),
+        auto *hardware = doc.reportGroup(audioTr("HDA codec collection"));
+        hardware->reportField(audioTr("Query status"), propertyReadValue(data.codecStatus),
                      QStringLiteral("/sys/bus/hdaudio/devices"));
     }
 
@@ -119,10 +122,10 @@ Document audio(const DeviceProperties &snapshot)
         if (!alsa.driver.isEmpty()) cardParts.append(alsa.driver);
         if (!alsa.longName.isEmpty() && alsa.longName != alsa.driver) cardParts.append(alsa.longName);
         if (!cardParts.isEmpty())
-            alsaGroup->field(audioTr("Card"), cardParts.join(QStringLiteral(" · ")),
+            alsaGroup->privateField(audioTr("Card"), cardParts.join(QStringLiteral(" · ")),
                          QStringLiteral("/proc/asound/cards\n") + alsa.sysPath);
         else
-            alsaGroup->field(audioTr("Hardware path"), alsa.sysPath, alsa.procPath);
+            alsaGroup->privateField(audioTr("Hardware path"), alsa.sysPath, alsa.procPath);
 
         if (!alsa.usbStreams.isEmpty()) {
             QStringList lines;
@@ -137,7 +140,7 @@ Document audio(const DeviceProperties &snapshot)
                 }
             }
             if (!lines.isEmpty())
-                alsaGroup->field(audioTr("USB audio formats"), lines.join(QLatin1Char('\n')),
+                alsaGroup->privateField(audioTr("USB audio formats"), lines.join(QLatin1Char('\n')),
                              alsa.procPath + QStringLiteral("/stream0"));
         }
 
@@ -167,7 +170,7 @@ Document audio(const DeviceProperties &snapshot)
         }
     }
 
-    auto *session = doc.group(audioTr("Audio session"));
+    auto *session = doc.reportGroup(audioTr("Audio session"));
     QString status;
     if (!data.applicable) status = audioTr("Not collected yet");
     else if (data.status.state == ReadState::Unsupported)
@@ -180,27 +183,27 @@ Document audio(const DeviceProperties &snapshot)
         status = audioTr("Access denied to this session's audio server");
     else if (data.status.state == ReadState::Available) status = audioTr("Snapshot collected");
     else status = propertyReadValue(data.status);
-    session->field(audioTr("Query status"), status, data.diagnostic);
-    if (!data.diagnostic.isEmpty()) session->field(audioTr("Server message"), data.diagnostic);
+    session->reportField(audioTr("Query status"), status, data.diagnostic);
+    if (!data.diagnostic.isEmpty()) session->privateField(audioTr("Server message"), data.diagnostic);
     if (!data.server.isEmpty()) {
-        session->field(audioTr("Server"), data.server, "libpulse: pa_server_info.server_name");
-        session->field(audioTr("Server-reported version"), value(data.version), "libpulse: pa_server_info.server_version");
+        session->privateField(audioTr("Server"), data.server, "libpulse: pa_server_info.server_name");
+        session->reportField(audioTr("Server-reported version"), value(data.version), "libpulse: pa_server_info.server_version");
     }
     if (data.applicable && data.status.state != ReadState::Available && data.status.state != ReadState::Unsupported) {
-        session->field(audioTr("Session access"), audioTr("Open the application as the desktop user with access to the audio session. "
+        session->reportField(audioTr("Session access"), audioTr("Open the application as the desktop user with access to the audio session. "
             "Administrator privileges do not grant access to another user's audio server."));
     } else if (data.cards.isEmpty()) {
-        session->field(audioTr("Hardware association"), audioTr("No audio server card has a matching local sysfs path. "
+        session->privateField(audioTr("Hardware association"), audioTr("No audio server card has a matching local sysfs path. "
             "This may be a codec or other device for which the server exposes no separate card."));
     }
     for (const auto &card : data.cards) {
         const QString cardName = card.description.isEmpty() ? value(card.name) : card.description;
         auto *identity = doc.group(audioTr("Associated card — %1").arg(cardName));
-        identity->field(audioTr("Card identifier"), value(card.name), "libpulse: pa_card_info.name");
-        identity->field(audioTr("Hardware path"), card.path, "libpulse: sysfs.path, canonical local sysfs association");
-        identity->field(audioTr("Driver"), value(card.driver), "libpulse: alsa.driver_name");
-        identity->field(audioTr("Mixer / codec"), value(card.mixer), "libpulse: alsa.mixer_name");
-        identity->field(audioTr("Active profile"), value(card.activeProfile), "libpulse: pa_card_info.active_profile2");
+        identity->privateField(audioTr("Card identifier"), value(card.name), "libpulse: pa_card_info.name");
+        identity->privateField(audioTr("Hardware path"), card.path, "libpulse: sysfs.path, canonical local sysfs association");
+        identity->privateField(audioTr("Driver"), value(card.driver), "libpulse: alsa.driver_name");
+        identity->privateField(audioTr("Mixer / codec"), value(card.mixer), "libpulse: alsa.mixer_name");
+        identity->privateField(audioTr("Active profile"), value(card.activeProfile), "libpulse: pa_card_info.active_profile2");
         identity->field(audioTr("Scope"), audioTr("All endpoints of this associated card. Output monitor sources are omitted."));
         QVector<QStringList> profiles, ports;
         QStringList profileHints, portHints;

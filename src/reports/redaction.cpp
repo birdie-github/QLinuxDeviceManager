@@ -1,4 +1,4 @@
-#include "internal.h"
+#include "disclosure.h"
 
 #include <algorithm>
 #include <utility>
@@ -20,7 +20,7 @@ bool isGenericSecretPlaceholder(const QString &s)
         || t.compare(QLatin1String("Serial Number"), Qt::CaseInsensitive) == 0;
 }
 
-QStringList collectKnownSecrets(const SystemProperties &sys, const TreeExportSnapshot &tree)
+QStringList collectKnownSecrets(const SystemProperties &sys, const QStringList &hosts)
 {
     QStringList raw;
     const auto addSecret = [&](const QString &value) {
@@ -31,13 +31,7 @@ QStringList collectKnownSecrets(const SystemProperties &sys, const TreeExportSna
     const Attribute hostname = sys.values.value(QStringLiteral("hostname"));
     if (hostname.state == ReadState::Available)
         addSecret(hostname.value);
-    for (const TreeExportRow &row : tree.rows) {
-        if (!row.computer) continue;
-        const QString host = row.label.trimmed();
-        if (host.compare(QLatin1String("This computer"), Qt::CaseInsensitive) != 0
-            && host.compare(ReportInternal::trExport("This computer"), Qt::CaseInsensitive) != 0)
-            addSecret(host);
-    }
+    for (const auto &host : hosts) addSecret(host);
     for (const SmbiosRecord &rec : sys.dmi.records) {
         for (const QString &sensitive : rec.sensitiveValues)
             addSecret(sensitive);
@@ -63,8 +57,8 @@ ReportRedactor::ReportRedactor(const QStringList &secrets)
     }
 }
 
-ReportRedactor::ReportRedactor(const SystemProperties &sys, const TreeExportSnapshot &tree)
-    : ReportRedactor(collectKnownSecrets(sys, tree))
+ReportRedactor::ReportRedactor(const SystemProperties &sys, const QStringList &hosts)
+    : ReportRedactor(collectKnownSecrets(sys, hosts))
 {
 }
 
@@ -95,16 +89,16 @@ QString ReportRedactor::redact(const QString &text) const
         QStringLiteral("\\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\\b"));
     out.replace(uuidRe, QStringLiteral("[redacted]"));
 
+    static const QRegularExpression ipv4(QStringLiteral(R"(\b(?:\d{1,3}\.){3}\d{1,3}\b)"));
+    static const QRegularExpression ipv6(QStringLiteral(
+        R"((?<![\w:])(?=[\da-fA-F:]*::|(?:[\da-fA-F]{1,4}:){7})[\da-fA-F:]+(?:%[\w.-]+)?)"));
+    static const QRegularExpression path(QStringLiteral(R"((?<!\w)/(?:home|run|media|mnt|sys|dev|root|var|etc|boot|proc|lib|usr)/[^\s]*)"));
+    out.replace(ipv4, QStringLiteral("[redacted]"));
+    out.replace(ipv6, QStringLiteral("[redacted]"));
+    out.replace(path, QStringLiteral("[redacted]"));
     return out;
 }
 
-QString treeRowLabel(const TreeExportRow &row, bool redact, const ReportRedactor &redactor)
-{
-    if (redact && row.computer)
-        return treeExportLine(trExport("This computer"));
-    const QString label = treeExportLine(row.label);
-    return redact ? redactor.redact(label) : label;
-}
 } // namespace ReportInternal
 
 bool isPublicMokCertificate(const MokCertificate &cert)

@@ -22,6 +22,8 @@ Document bluetooth(const DeviceProperties &snapshot)
         }
         Table table({tr("Service"), tr("UUID")});
         table.title = title;
+        table.reportTitle = tr("Service");
+        table.privateColumns = {1};
         table.selectRows = true;
         for (const QString &uuid : value.value.split('\n', Qt::SkipEmptyParts)) {
             const QString name = bluetoothServiceName(uuid);
@@ -38,9 +40,11 @@ Document bluetooth(const DeviceProperties &snapshot)
         const QString text = bluetoothPropertyText(selected, raw);
         QString source = bt.sources.value(selected);
         if (raw.state == ReadState::Available) source += tr("\nRaw value: %1").arg(raw.value);
-        form->field(caption, text, source, source);
+        auto &item = form->field(caption, text, source, source);
+        item.disclosure = key == "Name" || key == "Address" || key == "Alias" || key == "Interface"
+            ? Disclosure::Private : Disclosure::Include;
     };
-    auto *controller = doc.group(tr("Controller"));
+    auto *controller = doc.reportGroup(tr("Controller"));
     field(controller, tr("Interface"), "Interface");
     field(controller, tr("Transport"), "Transport");
     field(controller, tr("Bluetooth address"), "Address", "KernelAddress");
@@ -52,9 +56,9 @@ Document bluetooth(const DeviceProperties &snapshot)
     field(controller, tr("Device class"), "Class", "ManagementClass");
     field(controller, tr("Supported roles"), "Roles");
     controller->field({}, tr("The Core version does not guarantee every optional feature in that specification."));
-    auto *localServices = doc.group(tr("Local Services"));
+    auto *localServices = doc.reportGroup(tr("Local Services"));
     services(*localServices, bt.values.value("UUIDs"), bt.sources.value("UUIDs"), {});
-    auto *radio = doc.group(tr("Radio state"));
+    auto *radio = doc.reportGroup(tr("Radio state"));
     for (const auto &entry : QVector<QPair<QString, QString>> {
              {"Powered", tr("Powered")}, {"Discoverable", tr("Discoverable")}, {"Pairable", tr("Pairable")},
              {"Discovering", tr("Discovering")}, {"SoftBlocked", tr("Software blocked")}, {"HardBlocked", tr("Hardware blocked")}})
@@ -63,10 +67,10 @@ Document bluetooth(const DeviceProperties &snapshot)
     const QString bluezStatus = bt.bluezState.state == ReadState::Available ? tr("Available")
         : bt.bluezState.state == ReadState::Unsupported ? tr("BlueZ service unavailable or D-Bus support disabled")
         : propertyReadValue(bt.bluezState);
-    radio->field(tr("BlueZ metadata"), bluezStatus, bt.bluezPath
+    radio->privateField(tr("BlueZ metadata"), bluezStatus, bt.bluezPath
         + (bt.bluezState.state == ReadState::PermissionDenied
             ? '\n' + tr("The system D-Bus policy denied access to BlueZ metadata.") : QString()));
-    auto *features = doc.group(tr("Kernel-reported capabilities and settings"));
+    auto *features = doc.reportGroup(tr("Kernel-reported capabilities and settings"));
     if (bt.managementState.state == ReadState::Available) {
         const QVector<int> bits {6, 7, 9, 10, 11, 13, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25};
         Table table({tr("Setting"), tr("Supported"), tr("Enabled")});
@@ -76,12 +80,13 @@ Document bluetooth(const DeviceProperties &snapshot)
                                      bluetoothPropertyText(enabled, bt.values.value(enabled))};
             table.rows.append(Row{values, bt.sources.value(supported), {}});
         }
+        table.reportTitle = tr("Setting");
         features->table(std::move(table));
         field(features, tr("Supported settings mask"), "SupportedMask");
         field(features, tr("Current settings mask"), "CurrentMask");
     } else {
         const QString status = administrativeReadValue(bt.managementState);
-        features->field(tr("Management API"), status,
+        features->privateField(tr("Management API"), status,
             tr("Read Controller Information only. Access commonly requires CAP_NET_ADMIN (root/sudo). "
                "Missing access does not mean the controller lacks these features."));
     }
@@ -91,7 +96,7 @@ Document bluetooth(const DeviceProperties &snapshot)
         {"Blocked", tr("Blocked")}, {"WakeAllowed", tr("Wake allowed")}, {"Class", tr("Device class")},
         {"Appearance", tr("BLE appearance code")}, {"UUIDs", tr("Services")}, {"ServicesResolved", tr("Services resolved")},
         {"RSSI", tr("Last reported RSSI")}, {"TxPower", tr("Advertised transmit power")}, {"ManufacturerData", tr("Advertising manufacturer data")}};
-    auto *known = doc.group(tr("Known devices"));
+    auto *known = doc.reportGroup(tr("Known devices"));
     if (bt.bluezState.state != ReadState::Available) {
         known->field({}, bluezStatus);
     } else if (bt.devices.isEmpty()) {
@@ -107,9 +112,10 @@ Document bluetooth(const DeviceProperties &snapshot)
                 const Attribute value = remote.values.value(entry.first);
                 const QString source = remote.path + " : org.bluez.Device1." + entry.first;
                 if (entry.first == "UUIDs") services(record.body, value, source, entry.second);
-                else record.body.field(entry.second, bluetoothPropertyText(entry.first, value),
+                else record.body.privateField(entry.second, bluetoothPropertyText(entry.first, value),
                     source + (value.state == ReadState::Available ? "\n" + value.value : QString()), source);
             }
+            record.disclosure = Disclosure::Private;
             known->records.append(std::move(record));
         }
     }

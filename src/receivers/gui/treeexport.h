@@ -1,5 +1,5 @@
 #pragma once
-#include "receivers/export/treesnapshot.h"
+#include "receivers/treesnapshot.h"
 
 class QTreeView;
 namespace Collection { class Selection; }

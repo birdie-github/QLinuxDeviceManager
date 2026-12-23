@@ -1,5 +1,5 @@
 #include "exportdialog.h"
-#include "receivers/export/reportexport.h"
+#include "receivers/reportexport.h"
 #include "treeexport.h"
 
 #include <QCheckBox>

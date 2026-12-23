@@ -101,8 +101,8 @@ Document network(const DeviceProperties &snapshot)
         return propertyReadValue(value);
     };
     if (interfaces.isEmpty()) {
-        auto *form = doc.group(tr("Network interfaces"));
-        form->field(tr("Interfaces"), state.state == ReadState::Available
+        auto *form = doc.reportGroup(tr("Network interfaces"));
+        form->privateField(tr("Interfaces"), state.state == ReadState::Available
             ? tr("No network interfaces observed") : propertyReadValue(state), devicePath);
     }
     const QLocale locale;
@@ -117,7 +117,7 @@ Document network(const DeviceProperties &snapshot)
                 auto *hwForm = doc.group(tr("%1 — Wireless hardware").arg(interface.name));
                 const QString standards = wirelessHardwareStandardsText(hw);
                 if (!standards.isEmpty())
-                    hwForm->field(tr("Standards"), standards, hw.source);
+                    hwForm->reportField(tr("Standards"), standards, hw.source);
                 if (hw.antennasTx > 0 || hw.antennasRx > 0) {
                     const QString mimo = hw.antennasTx > 0 && hw.antennasRx > 0
                         ? tr("%1×%2 MIMO").arg(hw.antennasTx).arg(hw.antennasRx)
@@ -127,18 +127,18 @@ Document network(const DeviceProperties &snapshot)
                             .arg(hw.antennaMaskTx, 0, 16).arg(hw.antennaMaskRx, 0, 16),
                         hw.source
                     });
-                    hwForm->field(tr("Antennas"), mimo, tip);
+                    hwForm->reportField(tr("Antennas"), mimo, tip);
                 }
                 if (!hw.supportedModes.isEmpty()) {
                     QStringList modeSources;
                     if (!hw.ciphers.isEmpty())
                         modeSources.append(tr("Supported cipher suites: %1").arg(hw.ciphers.join(QStringLiteral(", "))) + QLatin1Char('\n'));
                     modeSources.append(hw.source);
-                    hwForm->field(tr("Modes"), hw.supportedModes.join(QStringLiteral(", ")), combineSources(modeSources));
+                    hwForm->reportField(tr("Modes"), hw.supportedModes.join(QStringLiteral(", ")), combineSources(modeSources));
                 }
                 const QString reg = wirelessRegulatoryText(hw);
                 if (!reg.isEmpty())
-                    hwForm->field(tr("Regulatory"), reg, hw.regSource);
+                    hwForm->reportField(tr("Regulatory"), reg, hw.regSource);
                 const QString rfkill = wirelessRfkillText(hw);
                 if (!rfkill.isEmpty()) {
                     const QString rfTip = combineSources({
@@ -148,7 +148,7 @@ Document network(const DeviceProperties &snapshot)
                         hw.rfkillSource + QStringLiteral("/soft"),
                         hw.rfkillSource + QStringLiteral("/hard")
                     });
-                    hwForm->field(tr("RFKill"), rfkill, rfTip);
+                    hwForm->reportField(tr("RFKill"), rfkill, rfTip);
                 }
             }
 
@@ -180,7 +180,7 @@ Document network(const DeviceProperties &snapshot)
                 statusParts.append(wirelessPropertyText(QLatin1String(secKey), attr(secKey)));
                 statusSources.append(src(secKey));
             }
-            form->field(tr("Status"),
+            form->reportField(tr("Status"),
                   statusParts.isEmpty() ? tr("Unavailable") : statusParts.join(QStringLiteral(" · ")),
                   combineSources(statusSources));
 
@@ -195,7 +195,7 @@ Document network(const DeviceProperties &snapshot)
                 netSources.append(src("bssid"));
             }
             if (!netParts.isEmpty()) {
-                form->field(hotspot ? tr("Hotspot") : tr("Network"),
+                form->privateField(hotspot ? tr("Hotspot") : tr("Network"),
                       netParts.join(QStringLiteral(" · ")), combineSources(netSources));
             }
 
@@ -214,14 +214,14 @@ Document network(const DeviceProperties &snapshot)
                 radioSources.append(src("txpower"));
             }
             if (!radioParts.isEmpty())
-                form->field(tr("Radio"), radioParts.join(QStringLiteral(" · ")), combineSources(radioSources));
+                form->reportField(tr("Radio"), radioParts.join(QStringLiteral(" · ")), combineSources(radioSources));
 
             // Signal (dBm or quality %) — hidden if unavailable/not applicable.
             if (!hotspot) {
                 if (attr("signal").state == ReadState::Available) {
-                    form->field(tr("Signal"), wirelessPropertyText(QStringLiteral("signal"), attr("signal")), src("signal"));
+                    form->reportField(tr("Signal"), wirelessPropertyText(QStringLiteral("signal"), attr("signal")), src("signal"));
                 } else if (attr("quality").state == ReadState::Available) {
-                    form->field(tr("Signal"), wirelessPropertyText(QStringLiteral("quality"), attr("quality")), src("quality"));
+                    form->reportField(tr("Signal"), wirelessPropertyText(QStringLiteral("quality"), attr("quality")), src("quality"));
                 }
 
                 // Link rates: combined 2-line TX / RX field with PHY standard, MCS and spatial streams.
@@ -254,7 +254,7 @@ Document network(const DeviceProperties &snapshot)
                     rateSources.append(src("nmrate"));
                 }
                 if (!rateLines.isEmpty())
-                    form->field(tr("Link rates"), rateLines.join('\n'), combineSources(rateSources));
+                    form->reportField(tr("Link rates"), rateLines.join('\n'), combineSources(rateSources));
             }
         }
 
@@ -288,7 +288,7 @@ Document network(const DeviceProperties &snapshot)
                 if (ethernet.autoneg.value == "1") statusParts.append(tr("Autoneg on"));
                 else if (ethernet.autoneg.value == "0") statusParts.append(tr("Autoneg off"));
             }
-            form->field(tr("Status"), statusParts.join(QStringLiteral(" · ")),
+            form->reportField(tr("Status"), statusParts.join(QStringLiteral(" · ")),
                   combineSources({source,
                                   tr("Driver-reported operational speed, not measured throughput; it may be forced when autonegotiation is disabled.")}));
 
@@ -308,23 +308,23 @@ Document network(const DeviceProperties &snapshot)
                 QStringList portSources;
                 if (!portTip.isEmpty()) portSources.append(portTip.join('\n') + QLatin1Char('\n'));
                 portSources.append(source + QStringLiteral(" (LINKINFO_GET)"));
-                form->field(tr("Port"), portParts.join(QStringLiteral(" · ")), combineSources(portSources));
+                form->reportField(tr("Port"), portParts.join(QStringLiteral(" · ")), combineSources(portSources));
             }
 
             // Supported modes (summarized inline, full kernel bitmask in tooltip)
             if (ethernet.supportedModes.state == ReadState::Available) {
                 const QString raw = ethernet.supportedModes.value.split('\n', Qt::SkipEmptyParts).join(QStringLiteral(", "));
-                form->field(tr("Supported"), summarizeEthernetLinkModes(ethernet.supportedModes.value),
+                form->reportField(tr("Supported"), summarizeEthernetLinkModes(ethernet.supportedModes.value),
                       combineSources({tr("All kernel-reported supported modes: %1").arg(raw) + QLatin1Char('\n'),
                                       source + QStringLiteral(" (LINKMODES_GET)")}));
             } else if (ethernet.supportedModes.state != ReadState::NotApplicable) {
-                form->field(tr("Supported"), ethernetValue(ethernet.supportedModes), source);
+                form->reportField(tr("Supported"), ethernetValue(ethernet.supportedModes), source);
             }
 
             // Partner advertised modes (shown when connected and available)
             if (!disconnected && ethernet.partnerModes.state == ReadState::Available) {
                 const QString raw = ethernet.partnerModes.value.split('\n', Qt::SkipEmptyParts).join(QStringLiteral(", "));
-                form->field(tr("Partner"), summarizeEthernetLinkModes(ethernet.partnerModes.value),
+                form->reportField(tr("Partner"), summarizeEthernetLinkModes(ethernet.partnerModes.value),
                       combineSources({tr("All link-partner advertised modes: %1").arg(raw) + QLatin1Char('\n'),
                                       source + QStringLiteral(" (LINKMODES_GET)")}));
             }
@@ -346,7 +346,7 @@ Document network(const DeviceProperties &snapshot)
                     if (!supported.isEmpty())
                         wolSources.append(tr("Supported Wake-on-LAN modes: %1").arg(supported.join(QStringLiteral(", "))) + QLatin1Char('\n'));
                     wolSources.append(source + QStringLiteral(" (WOL_GET)"));
-                    capForm->field(tr("Wake-on-LAN"), wolText, combineSources(wolSources));
+                    capForm->reportField(tr("Wake-on-LAN"), wolText, combineSources(wolSources));
                 }
 
                 if (ethernet.pausePresent || ethernet.eeePresent) {
@@ -373,7 +373,7 @@ Document network(const DeviceProperties &snapshot)
                     QStringList feSources;
                     if (!feTip.isEmpty()) feSources.append(feTip.join('\n') + QLatin1Char('\n'));
                     feSources.append(source + QStringLiteral(" (PAUSE_GET / EEE_GET)"));
-                    capForm->field(tr("Flow and EEE"), feParts.join(QStringLiteral(" · ")), combineSources(feSources));
+                    capForm->reportField(tr("Flow and EEE"), feParts.join(QStringLiteral(" · ")), combineSources(feSources));
                 }
 
                 if (ethernet.channelsPresent || ethernet.ringsPresent) {
@@ -406,12 +406,12 @@ Document network(const DeviceProperties &snapshot)
                         QStringList qSources;
                         if (!qTip.isEmpty()) qSources.append(qTip.join('\n') + QLatin1Char('\n'));
                         qSources.append(source + QStringLiteral(" (CHANNELS_GET / RINGS_GET)"));
-                        capForm->field(tr("Queues"), qParts.join(QStringLiteral(" · ")), combineSources(qSources));
+                        capForm->reportField(tr("Queues"), qParts.join(QStringLiteral(" · ")), combineSources(qSources));
                     }
                 }
 
                 if (!offloads.isEmpty()) {
-                    capForm->field(tr("Offloads"), offloads,
+                    capForm->reportField(tr("Offloads"), offloads,
                           combineSources({tr("All active ethtool features: %1").arg(ethernet.activeFeatures.join(QStringLiteral(", "))) + QLatin1Char('\n'),
                                           source + QStringLiteral(" (FEATURES_GET)")}));
                 }
@@ -429,7 +429,7 @@ Document network(const DeviceProperties &snapshot)
                     QStringList ptpSources;
                     if (!ptpTip.isEmpty()) ptpSources.append(ptpTip.join(QStringLiteral(" · ")) + QLatin1Char('\n'));
                     ptpSources.append(ethernet.ptpSource);
-                    capForm->field(tr("PTP clock"), formatEthernetPtpSummary(ethernet), combineSources(ptpSources));
+                    capForm->reportField(tr("PTP clock"), formatEthernetPtpSummary(ethernet), combineSources(ptpSources));
                 }
 
                 if (ethernet.modulePresent) {
@@ -444,7 +444,7 @@ Document network(const DeviceProperties &snapshot)
                     if (ethernet.moduleEepromPermissionDenied)
                         modTip.append(tr("Module EEPROM contents require elevated permissions to read."));
                     QStringList modSources {modTip.join(QLatin1Char('\n')) + QLatin1Char('\n'), ethernet.moduleSource};
-                    capForm->field(tr("Transceiver module"), formatEthernetModuleSummary(ethernet),
+                    capForm->privateField(tr("Transceiver module"), formatEthernetModuleSummary(ethernet),
                           combineSources(modSources));
                 }
             }
@@ -461,30 +461,30 @@ Document network(const DeviceProperties &snapshot)
 
             if (current.state == ReadState::Available && permanent.state == ReadState::Available) {
                 if (current.value.compare(permanent.value, Qt::CaseInsensitive) == 0) {
-                    link->field(tr("MAC address"), tr("%1 (permanent)").arg(current.value), macSources);
+                    link->privateField(tr("MAC address"), tr("%1 (permanent)").arg(current.value), macSources);
                 } else {
                     const QString reason = tag.isEmpty() ? tr("overridden") : tag;
-                    link->field(tr("Current MAC address"), tr("%1 (%2)").arg(current.value, reason),
+                    link->privateField(tr("Current MAC address"), tr("%1 (%2)").arg(current.value, reason),
                           interface.path + "/address; " + interface.path + "/addr_assign_type");
-                    link->field(tr("Hardware MAC address"), permanent.value,
+                    link->privateField(tr("Hardware MAC address"), permanent.value,
                           tr("Driver permanent address: ETHTOOL_GPERMADDR"));
                 }
             } else if (current.state == ReadState::Available) {
                 const QString text = tag.isEmpty() ? current.value : tr("%1 (%2)").arg(current.value, tag);
-                link->field(tr("MAC address"), text,
+                link->privateField(tr("MAC address"), text,
                       combineSources({tr("Permanent hardware MAC was not reported by ETHTOOL_GPERMADDR."), macSources}));
             } else {
-                link->field(tr("MAC address"), propertyReadValue(current), macSources);
+                link->privateField(tr("MAC address"), propertyReadValue(current), macSources);
             }
         }
 
-        link->field(tr("MTU"), propertyReadValue(interface.mtu), interface.path + "/mtu");
+        link->reportField(tr("MTU"), propertyReadValue(interface.mtu), interface.path + "/mtu");
         if (!ethernet.applicable && ethernet.scope.state != ReadState::NotApplicable)
-            link->field(tr("Ethernet details"), ethernetValue(ethernet.scope), ethernet.source);
+            link->privateField(tr("Ethernet details"), ethernetValue(ethernet.scope), ethernet.source);
 
         const QString ipSource = tr("getifaddrs: application network namespace");
         if (interface.addresses.isEmpty()) {
-            link->field(tr("IP addresses"), interface.addressState.state == ReadState::Available
+            link->privateField(tr("IP addresses"), interface.addressState.state == ReadState::Available
                 ? tr("None assigned") : propertyReadValue(interface.addressState), ipSource);
         } else {
             for (const NetworkAddress &address : interface.addresses) {
@@ -492,7 +492,7 @@ Document network(const DeviceProperties &snapshot)
                 QStringList addrSources {ipSource};
                 if (address.netmask.state == ReadState::Available && !address.netmask.value.isEmpty())
                     addrSources.prepend(tr("Netmask: %1").arg(address.netmask.value));
-                link->field(address.family == "IPv4" ? tr("IPv4 address") : tr("IPv6 address"),
+                link->privateField(address.family == "IPv4" ? tr("IPv4 address") : tr("IPv6 address"),
                       formatted, combineSources(addrSources));
             }
         }

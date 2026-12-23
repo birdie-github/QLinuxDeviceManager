@@ -98,6 +98,7 @@ void fact(QVector<StorageDisplayField> &output, const StorageEntity &entity,
     if (!result.found) return;
     if (summary && !result.values.isEmpty()) *summary = result.values.first();
     output.append({tr(caption), result.text, result.sources.join('\n')});
+    output.last().disclosure = DeviceReport::Disclosure::Private;
 }
 QString ataAttributeName(const QString &identifier)
 {
@@ -222,7 +223,10 @@ QVector<StorageDisplayGroup> healthGroups(const StorageEntity &entity)
             shown.tooltip = tr("No critical warnings reported (not a guarantee of health)");
         }
         const auto rule = fields.value(key, HealthField{nullptr, Section::Summary});
-        if (rule.caption) shown.label = tr(rule.caption);
+        if (rule.caption) {
+            shown.label = tr(rule.caption);
+            shown.disclosure = DeviceReport::Disclosure::Include;
+        }
         if (key == "SmartGetAttributes") shown.label = field.id.contains(".Drive.Ata/")
             ? tr("ATA SMART attributes") : tr("NVMe health details");
         if (field.id.contains("/temp_sensors/")) {
@@ -456,7 +460,7 @@ MmcHealth mmcHealth(const OverviewFields &overview)
         parts.append(tr(reading.summary).arg(value));
         tips.append(tr(reading.summaryTip).arg(raw));
         if (!sources.contains(field->source)) sources.append(field->source);
-        health.details.append({tr(reading.caption), value, field->source, tr(reading.detailTip).arg(raw)});
+        health.details.append({tr(reading.caption), value, field->source, tr(reading.detailTip).arg(raw), DeviceReport::Disclosure::Include});
     }
     if (!parts.isEmpty()) {
         tips.append(tr("JEDEC JESD84-B51 eMMC health estimate reported by card firmware."));
@@ -548,6 +552,7 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
         const QString displayId = !idParts.isEmpty() ? idParts.join(QStringLiteral(" · ")) : subsysNqn;
         idFields.append({tr("Identifiers"), displayId, idSources.join('\n'), idTip.join('\n')});
     }
+    for (auto &field : idFields) field.disclosure = DeviceReport::Disclosure::Private;
     if (!idFields.isEmpty()) groups.append({prefixed(tr("Identification")), idFields});
 
     // 2. Interface and media
@@ -671,6 +676,7 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
     if (!nvmeQParts.isEmpty())
         ifaceFields.append({tr("NVMe queues"), nvmeQParts.join(QStringLiteral(" · ")), nvmeQSources.join('\n'), nvmeQTip.join('\n')});
 
+    for (auto &field : ifaceFields) field.disclosure = DeviceReport::Disclosure::Include;
     if (!ifaceFields.isEmpty()) groups.append({prefixed(tr("Interface and media")), ifaceFields});
 
     // 3. Capacity and block layer
@@ -759,6 +765,7 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
     if (!capParts.isEmpty())
         capFields.append({tr("Capabilities"), capParts.join(QStringLiteral(" · ")), capSources.join('\n'), capTip.join('\n')});
 
+    for (auto &capacity : capFields) capacity.disclosure = DeviceReport::Disclosure::Include;
     if (!capFields.isEmpty()) groups.append({prefixed(tr("Capacity and block layer")), capFields});
 }
 }
@@ -781,13 +788,17 @@ static void appendFields(DeviceReport::Content &content, const QVector<StorageDi
 {
     for (const auto &field : values) {
         const auto hint = field.tooltip.isEmpty() ? field.source : field.tooltip + "\n\n" + field.source;
-        content.field(field.label, field.value, hint, field.source);
+        content.field(field.label, field.value, hint, field.source).disclosure = field.disclosure;
     }
 }
 
 void appendStorageGroups(DeviceReport::Body &body, const QVector<StorageDisplayGroup> &groups)
 {
-    for (const auto &group : groups) appendFields(*body.group(group.title), group.fields);
+    for (const auto &group : groups) {
+        auto *section = body.group(group.title);
+        section->titleDisclosure = DeviceReport::Disclosure::Private;
+        appendFields(*section, group.fields);
+    }
 }
 
 static void healthEntry(DeviceReport::Entry &entry, const QVector<StorageDisplayGroup> &groups,
@@ -796,7 +807,7 @@ static void healthEntry(DeviceReport::Entry &entry, const QVector<StorageDisplay
     QStringList copy {entry.title};
     const bool haveAta = drive && !drive->ataAttributes.isEmpty();
     if (groups.isEmpty() && !haveAta) {
-        const QVector<StorageDisplayField> missing {{tr("Cached health"), tr("Unavailable"), fallbackSource}};
+        const QVector<StorageDisplayField> missing {{tr("Cached health"), tr("Unavailable"), fallbackSource, {}, DeviceReport::Disclosure::Include}};
         appendFields(*entry.group(QCoreApplication::translate("PropertiesDialog", "Health")), missing);
         copy.append(storageFieldsText(missing));
     } else {
@@ -805,6 +816,7 @@ static void healthEntry(DeviceReport::Entry &entry, const QVector<StorageDisplay
         if (!groups.isEmpty()) copy.append(storageGroupsText(groups));
         if (haveAta) {
             auto table = ataTable(*drive);
+            table.reportTitle = QCoreApplication::translate("PropertiesDialog", "ATA SMART attributes");
             copy.append(QCoreApplication::translate("Storage", "ATA SMART attributes"));
             for (const auto &row : std::as_const(table.rows)) copy.append(row.copyText);
             entry.group(QCoreApplication::translate("PropertiesDialog", "ATA SMART attributes"))->table(std::move(table));
@@ -924,6 +936,7 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
         for (const StorageField &field : entity.fields) {
             if (healthField(field) || grouped.contains(field.id)) continue;
             details.append(display(field));
+            if (field.id == "mounts") details.last().disclosure = DeviceReport::Disclosure::Private;
             if (!haveMounts && field.id == "mounts" && field.value.state == ReadState::Available
                 && !field.value.value.isEmpty()) {
                 mounts = details.last().value;
