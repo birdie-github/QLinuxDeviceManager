@@ -15,7 +15,7 @@ Task 006 delivers the complete offline feature independently of the server.
 
 | Task | Requires | Status | Handoff |
 | --- | --- | --- | --- |
-| [001 — Interactive browser prototype](#task-001) | — | Pending | |
+| [001 — Interactive browser prototype](#task-001) | — | Complete | [Review](#001-browser-review) |
 | [002 — Frontend-independent build](#task-002) | 001 | Pending | |
 | [003 — Collection sessions](#task-003) | 002 | Pending | |
 | [004 — Shared disclosure and text output](#task-004) | 003 | Pending | |
@@ -350,3 +350,51 @@ browser are finished, pending your build and runtime verification.”
 Append concise numbered notes here. Record implementation commits, decisions,
 limitations, checks actually performed and maintainer tests. Keep permanent
 contracts in the linked guides.
+
+### 001 Browser review
+
+[18e1421](https://github.com/birdie-github/QLinuxDeviceManager/commit/18e1421f5820ab591feb746853c78e6bf40005d1)
+adds the [offline sample](../tests/web/sample.html). From the repository
+root run `xdg-open tests/web/sample.html`. No build or server required.
+Regenerate with `python3 tests/web/sample.py` after editing
+[the fixture](../tests/web/snapshot.json) or the shared
+[shell](../resources/embedded/web/index.html),
+[styles](../resources/embedded/web/style.css) and
+[renderer](../resources/embedded/web/browser.js). No application changes.
+
+1. Compare Computer with System Information. Try the NVMe pool's Volumes,
+   Health and advanced Details. Switch to Document, find “Volume C”, then
+   return to Devices. Check tab, expansion, scroll and text selection/copy.
+2. Filter for mouse, clear, expand Audio devices and compare the two HD Audio
+   Controller entries. Try tab arrows, Home/End, Back/Forward and reloading
+   with `#devices/d02/6`. Check narrow and wide windows, 200% zoom and dark mode.
+3. Preview printing in both modes with a filter. Expect all 39 devices through
+   Encryption controller, including advanced properties. Cancel and check state.
+   Review in Firefox and Chromium. For 005 record whether to open General or
+   the Qt preferred tab, whether storage needs record selectors and whether
+   the tree width, density and stacked narrow layout work well.
+
+The synchronous offline provider exposes inventory() for the nested tree,
+system() and device(id) for ordered page arrays, and scope for the footer.
+Groups have children and device IDs key the devices map. Pages have title,
+mode and ordered items (nested groups, field pairs, tables, notices and empty
+states), plus optional advanced content. Summary and Selector records appear
+inline. This provisional shape uses English, original line icons, positional
+tab fragments and synthetic states. Revisit IDs, localization, icon credits,
+typed failures and asynchronous responses in 005.
+
+Matrix review against standalone.h, system page titles, common tabs, device
+dispatch, storage and GUI placement confirms six system pages, optional
+power/DMI output, separate common pages, overlapping function/transport
+tabs, supplemental Resources and related storage. Passive PCIe comes from
+the GUI snapshot outside device dispatch. Keep it separate from tests.
+The fixture samples those paths. It does not exercise real policy, collection
+costs, every optional backend, EFI Value, NPU, certificate or DMI filtering,
+or every record and cell attribute. Retain all matrix rows for 003–005.
+
+Static checks passed for whitespace, JS syntax and byte-identical regeneration.
+A temporary Node DOM simulation traversed 160 pages and checked filtering,
+tab keys, mode restoration, inert script-like text and print lifecycle.
+No C++ build or CTest. Chromium's executable was missing, Firefox unavailable
+and the remote browser could not reach the preview. Visual layout, actual
+keyboard focus, history, copying and print pagination await browser review.
