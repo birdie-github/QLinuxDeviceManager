@@ -14,7 +14,7 @@ and verified examples in the [API guide](collector-and-receiver-api.md).
 | Task | Requires | Status | Handoff |
 | --- | --- | --- | --- |
 | [001 — Design and dependency audit](#task-001) | — | Complete | [Audit and move map](#baseline-and-move-map) · 708dae8 |
-| [002 — Include paths and build lists](#task-002) | 001 | Pending | |
+| [002 — Include paths and build lists](#task-002) | 001 | Complete | [Include and target checks](#002--include-paths-and-build-lists) · e3547db |
 | [003 — Shared primitives](#task-003) | 002 | Pending | |
 | [004 — Inventory and identity](#task-004) | 003 | Pending | |
 | [005 — System information and reports](#task-005) | 004 | Pending | |
@@ -335,3 +335,25 @@ records the policy, baseline and sequence. Verified tracked counts, quoted
 includes, target lists, representative callers and fixtures, local links,
 anchors and whitespace. Documentation only. No build or runtime checks.
 Start 002 with the five independent fixture roots and generated headers.
+
+### 002 — Include paths and build lists
+
+[e3547db](https://github.com/birdie-github/QLinuxDeviceManager/commit/e3547dbc1e6baf3232bc48b38fb3b3fc5fbfecae)
+changes 247 include spellings. All 554 tracked references resolve uniquely
+to the same files as before (310 sibling, 244 qualified). Three generated
+references remain GUI-private. The five independent fixtures use private
+`src`, all other consumers inherit it. External display include paths are
+retained when present. No files moved or non-include C++ lines changed.
+
+Compared expanded source membership including headers for all 28 targets
+against e3b7131. Only ordering changed. For 008 expand shared lists before
+comparing with 001. Device properties now have 29 literal implementations
+plus 7 storage and 2 network. The GUI adds 14 literal, 3 model and 6 export
+for 61 total before options. Core and TUI remain 40 and 14. Checked automoc
+headers, resources, optional sources, link and feature settings, all 25 test
+registrations, translation scanning, CI and whitespace. No dependency changes.
+
+Static checks only. Build clean GUI and TUI-only configurations with testing
+enabled, then run CTest, especially the five independent fixtures, storage,
+network, report export and device search. For 003 follow the existing map.
+Update the standalone directory-scan target and qualified consumers together.
