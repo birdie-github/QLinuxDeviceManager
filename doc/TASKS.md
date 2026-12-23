@@ -19,7 +19,7 @@ and verified examples in the [API guide](collector-and-receiver-api.md).
 | [004 — Inventory and identity](#task-004) | 003 | Complete | [Inventory checks](#004--inventory-and-identity) · 6a393b2, fc4f5e0 |
 | [005 — System information and reports](#task-005) | 004 | Complete | [System report checks](#005--system-information-and-reports) · 54875e7, d739b58 |
 | [006 — Device families](#task-006) | 005 | Complete | [Family checks](#006--device-families) · 472eeae, d7aae6f |
-| [007 — Search, export and frontends](#task-007) | 006 | Pending | |
+| [007 — Search, export and frontends](#task-007) | 006 | Complete | [Search and export checks](#007--search-export-and-frontends) · 3ed2649, adac8ac |
 | [008 — Independent final audit](#task-008) | 007 | Pending | |
 
 ## How to run one task
@@ -484,3 +484,35 @@ and UDisks2 independently. Header changes may expose indirect dependencies.
 For 007 move appendStorageSearch out of reports/devices/storagepresentation.cpp
 and remove its header's searchdocument dependency. Reuse storageformat.h,
 preserving original links, labels and sources without building tabs.
+
+### 007 — Search, export and frontends
+
+[3ed2649](https://github.com/birdie-github/QLinuxDeviceManager/commit/3ed2649eac008f57525a96eafd8efde1fbb2a887)
+moves search, writers and GUI adapters. Shared Icons8 attribution lives in
+reports/ for About and HTML.
+[adac8ac](https://github.com/birdie-github/QLinuxDeviceManager/commit/adac8ac9b22a1633f91997ec7ab7be0c40ec9bf2)
+indexes original storage fields and links with storageFieldValue. Search
+owns the projection. The GUI captures live trees and owns the dialog.
+Both writers consume owned values and share disclosure and redaction.
+Tree capture, preview and publication share whitespace normalization.
+
+Checked 624 tracked includes and three generated references, renames, links,
+whitespace, CMake paths, automoc headers and catalog messages. Repaired
+stale EFI and resource translation locations. Traced request rejection,
+revision and generation checks, native-only collection and cancellation.
+Compared worker and writer bodies. Checked local fields, hints, actions,
+copy overrides and private columns at the disclosure boundary.
+
+Static checks only. Reconfigure with testing and run device-search,
+report-export and storage-media first. New fixtures exercise cache reuse
+and invalidation and both privacy modes in HTML and TXT. Try changing
+queries and pressing F5 during deep search, then export filtered and full
+trees with Icons8. Verify redacted files omit the query and private values.
+Check embedded CSS and icons. Build TUI-only with testing to catch any
+indirect Widgets dependency.
+
+For 008 count 25 GUI test registrations and 23 in TUI-only builds.
+Only camera-properties and device-search require GUI configuration.
+The latter still tests the live model and icon theme. The root export
+list supplies writers and assets to the GUI and report-export-test.
+The terminal executable itself gains no export or search sources.
