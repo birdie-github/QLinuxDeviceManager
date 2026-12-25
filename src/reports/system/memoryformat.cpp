@@ -262,16 +262,14 @@ TableResult systemMemoryDeviceTable(const SystemProperties &snapshot)
     const bool mixedConfiguredSpeed = populatedConfiguredSpeeds.size() > 1;
     if (mixedConfiguredSpeed) anyRated = true;
 
-    const auto addColumn = [&](const QString &key, const QString &caption) {
-        if (key == "serial") table.privateColumns.append(table.headers.size());
-        table.headers.append(caption);
-    };
-    addColumn(QStringLiteral("location"), Text::tr("Location"));
-    addColumn(QStringLiteral("capacity"), Text::tr("Capacity"));
-    if (mixedTypes) addColumn(QStringLiteral("type"), Text::tr("Type"));
-    if (anyRated) addColumn(QStringLiteral("rated"), Text::tr("Rated"));
-    if (anyWidthRank) addColumn(QStringLiteral("width_rank"), Text::tr("Width / Rank"));
-    if (anyModule) addColumn(QStringLiteral("module"), Text::tr("Module"));
+    table.headers = {Text::tr("Location"), Text::tr("Capacity")};
+    if (mixedTypes) table.headers.append(Text::tr("Type"));
+    if (anyRated) table.headers.append(Text::tr("Rated"));
+    if (anyWidthRank) table.headers.append(Text::tr("Width / Rank"));
+    if (anyModule) {
+        table.privateColumns.append(table.headers.size());
+        table.headers.append(Text::tr("Module"));
+    }
 
     // Build initial locations and detect duplicates so every record stays distinct.
     QStringList locations;

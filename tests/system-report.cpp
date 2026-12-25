@@ -1,3 +1,4 @@
+#include "reports/disclosure.h"
 #include "reports/system/memoryformat.h"
 #include "reports/system/pages.h"
 #include "reports/system/platformformat.h"
@@ -199,6 +200,11 @@ int main(int argc, char **argv)
           "Memory devices table formats compact per-device columns and ECC bus width");
     const auto gui = build(SystemPage::Ram, snapshot);
     const auto terminal = build(SystemPage::Ram, snapshot, MemoryLayout::Records);
+    const auto published = ReportInternal::disclosed(gui).text();
+    check(!published.contains("Samsung") && published.contains("16 GiB")
+          && ReportInternal::disclosed(gui, false).text().contains("Samsung")
+          && !ReportInternal::disclosed(terminal).text().contains("Samsung"),
+          "RAM publication masks the dynamic module column and excludes local records");
     check(!gui.sections.empty() && gui.sections.back().records.isEmpty()
           && gui.text().contains(ramTable.headers.join('\t'))
           && ramTable.rows.value(0).hint.contains("MEMORY_DEVICE_0_")

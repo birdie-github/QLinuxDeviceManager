@@ -15,8 +15,12 @@ QString propertyGroupTitle(PropertyGroup group)
     case PropertyGroup::InstalledModule: return Text::tr("Installed module");
     case PropertyGroup::Inventory: return Text::tr("Inventory");
     case PropertyGroup::Firmware: return Text::tr("Firmware");
-    default: return {};
+    case PropertyGroup::General:
+    case PropertyGroup::Binding:
+    case PropertyGroup::Detail:
+        return {};
     }
+    return {};
 }
 
 QString PropertyEntry::qualifiedLabel(const QString &separator) const

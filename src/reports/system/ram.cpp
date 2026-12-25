@@ -72,9 +72,8 @@ Document ram(const SystemProperties &snapshot, MemoryLayout layout)
             Record record;
             record.id = QString::number(device.index);
             record.title = systemMemoryTitle(device.index);
-            record.disclosure = Disclosure::Include;
+            // TUI records are local. Publication uses the column-aware table below.
             Table table(systemPropertyHeaders());
-            table.reportTitle = record.title;
             for (const auto &field : fields) {
                 const auto value = device.values.value(field.first);
                 if (field.first != "PRESENT" && field.first != "SIZE" && value.state == ReadState::Unavailable)
