@@ -892,11 +892,20 @@ request timeout and 16 concurrent socket cap.
 - Launch explicitly from a terminal (`--port N` chooses a loopback port, default
   `0` ephemeral; `--show-all` includes virtual/internal/UEFI records;
   `--unredacted` opts out of default privacy redaction; `--require-auth`
-  enables per-launch access-code authentication for normal users; `--icon-theme NAME`
-  selects an installed external PNG icon theme or `none` for built-in line
-  icons, defaulting to the saved GUI preference or first installed theme;
-  `--acpi-ids PATH` selects an ACPI name file). No remote bind flag exists, no
-  daemon is installed and no privilege escalation is requested.
+  enables per-launch access-code authentication for normal users; `--no-open`
+  suppresses automatic `xdg-open` browser launch on desktop sessions;
+  `--icon-theme NAME` selects an installed external PNG icon theme or `none`
+  for built-in line icons, defaulting to the saved GUI preference or first
+  installed theme; `--acpi-ids PATH` selects an ACPI name file). No remote bind
+  flag exists, no daemon is installed and no privilege escalation is requested.
+- When launched as a normal desktop user with default options (and `$DISPLAY`
+  or `$WAYLAND_DISPLAY` set, without `--no-open`), the server automatically
+  opens `http://127.0.0.1:<port>/` via `xdg-open` and records its PID and port
+  in a `0600` file under `$XDG_RUNTIME_DIR/qlinuxdevicemanager-web.port`
+  (removed on clean exit). Launching `qlinuxdevicemanager-web` a second time
+  with default options detects the live instance and reopens the browser tab
+  instead of starting a duplicate server. Under `root` or on headless systems
+  without a graphical display, `xdg-open` is never invoked.
 - The server binds exclusively to `127.0.0.1` and prints the clean URL
   (`http://127.0.0.1:<port>/`). For normal users (`geteuid() != 0`), opening
   `/` directly issues the `HttpOnly; SameSite=Strict` session cookie and

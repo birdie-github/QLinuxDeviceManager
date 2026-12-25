@@ -5,14 +5,19 @@
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QHostAddress>
+#include <QProcess>
 #include <QSettings>
 #include <QSocketNotifier>
 #include <QStandardPaths>
+#include <QTcpSocket>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace {
@@ -56,6 +61,110 @@ void loadAcpiDatabase(const QString &explicitPath)
             return;
     }
 }
+
+QString runtimePortFilePath()
+{
+    const QString runtimeDir = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    if (runtimeDir.isEmpty())
+        return {};
+    struct stat st {};
+    if (::lstat(runtimeDir.toLocal8Bit().constData(), &st) != 0
+        || !S_ISDIR(st.st_mode) || st.st_uid != geteuid())
+        return {};
+    return QDir(runtimeDir).filePath(QStringLiteral("qlinuxdevicemanager-web.port"));
+}
+
+bool readLiveInstance(const QString &path, pid_t &pidOut, quint16 &portOut)
+{
+    if (path.isEmpty())
+        return false;
+    const int fd = ::open(path.toLocal8Bit().constData(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0)
+        return false;
+    struct stat st {};
+    if (::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != geteuid() || st.st_size <= 0 || st.st_size > 128) {
+        ::close(fd);
+        return false;
+    }
+    char buf[129];
+    const ssize_t n = ::read(fd, buf, sizeof(buf) - 1);
+    ::close(fd);
+    if (n <= 0)
+        return false;
+    buf[n] = '\0';
+    const QList<QByteArray> lines = QByteArray(buf, n).trimmed().split('\n');
+    if (lines.size() != 2)
+        return false;
+    bool pidOk = false, portOk = false;
+    const qint64 pid = lines.at(0).trimmed().toLongLong(&pidOk);
+    const uint port = lines.at(1).trimmed().toUInt(&portOk);
+    if (!pidOk || !portOk || pid <= 1 || port == 0 || port > 65535U)
+        return false;
+    if (::kill(static_cast<pid_t>(pid), 0) != 0)
+        return false;
+    QTcpSocket probe;
+    probe.connectToHost(QHostAddress::LocalHost, static_cast<quint16>(port));
+    if (!probe.waitForConnected(200))
+        return false;
+    probe.abort();
+    pidOut = static_cast<pid_t>(pid);
+    portOut = static_cast<quint16>(port);
+    return true;
+}
+
+void writeRuntimePortFile(const QString &path, quint16 port)
+{
+    if (path.isEmpty() || port == 0)
+        return;
+    const QByteArray native = path.toLocal8Bit();
+    ::unlink(native.constData());
+    const int fd = ::open(native.constData(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd < 0)
+        return;
+    const QByteArray content = QByteArray::number(static_cast<qint64>(getpid())) + '\n'
+        + QByteArray::number(port) + '\n';
+    const ssize_t ignored = ::write(fd, content.constData(), static_cast<size_t>(content.size()));
+    (void)ignored;
+    ::close(fd);
+}
+
+void removeOwnedRuntimePortFile(const QString &path)
+{
+    if (path.isEmpty())
+        return;
+    pid_t pid = 0;
+    quint16 port = 0;
+    const int fd = ::open(path.toLocal8Bit().constData(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0)
+        return;
+    char buf[129];
+    const ssize_t n = ::read(fd, buf, sizeof(buf) - 1);
+    ::close(fd);
+    if (n <= 0)
+        return;
+    buf[n] = '\0';
+    const QList<QByteArray> lines = QByteArray(buf, n).trimmed().split('\n');
+    bool pidOk = false;
+    if (lines.size() >= 1)
+        pid = static_cast<pid_t>(lines.at(0).trimmed().toLongLong(&pidOk));
+    (void)port;
+    if (pidOk && pid == getpid())
+        ::unlink(path.toLocal8Bit().constData());
+}
+
+bool hasDesktopDisplay()
+{
+    return !qEnvironmentVariable("DISPLAY").isEmpty()
+        || !qEnvironmentVariable("WAYLAND_DISPLAY").isEmpty();
+}
+
+void openInBrowser(const QString &url)
+{
+    // Never launch a desktop web browser as root or without a graphical session.
+    if (geteuid() == 0 || !hasDesktopDisplay())
+        return;
+    QProcess::startDetached(QStringLiteral("xdg-open"), {url});
+}
 } // namespace
 
 int main(int argc, char **argv)
@@ -95,7 +204,10 @@ int main(int argc, char **argv)
     const QCommandLineOption requireAuthOpt(
         QStringLiteral("require-auth"),
         QCoreApplication::translate("WebServer", "Require a per-launch access code (always enabled when running as root)."));
-    parser.addOptions({portOpt, unredactedOpt, showAllOpt, acpiOpt, iconThemeOpt, requireAuthOpt});
+    const QCommandLineOption noOpenOpt(
+        QStringLiteral("no-open"),
+        QCoreApplication::translate("WebServer", "Do not automatically open the URL in the default web browser."));
+    parser.addOptions({portOpt, unredactedOpt, showAllOpt, acpiOpt, iconThemeOpt, requireAuthOpt, noOpenOpt});
     parser.process(app);
 
     bool portOk = false;
@@ -103,6 +215,23 @@ int main(int argc, char **argv)
     if (!portOk || requestedPort > 65535U) {
         std::fprintf(stderr, "Invalid --port value: expected 0..65535\n");
         return 1;
+    }
+
+    const QString portFile = (geteuid() != 0) ? runtimePortFilePath() : QString();
+    const bool customLaunch = parser.isSet(portOpt) || parser.isSet(unredactedOpt)
+        || parser.isSet(showAllOpt) || parser.isSet(requireAuthOpt) || parser.isSet(iconThemeOpt);
+    if (!customLaunch && !portFile.isEmpty()) {
+        pid_t existingPid = 0;
+        quint16 existingPort = 0;
+        if (readLiveInstance(portFile, existingPid, existingPort)) {
+            const QString existingUrl = QStringLiteral("http://127.0.0.1:%1/").arg(existingPort);
+            std::printf("QLinuxDeviceManager local hardware browser is already running: %s\n",
+                        qPrintable(existingUrl));
+            std::fflush(stdout);
+            if (!parser.isSet(noOpenOpt))
+                openInBrowser(existingUrl);
+            return 0;
+        }
     }
 
     loadAcpiDatabase(parser.isSet(acpiOpt) ? parser.value(acpiOpt) : QString());
@@ -127,6 +256,9 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "Failed to start loopback server: %s\n", qPrintable(startError));
         return 1;
     }
+
+    if (!customLaunch && !portFile.isEmpty())
+        writeRuntimePortFile(portFile, server.port());
 
     if (::pipe(gSignalPipe) == 0) {
         ::fcntl(gSignalPipe[0], F_SETFD, FD_CLOEXEC);
@@ -162,8 +294,13 @@ int main(int argc, char **argv)
     std::printf("Press Ctrl+C to stop.\n");
     std::fflush(stdout);
 
+    if (!parser.isSet(noOpenOpt))
+        openInBrowser(server.url());
+
     const int exitCode = app.exec();
     server.shutdown();
+    if (!customLaunch && !portFile.isEmpty())
+        removeOwnedRuntimePortFile(portFile);
     if (gSignalPipe[0] >= 0) ::close(gSignalPipe[0]);
     if (gSignalPipe[1] >= 0) ::close(gSignalPipe[1]);
     return exitCode;
