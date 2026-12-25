@@ -891,24 +891,30 @@ request timeout and 16 concurrent socket cap.
 
 - Launch explicitly from a terminal (`--port N` chooses a loopback port, default
   `0` ephemeral; `--show-all` includes virtual/internal/UEFI records;
-  `--unredacted` opts out of default privacy redaction; `--icon-theme NAME`
+  `--unredacted` opts out of default privacy redaction; `--require-auth`
+  enables per-launch access-code authentication for normal users; `--icon-theme NAME`
   selects an installed external PNG icon theme or `none` for built-in line
   icons, defaulting to the saved GUI preference or first installed theme;
   `--acpi-ids PATH` selects an ACPI name file). No remote bind flag exists, no
   daemon is installed and no privilege escalation is requested.
 - The server binds exclusively to `127.0.0.1` and prints the clean URL
-  (`http://127.0.0.1:<port>/`) and a 128-bit per-launch access code to the
-  terminal. Open the URL and paste the code into the unlock form. Credentials
-  are never placed in URLs, query strings, logs or referrers; failed attempts
-  are rate-limited (5 failures → 5-second cooldown).
-- Authentication issues an `HttpOnly; SameSite=Strict` session cookie and a
-  per-session CSRF token (`X-QLDM-CSRF` + `X-QLDM-Request: 1` required on all
-  state/action `POST` routes). Every request validates `Host` against exact
-  `127.0.0.1:<port>` or `localhost:<port>` (preventing DNS rebinding), rejects
-  cross-origin `Origin` and `Sec-Fetch-Site`, and returns `Cache-Control: no-store`,
-  `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
-  `Cross-Origin-Resource-Policy: same-origin` and strict CSP (`default-src 'none';
-  script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'`).
+  (`http://127.0.0.1:<port>/`). For normal users (`geteuid() != 0`), opening
+  `/` directly issues the `HttpOnly; SameSite=Strict` session cookie and
+  per-session CSRF token without an unlock screen so desktop launchers work
+  seamlessly; pass `--require-auth` on shared multi-user hosts. When running as
+  `root` (`geteuid() == 0`), per-launch 128-bit access-code authentication is
+  **mandatory and cannot be disabled**: the code is printed to the terminal and
+  entered on the unlock form (never placed in URLs, query strings, logs or
+  referrers), with failed-attempt rate limiting (5 failures → 5-second cooldown).
+- Every request still requires the `HttpOnly; SameSite=Strict` session cookie
+  for `/api/*` and JS assets, `X-QLDM-CSRF` + `X-QLDM-Request: 1` on all
+  state/action `POST` routes, exact loopback `Host` (`127.0.0.1:<port>` or
+  `localhost:<port>`, preventing DNS rebinding), and same-origin `Origin` /
+  `Sec-Fetch-Site` checks. Every response sets `Cache-Control: no-store`,
+  `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`,
+  `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-origin`
+  and strict CSP (`default-src 'none'; script-src 'self'; style-src 'self';
+  img-src 'self' data:; connect-src 'self'`).
 - Initial load collects only the inventory and system overview (walking zero
   devices). Selecting a device queries it on demand on one serialized worker
   thread and caches available responses for 60 seconds (capped at 256 devices /

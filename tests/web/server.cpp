@@ -19,6 +19,7 @@
 #include <atomic>
 #include <cstdio>
 #include <sys/stat.h>
+#include <unistd.h>
 
 namespace {
 
@@ -210,6 +211,7 @@ int main(int argc, char **argv)
     cfg.port = 0; // Ephemeral loopback port.
     cfg.redact = true;
     cfg.showAll = true; // Include efivarfs test devices.
+    cfg.requireAuth = true; // Exercise explicit access-code authentication mode.
     cfg.iconTheme = QStringLiteral("none"); // Keep parity snapshot deterministic without ambient installed themes.
     cfg.accessCode = QByteArrayLiteral("test-launch-secret-code-1234");
     cfg.authFailureLimit = 2;
@@ -482,6 +484,39 @@ int main(int argc, char **argv)
                   "External PNG icon theme populates deduplicated inventory icons and Icons8 attribution");
         }
         iconServer.shutdown();
+    }
+
+    // 4. Direct loopback mode for normal users (no unlock form, still sets
+    //    HttpOnly SameSite=Strict session + CSRF and enforces Host/Origin/CSRF);
+    //    under root, authentication remains mandatory and cannot be disabled.
+    {
+        WebServerConfig directCfg = cfg;
+        directCfg.requireAuth = false;
+        WebServer directServer(directCfg);
+        check(directServer.start(&err), "Start server with requireAuth=false");
+        if (geteuid() == 0) {
+            check(directServer.requiresAuth() && !directServer.accessCode().isEmpty(),
+                  "Root always enforces mandatory access-code authentication");
+        } else {
+            check(!directServer.requiresAuth() && directServer.accessCode().isEmpty(),
+                  "Non-root defaults to direct loopback mode without unlock code");
+            const quint16 dPort = directServer.port();
+            const QByteArray dOrigin = "http://127.0.0.1:" + QByteArray::number(dPort);
+            const auto unauthApi = sendRawRequest(dPort, buildRequest("GET", "/api/inventory", dPort));
+            check(unauthApi.ok && unauthApi.status == 401,
+                  "Direct /api/inventory without session cookie still returns 401");
+            const auto rootResp = sendRawRequest(dPort, buildRequest("GET", "/", dPort, {{"Sec-Fetch-Site", "none"}}));
+            check(rootResp.ok && rootResp.status == 200 && rootResp.body.contains("/assets/live.js")
+                      && rootResp.setCookies.size() == 1
+                      && rootResp.setCookies.first().contains("HttpOnly")
+                      && rootResp.setCookies.first().contains("SameSite=Strict"),
+                  "GET / in direct mode immediately serves browser shell and sets SameSite=Strict cookie");
+            const auto noAuthRoute = sendRawRequest(dPort, buildRequest("POST", "/api/auth", dPort,
+                {{"Origin", dOrigin}, {"Content-Type", "application/json"}}, "{}"));
+            check(noAuthRoute.ok && noAuthRoute.status == 404,
+                  "/api/auth is disabled when requireAuth is false");
+        }
+        directServer.shutdown();
     }
 
     return failures ? 1 : 0;

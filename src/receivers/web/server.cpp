@@ -19,6 +19,7 @@
 #include <QUrlQuery>
 #include <algorithm>
 #include <array>
+#include <unistd.h>
 #include <utility>
 
 static void initServerWebAssetsResource()
@@ -492,7 +493,10 @@ WebServer::WebServer(WebServerConfig config, QObject *parent)
     : QObject(parent), config_(std::move(config)), server_(this), worker_(this)
 {
     clock_.start();
-    accessCode_ = config_.accessCode.isEmpty() ? randomHex(16) : config_.accessCode;
+    // Authentication is mandatory under root and cannot be disabled.
+    requireAuth_ = config_.requireAuth || (geteuid() == 0);
+    if (requireAuth_)
+        accessCode_ = config_.accessCode.isEmpty() ? randomHex(16) : config_.accessCode;
     connect(&server_, &QTcpServer::newConnection, this, &WebServer::onNewConnection);
     connect(&worker_, &QThread::finished, this, &WebServer::onWorkerFinished, Qt::QueuedConnection);
 }
@@ -744,18 +748,28 @@ void WebServer::handleRequest(QTcpSocket *socket, const HttpRequest &req)
             sendResponse(socket, plainResponse(405, "Method Not Allowed", "Use GET\n"));
             return;
         }
-        if (!isAuthenticated(req)) {
+        if (requireAuth_ && !isAuthenticated(req)) {
             const bool failed = req.query.value(QStringLiteral("auth")) == QLatin1String("failed");
             const bool limited = req.query.value(QStringLiteral("auth")) == QLatin1String("limited");
             sendResponse(socket, {200, "OK", "text/html; charset=utf-8", renderUnlockHtml(failed, limited), {}}, headOnly);
             return;
         }
-        const QByteArray liveHtml = renderLiveIndexHtml();
-        if (liveHtml.isEmpty()) {
+        HttpResponse resp{200, "OK", "text/html; charset=utf-8", {}, {}};
+        if (!requireAuth_ && !isAuthenticated(req)) {
+            if (sessionCookie_.isEmpty()) {
+                sessionCookie_ = randomHex(32);
+                csrfToken_ = randomHex(32);
+            }
+            resp.extraHeaders.append({QByteArrayLiteral("Set-Cookie"),
+                kSessionCookieName.toByteArray() + "=" + sessionCookie_
+                + "; HttpOnly; SameSite=Strict; Path=/"});
+        }
+        resp.body = renderLiveIndexHtml();
+        if (resp.body.isEmpty()) {
             sendResponse(socket, plainResponse(500, "Internal Server Error", "Embedded browser assets unavailable\n"), headOnly);
             return;
         }
-        sendResponse(socket, {200, "OK", "text/html; charset=utf-8", liveHtml, {}}, headOnly);
+        sendResponse(socket, resp, headOnly);
         return;
     }
 
@@ -777,6 +791,10 @@ void WebServer::handleRequest(QTcpSocket *socket, const HttpRequest &req)
     }
 
     if (req.path == QLatin1String("/api/auth")) {
+        if (!requireAuth_) {
+            sendResponse(socket, plainResponse(404, "Not Found", "Not found\n"), headOnly);
+            return;
+        }
         handleAuth(socket, req);
         return;
     }

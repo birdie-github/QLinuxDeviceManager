@@ -69,7 +69,8 @@ int main(int argc, char **argv)
     parser.setApplicationDescription(QCoreApplication::translate(
         "WebServer",
         "Read-only loopback HTTP hardware browser for QLinuxDeviceManager. "
-        "Binds only to 127.0.0.1 and requires a per-launch access code."));
+        "Binds only to 127.0.0.1. Access-code authentication is optional for normal "
+        "users (--require-auth) and mandatory when running as root."));
     parser.addHelpOption();
     parser.addVersionOption();
 
@@ -91,7 +92,10 @@ int main(int argc, char **argv)
         QStringLiteral("icon-theme"),
         QCoreApplication::translate("WebServer", "External icon theme name (or 'none' for built-in line icons)."),
         QStringLiteral("name"));
-    parser.addOptions({portOpt, unredactedOpt, showAllOpt, acpiOpt, iconThemeOpt});
+    const QCommandLineOption requireAuthOpt(
+        QStringLiteral("require-auth"),
+        QCoreApplication::translate("WebServer", "Require a per-launch access code (always enabled when running as root)."));
+    parser.addOptions({portOpt, unredactedOpt, showAllOpt, acpiOpt, iconThemeOpt, requireAuthOpt});
     parser.process(app);
 
     bool portOk = false;
@@ -107,6 +111,7 @@ int main(int argc, char **argv)
     config.port = static_cast<quint16>(requestedPort);
     config.redact = !parser.isSet(unredactedOpt);
     config.showAll = parser.isSet(showAllOpt);
+    config.requireAuth = parser.isSet(requireAuthOpt);
     if (parser.isSet(iconThemeOpt)) {
         config.iconTheme = parser.value(iconThemeOpt).trimmed();
     } else {
@@ -142,11 +147,18 @@ int main(int argc, char **argv)
 
     std::printf("QLinuxDeviceManager local hardware browser (read-only, loopback only)\n");
     std::printf("URL:         %s\n", qPrintable(server.url()));
-    std::printf("Access code: %s\n", server.accessCode().constData());
+    if (server.requiresAuth()) {
+        std::printf("Access code: %s\n", server.accessCode().constData());
+        std::printf("Auth:        %s\n", geteuid() == 0
+            ? "Mandatory access code (running as root)"
+            : "Per-launch access code (--require-auth)");
+        std::printf("Enter the access code on the unlock page. Do not put credentials in URLs.\n");
+    } else {
+        std::printf("Auth:        Direct loopback session (use --require-auth on shared hosts)\n");
+    }
     std::printf("Privacy:     %s\n", parser.isSet(unredactedOpt)
         ? "Unredacted (--unredacted)"
         : "Private information redacted (default)");
-    std::printf("Enter the access code on the unlock page. Do not put credentials in URLs.\n");
     std::printf("Press Ctrl+C to stop.\n");
     std::fflush(stdout);
 

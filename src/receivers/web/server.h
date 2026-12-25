@@ -31,6 +31,7 @@ struct WebServerConfig {
     quint16 port = 0; // Ephemeral loopback port by default.
     bool redact = true;
     bool showAll = false;
+    bool requireAuth = false; // Always forced true when running as root (geteuid() == 0).
     QString iconTheme;    // Empty = auto-detect external theme; "none" = built-in SVG line icons only.
     QString iconThemeDir; // Optional directory containing icon theme folders (for custom paths/tests).
     QByteArray accessCode; // Generated via QRandomGenerator::system() when empty.
@@ -61,7 +62,8 @@ public:
 
     quint16 port() const;
     QString url() const;
-    QByteArray accessCode() const { return accessCode_; }
+    bool requiresAuth() const { return requireAuth_; }
+    QByteArray accessCode() const { return requireAuth_ ? accessCode_ : QByteArray(); }
     QString currentRevision() const { return currentRevision_; }
     bool isRunning() const { return server_.isListening(); }
 
@@ -170,6 +172,7 @@ private:
     QSet<QTcpSocket *> activeSockets_;
     QElapsedTimer clock_;
 
+    bool requireAuth_ = false;
     QByteArray accessCode_;
     QByteArray sessionCookie_;
     QByteArray csrfToken_;

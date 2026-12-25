@@ -348,8 +348,10 @@ can be enabled with `-DWEB=ON` (including web-only builds with
 `-DGUI=OFF -DTUI=OFF -DWEB=ON`, requiring no desktop toolkit). It serves the
 same hardware browser interface as Detailed HTML export on `127.0.0.1` only,
 loads device details on demand without walking all devices at startup, applies
-privacy redaction by default (`--unredacted` opts out), and requires a
-per-launch access code entered on the unlock page (never placed in URLs or logs).
-No daemon is installed and no elevation is requested. See
+privacy redaction by default (`--unredacted` opts out), and enforces loopback
+`Host`/`Origin`/`Sec-Fetch-Site`/CSRF protections. Per-launch access-code
+authentication is optional for normal users (`--require-auth`, recommended on
+shared multi-user hosts) and mandatory when running as `root` (cannot be
+disabled). No daemon is installed and no elevation is requested. See
 [local HTTP hardware browser](doc/implementation.md#local-http-hardware-browser)
 for build, launch, authentication and shutdown instructions.

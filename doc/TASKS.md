@@ -572,11 +572,17 @@ narrowly scoped `Qt6::Network` HTTP/1.1 layer
   sizes, 5 s read timeout and 16-connection cap.
 - Loopback-only (`127.0.0.1`, ephemeral port `0` by default or `--port`);
   no remote bind flag, no daemon install, no elevation. Per-launch
-  128-bit access code is entered on the unlock form (never in URLs, logs
-  or referrers) with rate limiting (5 failures → 5 s cooldown), issuing
-  an `HttpOnly; SameSite=Strict` cookie and per-session `X-QLDM-CSRF`
-  token. Enforces exact loopback `Host`, `Origin`, `Sec-Fetch-Site`,
-  `Cache-Control: no-store`, strict CSP (no `unsafe-inline`) and no CORS.
+  128-bit access-code authentication is opt-in for normal users
+  (`--require-auth`, allowing `.desktop` launches without a terminal
+  password) and mandatory when running as `root` (`geteuid() == 0`,
+  cannot be disabled). When enabled, the code is entered on the unlock
+  form (never in URLs, logs or referrers) with rate limiting (5 failures
+  → 5 s cooldown). In both modes, `HttpOnly; SameSite=Strict` session
+  cookies, per-session `X-QLDM-CSRF` tokens, exact loopback `Host`,
+  `Origin`, `Sec-Fetch-Site`, `Cache-Control: no-store`, strict CSP (no
+  `unsafe-inline`) and no CORS are always enforced. External PNG icon
+  themes are loaded from disk without Qt Gui/Widgets (`--icon-theme`,
+  reusing `src/receivers/iconroles.h` and attaching Icons8 credit).
 - Initial load collects only inventory + system overview (zero device
   reads); devices load on demand on one serialized worker thread with
   60 s TTL / 256-device / 16 MiB cache. Document and Print all use
