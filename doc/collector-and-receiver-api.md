@@ -289,12 +289,12 @@ literal less-than sign as a JSON Unicode escape before insertion.
   are plain text. Local hints have no publication permission.
 - [provider.js](../resources/embedded/web/provider.js) takes an inventory
   object and `system()` / `device(id)` operations returning responses or
-  promises, plus optional `refresh()` and `collectAll(onProgress, registerCancel)`
-  for live delivery. Offline bundles omit `refresh`/`collectAll` so no
-  live-only controls appear in standalone HTML files. Valid responses are
-  cached per revision; transient async failures are not permanently cached
-  so live retries recover cleanly. `prime(id, response)` populates the cache
-  from completed bulk scope responses.
+  promises, plus optional `refresh()`, `setOptions({redact, showAll})` and
+  `collectAll(onProgress, registerCancel)` for live delivery. Offline bundles
+  omit those live hooks so no live-only controls appear in standalone HTML
+  files. Valid responses are cached per revision; transient async failures are
+  not permanently cached so live retries recover cleanly. `prime(id, response)`
+  populates the cache from completed bulk scope responses.
 - [live.js](../resources/embedded/web/live.js) implements the live HTTP
   transport over same-origin `fetch()` using an `HttpOnly; SameSite=Strict`
   session cookie and per-session `X-QLDM-CSRF` + `X-QLDM-Request` headers.

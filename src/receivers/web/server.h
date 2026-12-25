@@ -29,8 +29,8 @@ Collection::Selection buildWebSelection(const Inventory &inventory, bool showAll
 
 struct WebServerConfig {
     quint16 port = 0; // Ephemeral loopback port by default.
-    bool redact = true;
-    bool showAll = false;
+    bool redact = false; // Live local loopback view defaults to unredacted; toggleable in UI.
+    bool showAll = false; // Toggleable in UI.
     bool requireAuth = false; // Always forced true when running as root (geteuid() == 0).
     QString iconTheme;    // Empty = auto-detect external theme; "none" = built-in SVG line icons only.
     QString iconThemeDir; // Optional directory containing icon theme folders (for custom paths/tests).
@@ -153,6 +153,7 @@ private:
     void handleSystem(QTcpSocket *socket, const HttpRequest &req);
     void handleDevice(QTcpSocket *socket, const HttpRequest &req);
     void handleRefresh(QTcpSocket *socket, const HttpRequest &req);
+    void handleOptions(QTcpSocket *socket, const HttpRequest &req);
     void handleScopeStart(QTcpSocket *socket, const HttpRequest &req);
     void handleScopePoll(QTcpSocket *socket, const HttpRequest &req);
     void handleScopeCancel(QTcpSocket *socket, const HttpRequest &req);

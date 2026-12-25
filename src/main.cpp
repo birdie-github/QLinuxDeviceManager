@@ -109,7 +109,7 @@ int main(int argc, char **argv)
     parser.addOption(acpiIds);
 #ifdef QLDM_HAVE_WEB
     const QCommandLineOption webOpt(QStringLiteral("web"),
-        QCoreApplication::translate("main", "Run the read-only local HTTP hardware browser instead of the desktop GUI."));
+        QCoreApplication::translate("main", "Run the read-only local HTTP hardware browser (use --web --help for server options)."));
     parser.addOption(webOpt);
 #endif
     parser.process(app);

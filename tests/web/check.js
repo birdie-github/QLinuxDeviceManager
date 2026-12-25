@@ -76,6 +76,7 @@ async function run(data, asyncProvider) {
         system: async () => data.system,
         device: async id => devices[id],
         refresh: async () => inventory,
+        setOptions: async () => inventory,
         collectAll: async onProgress => {
             onProgress(1, 1, '');
             return {status: 'complete', system: data.system, devices, failed: 0, total: Object.keys(devices || {}).length};
@@ -84,6 +85,10 @@ async function run(data, asyncProvider) {
     await context.startBrowser(provider);
     assert.equal(Boolean(get('refresh')), Boolean(asyncProvider),
         'Refresh control appears only in live mode, never in offline snapshots');
+    assert.equal(Boolean(get('redact')), Boolean(asyncProvider),
+        'Redact toggle appears only in live mode, never in offline snapshots');
+    assert.equal(Boolean(get('showAll')), Boolean(asyncProvider),
+        'Show all toggle appears only in live mode, never in offline snapshots');
     const {labels} = inventory;
     const deviceIds = Object.keys(devices || {});
     const id = deviceIds[0] || (inventory.system ? 'pc' : null);

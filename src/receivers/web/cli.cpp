@@ -191,12 +191,6 @@ int runWebCli(int argc, char **argv)
         QStringLiteral("port"),
         QCoreApplication::translate("WebServer", "Loopback TCP port to listen on (0 selects an ephemeral port)."),
         QStringLiteral("port"), QStringLiteral("0"));
-    const QCommandLineOption unredactedOpt(
-        QStringLiteral("unredacted"),
-        QCoreApplication::translate("WebServer", "Disable default privacy redaction for this session."));
-    const QCommandLineOption showAllOpt(
-        QStringLiteral("show-all"),
-        QCoreApplication::translate("WebServer", "Include virtual, internal, and UEFI variable records."));
     const QCommandLineOption acpiOpt(
         QStringLiteral("acpi-ids"),
         QCoreApplication::translate("WebServer", "Use an external ACPI/PNP device-name file."),
@@ -211,7 +205,7 @@ int runWebCli(int argc, char **argv)
     const QCommandLineOption noOpenOpt(
         QStringLiteral("no-open"),
         QCoreApplication::translate("WebServer", "Do not automatically open the URL in the default web browser."));
-    parser.addOptions({webOpt, portOpt, unredactedOpt, showAllOpt, acpiOpt, iconThemeOpt, requireAuthOpt, noOpenOpt});
+    parser.addOptions({webOpt, portOpt, acpiOpt, iconThemeOpt, requireAuthOpt, noOpenOpt});
     parser.process(app);
 
     bool portOk = false;
@@ -227,8 +221,8 @@ int runWebCli(int argc, char **argv)
     const bool hasLiveInstance = !portFile.isEmpty() && readLiveInstance(portFile, existingPid, existingPort);
     // Reuse any already-running instance unless the user explicitly requested a
     // specific port or different privacy/auth/visibility settings.
-    const bool wantsSeparateInstance = parser.isSet(portOpt) || parser.isSet(unredactedOpt)
-        || parser.isSet(showAllOpt) || parser.isSet(requireAuthOpt) || parser.isSet(iconThemeOpt);
+    const bool wantsSeparateInstance = parser.isSet(portOpt)
+        || parser.isSet(requireAuthOpt) || parser.isSet(iconThemeOpt);
     if (hasLiveInstance && !wantsSeparateInstance) {
         const QString existingUrl = QStringLiteral("http://127.0.0.1:%1/").arg(existingPort);
         std::printf("QLinuxDeviceManager local hardware browser is already running: %s\n",
@@ -243,8 +237,8 @@ int runWebCli(int argc, char **argv)
 
     WebServerConfig config;
     config.port = static_cast<quint16>(requestedPort);
-    config.redact = !parser.isSet(unredactedOpt);
-    config.showAll = parser.isSet(showAllOpt);
+    config.redact = false; // Live local browser starts unredacted; toggleable in the web UI.
+    config.showAll = false; // Toggleable in the web UI.
     config.requireAuth = parser.isSet(requireAuthOpt);
     if (parser.isSet(iconThemeOpt)) {
         config.iconTheme = parser.value(iconThemeOpt).trimmed();
@@ -294,9 +288,7 @@ int runWebCli(int argc, char **argv)
     } else {
         std::printf("Auth:        Direct loopback session (use --require-auth on shared hosts)\n");
     }
-    std::printf("Privacy:     %s\n", parser.isSet(unredactedOpt)
-        ? "Unredacted (--unredacted)"
-        : "Private information redacted (default)");
+    std::printf("Privacy:     Toggle \"Redact private info\" and \"Show all devices\" in the browser\n");
     std::printf("Press Ctrl+C to stop.\n");
     std::fflush(stdout);
 

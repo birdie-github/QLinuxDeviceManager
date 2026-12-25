@@ -23,6 +23,7 @@ public:
     quint64 generation = 0;
     bool filtered = false;
     bool includeSystem = false;
+    bool showAll = false;
 
     // Duplicate projections reference the first observation in preorder.
     bool append(Kind kind, const QString &label, int depth, const Device *device = nullptr);

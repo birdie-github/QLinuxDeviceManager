@@ -351,8 +351,10 @@ camera helper support). For headless servers without desktop toolkits,
 `-DGUI=OFF -DTUI=OFF -DWEB=ON` builds a standalone `qlinuxdevicemanager-web`
 binary with no Qt Widgets, X11 or Wayland dependencies. It serves the
 same hardware browser interface as Detailed HTML export on `127.0.0.1` only,
-loads device details on demand without walking all devices at startup, applies
-privacy redaction by default (`--unredacted` opts out), and enforces loopback
+loads device details on demand without walking all devices at startup, provides
+live **Redact private info** and **Show all devices** checkboxes directly in
+the browser UI (re-serializing server-side; standalone Detailed HTML export
+remains redacted by default), and enforces loopback
 `Host`/`Origin`/`Sec-Fetch-Site`/CSRF protections. Per-launch access-code
 authentication is optional for normal users (`--require-auth`, recommended on
 shared multi-user hosts) and mandatory when running as `root` (cannot be

@@ -43,6 +43,17 @@ function createLiveProvider(csrfToken, initialInventory) {
             provider.inventory = next;
             return next;
         },
+        setOptions: async opts => {
+            const next = await fetchJson('/api/options', {
+                method: 'POST',
+                headers: headers(true),
+                body: JSON.stringify(opts)
+            });
+            if (!next || next.error || !next.revision) throw new Error('Option update failed');
+            revision = next.revision;
+            provider.inventory = next;
+            return next;
+        },
         collectAll: async (onProgress, registerCancel) => {
             let cancelled = false;
             let jobId = null;

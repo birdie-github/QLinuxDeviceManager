@@ -36,8 +36,13 @@ nav [aria-pressed=true] { background:#a1ede0; color:#0e3437; font-weight:600 }
 #workspace { display:grid; grid-template-columns:clamp(21rem,28vw,32rem) minmax(0,1fr); min-height:0 }
 aside { background:var(--paper); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0 }
 input { border:1px solid var(--line); padding:.55rem .75rem; background:var(--bg); margin:1rem 1rem .3rem }
-.tools { padding:0 .8rem .45rem 1rem; border-bottom:1px solid var(--line); gap:0 }
+.tools { padding:0 .8rem .45rem 1rem; border-bottom:1px solid var(--line); gap:.25rem .45rem; flex-wrap:wrap }
 .tools button { padding:.4rem; color:var(--accent); font-size:.8rem }
+.header-toggle { display:inline-flex; align-items:center; gap:.4rem; font-size:.85rem; padding:.3rem .65rem; border:1px solid #587085; border-radius:.35rem; cursor:pointer; user-select:none }
+.header-toggle:hover { background:#29475e }
+.header-toggle input { margin:0; accent-color:#62e4cd }
+.tool-toggle { display:inline-flex; align-items:center; gap:.35rem; font-size:.8rem; color:var(--ink); cursor:pointer; user-select:none; padding:.2rem .3rem }
+.tool-toggle input { margin:0; accent-color:var(--accent) }
 #count { margin-right:auto; font-size:.8rem; color:var(--muted) }
 #tree, #detail, .scroll { overflow:auto }
 #tree { padding:.5rem; font-size:.89rem; scrollbar-gutter:stable }
@@ -355,6 +360,10 @@ function startBrowser(provider) {
     let lastPartialNotice = '';
     let reportBuilt = false;
     let refreshButton = null;
+    let redactInput = null;
+    let redactText = null;
+    let showAllInput = null;
+    let showAllText = null;
 
     function applyLabels() {
         document.documentElement.lang = inventory.language || 'en';
@@ -367,6 +376,10 @@ function startBrowser(provider) {
             $(id).setAttribute('aria-label', labels[id]);
         $('scope').textContent = [inventory.scope, inventory.credit].filter(Boolean).join(' · ');
         if (refreshButton) refreshButton.textContent = labels.refresh || 'Refresh';
+        if (redactInput) redactInput.checked = !!inventory.redacted;
+        if (redactText) redactText.textContent = labels.redact || 'Redact private info';
+        if (showAllInput) showAllInput.checked = !!inventory.showAll;
+        if (showAllText) showAllText.textContent = labels.showAll || 'Show all devices';
     }
 
     function filterTree() {
@@ -437,36 +450,69 @@ function startBrowser(provider) {
         filterTree();
     }
 
-    // Live-only Refresh control is added only when the provider supports refresh.
-    // Offline snapshots never render live-only controls.
+    function setLiveControlsBusy(busy) {
+        if (refreshButton) refreshButton.disabled = busy;
+        if (redactInput) redactInput.disabled = busy;
+        if (showAllInput) showAllInput.disabled = busy;
+    }
+
+    async function applyLiveInventory(loadNext) {
+        if (activeAbort) activeAbort();
+        ++sequence;
+        setLiveControlsBusy(true);
+        try {
+            const nextInventory = await loadNext();
+            provider.inventory = nextInventory;
+            store = reports(provider);
+            ({inventory, labels, load, prime, ready} = store);
+            lastPartialNotice = '';
+            reportBuilt = false;
+            selected = undefined;
+            index = 0;
+            applyLabels();
+            buildTree();
+            await route();
+        } catch {
+            showError(labels.stale || labels.missing);
+        } finally {
+            setLiveControlsBusy(false);
+        }
+    }
+
+    // Live-only controls are added only when the provider supports them.
+    // Offline standalone HTML files never render live-only controls.
     if (typeof provider.refresh === 'function') {
         const printBtn = $('print');
         refreshButton = el('button', labels.refresh || 'Refresh');
         refreshButton.id = 'refresh';
-        refreshButton.onclick = async () => {
-            if (activeAbort) activeAbort();
-            ++sequence;
-            refreshButton.disabled = true;
-            try {
-                const nextInventory = await provider.refresh();
-                provider.inventory = nextInventory;
-                store = reports(provider);
-                ({inventory, labels, load, prime, ready} = store);
-                lastPartialNotice = '';
-                reportBuilt = false;
-                selected = undefined;
-                index = 0;
-                applyLabels();
-                buildTree();
-                await route();
-            } catch {
-                showError(labels.stale || labels.missing);
-            } finally {
-                refreshButton.disabled = false;
-            }
-        };
+        refreshButton.onclick = () => applyLiveInventory(() => provider.refresh());
         if (printBtn?.parentElement) printBtn.parentElement.insertBefore(refreshButton, printBtn);
         else $('view')?.parentElement?.append(refreshButton);
+    }
+
+    if (typeof provider.setOptions === 'function') {
+        const redactWrap = el('label', undefined, 'header-toggle');
+        redactInput = el('input');
+        redactInput.id = 'redact';
+        redactInput.type = 'checkbox';
+        redactInput.checked = !!inventory.redacted;
+        redactText = el('span', labels.redact || 'Redact private info');
+        redactWrap.append(redactInput, redactText);
+        redactInput.onchange = () => applyLiveInventory(() => provider.setOptions({redact: redactInput.checked}));
+        const anchor = refreshButton || $('print');
+        if (anchor?.parentElement) anchor.parentElement.insertBefore(redactWrap, anchor);
+        else $('view')?.parentElement?.append(redactWrap);
+
+        const showAllWrap = el('label', undefined, 'tool-toggle');
+        showAllInput = el('input');
+        showAllInput.id = 'showAll';
+        showAllInput.type = 'checkbox';
+        showAllInput.checked = !!inventory.showAll;
+        showAllText = el('span', labels.showAll || 'Show all devices');
+        showAllWrap.append(showAllInput, showAllText);
+        showAllInput.onchange = () => applyLiveInventory(() => provider.setOptions({showAll: showAllInput.checked}));
+        const expandBtn = $('expand');
+        if (expandBtn?.parentElement) expandBtn.parentElement.insertBefore(showAllWrap, expandBtn);
     }
 
     applyLabels();

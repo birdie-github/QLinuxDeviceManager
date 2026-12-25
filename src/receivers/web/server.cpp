@@ -238,6 +238,7 @@ Collection::Selection buildWebSelection(const Inventory &inventory, bool showAll
     Collection::Selection selection;
     selection.view = QCoreApplication::translate("DeviceModel", "Devices by type");
     selection.includeSystem = true;
+    selection.showAll = showAll;
     selection.generation = revision;
     selection.filtered = false;
 
@@ -824,6 +825,10 @@ void WebServer::handleRequest(QTcpSocket *socket, const HttpRequest &req)
         handleRefresh(socket, req);
         return;
     }
+    if (req.path == QLatin1String("/api/options")) {
+        handleOptions(socket, req);
+        return;
+    }
     if (req.path == QLatin1String("/api/scope")) {
         handleScopeStart(socket, req);
         return;
@@ -1036,11 +1041,54 @@ void WebServer::handleRefresh(QTcpSocket *socket, const HttpRequest &req)
     }
 
     refreshWaiters_.append({socket, false, {}, -1});
-    refreshPending_ = true;
     if (worker_.isRunning() && worker_.kind != WorkerKind::Refresh) {
         worker_.cancelFlag.store(true, std::memory_order_relaxed);
         worker_.requestInterruption();
     }
+    refreshPending_ = true;
+    pumpWorker();
+}
+
+void WebServer::handleOptions(QTcpSocket *socket, const HttpRequest &req)
+{
+    if (req.method != "POST") {
+        sendResponse(socket, plainResponse(405, "Method Not Allowed", "Use POST\n"));
+        return;
+    }
+    if (!hasValidCsrf(req)) {
+        sendResponse(socket, plainResponse(403, "Forbidden", "Invalid CSRF token\n"));
+        return;
+    }
+    const QJsonObject body = QJsonDocument::fromJson(req.body).object();
+    if (body.contains(QStringLiteral("redact")) && body.value(QStringLiteral("redact")).isBool())
+        config_.redact = body.value(QStringLiteral("redact")).toBool();
+    if (body.contains(QStringLiteral("showAll")) && body.value(QStringLiteral("showAll")).isBool())
+        config_.showAll = body.value(QStringLiteral("showAll")).toBool();
+
+    // Reuse handleRefresh's invalidation & re-collection flow so cache,
+    // revision, and active jobs are updated consistently.
+    if (refreshWaiters_.size() >= config_.maxConnections) {
+        sendResponse(socket, plainResponse(503, "Service Unavailable", "Server busy\n"));
+        return;
+    }
+    scopePending_ = false;
+    {
+        QMutexLocker lock(&scopeMutex_);
+        if (scopeJob_ && scopeJob_->status == QLatin1String("running"))
+            scopeJob_->status = QStringLiteral("stale");
+    }
+    while (!deviceQueue_.isEmpty()) {
+        const auto queued = deviceQueue_.dequeue();
+        if (queued.socket)
+            sendResponse(queued.socket, jsonResponse(200, "OK",
+                staleJson(QStringLiteral("d%1").arg(queued.deviceIndex + 1))), queued.headOnly);
+    }
+    refreshWaiters_.append({socket, false, {}, -1});
+    if (worker_.isRunning() && worker_.kind != WorkerKind::Refresh) {
+        worker_.cancelFlag.store(true, std::memory_order_relaxed);
+        worker_.requestInterruption();
+    }
+    refreshPending_ = true;
     pumpWorker();
 }
 

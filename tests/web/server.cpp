@@ -418,12 +418,48 @@ int main(int argc, char **argv)
                   && QJsonDocument::fromJson(staleSys.body).object().value(QStringLiteral("error")).toString() == QLatin1String("stale"),
               "Stale revision returns explicit stale error for device and system endpoints");
 
+        // Exercise live /api/options toggling redact and showAll (with CSRF check).
+        const auto noCsrfOpt = sendRawRequest(port, buildRequest("POST", "/api/options", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"Content-Type", "application/json"}},
+            "{\"redact\":false}"));
+        check(noCsrfOpt.ok && noCsrfOpt.status == 403, "POST /api/options without CSRF rejected with 403");
+
+        const auto unredactedOpt = sendRawRequest(port, buildRequest("POST", "/api/options", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+            "{\"redact\":false}"));
+        const QJsonObject unredInv = QJsonDocument::fromJson(unredactedOpt.body).object();
+        const QString rev3 = unredInv.value(QStringLiteral("revision")).toString();
+        check(unredactedOpt.ok && unredactedOpt.status == 200
+                  && !unredInv.value(QStringLiteral("redacted")).toBool(true)
+                  && !rev3.isEmpty() && rev3 != rev2,
+              "POST /api/options toggles redaction off and advances revision");
+        const auto unredSys = sendRawRequest(port, buildRequest("GET", "/api/system?revision=" + rev3.toLatin1(), port,
+            {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+        check(unredSys.ok && unredSys.body.contains("alice-secret-host"),
+              "Unredacted live system response includes hostname");
+        const auto unredDev = sendRawRequest(port, buildRequest("GET", "/api/device/d2?revision=" + rev3.toLatin1(), port,
+            {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+        check(unredDev.ok && !unredDev.body.contains("local-efi-secret"),
+              "Unredacted live device response still excludes raw EFI bytes");
+
+        const auto reRedacted = sendRawRequest(port, buildRequest("POST", "/api/options", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+            "{\"redact\":true,\"showAll\":false}"));
+        const QJsonObject reRedInv = QJsonDocument::fromJson(reRedacted.body).object();
+        check(reRedacted.ok && reRedacted.status == 200
+                  && reRedInv.value(QStringLiteral("redacted")).toBool(false)
+                  && !reRedInv.value(QStringLiteral("showAll")).toBool(true),
+              "POST /api/options re-enables redaction and toggles showAll");
+
         // Exercise cancellation on a slow scope job.
+        const QString rev4 = reRedInv.value(QStringLiteral("revision")).toString();
         slowDelayMs.store(150, std::memory_order_relaxed);
         const auto slowStart = sendRawRequest(port, buildRequest("POST", "/api/scope", port,
             {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
              {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
-            "{\"revision\":\"" + rev2.toLatin1() + "\"}"));
+            "{\"revision\":\"" + rev4.toLatin1() + "\"}"));
         const QString slowJob = QJsonDocument::fromJson(slowStart.body).object().value(QStringLiteral("job")).toString();
         const auto cancelled = sendRawRequest(port, buildRequest("POST", "/api/scope/" + slowJob.toLatin1() + "/cancel", port,
             {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},

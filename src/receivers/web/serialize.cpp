@@ -90,7 +90,9 @@ QJsonObject labels()
             {"tree", Text::tr("Computer and devices")}, {"refresh", Text::tr("Refresh")},
             {"cancel", Text::tr("Cancel")}, {"collecting", Text::tr("Collecting %1 of %2…")},
             {"cancelled", Text::tr("Collection cancelled.")},
-            {"partial", Text::tr("%1 of %2 devices could not be read and are marked unavailable.")}};
+            {"partial", Text::tr("%1 of %2 devices could not be read and are marked unavailable.")},
+            {"redact", Text::tr("Redact private info")},
+            {"showAll", Text::tr("Show all devices")}};
 }
 } // namespace
 
@@ -139,6 +141,8 @@ QJsonObject Serializer::inventory(const TreeExportSnapshot &visuals) const
     out.insert("icons", icons);
     if (visuals.icons8 && !icons.isEmpty()) out.insert("credit", icons8AttributionText());
     out.insert("system", selection_.includeSystem);
+    out.insert("redacted", redact_);
+    out.insert("showAll", selection_.showAll);
     out.insert("labels", labels());
     out.insert("language", QLocale().bcp47Name());
     const QString scopeKind = (selection_.rows().isEmpty() && selection_.includeSystem)

@@ -30,8 +30,13 @@ nav [aria-pressed=true] { background:#a1ede0; color:#0e3437; font-weight:600 }
 #workspace { display:grid; grid-template-columns:clamp(21rem,28vw,32rem) minmax(0,1fr); min-height:0 }
 aside { background:var(--paper); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0 }
 input { border:1px solid var(--line); padding:.55rem .75rem; background:var(--bg); margin:1rem 1rem .3rem }
-.tools { padding:0 .8rem .45rem 1rem; border-bottom:1px solid var(--line); gap:0 }
+.tools { padding:0 .8rem .45rem 1rem; border-bottom:1px solid var(--line); gap:.25rem .45rem; flex-wrap:wrap }
 .tools button { padding:.4rem; color:var(--accent); font-size:.8rem }
+.header-toggle { display:inline-flex; align-items:center; gap:.4rem; font-size:.85rem; padding:.3rem .65rem; border:1px solid #587085; border-radius:.35rem; cursor:pointer; user-select:none }
+.header-toggle:hover { background:#29475e }
+.header-toggle input { margin:0; accent-color:#62e4cd }
+.tool-toggle { display:inline-flex; align-items:center; gap:.35rem; font-size:.8rem; color:var(--ink); cursor:pointer; user-select:none; padding:.2rem .3rem }
+.tool-toggle input { margin:0; accent-color:var(--accent) }
 #count { margin-right:auto; font-size:.8rem; color:var(--muted) }
 #tree, #detail, .scroll { overflow:auto }
 #tree { padding:.5rem; font-size:.89rem; scrollbar-gutter:stable }

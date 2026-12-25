@@ -898,14 +898,19 @@ request timeout and 16 concurrent socket cap.
 **Startup, authentication, refresh and shutdown:**
 
 - Launch explicitly from a terminal (`--port N` chooses a loopback port, default
-  `0` ephemeral; `--show-all` includes virtual/internal/UEFI records;
-  `--unredacted` opts out of default privacy redaction; `--require-auth`
-  enables per-launch access-code authentication for normal users; `--no-open`
-  suppresses automatic `xdg-open` browser launch on desktop sessions;
-  `--icon-theme NAME` selects an installed external PNG icon theme or `none`
-  for built-in line icons, defaulting to the saved GUI preference or first
-  installed theme; `--acpi-ids PATH` selects an ACPI name file). No remote bind
-  flag exists, no daemon is installed and no privilege escalation is requested.
+  `0` ephemeral; `--require-auth` enables per-launch access-code authentication
+  for normal users; `--no-open` suppresses automatic `xdg-open` browser launch
+  on desktop sessions; `--icon-theme NAME` selects an installed external PNG
+  icon theme or `none` for built-in line icons, defaulting to the saved GUI
+  preference or first installed theme; `--acpi-ids PATH` selects an ACPI name
+  file). No remote bind flag exists, no daemon is installed and no privilege
+  escalation is requested.
+- Live **Redact private info** (in the top bar, off by default on local loopback
+  to match the desktop GUI) and **Show all devices** (beside **Expand all** /
+  **Collapse all** in the device tree) checkboxes toggle server-side via
+  `POST /api/options`, clearing cached devices and advancing the revision so
+  redacted views never retain unredacted values in the browser DOM. Offline
+  Detailed HTML export remains redacted by default and omits live-only controls.
 - When launched as a normal desktop user (and `$DISPLAY` or `$WAYLAND_DISPLAY`
   is set, without `--no-open`), the server automatically opens
   `http://127.0.0.1:<port>/` via `xdg-open`, and the first running instance
