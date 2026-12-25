@@ -918,8 +918,10 @@ request timeout and 16 concurrent socket cap.
   `$XDG_RUNTIME_DIR/qlinuxdevicemanager-web.port` (removed on clean exit).
   Launching `qlinuxdevicemanager-web` a second time with default options
   detects that live instance and reopens the browser tab instead of starting a
-  duplicate server. Under `root` or on headless systems without a graphical
-  display, `xdg-open` is never invoked.
+  duplicate server. Installation (`-DWEB=ON`) includes the
+  `io.github.birdie-github.QLinuxDeviceManager.Web.desktop` application entry
+  for launching `qlinuxdevicemanager-web` from desktop menus. Under `root` or
+  on headless systems without a graphical display, `xdg-open` is never invoked.
 - The server binds exclusively to `127.0.0.1` and prints the clean URL
   (`http://127.0.0.1:<port>/`). For normal users (`geteuid() != 0`), opening
   `/` directly issues the `HttpOnly; SameSite=Strict` session cookie and

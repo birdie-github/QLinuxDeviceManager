@@ -229,7 +229,19 @@ if(WEB)
             install(DIRECTORY "resources/external/icon-themes/Icons8 Windows 11 Color"
                 DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME}/icons)
         endif()
+        set(WEB_APP_ICON_SIZES 16 32 48 64 128 256 512)
+        set(WEB_APP_DESKTOP_ID io.github.birdie-github.QLinuxDeviceManager)
+        foreach(icon_size IN LISTS WEB_APP_ICON_SIZES)
+            install(FILES resources/external/icons/${icon_size}x${icon_size}/QLinuxDeviceManager.png
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${icon_size}x${icon_size}/apps
+                RENAME ${WEB_APP_DESKTOP_ID}.png)
+        endforeach()
+        install(FILES resources/external/icons/QLinuxDeviceManager.svg
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
+            RENAME ${WEB_APP_DESKTOP_ID}.svg)
     endif()
+    install(FILES packaging/io.github.birdie-github.QLinuxDeviceManager.Web.desktop
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 endif()
 install(FILES project.json DESTINATION ${CMAKE_INSTALL_DATADIR}/QLinuxDeviceManager)
 

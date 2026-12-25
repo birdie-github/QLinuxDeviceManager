@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=QLinuxDeviceManager (Web)
+GenericName=Local Hardware Web Browser
+Comment=Browse Linux hardware in your local web browser
+Exec=qlinuxdevicemanager-web
+TryExec=qlinuxdevicemanager-web
+Icon=io.github.birdie-github.QLinuxDeviceManager
+Keywords=Device;Hardware;Driver;USB;PCI;NVMe;System;Web;Browser;
+Terminal=false
+Categories=System;HardwareSettings;
+StartupNotify=false
