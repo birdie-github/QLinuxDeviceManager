@@ -27,7 +27,7 @@ TreeExportSnapshot captureTreeExportSnapshot(const QTreeView &tree, const QStrin
     if (selection) {
         *selection = {};
         selection->view = view;
-        selection->filtered = applyFilter;
+        selection->filtered = !result.query.isEmpty();
         selection->query = result.query;
         const auto *source = model;
         while (const auto *layer = qobject_cast<const QAbstractProxyModel *>(source))

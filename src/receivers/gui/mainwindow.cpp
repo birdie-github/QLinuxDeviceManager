@@ -161,8 +161,40 @@ MainWindow::MainWindow()
     auto *exportReport = file->addAction(tr("Export…"));
     connect(exportReport, &QAction::triggered, this, [this] {
         if (filterTimer_.isActive()) applyFilter();
-        runExportDialog(this, tree_, DeviceModel::viewLabel(model_->view()), filterEdit_->text().trimmed(),
-                        IconTheme::instance().theme().startsWith("Icons8", Qt::CaseInsensitive));
+        ExportHost host;
+        host.tree = tree_;
+        host.viewLabel = DeviceModel::viewLabel(model_->view());
+        host.searchQuery = filterEdit_->text().trimmed();
+        host.icons8 = IconTheme::instance().theme().startsWith("Icons8", Qt::CaseInsensitive);
+        host.inventoryRevision = [this] { return model_->inventoryRevision(); };
+        host.acquirePropertiesWorker = [this](std::function<void()> onReady) {
+            if (closing_) return false;
+            detailedExportActive_ = true;
+            prefetchQueue_.clear();
+            if (!propertiesBusy_) {
+                onReady();
+                return true;
+            }
+            if (currentReadIsPrefetch_ || !propertiesDialog_)
+                propertiesWorker_.requestInterruption();
+            onPropertiesIdle_ = std::move(onReady);
+            return true;
+        };
+        host.releasePropertiesWorker = [this] {
+            onPropertiesIdle_ = {};
+            detailedExportActive_ = false;
+            if (closing_ || propertiesBusy_) return;
+            if (pendingProperties_ && propertiesDialog_ && !propertiesDialog_->isRemoved()) {
+                startPropertiesRead(*pendingProperties_, propertiesRequest_);
+                pendingProperties_.reset();
+            } else {
+                startNextPrefetch();
+            }
+        };
+        host.setInventoryObserver = [this](std::function<void(quint64)> observer) {
+            exportInventoryObserver_ = std::move(observer);
+        };
+        runExportDialog(this, std::move(host));
     });
     file->addSeparator();
     auto *quit = file->addAction(tr("&Quit"));
@@ -408,6 +440,7 @@ void MainWindow::acceptInventory(const Inventory &inventory)
         if (inventory.identityLost || !inventory.removedPaths.isEmpty()) {
             invalidatePropertiesCache();
             model_->setInventory({}, {}, true);
+            if (exportInventoryObserver_) exportInventoryObserver_(model_->inventoryRevision());
             if (propertiesDialog_) propertiesDialog_->reconcileInstance(nullptr);
             pendingProperties_.reset();
             ++propertiesRequest_;
@@ -419,6 +452,8 @@ void MainWindow::acceptInventory(const Inventory &inventory)
     }
     rememberTree();
     const bool changed = model_->setInventory(inventory.devices, inventory.removedPaths, inventory.identityLost);
+    if (changed && exportInventoryObserver_)
+        exportInventoryObserver_(model_->inventoryRevision());
     if (changed || manualRefresh) {
         invalidatePropertiesCache();
         cancelSearch();
@@ -665,6 +700,7 @@ void MainWindow::startPropertiesRead(const Device &device, quint64 request)
 {
     propertiesWorker_.setRequest(device, request);
     propertiesBusy_ = true;
+    currentReadIsPrefetch_ = (request == 0);
     cacheCurrentRead_ = true;
     propertiesWorker_.start();
 }
@@ -690,7 +726,8 @@ void MainWindow::prefetchAdjacentProperties()
 
 void MainWindow::startNextPrefetch()
 {
-    if (closing_ || !propertiesDialog_ || propertiesDialog_->isRemoved() || propertiesBusy_ || pendingProperties_) return;
+    if (closing_ || detailedExportActive_ || !propertiesDialog_ || propertiesDialog_->isRemoved()
+        || propertiesBusy_ || pendingProperties_) return;
     while (!prefetchQueue_.isEmpty()) {
         const Device next = prefetchQueue_.takeFirst();
         if (cachedProperties(next)) continue;
@@ -706,8 +743,8 @@ void MainWindow::requestProperties()
     pendingProperties_ = propertiesDialog_->device();
     ++propertiesRequest_;
     propertiesDialog_->setBusy(true);
-    if (propertiesBusy_) {
-        propertiesWorker_.requestInterruption();
+    if (propertiesBusy_ || detailedExportActive_) {
+        if (propertiesBusy_) propertiesWorker_.requestInterruption();
         return; // Only the latest pending request survives.
     }
     startPropertiesRead(*pendingProperties_, propertiesRequest_);
@@ -720,7 +757,20 @@ void MainWindow::acceptProperties()
     DeviceProperties result = propertiesWorker_.takeResult();
     const bool wasPrefetch = result.request == 0;
     propertiesBusy_ = false;
+    currentReadIsPrefetch_ = false;
     if (closing_) { close(); return; }
+    if (detailedExportActive_) {
+        if (propertiesDialog_ && !propertiesDialog_->isRemoved()) {
+            const bool current = result.request == propertiesRequest_;
+            if (cacheCurrentRead_ && (wasPrefetch || current) && result.state == ReadState::Available)
+                propertiesCache_.insert(result.device.path, new DeviceProperties(result));
+            if (!wasPrefetch && current)
+                propertiesDialog_->acceptResult(std::move(result));
+        }
+        if (auto ready = std::exchange(onPropertiesIdle_, {}))
+            ready();
+        return;
+    }
     if (!propertiesDialog_ || propertiesDialog_->isRemoved()) {
         pendingProperties_.reset();
         return;

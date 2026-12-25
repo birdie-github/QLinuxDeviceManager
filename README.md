@@ -175,17 +175,35 @@ Review copied reports for identifiers and other private data before sharing.
 Choose **File → Export…** to save System Information, the Device Tree or both.
 Both are selected by default. For a tree-only snapshot, clear **System Information**.
 The tree includes labels and hierarchy from the selected view, including collapsed
-branches. Exporting it does not open individual device properties.
+branches.
 
 With a search active, the default export still includes the full tree for that
 view. Select **Export filtered device tree** to capture only the results available
 when you click **Save As…**. Wait for Deep search to finish for a complete match
-list. **Redact private information** hides the search text in both formats.
-Disabling redaction includes the query in a filtered report.
+list. **Redact private information** hides the search text in compact formats
+and masks computer/device names, serial numbers, UUIDs, network/Bluetooth
+identities, mounts, paths and private MOK certificates across exported formats.
+Disabling redaction preserves those values; review output before sharing.
 
-Plain text is the default. Self-contained HTML embeds available tree icons and
-provides **Expand all** and **Collapse all**. It preserves branch expansion unless
-you bypass an active filter, in which case only the computer root starts open.
+Three formats are available:
+
+- **Plain text (`.txt`, default):** Lightweight overview of System Information
+  and/or the Device Tree without querying individual device properties.
+- **Compact HTML (`.html`):** Self-contained overview with optional embedded
+  tree icons and **Expand all** / **Collapse all** controls. Readable without
+  JavaScript; does not query individual device properties. Preserves branch
+  expansion unless you bypass an active filter, in which case only the computer
+  root starts open.
+- **Detailed HTML (`.html`):** Self-contained offline hardware browser sharing
+  the expandable device tree, full passive device property tabs, a continuous
+  **Document** view and full-scope **Print all** (including all exported devices
+  even when the tree is filtered). Requires JavaScript and opens directly from
+  `file://` with no external files or network requests. Collection runs in the
+  background with progress and cancellation; raw UEFI values, live Events,
+  smartctl queries and active GPU/PCIe tests are never exported. Devices removed
+  or inaccessible during collection are reported explicitly in the saved file.
+  Uncheck **Embed device tree icons** to omit PNG icons and use built-in line
+  icons instead.
 
 ### Wireless network details
 

@@ -3,6 +3,7 @@
 #include "collectors/devices/deviceproperties.h"
 #include "collectors/system/systemproperties.h"
 #include <QPointer>
+#include <functional>
 #include <optional>
 #include <QCache>
 #include <QHash>
@@ -88,7 +89,11 @@ private:
     QCache<QString, DeviceProperties> propertiesCache_{8};
     quint64 propertiesRequest_ = 0;
     bool propertiesBusy_ = false;
+    bool currentReadIsPrefetch_ = false;
     bool cacheCurrentRead_ = false;
+    bool detailedExportActive_ = false;
+    std::function<void()> onPropertiesIdle_;
+    std::function<void(quint64)> exportInventoryObserver_;
     SystemDialog *systemDialog_ = nullptr;
     SystemPropertiesReader systemWorker_;
     bool systemBusy_ = false;

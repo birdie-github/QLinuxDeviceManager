@@ -79,6 +79,7 @@ global names. Examples assume the indicated input variables already exist.
 | receivers/search/ | Deep search projection, matching and worker cache |
 | reports/disclosure.h | Approved document projection and redaction |
 | receivers/compact.h | Shared compact adapter for text/ and web/ writers |
+| receivers/web/ | Browser JSON v1 serializer (`serialize.h`), standalone offline HTML packager (`package.h`, `resources/embedded/web_assets.qrc`) and compact HTML writer (`standalone.cpp`) |
 | receivers/gui/ | Dialogs, rendering, clipboard coordination and live tree capture |
 | receivers/tui/ | Terminal adaptation of the supported subset |
 
@@ -294,17 +295,38 @@ literal less-than sign as a JSON Unicode escape before insertion.
   filter. Native print can load embedded data synchronously. For outstanding
   asynchronous data use Print all.
 
+- [WebReport::collectStandaloneHtml](../src/receivers/web/package.h) streams
+  one bounded `Collection::run` session through `WebReport::Serializer`,
+  releasing each raw `SystemProperties` and `DeviceProperties` snapshot as soon
+  as its disclosed JSON chunk is encoded and escaped (`escapeEmbeddedJson`,
+  bounded to `maxStandalonePayloadBytes`, 128 MiB). On `Collection::Status::Complete`
+  only, `packageStandaloneHtml` splices the shared assets from
+  `resources/embedded/web_assets.qrc` (`index.html`, `style.css`, `provider.js`,
+  `browser.js`) into one standalone UTF-8 HTML document usable over `file://`
+  without modules or external fetches. Single-device requests, mismatched tree
+  visuals, cancellation and collection failures discard staged bytes and return
+  an empty HTML buffer.
+- `ExportDialog` serializes detailed collection with `MainWindow`'s
+  `PropertiesReader` (avoiding concurrent helper-process tracking), captures
+  owned tree visuals and device identities on the GUI thread, interrupts and
+  discards output if the live inventory revision changes or the user cancels,
+  and commits through `QSaveFile` only after completion so an existing
+  destination file is untouched on cancel or failure.
+
 Run the optional regression checks from the repository root with Node 18+
 and Python 3. Adjust BUILD to the test build directory. The Node harness
-simulates DOM operations and both delivery methods. Check layout, focus
-and print preview separately in a browser.
+simulates DOM operations and both delivery methods, and accepts either a raw
+JSON bundle or a packaged standalone HTML file. Check layout, focus and print
+preview separately in a browser.
 
 ```sh
 node tests/web/check.js
+node tests/web/check.js tests/web/sample.html
 BUILD/web-report-test --json > /tmp/web-report.json
 node tests/web/check.js /tmp/web-report.json
-python3 tests/web/sample.py /tmp/web-report.json /tmp/web-report.html
-xdg-open /tmp/web-report.html
+BUILD/web-report-test --html > /tmp/web-package.html
+node tests/web/check.js /tmp/web-package.html
+xdg-open /tmp/web-package.html
 ```
 
 Run `python3 tests/web/sample.py` without arguments to refresh the checked-in

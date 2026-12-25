@@ -828,8 +828,42 @@ DRM tree and a missing device path, without querying live devices or services.
 - Refresh a filtered tree, replace a USB device and check deep search.
   Verify overlapping device tabs, failed reads, drive selection and volume
   aliases. Compare CPU and RAM tooltips with Copy Tab and Copy All.
-- Export full and filtered trees as HTML and TXT with redaction on and off.
-  Check private fields and the filter query, then verify HTML icons and CSS.
+- Export full and filtered trees as TXT, Compact HTML and Detailed HTML with
+  redaction on and off, with and without embedded icons, and System-only /
+  Tree-only scopes. Check private fields and the filter query, verify Compact
+  HTML remains readable with JavaScript disabled, and open Detailed HTML
+  directly via `file://` in Firefox and Chromium to check interactive tabs,
+  Document mode, full-scope Print preview with a filter active, cancellation
+  and atomic saving (existing destination preserved on cancel or error).
+
+### Detailed standalone HTML export limits and sizing
+
+Detailed HTML packaging runs `Collection::run` with
+`CollectionPurpose::DetailedExport` (skipping `smartctl`, live Events, raw/decoded
+EFI values and active GPU/PCIe tests) inside a background worker serialized with
+`PropertiesReader`. Each device observation is projected through shared disclosure
+and compact JSON encoding (`escapeEmbeddedJson`) and released before the next
+device is read. Bounds are inherited from collection sessions (up to 65,536 tree
+rows, 8,192 distinct devices and a five-minute cooperative deadline) plus a
+128 MiB cap on the staged JSON bundle.
+
+Estimated resource profile (live hardware measurements remain pending maintainer
+testing):
+
+- **File size:** ~24 KiB fixed HTML/CSS/JS shell plus deduplicated base64 32×32
+  PNG icons (typically 15–60 KiB when enabled) plus ~2–10 KiB of compact JSON
+  per device (roughly 200 KiB–1.5 MiB for a typical 50–150 device desktop, or
+  ~4–12 MiB for 1,000+ devices with internal records shown).
+- **Peak memory:** Streaming per-device JSON encoding avoids retaining a full
+  `QJsonObject` DOM tree across devices; peak heap during packaging is roughly
+  2× the final file size (staged JSON buffer + assembled HTML buffer) plus one
+  active device snapshot.
+- **Time and responsiveness:** Collection and packaging execute off the GUI
+  thread, keeping progress updates, Cancel and window close responsive. Wall
+  time scales with the number of distinct devices and active helper/service
+  queries (D-Bus UDisks2 snapshots are reused within two seconds for matching
+  native storage identities; aliases read once). Unreachable or slow helpers
+  remain bounded by per-backend timeouts and cooperative cancellation.
 - Run the `update-translations` target with Python and Qt Linguist installed.
   Review context, source and translation changes separately from file paths.
   Check a packaged GUI build with tests disabled.
