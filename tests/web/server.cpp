@@ -1,0 +1,426 @@
+#include "core/fileread.h"
+#include "receivers/web/http.h"
+#include "receivers/web/package.h"
+#include "receivers/web/serialize.h"
+#include "receivers/web/server.h"
+
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QThread>
+#include <QTimer>
+#include <atomic>
+#include <cstdio>
+#include <sys/stat.h>
+
+namespace {
+
+struct RawReply {
+    int status = 0;
+    QByteArray rawHeaders;
+    QHash<QByteArray, QByteArray> headers;
+    QVector<QByteArray> setCookies;
+    QByteArray body;
+    bool ok = false;
+};
+
+RawReply sendRawRequest(quint16 port, const QByteArray &payload, int timeoutMs = 5000)
+{
+    RawReply reply;
+    QTcpSocket sock;
+    QByteArray raw;
+    bool done = false;
+    QEventLoop loop;
+    QTimer timer;
+    timer.setSingleShot(true);
+    QObject::connect(&timer, &QTimer::timeout, &loop, [&] { loop.quit(); });
+    QObject::connect(&sock, &QTcpSocket::connected, &loop, [&] {
+        sock.write(payload);
+        sock.flush();
+    });
+    QObject::connect(&sock, &QTcpSocket::readyRead, &loop, [&] { raw.append(sock.readAll()); });
+    QObject::connect(&sock, &QTcpSocket::disconnected, &loop, [&] {
+        raw.append(sock.readAll());
+        done = true;
+        loop.quit();
+    });
+    QObject::connect(&sock, &QTcpSocket::errorOccurred, &loop, [&](QAbstractSocket::SocketError) {
+        if (sock.state() == QAbstractSocket::UnconnectedState) {
+            raw.append(sock.readAll());
+            done = !raw.isEmpty();
+            loop.quit();
+        }
+    });
+    timer.start(timeoutMs);
+    sock.connectToHost(QHostAddress::LocalHost, port);
+    loop.exec();
+    if (!done || raw.isEmpty())
+        return reply;
+
+    const qsizetype sep = raw.indexOf("\r\n\r\n");
+    if (sep < 0)
+        return reply;
+    reply.rawHeaders = raw.left(sep);
+    reply.body = raw.mid(sep + 4);
+    const QList<QByteArray> lines = reply.rawHeaders.split('\n');
+    if (lines.isEmpty())
+        return reply;
+    const QList<QByteArray> statusParts = lines.first().trimmed().split(' ');
+    if (statusParts.size() < 2)
+        return reply;
+    reply.status = statusParts.at(1).toInt();
+    for (qsizetype i = 1; i < lines.size(); ++i) {
+        const QByteArray line = lines.at(i).trimmed();
+        const qsizetype colon = line.indexOf(':');
+        if (colon <= 0) continue;
+        const QByteArray name = line.left(colon).trimmed().toLower();
+        const QByteArray value = line.mid(colon + 1).trimmed();
+        if (name == "set-cookie") reply.setCookies.append(value);
+        reply.headers.insert(name, value);
+    }
+    reply.ok = true;
+    return reply;
+}
+
+QByteArray buildRequest(const QByteArray &method, const QByteArray &target, quint16 port,
+                        const QVector<QPair<QByteArray, QByteArray>> &extraHeaders = {},
+                        const QByteArray &body = {})
+{
+    QByteArray out = method + " " + target + " HTTP/1.1\r\n";
+    bool hasHost = false;
+    for (const auto &h : extraHeaders) {
+        if (h.first.toLower() == "host") hasHost = true;
+        out += h.first + ": " + h.second + "\r\n";
+    }
+    if (!hasHost)
+        out += "Host: 127.0.0.1:" + QByteArray::number(port) + "\r\n";
+    if (!body.isEmpty())
+        out += "Content-Length: " + QByteArray::number(body.size()) + "\r\n";
+    out += "\r\n";
+    out += body;
+    return out;
+}
+
+QJsonObject normalizeRevision(QJsonObject obj)
+{
+    if (obj.contains(QStringLiteral("revision")))
+        obj.insert(QStringLiteral("revision"), QStringLiteral("normalized"));
+    return obj;
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    using namespace WebReport;
+    int failures = 0;
+    const auto check = [&](bool cond, const char *msg) {
+        if (!cond) {
+            std::fprintf(stderr, "FAIL: %s\n", msg);
+            ++failures;
+        }
+    };
+
+    // 1. HTTP parser & security primitive unit checks.
+    {
+        check(parseHttpRequest("GET / HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n\r\n").status
+                  == HttpParseStatus::Complete, "Valid GET parses");
+        check(parseHttpRequest("GET / HTTP/1.1\r\n\r\n").status
+                  == HttpParseStatus::BadRequest, "Missing Host rejected in HTTP/1.1");
+        check(parseHttpRequest("GET / HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nHost: 127.0.0.1:8080\r\n\r\n").status
+                  == HttpParseStatus::BadRequest, "Duplicate Host rejected");
+        check(parseHttpRequest("DELETE /api/inventory HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n\r\n").status
+                  == HttpParseStatus::MethodNotAllowed, "DELETE rejected");
+        check(parseHttpRequest("OPTIONS /api/inventory HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n\r\n").status
+                  == HttpParseStatus::MethodNotAllowed, "OPTIONS rejected");
+        check(parseHttpRequest("GET /../etc/passwd HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n\r\n").status
+                  == HttpParseStatus::BadRequest, "Path traversal rejected");
+        check(parseHttpRequest("GET /%2e%2e/secret HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n\r\n").status
+                  == HttpParseStatus::BadRequest, "Encoded path traversal rejected");
+        check(parseHttpRequest("POST /api/auth HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nTransfer-Encoding: chunked\r\n\r\n").status
+                  == HttpParseStatus::UnsupportedTransferEncoding, "Chunked transfer encoding rejected");
+        check(parseHttpRequest("POST /api/auth HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nContent-Length: 99999\r\n\r\n").status
+                  == HttpParseStatus::TooLarge, "Oversized body rejected");
+        check(parseHttpRequest("GET / HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n\r\nGET / HTTP/1.1\r\n\r\n").status
+                  == HttpParseStatus::BadRequest, "Pipelined trailing request rejected");
+        const QByteArray hugeHeaders = "GET / HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nX-Pad: "
+            + QByteArray(maxHttpHeaderSectionBytes + 16, 'a') + "\r\n\r\n";
+        check(parseHttpRequest(hugeHeaders).status == HttpParseStatus::TooLarge, "Oversized headers rejected");
+
+        check(validateLoopbackHost("127.0.0.1:12345", 12345), "IPv4 loopback host accepted");
+        check(validateLoopbackHost("localhost:12345", 12345), "localhost host accepted");
+        check(!validateLoopbackHost("evil.example:12345", 12345), "DNS rebinding host rejected");
+        check(!validateLoopbackHost("127.0.0.1:9999", 12345), "Wrong port rejected");
+        check(validateOrigin("http://127.0.0.1:12345", "127.0.0.1:12345", true), "Same-origin accepted");
+        check(!validateOrigin("https://evil.example", "127.0.0.1:12345", true), "Cross-origin rejected");
+        check(!validateOrigin("", "127.0.0.1:12345", true), "Missing required Origin rejected");
+        check(validateFetchSite("none", true) && !validateFetchSite("none", false), "Sec-Fetch-Site none limited to nav");
+        check(validateFetchSite("same-origin", false) && !validateFetchSite("cross-site", true), "Sec-Fetch-Site blocks cross-site");
+        check(constantTimeEqual("abc123", "abc123") && !constantTimeEqual("abc123", "abc124")
+                  && !constantTimeEqual("", ""), "Constant-time compare");
+        check(extractCookie("a=1; qldm_session=secret42; b=2", "qldm_session") == "secret42", "Cookie extraction");
+    }
+
+    // 2. Live loopback server integration tests with deterministic synthetic devices.
+    QTemporaryDir tempDir;
+    if (!tempDir.isValid()) return 1;
+    QFile liveFile(tempDir.filePath(QStringLiteral("var-entry")));
+    if (!liveFile.open(QIODevice::WriteOnly) || liveFile.write("local-efi-secret") != 16
+        || !liveFile.flush()
+        || !liveFile.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ReadOther))
+        return 1;
+    struct stat fileStat {};
+    if (fstat(liveFile.handle(), &fileStat) != 0) return 1;
+
+    Device liveDevice;
+    liveDevice.path = liveFile.fileName();
+    liveDevice.subsystem = QStringLiteral("efivarfs");
+    liveDevice.category = QStringLiteral("efi");
+    liveDevice.incarnation = PropertyRead::inodeIdentity(fileStat);
+    liveDevice.name = QStringLiteral("Synthetic Firmware Entry");
+
+    Device absentDevice = liveDevice;
+    absentDevice.path = tempDir.filePath(QStringLiteral("absent-entry"));
+    absentDevice.name = QStringLiteral("Removed Firmware Entry");
+
+    Inventory syntheticInventory;
+    syntheticInventory.devices = {liveDevice, absentDevice};
+
+    SystemProperties syntheticSystem;
+    syntheticSystem.values.insert(QStringLiteral("hostname"), {ReadState::Available, QStringLiteral("alice-secret-host"), 0});
+    syntheticSystem.values.insert(QStringLiteral("os"), {ReadState::Available, QStringLiteral("Synthetic Linux"), 0});
+    syntheticSystem.values.insert(QStringLiteral("kernel"), {ReadState::Available, QStringLiteral("6.18.0-test"), 0});
+
+    std::atomic<int> deviceReads{0};
+    std::atomic<int> slowDelayMs{0};
+
+    WebServerConfig cfg;
+    cfg.port = 0; // Ephemeral loopback port.
+    cfg.redact = true;
+    cfg.showAll = true; // Include efivarfs test devices.
+    cfg.accessCode = QByteArrayLiteral("test-launch-secret-code-1234");
+    cfg.authFailureLimit = 2;
+    cfg.authCooldownMs = 300;
+    cfg.inventoryLoader = [&](const std::function<bool()> &) { return syntheticInventory; };
+    cfg.systemLoader = [&]() { return syntheticSystem; };
+    cfg.deviceReader = [&](const Device &d, CollectionPurpose purpose, StorageObservations *obs) {
+        deviceReads.fetch_add(1, std::memory_order_relaxed);
+        const int delay = slowDelayMs.load(std::memory_order_relaxed);
+        if (delay > 0)
+            QThread::msleep(static_cast<unsigned long>(delay));
+        return collectDeviceProperties(d, purpose, obs);
+    };
+
+    WebServer server(cfg);
+    QString err;
+    check(server.start(&err) && server.port() > 0 && server.url().startsWith(QStringLiteral("http://127.0.0.1:")),
+          "Server binds to loopback ephemeral port");
+    const quint16 port = server.port();
+    const QByteArray origin = "http://127.0.0.1:" + QByteArray::number(port);
+
+    // 2a. Host / Origin / Sec-Fetch-Site protections and security headers.
+    {
+        const auto badHost = sendRawRequest(port, buildRequest("GET", "/", port, {{"Host", "evil.example:" + QByteArray::number(port)}}));
+        check(badHost.ok && badHost.status == 403, "DNS rebinding Host rejected with 403");
+
+        const auto badOrigin = sendRawRequest(port, buildRequest("GET", "/", port, {{"Origin", "https://evil.example"}}));
+        check(badOrigin.ok && badOrigin.status == 403, "Cross-origin Origin rejected with 403");
+
+        const auto crossSite = sendRawRequest(port, buildRequest("GET", "/", port, {{"Sec-Fetch-Site", "cross-site"}}));
+        check(crossSite.ok && crossSite.status == 403, "Sec-Fetch-Site cross-site rejected with 403");
+
+        const auto unlock = sendRawRequest(port, buildRequest("GET", "/", port, {{"Sec-Fetch-Site", "none"}}));
+        check(unlock.ok && unlock.status == 200 && unlock.body.contains("action=\"/api/auth\"")
+                  && !unlock.body.contains("alice-secret-host")
+                  && !unlock.body.contains(cfg.accessCode),
+              "Unauthenticated GET / renders unlock page without leaking secrets");
+        check(unlock.headers.value("cache-control") == "no-store"
+                  && unlock.headers.value("referrer-policy") == "no-referrer"
+                  && unlock.headers.value("x-frame-options") == "DENY"
+                  && unlock.headers.value("x-content-type-options") == "nosniff"
+                  && unlock.headers.value("content-security-policy").contains("default-src 'none'")
+                  && !unlock.headers.value("content-security-policy").contains("unsafe-inline")
+                  && !unlock.headers.contains("access-control-allow-origin"),
+              "Restrictive security headers enforced with no CORS or unsafe-inline");
+
+        const auto unauthApi = sendRawRequest(port, buildRequest("GET", "/api/inventory", port));
+        check(unauthApi.ok && unauthApi.status == 401, "Unauthenticated /api/inventory returns 401");
+
+        const auto unauthJs = sendRawRequest(port, buildRequest("GET", "/assets/browser.js", port));
+        check(unauthJs.ok && unauthJs.status == 401, "Unauthenticated /assets/browser.js returns 401");
+    }
+
+    // 2b. Authentication rate limit and cookie + CSRF login.
+    QByteArray cookieHeader;
+    QByteArray csrfToken;
+    {
+        const QByteArray wrongBody = "{\"code\":\"wrong\"}";
+        const auto fail1 = sendRawRequest(port, buildRequest("POST", "/api/auth", port,
+            {{"Origin", origin}, {"Content-Type", "application/json"}}, wrongBody), 5000);
+        const auto fail2 = sendRawRequest(port, buildRequest("POST", "/api/auth", port,
+            {{"Origin", origin}, {"Content-Type", "application/json"}}, wrongBody), 5000);
+        const auto limited = sendRawRequest(port, buildRequest("POST", "/api/auth", port,
+            {{"Origin", origin}, {"Content-Type", "application/json"}}, wrongBody), 5000);
+        check(fail1.status == 401 && fail2.status == 401 && limited.status == 429,
+              "Repeated failed auth attempts trigger rate limiting (429)");
+
+        QThread::msleep(350);
+        const QByteArray okBody = "{\"code\":\"" + cfg.accessCode + "\"}";
+        const auto authed = sendRawRequest(port, buildRequest("POST", "/api/auth", port,
+            {{"Origin", origin}, {"Content-Type", "application/json"}}, okBody));
+        check(authed.ok && authed.status == 200 && authed.setCookies.size() == 1
+                  && authed.setCookies.first().contains("HttpOnly")
+                  && authed.setCookies.first().contains("SameSite=Strict"),
+              "Valid auth sets HttpOnly SameSite=Strict session cookie");
+        const QByteArray rawCookie = authed.setCookies.first().split(';').first().trimmed();
+        cookieHeader = rawCookie;
+        csrfToken = QJsonDocument::fromJson(authed.body).object().value(QStringLiteral("csrf")).toString().toLatin1();
+        check(!cookieHeader.isEmpty() && !csrfToken.isEmpty(), "Session cookie and CSRF token issued");
+
+        const auto shell = sendRawRequest(port, buildRequest("GET", "/", port, {{"Cookie", cookieHeader}}));
+        check(shell.ok && shell.status == 200 && shell.body.contains("/assets/browser.js")
+                  && shell.body.contains("/assets/live.js") && shell.body.contains(csrfToken),
+              "Authenticated GET / serves shared browser shell with live provider");
+
+        const auto noCsrf = sendRawRequest(port, buildRequest("POST", "/api/refresh", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}}, "{}"));
+        check(noCsrf.ok && noCsrf.status == 403, "POST without CSRF header rejected with 403");
+    }
+
+    // 2c. Initial inventory walks 0 devices; on-demand device read, cache hit, redaction, and offline parity.
+    QString rev1;
+    QJsonObject liveInvObj, liveSysObj, liveDevObj;
+    {
+        const auto invReply = sendRawRequest(port, buildRequest("GET", "/api/inventory", port,
+            {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+        check(invReply.ok && invReply.status == 200, "Authenticated /api/inventory returns 200");
+        check(deviceReads.load(std::memory_order_relaxed) == 0, "Initial inventory load does not walk devices");
+        liveInvObj = QJsonDocument::fromJson(invReply.body).object();
+        rev1 = liveInvObj.value(QStringLiteral("revision")).toString();
+        check(liveInvObj.value(QStringLiteral("version")).toInt() == 1 && !rev1.isEmpty()
+                  && !invReply.body.contains("alice-secret-host"),
+              "Inventory follows v1 contract and applies default redaction");
+
+        const auto sysReply = sendRawRequest(port, buildRequest("GET", "/api/system?revision=" + rev1.toLatin1(), port,
+            {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+        check(sysReply.ok && sysReply.status == 200 && !sysReply.body.contains("alice-secret-host")
+                  && sysReply.body.contains("Synthetic Linux"),
+              "System endpoint returns redacted v1 pages");
+        liveSysObj = QJsonDocument::fromJson(sysReply.body).object();
+
+        // Find the live device ID in inventory (selection sorts alphabetically:
+        // "Removed Firmware Entry" is d1, "Synthetic Firmware Entry" is d2).
+        const auto dev2Reply = sendRawRequest(port, buildRequest("GET", "/api/device/d2?revision=" + rev1.toLatin1(), port,
+            {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+        check(dev2Reply.ok && dev2Reply.status == 200 && deviceReads.load(std::memory_order_relaxed) == 1
+                  && !dev2Reply.body.contains("local-efi-secret"),
+              "On-demand device endpoint queries exactly one device and omits raw EFI");
+        liveDevObj = QJsonDocument::fromJson(dev2Reply.body).object();
+        check(!liveDevObj.value(QStringLiteral("pages")).toArray().isEmpty(), "Available device returns pages");
+
+        const auto dev2Cached = sendRawRequest(port, buildRequest("GET", "/api/device/d2?revision=" + rev1.toLatin1(), port,
+            {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+        check(dev2Cached.ok && dev2Cached.status == 200 && deviceReads.load(std::memory_order_relaxed) == 1,
+              "Repeated device request serves bounded cache without re-reading hardware");
+
+        // Offline vs live parity using equivalent snapshots.
+        Inventory offlineInv = syntheticInventory;
+        quint64 gen = 0;
+        reconcile(offlineInv.devices, {}, gen);
+        const auto offlineSel = buildWebSelection(offlineInv, true, gen + 1);
+        const Serializer offlineSerializer(offlineSel, syntheticSystem, true);
+        const QJsonObject offlineInvObj = offlineSerializer.inventory();
+        const QJsonObject offlineSysObj = offlineSerializer.system(syntheticSystem);
+        const auto offlineProps = collectDeviceProperties(offlineSel.devices().at(1), CollectionPurpose::DetailedExport);
+        const QJsonObject offlineDevObj = offlineSerializer.device(1, offlineProps);
+        check(normalizeRevision(liveInvObj) == normalizeRevision(offlineInvObj)
+                  && normalizeRevision(liveSysObj) == normalizeRevision(offlineSysObj)
+                  && normalizeRevision(liveDevObj) == normalizeRevision(offlineDevObj),
+              "Offline and live providers emit identical v1 JSON for equivalent snapshots");
+    }
+
+    // 2d. Bulk scope collection (Document / Print all) with partial failure reporting.
+    {
+        const QByteArray scopeReq = "{\"revision\":\"" + rev1.toLatin1() + "\"}";
+        const auto started = sendRawRequest(port, buildRequest("POST", "/api/scope", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}}, scopeReq));
+        check(started.ok && started.status == 202, "POST /api/scope returns 202 Accepted");
+        const QString jobId = QJsonDocument::fromJson(started.body).object().value(QStringLiteral("job")).toString();
+        check(!jobId.isEmpty(), "Scope job ID returned");
+
+        QJsonObject finalPoll;
+        QElapsedTimer waitTimer;
+        waitTimer.start();
+        while (waitTimer.elapsed() < 5000) {
+            const auto poll = sendRawRequest(port, buildRequest("GET", "/api/scope/" + jobId.toLatin1(), port,
+                {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+            check(poll.ok && poll.status == 200, "GET /api/scope/<job> succeeds");
+            finalPoll = QJsonDocument::fromJson(poll.body).object();
+            if (finalPoll.value(QStringLiteral("status")).toString() != QLatin1String("running"))
+                break;
+            QThread::msleep(20);
+        }
+        check(finalPoll.value(QStringLiteral("status")).toString() == QLatin1String("complete")
+                  && finalPoll.value(QStringLiteral("failed")).toInt() == 1
+                  && finalPoll.value(QStringLiteral("devices")).toObject().size() == 2
+                  && finalPoll.contains(QStringLiteral("system")),
+              "Scope job completes with full devices, system, and explicit partial failure count");
+    }
+
+    // 2e. Refresh advances revision, rejects stale requests, and scope cancellation works cleanly.
+    {
+        const auto refreshed = sendRawRequest(port, buildRequest("POST", "/api/refresh", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}}, "{}"));
+        check(refreshed.ok && refreshed.status == 200, "POST /api/refresh succeeds");
+        const QString rev2 = QJsonDocument::fromJson(refreshed.body).object().value(QStringLiteral("revision")).toString();
+        check(!rev2.isEmpty() && rev2 != rev1, "Refresh generates a fresh revision");
+
+        const auto staleDev = sendRawRequest(port, buildRequest("GET", "/api/device/d1?revision=" + rev1.toLatin1(), port,
+            {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+        const auto staleSys = sendRawRequest(port, buildRequest("GET", "/api/system?revision=" + rev1.toLatin1(), port,
+            {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+        check(QJsonDocument::fromJson(staleDev.body).object().value(QStringLiteral("error")).toString() == QLatin1String("stale")
+                  && QJsonDocument::fromJson(staleSys.body).object().value(QStringLiteral("error")).toString() == QLatin1String("stale"),
+              "Stale revision returns explicit stale error for device and system endpoints");
+
+        // Exercise cancellation on a slow scope job.
+        slowDelayMs.store(150, std::memory_order_relaxed);
+        const auto slowStart = sendRawRequest(port, buildRequest("POST", "/api/scope", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+            "{\"revision\":\"" + rev2.toLatin1() + "\"}"));
+        const QString slowJob = QJsonDocument::fromJson(slowStart.body).object().value(QStringLiteral("job")).toString();
+        const auto cancelled = sendRawRequest(port, buildRequest("POST", "/api/scope/" + slowJob.toLatin1() + "/cancel", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}}, "{}"));
+        check(cancelled.ok && cancelled.status == 200
+                  && QJsonDocument::fromJson(cancelled.body).object().value(QStringLiteral("status")).toString() == QLatin1String("cancelled"),
+              "Scope cancellation marks job cancelled");
+        slowDelayMs.store(0, std::memory_order_relaxed);
+    }
+
+    // 2f. Logout invalidates session and shutdown stops listening cleanly.
+    {
+        const auto logout = sendRawRequest(port, buildRequest("POST", "/api/logout", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}}, "{}"));
+        check(logout.ok && logout.status == 200, "POST /api/logout succeeds");
+        const auto afterLogout = sendRawRequest(port, buildRequest("GET", "/api/inventory", port,
+            {{"Cookie", cookieHeader}}));
+        check(afterLogout.ok && afterLogout.status == 401, "Old session cookie rejected after logout");
+    }
+
+    server.shutdown();
+    check(!server.isRunning() && server.port() == 0, "Shutdown closes listener cleanly");
+
+    return failures ? 1 : 0;
+}

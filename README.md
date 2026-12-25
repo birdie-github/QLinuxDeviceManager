@@ -340,3 +340,16 @@ For a terminal-only build, use `-DGUI=OFF -DTUI=ON`.
 It shares device discovery with the GUI and provides type/connection trees and
 General/Driver/Details properties, on-demand filtering, All Devices visibility,
 and System Information. See [TUI build and usage](doc/TUI.md).
+
+### Optional local HTTP hardware browser
+
+An opt-in, strictly read-only loopback HTTP executable (`qlinuxdevicemanager-web`)
+can be enabled with `-DWEB=ON` (including web-only builds with
+`-DGUI=OFF -DTUI=OFF -DWEB=ON`, requiring no desktop toolkit). It serves the
+same hardware browser interface as Detailed HTML export on `127.0.0.1` only,
+loads device details on demand without walking all devices at startup, applies
+privacy redaction by default (`--unredacted` opts out), and requires a
+per-launch access code entered on the unlock page (never placed in URLs or logs).
+No daemon is installed and no elevation is requested. See
+[local HTTP hardware browser](doc/implementation.md#local-http-hardware-browser)
+for build, launch, authentication and shutdown instructions.

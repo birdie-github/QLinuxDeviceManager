@@ -79,7 +79,7 @@ global names. Examples assume the indicated input variables already exist.
 | receivers/search/ | Deep search projection, matching and worker cache |
 | reports/disclosure.h | Approved document projection and redaction |
 | receivers/compact.h | Shared compact adapter for text/ and web/ writers |
-| receivers/web/ | Browser JSON v1 serializer (`serialize.h`), standalone offline HTML packager (`package.h`, `resources/embedded/web_assets.qrc`) and compact HTML writer (`standalone.cpp`) |
+| receivers/web/ | Browser JSON v1 serializer (`serialize.h`), standalone offline HTML packager (`package.h`, `resources/embedded/web_assets.qrc`), bounded loopback HTTP server (`http.h`, `server.h`, `main.cpp`) and compact HTML writer (`standalone.cpp`) |
 | receivers/gui/ | Dialogs, rendering, clipboard coordination and live tree capture |
 | receivers/tui/ | Terminal adaptation of the supported subset |
 
@@ -288,12 +288,25 @@ literal less-than sign as a JSON Unicode escape before insertion.
   preformatted flags. Nested IDs are local to the page. All display strings
   are plain text. Local hints have no publication permission.
 - [provider.js](../resources/embedded/web/provider.js) takes an inventory
-  object and system() and device(id) operations returning responses or
-  promises. The embedded bundle has inventory, system and devices keyed by ID.
-  The browser caches one result per ID, including failures, for this revision.
-  Document and Print all request the whole scope regardless of the tree
-  filter. Native print can load embedded data synchronously. For outstanding
-  asynchronous data use Print all.
+  object and `system()` / `device(id)` operations returning responses or
+  promises, plus optional `refresh()` and `collectAll(onProgress, registerCancel)`
+  for live delivery. Offline bundles omit `refresh`/`collectAll` so no
+  live-only controls appear in standalone HTML files. Valid responses are
+  cached per revision; transient async failures are not permanently cached
+  so live retries recover cleanly. `prime(id, response)` populates the cache
+  from completed bulk scope responses.
+- [live.js](../resources/embedded/web/live.js) implements the live HTTP
+  transport over same-origin `fetch()` using an `HttpOnly; SameSite=Strict`
+  session cookie and per-session `X-QLDM-CSRF` + `X-QLDM-Request` headers.
+  It is served only by `qlinuxdevicemanager-web` and never embedded into
+  offline standalone HTML files.
+- [WebReport::WebServer](../src/receivers/web/server.h) and
+  [http.h](../src/receivers/web/http.h) provide the opt-in loopback server
+  (`-DWEB=ON`): fixed routes only, `Host`/`Origin`/`Sec-Fetch-Site` validation,
+  per-launch access code authentication (never in URLs, logs or referrers),
+  `Cache-Control: no-store` and strict CSP without `unsafe-inline`, bounded
+  requests/connections/cache TTL, one serialized worker thread for inventory,
+  single-device `Collection::run`, and cancellable full-scope `Collection::run`.
 
 - [WebReport::collectStandaloneHtml](../src/receivers/web/package.h) streams
   one bounded `Collection::run` session through `WebReport::Serializer`,

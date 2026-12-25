@@ -26,9 +26,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 option(GUI "Build the Qt Widgets desktop frontend" ON)
 option(TUI "Build the optional FINAL CUT terminal frontend" OFF)
+option(WEB "Build the optional read-only local HTTP hardware browser" OFF)
 include(CTest)
-if(NOT GUI AND NOT TUI AND NOT BUILD_TESTING)
-    message(FATAL_ERROR "Enable GUI, TUI or BUILD_TESTING")
+if(NOT GUI AND NOT TUI AND NOT WEB AND NOT BUILD_TESTING)
+    message(FATAL_ERROR "Enable GUI, TUI, WEB or BUILD_TESTING")
 endif()
 
 find_package(Qt6 ${APP_MINIMUM_QT} REQUIRED COMPONENTS Core Network)
@@ -157,18 +158,47 @@ if(GUI OR BUILD_TESTING)
         src/receivers/web/standalone.cpp)
 endif()
 
-# A test-only configuration exercises the full stack without either toolkit.
+# A test-only or web-only configuration exercises the full stack without GUI/TUI toolkits.
 # TUI-only builds retain the lightweight family fixtures and dependencies.
-if(GUI OR (BUILD_TESTING AND NOT TUI))
+if(GUI OR WEB OR (BUILD_TESTING AND NOT TUI))
     include(cmake/DeviceProperties.cmake)
     qt_add_resources(WEB_REPORT_RESOURCES resources/embedded/web_assets.qrc)
     set(WEB_REPORT_SOURCES
         ${WEB_REPORT_RESOURCES}
         src/receivers/web/serialize.h src/receivers/web/serialize.cpp
         src/receivers/web/package.h src/receivers/web/package.cpp)
+    set(WEB_SERVER_SOURCES
+        src/receivers/web/http.h src/receivers/web/http.cpp
+        src/receivers/web/server.h src/receivers/web/server.cpp)
 endif()
 if(GUI)
     include(cmake/GuiFrontend.cmake)
+endif()
+if(WEB)
+    add_executable(qlinuxdevicemanager-web
+        src/receivers/web/main.cpp
+        ${WEB_REPORT_SOURCES}
+        ${WEB_SERVER_SOURCES})
+    target_device_properties(qlinuxdevicemanager-web PRIVATE)
+    target_include_directories(qlinuxdevicemanager-web PRIVATE
+        "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_link_libraries(qlinuxdevicemanager-web PRIVATE Qt6::Network)
+    target_compile_definitions(qlinuxdevicemanager-web PRIVATE
+        QLDM_INSTALLED_BLUETOOTH_SERVICES="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/bluetooth-services.ids"
+        QLDM_INSTALLED_PCIE_TERMS="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/pcie-terms.tsv"
+        QLDM_INSTALLED_ACPI_IDS="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/acpi-pnp.ids")
+    target_compile_options(qlinuxdevicemanager-web PRIVATE -Wall -Wextra -Wpedantic)
+    install(TARGETS qlinuxdevicemanager-web RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    if(NOT GUI)
+        configure_file("${ACPI_NAME_FILE}" "${CMAKE_CURRENT_BINARY_DIR}/acpi-pnp.ids" COPYONLY)
+        install(FILES "${ACPI_NAME_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME})
+        set(BLUETOOTH_SERVICE_FILE "${CMAKE_CURRENT_SOURCE_DIR}/resources/external/device-names/bluetooth-services.ids")
+        configure_file("${BLUETOOTH_SERVICE_FILE}" "${CMAKE_CURRENT_BINARY_DIR}/bluetooth-services.ids" COPYONLY)
+        install(FILES "${BLUETOOTH_SERVICE_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME})
+        set(PCIE_TERMS_FILE "${CMAKE_CURRENT_SOURCE_DIR}/resources/external/device-names/pcie-terms.tsv")
+        configure_file("${PCIE_TERMS_FILE}" "${CMAKE_CURRENT_BINARY_DIR}/pcie-terms.tsv" COPYONLY)
+        install(FILES "${PCIE_TERMS_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME})
+    endif()
 endif()
 install(FILES project.json DESTINATION ${CMAKE_INSTALL_DATADIR}/QLinuxDeviceManager)
 
@@ -216,6 +246,9 @@ if(BUILD_TESTING)
         add_executable(web-report-test tests/web/serialize.cpp ${WEB_REPORT_SOURCES})
         target_link_libraries(web-report-test PRIVATE qldm-fixture-properties)
         add_test(NAME web-report COMMAND web-report-test)
+        add_executable(web-server-test tests/web/server.cpp ${WEB_REPORT_SOURCES} ${WEB_SERVER_SOURCES})
+        target_link_libraries(web-server-test PRIVATE qldm-fixture-properties Qt6::Network)
+        add_test(NAME web-server COMMAND web-server-test)
         add_executable(collection-session-test tests/collection-session.cpp)
         target_link_libraries(collection-session-test PRIVATE qldm-fixture-properties)
         add_test(NAME collection-session COMMAND collection-session-test)
@@ -326,7 +359,7 @@ if(BUILD_TESTING)
 endif()
 
 # Apply the declared Qt baseline's API checks to project executables and fixture targets.
-foreach(qldm_target IN ITEMS qlinuxdevicemanager web-report-test collection-session-test qldm-fixture-properties headless-properties-test monitor-state-test device-events-test
+foreach(qldm_target IN ITEMS qlinuxdevicemanager qlinuxdevicemanager-web web-report-test web-server-test collection-session-test qldm-fixture-properties headless-properties-test monitor-state-test device-events-test
         device-rules-test device-resources-test device-search-test system-properties-test system-report-test
         property-read-test directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test power-supply-properties-test storage-media-test network-properties-test camera-properties-test smbios-test report-export-test)
     if(TARGET ${qldm_target})

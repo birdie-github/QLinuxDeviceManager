@@ -864,6 +864,63 @@ testing):
   queries (D-Bus UDisks2 snapshots are reused within two seconds for matching
   native storage identities; aliases read once). Unreachable or slow helpers
   remain bounded by per-backend timeouts and cooperative cancellation.
+
+### Local HTTP hardware browser
+
+Enable the optional read-only loopback server with `-DWEB=ON`. It builds
+independently of both desktop and terminal toolkits:
+
+```sh
+cmake -S . -B build-web -DGUI=OFF -DTUI=OFF -DWEB=ON -DBUILD_TESTING=ON
+cmake --build build-web
+ctest --test-dir build-web --output-on-failure
+./build-web/qlinuxdevicemanager-web
+```
+
+**HTTP implementation choice and tradeoffs:** The server uses a narrowly scoped
+HTTP/1.1 layer over `Qt6::Network` (`QTcpServer`) rather than adding
+`Qt6::HttpServer` (separate optional Qt module outside `qtbase`) or a third-party
+HTTP library (`libmicrohttpd`, `cpp-httplib`). This adds zero new build or
+packaging dependencies while keeping the attack surface strictly constrained:
+only `GET`, `HEAD` and `POST` on fixed routes, `Connection: close`, no chunked
+`Transfer-Encoding`, no pipelining, no static filesystem serving, 1 KiB max
+request line, 8 KiB max headers (32 headers max), 1 KiB max body, 5-second idle
+request timeout and 16 concurrent socket cap.
+
+**Startup, authentication, refresh and shutdown:**
+
+- Launch explicitly from a terminal (`--port N` chooses a loopback port, default
+  `0` ephemeral; `--show-all` includes virtual/internal/UEFI records;
+  `--unredacted` opts out of default privacy redaction; `--acpi-ids PATH`
+  selects an ACPI name file). No remote bind flag exists, no daemon is
+  installed and no privilege escalation is requested.
+- The server binds exclusively to `127.0.0.1` and prints the clean URL
+  (`http://127.0.0.1:<port>/`) and a 128-bit per-launch access code to the
+  terminal. Open the URL and paste the code into the unlock form. Credentials
+  are never placed in URLs, query strings, logs or referrers; failed attempts
+  are rate-limited (5 failures → 5-second cooldown).
+- Authentication issues an `HttpOnly; SameSite=Strict` session cookie and a
+  per-session CSRF token (`X-QLDM-CSRF` + `X-QLDM-Request: 1` required on all
+  state/action `POST` routes). Every request validates `Host` against exact
+  `127.0.0.1:<port>` or `localhost:<port>` (preventing DNS rebinding), rejects
+  cross-origin `Origin` and `Sec-Fetch-Site`, and returns `Cache-Control: no-store`,
+  `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+  `Cross-Origin-Resource-Policy: same-origin` and strict CSP (`default-src 'none';
+  script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'`).
+- Initial load collects only the inventory and system overview (walking zero
+  devices). Selecting a device queries it on demand on one serialized worker
+  thread and caches available responses for 60 seconds (capped at 256 devices /
+  16 MiB). **Document** and **Print all** start an explicit cancellable bulk
+  `Collection::run` job (`POST /api/scope`) with live progress polling and
+  partial-failure reporting. **Refresh** (`POST /api/refresh`) advances the
+  revision so stale device/system requests receive explicit `stale` errors.
+- Press `Ctrl+C` (or send `SIGTERM`) for graceful shutdown: stops listening,
+  closes sockets, cancels active worker reads cooperatively and exits cleanly.
+- Headless limitations match [Full device properties](#full-device-properties):
+  without a GUI child dispatcher (`QLDM_QUERY_HELPERS` / `QLDM_DESKTOP_SESSION`),
+  passive DRM/monitor/ALSA/storage/network/PCIe/USB/power evidence stays
+  available while helper-only GPU/camera and desktop-session queries report
+  Unsupported explicitly.
 - Run the `update-translations` target with Python and Qt Linguist installed.
   Review context, source and translation changes separately from file paths.
   Check a packaged GUI build with tests disabled.
