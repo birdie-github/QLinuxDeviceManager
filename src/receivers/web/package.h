@@ -18,6 +18,8 @@ QByteArray escapeEmbeddedJson(const QByteArray &json);
 // Returns an empty byte array if input is empty or embedded assets are invalid.
 QByteArray packageStandaloneHtml(const QByteArray &jsonBundle);
 
+QString exportFailureMessage(Collection::Status status);
+
 struct StandaloneExportResult {
     Collection::Result collection;
     QByteArray html;

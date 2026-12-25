@@ -1,4 +1,5 @@
 #include "server.h"
+#include "core/fileread.h"
 #include "collectors/inventory/devicelabel.h"
 #include "collectors/inventory/typeprojection.h"
 #include "receivers/iconroles.h"
@@ -8,7 +9,6 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
-#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMutexLocker>
@@ -20,13 +20,16 @@
 #include <QUrl>
 #include <QUrlQuery>
 #include <algorithm>
-#include <array>
 #include <unistd.h>
 #include <utility>
 
 static void initServerWebAssetsResource()
 {
-    Q_INIT_RESOURCE(web_assets);
+    static const bool initialized = [] {
+        Q_INIT_RESOURCE(web_assets);
+        return true;
+    }();
+    (void)initialized;
 }
 
 namespace WebReport {
@@ -95,15 +98,9 @@ struct WebIconPack {
 QByteArray readValidatedPng(const QString &path)
 {
     static constexpr char kPngMagic[8] = {'\x89', 'P', 'N', 'G', '\r', '\n', '\x1a', '\n'};
-    const QFileInfo info(path);
-    if (!info.isFile() || info.size() < 8 || info.size() > 256 * 1024)
-        return {};
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    const QByteArray bytes = file.read(256 * 1024 + 1);
-    if (bytes.size() < 8 || bytes.size() > 256 * 1024
-        || bytes.left(8) != QByteArrayView(kPngMagic, 8))
+    QByteArray bytes;
+    if (!PropertyRead::readRegistryFile(path, 256 * 1024, bytes)
+        || bytes.size() < 8 || bytes.left(8) != QByteArrayView(kPngMagic, 8))
         return {};
     return bytes;
 }
@@ -133,22 +130,10 @@ WebIconPack loadWebIconPack(const QString &requestedTheme, const QString &explic
         roots.removeDuplicates();
     }
 
-    static constexpr std::array<int, 9> kPreferredSizes = {32, 48, 64, 24, 128, 96, 40, 20, 16};
-    static const QStringList kRoles = {
-        QStringLiteral("computer"), QStringLiteral("audio"), QStringLiteral("battery"),
-        QStringLiteral("bluetooth"), QStringLiteral("camera"), QStringLiteral("disk"),
-        QStringLiteral("graphics-card"), QStringLiteral("human-interface"), QStringLiteral("keyboard"),
-        QStringLiteral("mouse"), QStringLiteral("monitor"), QStringLiteral("network"),
-        QStringLiteral("processor"), QStringLiteral("storage-controller"), QStringLiteral("system-device"),
-        QStringLiteral("usb"), QStringLiteral("uefi"), QStringLiteral("other-device"),
-        QStringLiteral("ethernet"), QStringLiteral("network-card"),
-        QStringLiteral("ssd"), QStringLiteral("usb-memory-stick"), QStringLiteral("nvme")
-    };
-
     const auto loadFromThemeDir = [&](const QDir &themeDir, const QString &themeName) -> bool {
         QHash<QString, QByteArray> loaded;
-        for (const QString &role : kRoles) {
-            for (const int size : kPreferredSizes) {
+        for (const QString &role : ReceiverIcons::treeRoles()) {
+            for (const int size : ReceiverIcons::preferredSizes) {
                 const QString file = themeDir.filePath(QStringLiteral("%1x%1/%2.png").arg(size).arg(role));
                 const QByteArray png = readValidatedPng(file);
                 if (!png.isEmpty()) {
@@ -160,7 +145,7 @@ WebIconPack loadWebIconPack(const QString &requestedTheme, const QString &explic
         if (loaded.isEmpty())
             return false;
         pack.rolePngs = std::move(loaded);
-        pack.icons8 = themeName.startsWith(QLatin1String("Icons8"), Qt::CaseInsensitive);
+        pack.icons8 = ReceiverIcons::isIcons8(themeName);
         return true;
     };
 
@@ -499,8 +484,10 @@ void WebServer::Worker::run()
         scopeCompleteJson.clear();
         scopeDeviceCache.clear();
         scopeResult = {};
-        if (!serializer)
+        if (!serializer || maxPayloadBytes <= 0) {
+            scopeResult.status = Collection::Status::OutputFailed;
             return;
+        }
         Collection::Request req;
         req.selection = selection;
         req.selection.includeSystem = false; // System JSON already collected for this revision.
@@ -517,9 +504,11 @@ void WebServer::Worker::run()
         cb.progress = [&](int step, int total, const Device *dev) {
             if (isCancelled())
                 return false;
-            const QString label = dev ? treeExportLine(dev->name.isEmpty() ? dev->path : dev->name) : QString();
+            const QString label = dev && !hideProgressNames
+                ? treeExportLine(dev->name.isEmpty() ? dev->path : dev->name) : QString();
             QMutexLocker lock(&owner_->scopeMutex_);
-            if (owner_->scopeJob_ && owner_->scopeJob_->jobId == jobId) {
+            if (owner_->scopeJob_ && owner_->scopeJob_->jobId == jobId
+                && owner_->scopeJob_->status == QLatin1String("running")) {
                 owner_->scopeJob_->completed = step;
                 owner_->scopeJob_->total = total;
                 owner_->scopeJob_->current = label;
@@ -549,7 +538,8 @@ void WebServer::Worker::run()
             else
                 ++failedCount;
             QMutexLocker lock(&owner_->scopeMutex_);
-            if (owner_->scopeJob_ && owner_->scopeJob_->jobId == jobId) {
+            if (owner_->scopeJob_ && owner_->scopeJob_->jobId == jobId
+                && owner_->scopeJob_->status == QLatin1String("running")) {
                 owner_->scopeJob_->completed = doneCount;
                 owner_->scopeJob_->failed = failedCount;
             }
@@ -579,7 +569,15 @@ void WebServer::Worker::run()
             return;
         }
         prefix.chop(1);
-        scopeCompleteJson.reserve(prefix.size() + systemJson.size() + devicesJson.size() + 32);
+        // Account for the entire envelope, including the system summary.
+        const qsizetype overhead = systemJson.isEmpty() ? 12 : 22;
+        if (prefix.size() > maxPayloadBytes - overhead
+            || systemJson.size() > maxPayloadBytes - overhead - prefix.size()
+            || devicesJson.size() > maxPayloadBytes - overhead - prefix.size() - systemJson.size()) {
+            scopeResult.status = Collection::Status::OutputFailed;
+            return;
+        }
+        scopeCompleteJson.reserve(prefix.size() + systemJson.size() + devicesJson.size() + overhead);
         scopeCompleteJson.append(prefix);
         if (!systemJson.isEmpty()) {
             scopeCompleteJson.append(",\"system\":");
@@ -599,9 +597,11 @@ void WebServer::Worker::run()
         const auto onProgress = [&](int step, int total, const Device *dev) {
             if (isCancelled())
                 return false;
-            const QString label = dev ? treeExportLine(dev->name.isEmpty() ? dev->path : dev->name) : QString();
+            const QString label = dev && !hideProgressNames
+                ? treeExportLine(dev->name.isEmpty() ? dev->path : dev->name) : QString();
             QMutexLocker lock(&owner_->scopeMutex_);
-            if (owner_->exportJob_ && owner_->exportJob_->jobId == jobId) {
+            if (owner_->exportJob_ && owner_->exportJob_->jobId == jobId
+                && owner_->exportJob_->status == QLatin1String("running")) {
                 owner_->exportJob_->completed = step;
                 owner_->exportJob_->total = total;
                 owner_->exportJob_->current = label;
@@ -711,6 +711,7 @@ void WebServer::onNewConnection()
             continue;
         }
         activeSockets_.insert(socket);
+        socket->setReadBufferSize(maxHttpHeaderSectionBytes + maxHttpBodyBytes + 5);
 
         auto buffer = std::make_shared<QByteArray>();
         auto handled = std::make_shared<bool>(false);
@@ -732,7 +733,7 @@ void WebServer::onNewConnection()
         connect(socket, &QTcpSocket::readyRead, this, [this, socket, buffer, handled, timer] {
             if (*handled)
                 return;
-            const qsizetype limit = maxHttpHeaderSectionBytes + maxHttpBodyBytes + 64;
+            const qsizetype limit = maxHttpHeaderSectionBytes + maxHttpBodyBytes + 4;
             const QByteArray chunk = socket->read(limit - buffer->size() + 1);
             buffer->append(chunk);
             if (buffer->size() > limit) {
@@ -775,6 +776,8 @@ void WebServer::sendResponse(QTcpSocket *socket, const HttpResponse &response, b
 {
     if (!socket || socket->state() != QAbstractSocket::ConnectedState)
         return;
+    // Bound the lifetime of queued output when a client stops reading.
+    QTimer::singleShot(60000, socket, [socket] { socket->abort(); });
     socket->write(formatHttpResponse(response, headOnly));
     socket->disconnectFromHost();
 }
@@ -953,12 +956,8 @@ void WebServer::handleRequest(QTcpSocket *socket, const HttpRequest &req)
         handleDevice(socket, req);
         return;
     }
-    if (req.path == QLatin1String("/api/refresh")) {
+    if (req.path == QLatin1String("/api/refresh") || req.path == QLatin1String("/api/options")) {
         handleRefresh(socket, req);
-        return;
-    }
-    if (req.path == QLatin1String("/api/options")) {
-        handleOptions(socket, req);
         return;
     }
     if (req.path == QLatin1String("/api/scope")) {
@@ -1173,6 +1172,14 @@ void WebServer::handleRefresh(QTcpSocket *socket, const HttpRequest &req)
         return;
     }
 
+    if (req.path == QLatin1String("/api/options")) {
+        const QJsonObject body = QJsonDocument::fromJson(req.body).object();
+        if (body.contains(QStringLiteral("redact")) && body.value(QStringLiteral("redact")).isBool())
+            config_.redact = body.value(QStringLiteral("redact")).toBool();
+        if (body.contains(QStringLiteral("showAll")) && body.value(QStringLiteral("showAll")).isBool())
+            config_.showAll = body.value(QStringLiteral("showAll")).toBool();
+    }
+    hasSnapshot_ = false;
     // Cancel any active scope/export job or queued device reads for the superseded revision.
     scopePending_ = false;
     exportPending_ = false;
@@ -1180,11 +1187,14 @@ void WebServer::handleRefresh(QTcpSocket *socket, const HttpRequest &req)
     pendingExportVisuals_ = {};
     {
         QMutexLocker lock(&scopeMutex_);
-        if (scopeJob_ && scopeJob_->status == QLatin1String("running"))
+        if (scopeJob_) {
             scopeJob_->status = QStringLiteral("stale");
+            scopeJob_->completedPayload.clear();
+            scopeJob_->current.clear();
+        }
         if (exportJob_) {
-            if (exportJob_->status == QLatin1String("running"))
-                exportJob_->status = QStringLiteral("stale");
+            exportJob_->status = QStringLiteral("stale");
+            exportJob_->current.clear();
             exportJob_->payload.clear();
         }
     }
@@ -1194,57 +1204,6 @@ void WebServer::handleRefresh(QTcpSocket *socket, const HttpRequest &req)
             sendResponse(queued.socket, jsonResponse(200, "OK", staleJson(QStringLiteral("d%1").arg(queued.deviceIndex + 1))), queued.headOnly);
     }
 
-    refreshWaiters_.append({socket, false, {}, -1});
-    if (worker_.isRunning() && worker_.kind != WorkerKind::Refresh) {
-        worker_.cancelFlag.store(true, std::memory_order_relaxed);
-        worker_.requestInterruption();
-    }
-    refreshPending_ = true;
-    pumpWorker();
-}
-
-void WebServer::handleOptions(QTcpSocket *socket, const HttpRequest &req)
-{
-    if (req.method != "POST") {
-        sendResponse(socket, plainResponse(405, "Method Not Allowed", "Use POST\n"));
-        return;
-    }
-    if (!hasValidCsrf(req)) {
-        sendResponse(socket, plainResponse(403, "Forbidden", "Invalid CSRF token\n"));
-        return;
-    }
-    const QJsonObject body = QJsonDocument::fromJson(req.body).object();
-    if (body.contains(QStringLiteral("redact")) && body.value(QStringLiteral("redact")).isBool())
-        config_.redact = body.value(QStringLiteral("redact")).toBool();
-    if (body.contains(QStringLiteral("showAll")) && body.value(QStringLiteral("showAll")).isBool())
-        config_.showAll = body.value(QStringLiteral("showAll")).toBool();
-
-    // Reuse handleRefresh's invalidation & re-collection flow so cache,
-    // revision, and active jobs are updated consistently.
-    if (refreshWaiters_.size() >= config_.maxConnections) {
-        sendResponse(socket, plainResponse(503, "Service Unavailable", "Server busy\n"));
-        return;
-    }
-    scopePending_ = false;
-    exportPending_ = false;
-    pendingExportSelection_ = {};
-    pendingExportVisuals_ = {};
-    {
-        QMutexLocker lock(&scopeMutex_);
-        if (scopeJob_ && scopeJob_->status == QLatin1String("running"))
-            scopeJob_->status = QStringLiteral("stale");
-        if (exportJob_) {
-            if (exportJob_->status == QLatin1String("running"))
-                exportJob_->status = QStringLiteral("stale");
-            exportJob_->payload.clear();
-        }
-    }
-    while (!deviceQueue_.isEmpty()) {
-        const auto queued = deviceQueue_.dequeue();
-        if (queued.socket)
-            sendResponse(queued.socket, jsonResponse(200, "OK",
-                staleJson(QStringLiteral("d%1").arg(queued.deviceIndex + 1))), queued.headOnly);
-    }
     refreshWaiters_.append({socket, false, {}, -1});
     if (worker_.isRunning() && worker_.kind != WorkerKind::Refresh) {
         worker_.cancelFlag.store(true, std::memory_order_relaxed);
@@ -1456,26 +1415,10 @@ void WebServer::handleExportStart(QTcpSocket *socket, const HttpRequest &req)
     }
     exportSel.includeSystem = includeSystem;
 
-    QString filename;
-    QByteArray contentType;
-    if (isDetailedHtml) {
-        filename = (includeSystem && includeTree)
-            ? QStringLiteral("hardware-report.html")
-            : includeSystem
-                ? QStringLiteral("system-information-detailed.html")
-                : QStringLiteral("device-report.html");
-        contentType = QByteArrayLiteral("text/html; charset=utf-8");
-    } else {
-        const QString baseName = (includeSystem && includeTree)
-            ? QStringLiteral("system-report")
-            : includeSystem
-                ? QStringLiteral("system-information")
-                : QStringLiteral("device-tree");
-        filename = baseName + (isCompactHtml ? QStringLiteral(".html") : QStringLiteral(".txt"));
-        contentType = isCompactHtml
-            ? QByteArrayLiteral("text/html; charset=utf-8")
-            : QByteArrayLiteral("text/plain; charset=utf-8");
-    }
+    const QString filename = reportBaseName(includeSystem, includeTree, isDetailedHtml)
+        + (isText ? QStringLiteral(".txt") : QStringLiteral(".html"));
+    const QByteArray contentType = isText ? QByteArrayLiteral("text/plain; charset=utf-8")
+                                          : QByteArrayLiteral("text/html; charset=utf-8");
 
     if (!isDetailedHtml) {
         ReportExportData data;
@@ -1689,7 +1632,8 @@ void WebServer::handleExportCancel(QTcpSocket *socket, const HttpRequest &req)
 
 void WebServer::pumpWorker()
 {
-    if (shutdownRequested_ || worker_.isRunning())
+    // finished() is queued. The result remains owned until onWorkerFinished joins it.
+    if (shutdownRequested_ || worker_.kind != WorkerKind::None)
         return;
     if (refreshPending_) {
         startRefreshJob();
@@ -1712,7 +1656,6 @@ void WebServer::startRefreshJob()
 {
     refreshPending_ = false;
     worker_.kind = WorkerKind::Refresh;
-    worker_.runId = ++nextRunId_;
     worker_.redact = config_.redact;
     worker_.showAll = config_.showAll;
     worker_.iconTheme = config_.iconTheme;
@@ -1743,7 +1686,6 @@ void WebServer::startNextDeviceJob()
         }
         activeDeviceReply_ = next;
         worker_.kind = WorkerKind::SingleDevice;
-        worker_.runId = ++nextRunId_;
         worker_.selection = currentSelection_;
         worker_.serializer.emplace(*currentSerializer_);
         worker_.revision = currentRevision_;
@@ -1770,7 +1712,7 @@ void WebServer::startScopeJob()
         return;
 
     worker_.kind = WorkerKind::FullScope;
-    worker_.runId = ++nextRunId_;
+    worker_.hideProgressNames = config_.redact;
     worker_.selection = currentSelection_;
     worker_.serializer.emplace(*currentSerializer_);
     worker_.systemJson = systemJson_;
@@ -1803,10 +1745,10 @@ void WebServer::startExportJob()
     }
 
     worker_.kind = WorkerKind::ExportDetailed;
-    worker_.runId = ++nextRunId_;
     worker_.selection = std::move(pendingExportSelection_);
     worker_.visuals = std::move(pendingExportVisuals_);
     worker_.redact = pendingExportRedact_;
+    worker_.hideProgressNames = config_.redact || pendingExportRedact_;
     worker_.revision = currentRevision_;
     worker_.scopeTimeoutMs = config_.scopeTimeoutMs;
     worker_.jobId = jobId;
@@ -1825,6 +1767,11 @@ void WebServer::onWorkerFinished()
         return;
 
     if (finishedKind == WorkerKind::Refresh) {
+        // Keep all waiters for the latest options, even if the old run succeeded.
+        if (refreshPending_) {
+            pumpWorker();
+            return;
+        }
         auto waiters = std::exchange(refreshWaiters_, {});
         if (worker_.refreshError.isEmpty() && worker_.refreshedSerializer) {
             hasSnapshot_ = true;
@@ -1925,22 +1872,7 @@ void WebServer::onWorkerFinished()
             } else {
                 exportJob_->status = QStringLiteral("failed");
                 exportJob_->payload.clear();
-                switch (worker_.exportResult.collection.status) {
-                case Collection::Status::LimitExceeded:
-                    exportJob_->message = QStringLiteral("The export exceeded the device count or time limit.");
-                    break;
-                case Collection::Status::CredentialsChanged:
-                    exportJob_->message = QStringLiteral("Effective user credentials changed during collection.");
-                    break;
-                case Collection::Status::InvalidSelection:
-                    exportJob_->message = QStringLiteral("The captured device selection is no longer valid.");
-                    break;
-                case Collection::Status::OutputFailed:
-                case Collection::Status::Complete:
-                case Collection::Status::Cancelled:
-                    exportJob_->message = QStringLiteral("Could not package the detailed HTML report.");
-                    break;
-                }
+                exportJob_->message = exportFailureMessage(worker_.exportResult.collection.status);
             }
         }
         worker_.exportResult = {};
@@ -1965,7 +1897,7 @@ void WebServer::evictExpiredCache()
 
 void WebServer::storeCachedDevice(int index, const QByteArray &json)
 {
-    if (json.isEmpty() || json.size() > config_.maxCacheBytes)
+    if (config_.maxCachedDevices <= 0 || json.isEmpty() || json.size() > config_.maxCacheBytes)
         return;
     evictExpiredCache();
     if (const auto existing = deviceCache_.find(index); existing != deviceCache_.end()) {
@@ -1973,7 +1905,7 @@ void WebServer::storeCachedDevice(int index, const QByteArray &json)
         deviceCache_.erase(existing);
     }
     while (deviceCache_.size() >= config_.maxCachedDevices
-           || cacheBytes_ + json.size() > config_.maxCacheBytes) {
+           || json.size() > config_.maxCacheBytes - cacheBytes_) {
         auto oldest = deviceCache_.end();
         for (auto it = deviceCache_.begin(); it != deviceCache_.end(); ++it)
             if (oldest == deviceCache_.end() || it->storedAtMs < oldest->storedAtMs)

@@ -80,7 +80,7 @@ private:
         QString revision;
         int deviceIndex = -1;
     };
-    struct ScopeJobState {
+    struct JobState {
         QString jobId;
         QString revision;
         QString status; // "running", "complete", "cancelled", "failed", "stale"
@@ -90,20 +90,13 @@ private:
         int failed = 0;
         int total = 0;
         int deviceTotal = 0;
+    };
+    struct ScopeJobState : JobState {
         QByteArray completedPayload; // Pre-encoded JSON response once complete.
     };
-    struct ExportJobState {
-        QString jobId;
-        QString revision;
-        QString status; // "running", "complete", "cancelled", "failed", "stale"
-        QString message;
-        QString current;
+    struct ExportJobState : JobState {
         QString filename;
         QByteArray contentType;
-        int completed = 0;
-        int failed = 0;
-        int total = 0;
-        int deviceTotal = 0;
         QByteArray payload; // Freed immediately on download, refresh, or shutdown.
     };
 
@@ -113,7 +106,7 @@ private:
     public:
         explicit Worker(WebServer *owner) : QThread(owner), owner_(owner) {}
         WorkerKind kind = WorkerKind::None;
-        quint64 runId = 0;
+        bool hideProgressNames = true;
         Collection::Selection selection;
         TreeExportSnapshot visuals;
         std::optional<Serializer> serializer;
@@ -174,7 +167,6 @@ private:
     void handleSystem(QTcpSocket *socket, const HttpRequest &req);
     void handleDevice(QTcpSocket *socket, const HttpRequest &req);
     void handleRefresh(QTcpSocket *socket, const HttpRequest &req);
-    void handleOptions(QTcpSocket *socket, const HttpRequest &req);
     void handleScopeStart(QTcpSocket *socket, const HttpRequest &req);
     void handleScopePoll(QTcpSocket *socket, const HttpRequest &req);
     void handleScopeCancel(QTcpSocket *socket, const HttpRequest &req);
@@ -223,7 +215,6 @@ private:
     qsizetype cacheBytes_ = 0;
 
     Worker worker_;
-    quint64 nextRunId_ = 0;
     bool shutdownRequested_ = false;
     bool refreshPending_ = false;
     QVector<PendingSocketReply> refreshWaiters_;

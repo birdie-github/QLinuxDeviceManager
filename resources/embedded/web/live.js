@@ -140,7 +140,7 @@ function createLiveProvider(csrfToken, initialInventory) {
             if (!started || started.error === 'stale' || started.status === 'stale')
                 return {status: 'stale'};
             if (started.error || started.status === 'failed')
-                return {status: 'failed', message: started.message || 'Export failed'};
+                return {status: 'failed', message: started.message};
             jobId = started.job;
             if (cancelled) {
                 cancelRemote();
@@ -155,7 +155,7 @@ function createLiveProvider(csrfToken, initialInventory) {
                     const poll = await fetchJson('/api/export/' + encodeURIComponent(jobId), {
                         headers: headers(false)
                     });
-                    if (!poll) return {status: 'failed', message: 'Export failed'};
+                    if (!poll) return {status: 'failed'};
                     if (poll.status === 'running') {
                         onProgress(poll.completed || 0, poll.total || 0, poll.current || '');
                         continue;
@@ -173,13 +173,15 @@ function createLiveProvider(csrfToken, initialInventory) {
                 cache: 'no-store',
                 headers: headers(false)
             });
+            if (cancelled) return {status: 'cancelled'};
             if (fileRes.status === 401) {
                 location.reload();
                 throw new Error('Authentication required');
             }
             if (!fileRes.ok)
-                return {status: 'failed', message: 'Could not download exported file.'};
+                return {status: 'failed'};
             const blob = await fileRes.blob();
+            if (cancelled) return {status: 'cancelled'};
             return {
                 status: 'complete',
                 blob,

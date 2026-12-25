@@ -1,7 +1,9 @@
+#include "receivers/translations.h"
 #include "cli.h"
 #include "collectors/inventory/functionnames.h"
 #include "projectmetadata.h"
 #include "server.h"
+#include "runtimeport.h"
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -9,12 +11,15 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHostAddress>
+#include <QLockFile>
 #include <QProcess>
 #include <QSettings>
 #include <QSocketNotifier>
 #include <QStandardPaths>
 #include <QTcpSocket>
+#include <cerrno>
 #include <csignal>
+#include <memory>
 #include <cstdio>
 #include <cstdlib>
 #include <fcntl.h>
@@ -26,11 +31,13 @@ int gSignalPipe[2] = {-1, -1};
 
 void handleTerminationSignal(int)
 {
+    const int saved = errno;
     if (gSignalPipe[1] >= 0) {
         const char byte = 1;
         const ssize_t ignored = ::write(gSignalPipe[1], &byte, 1);
         (void)ignored;
     }
+    errno = saved;
 }
 
 void loadAcpiDatabase(const QString &explicitPath)
@@ -66,89 +73,25 @@ void loadAcpiDatabase(const QString &explicitPath)
 QString runtimePortFilePath()
 {
     const QString runtimeDir = qEnvironmentVariable("XDG_RUNTIME_DIR");
-    if (runtimeDir.isEmpty())
+    if (runtimeDir.isEmpty() || !QDir::isAbsolutePath(runtimeDir))
         return {};
     struct stat st {};
-    if (::stat(runtimeDir.toLocal8Bit().constData(), &st) != 0
-        || !S_ISDIR(st.st_mode) || st.st_uid != geteuid())
+    if (::lstat(runtimeDir.toLocal8Bit().constData(), &st) != 0
+        || !S_ISDIR(st.st_mode) || (st.st_mode & 0077) || st.st_uid != geteuid())
         return {};
     return QDir(runtimeDir).filePath(QStringLiteral("qlinuxdevicemanager-web.port"));
 }
 
-bool readLiveInstance(const QString &path, pid_t &pidOut, quint16 &portOut)
+bool readLiveInstance(const QString &path, quint16 &port)
 {
-    if (path.isEmpty())
-        return false;
-    const int fd = ::open(path.toLocal8Bit().constData(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
-    if (fd < 0)
-        return false;
-    struct stat st {};
-    if (::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != geteuid() || st.st_size <= 0 || st.st_size > 128) {
-        ::close(fd);
-        return false;
-    }
-    char buf[129];
-    const ssize_t n = ::read(fd, buf, sizeof(buf) - 1);
-    ::close(fd);
-    if (n <= 0)
-        return false;
-    buf[n] = '\0';
-    const QList<QByteArray> lines = QByteArray(buf, n).trimmed().split('\n');
-    if (lines.size() != 2)
-        return false;
-    bool pidOk = false, portOk = false;
-    const qint64 pid = lines.at(0).trimmed().toLongLong(&pidOk);
-    const uint port = lines.at(1).trimmed().toUInt(&portOk);
-    if (!pidOk || !portOk || pid <= 1 || port == 0 || port > 65535U)
-        return false;
-    if (::kill(static_cast<pid_t>(pid), 0) != 0)
-        return false;
+    pid_t pid = 0;
+    if (!WebReport::readPortRecord(path, pid, port) || ::kill(pid, 0) != 0) return false;
     QTcpSocket probe;
-    probe.connectToHost(QHostAddress::LocalHost, static_cast<quint16>(port));
+    probe.connectToHost(QHostAddress::LocalHost, port);
     if (!probe.waitForConnected(200))
         return false;
     probe.abort();
-    pidOut = static_cast<pid_t>(pid);
-    portOut = static_cast<quint16>(port);
     return true;
-}
-
-void writeRuntimePortFile(const QString &path, quint16 port)
-{
-    if (path.isEmpty() || port == 0)
-        return;
-    const QByteArray native = path.toLocal8Bit();
-    ::unlink(native.constData());
-    const int fd = ::open(native.constData(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
-    if (fd < 0)
-        return;
-    const QByteArray content = QByteArray::number(static_cast<qint64>(getpid())) + '\n'
-        + QByteArray::number(port) + '\n';
-    const ssize_t ignored = ::write(fd, content.constData(), static_cast<size_t>(content.size()));
-    (void)ignored;
-    ::close(fd);
-}
-
-void removeOwnedRuntimePortFile(const QString &path)
-{
-    if (path.isEmpty())
-        return;
-    const int fd = ::open(path.toLocal8Bit().constData(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
-    if (fd < 0)
-        return;
-    char buf[129];
-    const ssize_t n = ::read(fd, buf, sizeof(buf) - 1);
-    ::close(fd);
-    if (n <= 0)
-        return;
-    buf[n] = '\0';
-    const QList<QByteArray> lines = QByteArray(buf, n).trimmed().split('\n');
-    bool pidOk = false;
-    pid_t pid = 0;
-    if (lines.size() >= 1)
-        pid = static_cast<pid_t>(lines.at(0).trimmed().toLongLong(&pidOk));
-    if (pidOk && pid == getpid())
-        ::unlink(path.toLocal8Bit().constData());
 }
 
 bool hasDesktopDisplay()
@@ -175,6 +118,8 @@ int runWebCli(int argc, char **argv)
     QCoreApplication::setApplicationName(QStringLiteral(QLDM_NAME "-web"));
     QCoreApplication::setApplicationVersion(QLDM_VERSION);
 
+    QTranslator translator;
+    if (geteuid() != 0) installReportTranslations(app, translator);
     QCommandLineParser parser;
     parser.setApplicationDescription(QCoreApplication::translate(
         "WebServer",
@@ -216,9 +161,13 @@ int runWebCli(int argc, char **argv)
     }
 
     const QString portFile = (geteuid() != 0) ? runtimePortFilePath() : QString();
-    pid_t existingPid = 0;
+    // Serialize discovery and publication only. A separate instance may still run.
+    std::unique_ptr<QLockFile> lock;
+    if (!portFile.isEmpty())
+        lock = std::make_unique<QLockFile>(portFile + QStringLiteral(".lock"));
+    const bool locked = lock && lock->tryLock(1000);
     quint16 existingPort = 0;
-    const bool hasLiveInstance = !portFile.isEmpty() && readLiveInstance(portFile, existingPid, existingPort);
+    const bool hasLiveInstance = locked && readLiveInstance(portFile, existingPort);
     // Reuse any already-running instance unless the user explicitly requested a
     // specific port or different privacy/auth/visibility settings.
     const bool wantsSeparateInstance = parser.isSet(portOpt)
@@ -256,17 +205,13 @@ int runWebCli(int argc, char **argv)
         return 1;
     }
 
-    const bool ownsPortFile = !hasLiveInstance && !portFile.isEmpty();
-    if (ownsPortFile)
-        writeRuntimePortFile(portFile, server.port());
+    const bool ownsPortFile = locked && !hasLiveInstance && writeRuntimePortFile(portFile, server.port());
+    if (locked) lock->unlock();
 
-    if (::pipe(gSignalPipe) == 0) {
-        ::fcntl(gSignalPipe[0], F_SETFD, FD_CLOEXEC);
-        ::fcntl(gSignalPipe[1], F_SETFD, FD_CLOEXEC);
-        ::fcntl(gSignalPipe[0], F_SETFL, O_NONBLOCK);
-        ::fcntl(gSignalPipe[1], F_SETFL, O_NONBLOCK);
-        auto *notifier = new QSocketNotifier(gSignalPipe[0], QSocketNotifier::Read, &app);
-        QObject::connect(notifier, &QSocketNotifier::activated, &app, [&server, &app] {
+    std::unique_ptr<QSocketNotifier> notifier;
+    if (::pipe2(gSignalPipe, O_CLOEXEC | O_NONBLOCK) == 0) {
+        notifier = std::make_unique<QSocketNotifier>(gSignalPipe[0], QSocketNotifier::Read);
+        QObject::connect(notifier.get(), &QSocketNotifier::activated, &app, [&server, &app] {
             char sink[32];
             while (::read(gSignalPipe[0], sink, sizeof(sink)) > 0) {}
             std::fprintf(stderr, "\nShutting down local hardware browser…\n");
@@ -297,8 +242,18 @@ int runWebCli(int argc, char **argv)
 
     const int exitCode = app.exec();
     server.shutdown();
-    if (ownsPortFile)
-        removeOwnedRuntimePortFile(portFile);
+    if (ownsPortFile && lock->tryLock(1000)) {
+        pid_t pid = 0;
+        quint16 port = 0;
+        if (readPortRecord(portFile, pid, port) && pid == getpid())
+            QFile::remove(portFile);
+        lock->unlock();
+    }
+    if (notifier) {
+        std::signal(SIGINT, SIG_DFL);
+        std::signal(SIGTERM, SIG_DFL);
+        notifier.reset();
+    }
     if (gSignalPipe[0] >= 0) ::close(gSignalPipe[0]);
     if (gSignalPipe[1] >= 0) ::close(gSignalPipe[1]);
     return exitCode;

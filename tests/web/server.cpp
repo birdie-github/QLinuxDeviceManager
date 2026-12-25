@@ -3,6 +3,7 @@
 #include "receivers/web/package.h"
 #include "receivers/web/serialize.h"
 #include "receivers/web/server.h"
+#include "receivers/web/runtimeport.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -32,7 +33,7 @@ struct RawReply {
     bool ok = false;
 };
 
-RawReply sendRawRequest(quint16 port, const QByteArray &payload, int timeoutMs = 5000)
+RawReply sendRawRequest(quint16 port, const QByteArray &payload, int timeoutMs = 5000, bool fragment = false)
 {
     RawReply reply;
     QTcpSocket sock;
@@ -43,7 +44,12 @@ RawReply sendRawRequest(quint16 port, const QByteArray &payload, int timeoutMs =
     timer.setSingleShot(true);
     QObject::connect(&timer, &QTimer::timeout, &loop, [&] { loop.quit(); });
     QObject::connect(&sock, &QTcpSocket::connected, &loop, [&] {
-        sock.write(payload);
+        if (fragment) {
+            sock.write(payload.left(payload.size() - 1));
+            QTimer::singleShot(10, &loop, [&] { sock.write(payload.right(1)); });
+        } else {
+            sock.write(payload);
+        }
         sock.flush();
     });
     QObject::connect(&sock, &QTcpSocket::readyRead, &loop, [&] { raw.append(sock.readAll()); });
@@ -132,6 +138,27 @@ int main(int argc, char **argv)
 
     // 1. HTTP parser & security primitive unit checks.
     {
+        QTemporaryDir runtime;
+        if (!runtime.isValid()) return 1;
+        const auto path = runtime.filePath(QStringLiteral("browser.port"));
+        pid_t pid = 0;
+        quint16 port = 0;
+        check(WebReport::writeRuntimePortFile(path, 65535)
+              && WebReport::readPortRecord(path, pid, port) && pid == getpid() && port == 65535,
+              "Private runtime file round trip");
+        QFile record(path);
+        check(record.open(QIODevice::WriteOnly | QIODevice::Truncate), "Rewrite port fixture");
+        record.write("4294967298\n1234\n");
+        record.close();
+        check(!WebReport::readPortRecord(path, pid, port), "Reject PID narrowing");
+        const auto link = runtime.filePath(QStringLiteral("link"));
+        check(QFile::link(path, link) && !WebReport::readPortRecord(link, pid, port),
+              "Refuse linked port records");
+        check(WebReport::writeRuntimePortFile(link, 4321)
+              && WebReport::readPortRecord(link, pid, port) && port == 4321
+              && !WebReport::readPortRecord(path, pid, port), "Replace link without touching target");
+    }
+    {
         check(parseHttpRequest("GET / HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n\r\n").status
                   == HttpParseStatus::Complete, "Valid GET parses");
         check(parseHttpRequest("GET / HTTP/1.1\r\n\r\n").status
@@ -156,6 +183,14 @@ int main(int argc, char **argv)
             + QByteArray(maxHttpHeaderSectionBytes + 16, 'a') + "\r\n\r\n";
         check(parseHttpRequest(hugeHeaders).status == HttpParseStatus::TooLarge, "Oversized headers rejected");
 
+        const QByteArray prefix = "POST /api/options HTTP/1.1\r\nHost: localhost:12345\r\nContent-Length: 2\r\nX-Pad: ";
+        const QByteArray maximal = prefix + QByteArray(maxHttpHeaderSectionBytes - prefix.size(), 'a') + "\r\n\r\n{}";
+        for (qsizetype n = maxHttpHeaderSectionBytes; n < maximal.size(); ++n)
+            check(parseHttpRequest(maximal.left(n)).status == HttpParseStatus::Incomplete,
+                  "Fragmented delimiter and body stay incomplete at header limit");
+        check(parseHttpRequest(maximal).status == HttpParseStatus::Complete, "Exact header limit accepted");
+        check(parseHttpRequest("GET / HTTP/1.1\r\nHost: localhost:12345\n\r\n\r\n").status
+              == HttpParseStatus::BadRequest, "Reject bare newline before trimming header");
         check(validateLoopbackHost("127.0.0.1:12345", 12345), "IPv4 loopback host accepted");
         check(validateLoopbackHost("localhost:12345", 12345), "localhost host accepted");
         check(!validateLoopbackHost("evil.example:12345", 12345), "DNS rebinding host rejected");
@@ -244,7 +279,7 @@ int main(int argc, char **argv)
         const auto crossSite = sendRawRequest(port, buildRequest("GET", "/", port, {{"Sec-Fetch-Site", "cross-site"}}));
         check(crossSite.ok && crossSite.status == 403, "Sec-Fetch-Site cross-site rejected with 403");
 
-        const auto unlock = sendRawRequest(port, buildRequest("GET", "/", port, {{"Sec-Fetch-Site", "none"}}));
+        const auto unlock = sendRawRequest(port, buildRequest("GET", "/", port, {{"Sec-Fetch-Site", "none"}}), 5000, true);
         check(unlock.ok && unlock.status == 200 && unlock.body.contains("action=\"/api/auth\"")
                   && !unlock.body.contains("alice-secret-host")
                   && !unlock.body.contains(cfg.accessCode),
@@ -374,6 +409,7 @@ int main(int argc, char **argv)
 
     // 2d. Bulk scope collection (Document / Print all) with partial failure reporting.
     {
+        slowDelayMs.store(40);
         const QByteArray scopeReq = "{\"revision\":\"" + rev1.toLatin1() + "\"}";
         const auto started = sendRawRequest(port, buildRequest("POST", "/api/scope", port,
             {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
@@ -390,10 +426,12 @@ int main(int argc, char **argv)
                 {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
             check(poll.ok && poll.status == 200, "GET /api/scope/<job> succeeds");
             finalPoll = QJsonDocument::fromJson(poll.body).object();
+            check(finalPoll.value("current").toString().isEmpty(), "Redacted progress omits device names and paths");
             if (finalPoll.value(QStringLiteral("status")).toString() != QLatin1String("running"))
                 break;
             QThread::msleep(20);
         }
+        slowDelayMs.store(0);
         check(finalPoll.value(QStringLiteral("status")).toString() == QLatin1String("complete")
                   && finalPoll.value(QStringLiteral("failed")).toInt() == 1
                   && finalPoll.value(QStringLiteral("devices")).toObject().size() == 2
@@ -530,6 +568,15 @@ int main(int argc, char **argv)
         const auto txtAgain = sendRawRequest(port, buildRequest("GET", "/api/export/" + txtJob.toLatin1() + "/file", port,
             {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
         check(txtAgain.ok && txtAgain.status == 404, "Export download payload is one-shot and freed after fetch");
+
+        const auto noMatch = sendRawRequest(port, buildRequest("POST", "/api/export", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+            "{\"revision\":\"" + revExp.toLatin1()
+            + "\",\"format\":\"detailed-html\",\"includeSystem\":false,\"query\":\"no-match-secret-987\"}"));
+        check(noMatch.ok && QJsonDocument::fromJson(noMatch.body).object().value("error").toString() == "empty"
+                  && !noMatch.body.contains("no-match-secret-987"),
+              "Empty filtered tree does not start a scan or echo private query text");
 
         // Unredacted filtered plain text export.
         const auto filtStart = sendRawRequest(port, buildRequest("POST", "/api/export", port,

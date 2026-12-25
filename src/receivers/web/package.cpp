@@ -1,5 +1,6 @@
 #include "package.h"
 #include "serialize.h"
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QFile>
 #include <QJsonObject>
@@ -13,6 +14,23 @@ static void initWebAssetsResource()
 }
 
 namespace WebReport {
+QString exportFailureMessage(Collection::Status status)
+{
+    switch (status) {
+    case Collection::Status::LimitExceeded:
+        return QCoreApplication::translate("ExportDialog", "The export exceeded the device count or time limit.");
+    case Collection::Status::CredentialsChanged:
+        return QCoreApplication::translate("ExportDialog", "Effective user credentials changed during collection.");
+    case Collection::Status::InvalidSelection:
+        return QCoreApplication::translate("ExportDialog", "The captured device selection is no longer valid.");
+    case Collection::Status::OutputFailed:
+    case Collection::Status::Complete:
+    case Collection::Status::Cancelled:
+        break;
+    }
+    return QCoreApplication::translate("ExportDialog", "Could not package the detailed HTML report.");
+}
+
 namespace {
 
 struct WebAssets {

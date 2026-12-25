@@ -237,7 +237,15 @@ function startBrowser(provider) {
         if (showAllInput) showAllInput.disabled = busy;
     }
 
+    let changingInventory = false;
     async function applyLiveInventory(loadNext) {
+        changingInventory = true;
+        // Remove the previous revision immediately, including hidden print data.
+        for (const id of ['tree', 'detail', 'report']) $(id).replaceChildren();
+        nodes.clear();
+        links = [];
+        groups = [];
+        reportBuilt = false;
         if (activeAbort) activeAbort();
         ++sequence;
         setLiveControlsBusy(true);
@@ -252,6 +260,7 @@ function startBrowser(provider) {
             index = 0;
             applyLabels();
             buildTree();
+            changingInventory = false;
             await route();
         } catch {
             showError(labels.stale || labels.missing);
@@ -284,6 +293,9 @@ function startBrowser(provider) {
                 exportDialog = el('dialog', undefined, 'export-dialog');
                 const heading = el('h2', labels.exportTitle || 'Export Report');
 
+                heading.id = 'export-title';
+                exportDialog.setAttribute('aria-labelledby', heading.id);
+
                 const makeOption = (type, name, value, text, checked) => {
                     const wrap = el('label', undefined, 'export-opt');
                     const input = el('input');
@@ -297,35 +309,38 @@ function startBrowser(provider) {
                 };
 
                 const incField = el('fieldset');
-                incField.append(el('legend', 'Include'));
-                const sysOpt = makeOption('checkbox', '', '', 'System Information', true);
-                const sysHint = el('p', 'OS, motherboard, processor, power & clocks, and RAM', 'export-hint');
-                const treeOpt = makeOption('checkbox', '', '', 'Device Tree', true);
+                incField.append(el('legend', labels.exportInclude));
+                const sysOpt = makeOption('checkbox', '', '', labels.exportSystem, true);
+                const sysHint = el('p', labels.exportSystemHint, 'export-hint');
+                const treeOpt = makeOption('checkbox', '', '', labels.exportTree, true);
                 const treeHint = el('p', '', 'export-hint');
                 const filterOpt = makeOption('checkbox', '', '', '', false);
                 filterOpt.wrap.className = 'export-opt export-sub';
                 incField.append(sysOpt.wrap, sysHint, treeOpt.wrap, treeHint, filterOpt.wrap);
 
                 const privField = el('fieldset');
-                privField.append(el('legend', 'Privacy'));
-                const redOpt = makeOption('checkbox', '', '', 'Redact private information', true);
+                privField.append(el('legend', labels.exportPrivacy));
+                const redOpt = makeOption('checkbox', '', '', labels.exportRedact, true);
                 const redHint = el('p', '', 'export-hint');
                 privField.append(redOpt.wrap, redHint);
 
                 const fmtField = el('fieldset');
-                fmtField.append(el('legend', 'Format'));
-                const textOpt = makeOption('radio', 'exportFormat', 'text', 'Plain text (.txt)', true);
-                const compactOpt = makeOption('radio', 'exportFormat', 'compact-html', 'Compact HTML (.html)', false);
-                const compactHint = el('p', 'Self-contained overview with collapsible tree; readable without JavaScript and does not query device properties', 'export-hint');
-                const detailedOpt = makeOption('radio', 'exportFormat', 'detailed-html', 'Detailed HTML (.html)', false);
-                const detailedHint = el('p', 'Interactive offline hardware browser with full device tabs and printable view. Queries passive properties for each included device (may take longer and produce a larger file). Requires JavaScript; excludes Events, raw UEFI values, and active tests.', 'export-hint');
-                const iconsOpt = makeOption('checkbox', '', '', 'Embed device tree icons', true);
+                fmtField.append(el('legend', labels.exportFormat));
+                const textOpt = makeOption('radio', 'exportFormat', 'text', labels.exportText, true);
+                const compactOpt = makeOption('radio', 'exportFormat', 'compact-html', labels.exportCompact, false);
+                const compactHint = el('p', labels.exportCompactHint, 'export-hint');
+                const detailedOpt = makeOption('radio', 'exportFormat', 'detailed-html', labels.exportDetailed, false);
+                const detailedHint = el('p', labels.exportDetailedHint, 'export-hint');
+                const iconsOpt = makeOption('checkbox', '', '', labels.exportIcons, true);
                 iconsOpt.wrap.className = 'export-opt export-sub';
                 fmtField.append(textOpt.wrap, compactOpt.wrap, compactHint, detailedOpt.wrap, detailedHint, iconsOpt.wrap);
 
                 const statusEl = el('p', '', 'export-status');
+                statusEl.setAttribute('role', 'status');
+                statusEl.id = 'export-status';
                 statusEl.hidden = true;
                 const progressEl = el('progress', undefined, 'export-progress');
+                progressEl.setAttribute('aria-labelledby', statusEl.id);
                 progressEl.hidden = true;
 
                 const actions = el('div', undefined, 'export-actions');
@@ -350,7 +365,7 @@ function startBrowser(provider) {
                     filterOpt.wrap.hidden = !activeQuery;
                     if (activeQuery) {
                         const shown = activeQuery.length > 48 ? activeQuery.slice(0, 47) + '…' : activeQuery;
-                        filterOpt.span.textContent = 'Export filtered device tree ("' + shown + '")';
+                        filterOpt.span.textContent = labels.exportFilter.replace('%1', () => shown);
                         filterOpt.wrap.title = activeQuery.length > 48 ? activeQuery : '';
                     }
                     sysOpt.input.disabled = exportBusy;
@@ -364,13 +379,13 @@ function startBrowser(provider) {
                     downloadBtn.disabled = exportBusy || !any;
 
                     const filtered = !filterOpt.wrap.hidden && filterOpt.input.checked;
-                    let tHint = filtered ? 'Devices by type · Filtered' : 'Devices by type';
-                    if (detailed && treeOpt.input.checked) tHint += ' · Includes passive device properties';
+                    let tHint = filtered ? labels.exportFiltered : labels.exportByType;
+                    if (detailed && treeOpt.input.checked) tHint += labels.exportPassive;
                     treeHint.textContent = tHint;
 
                     redHint.textContent = detailed
-                        ? 'Masks computer and device names, serials, UUIDs, network/Bluetooth identities, mounts, paths, and private MOK certificates. Raw UEFI values, Events, and active tests are never exported.'
-                        : 'Masks hostname, serial numbers, UUIDs, MAC addresses, and private MOK certificates';
+                        ? labels.exportDetailedPrivacy
+                        : labels.exportCompactPrivacy;
                 };
 
                 for (const opt of [sysOpt, treeOpt, filterOpt, textOpt, compactOpt, detailedOpt])
@@ -379,13 +394,14 @@ function startBrowser(provider) {
                 const closeDialog = () => {
                     if (typeof exportDialog.close === 'function') exportDialog.close();
                     else exportDialog.open = false;
+                    exportButton.focus();
                 };
 
                 cancelBtn.onclick = () => {
                     if (exportBusy) {
                         if (cancelExport) cancelExport();
                         cancelBtn.disabled = true;
-                        statusEl.textContent = 'Cancelling…';
+                        statusEl.textContent = labels.exportCancelling;
                         statusEl.hidden = false;
                         return;
                     }
@@ -406,7 +422,7 @@ function startBrowser(provider) {
                     statusEl.className = 'export-status';
                     statusEl.textContent = currentFormat() === 'detailed-html'
                         ? (labels.loading || 'Loading…')
-                        : 'Generating report…';
+                        : labels.exportGenerating;
                     statusEl.hidden = false;
                     progressEl.removeAttribute('value');
                     progressEl.hidden = currentFormat() !== 'detailed-html';
@@ -414,7 +430,7 @@ function startBrowser(provider) {
 
                     try {
                         const activeQuery = $('filter').value.trim();
-                        const useQuery = (!filterOpt.wrap.hidden && filterOpt.input.checked) ? activeQuery : '';
+                        const useQuery = (treeOpt.input.checked && !filterOpt.wrap.hidden && filterOpt.input.checked) ? activeQuery : '';
                         const outcome = await provider.exportReport(
                             {
                                 format: currentFormat(),
@@ -445,7 +461,7 @@ function startBrowser(provider) {
                         syncState();
 
                         if (!outcome || outcome.status === 'cancelled') {
-                            statusEl.textContent = 'Export cancelled.';
+                            statusEl.textContent = labels.exportCancelled;
                             statusEl.hidden = false;
                             return;
                         }
@@ -457,7 +473,7 @@ function startBrowser(provider) {
                         }
                         if (outcome.status !== 'complete' || !outcome.blob) {
                             statusEl.className = 'export-status notice';
-                            statusEl.textContent = outcome.message || 'Export failed.';
+                            statusEl.textContent = outcome.message || labels.exportFailed;
                             statusEl.hidden = false;
                             return;
                         }
@@ -476,7 +492,7 @@ function startBrowser(provider) {
                             const partialMsg = (labels.partial || '%1 of %2 devices could not be read and are marked unavailable.')
                                 .replace('%1', outcome.failed).replace('%2', outcome.deviceTotal);
                             statusEl.className = 'export-status notice';
-                            statusEl.textContent = 'Downloaded ' + link.download + '. ' + partialMsg;
+                            statusEl.textContent = labels.exportSaved.replace('%2', () => partialMsg).replace('%1', () => link.download);
                             statusEl.hidden = false;
                         } else {
                             statusEl.hidden = true;
@@ -489,7 +505,7 @@ function startBrowser(provider) {
                         progressEl.hidden = true;
                         syncState();
                         statusEl.className = 'export-status notice';
-                        statusEl.textContent = 'Export failed.';
+                        statusEl.textContent = labels.exportFailed;
                         statusEl.hidden = false;
                     }
                 };
@@ -694,6 +710,7 @@ function startBrowser(provider) {
     }
 
     async function route() {
+        if (changingInventory) return;
         const ticket = ++sequence;
         if (activeAbort) { activeAbort(); activeAbort = null; }
         const [mode, id, position] = location.hash.slice(1).split('/');
@@ -745,6 +762,7 @@ function startBrowser(provider) {
     $('browse').onclick = () => navigate(false, selected, index);
     $('read').onclick = () => navigate(true, selected, index);
     $('print').onclick = async () => {
+        if (changingInventory) return;
         const ticket = ++sequence;
         const container = reading ? $('report') : $('detail');
         if (await collectAll(ticket, container)) {
@@ -756,6 +774,7 @@ function startBrowser(provider) {
         }
     };
     window.addEventListener('beforeprint', () => {
+        if (changingInventory) return;
         // Native print is synchronous. Offline loads resolve in this call.
         for (const id of nodes.keys()) {
             if (!ready(id) && load(id).then) {

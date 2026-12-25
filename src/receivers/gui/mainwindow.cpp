@@ -8,6 +8,7 @@
 #include <QUrl>
 #endif
 #include "icontheme.h"
+#include "receivers/iconroles.h"
 #include "devicemodel.h"
 #include "devicefilter.h"
 #include "propertiesdialog.h"
@@ -165,7 +166,7 @@ MainWindow::MainWindow()
         host.tree = tree_;
         host.viewLabel = DeviceModel::viewLabel(model_->view());
         host.searchQuery = filterEdit_->text().trimmed();
-        host.icons8 = IconTheme::instance().theme().startsWith("Icons8", Qt::CaseInsensitive);
+        host.icons8 = ReceiverIcons::isIcons8(IconTheme::instance().theme());
         host.inventoryRevision = [this] { return model_->inventoryRevision(); };
         host.acquirePropertiesWorker = [this](std::function<void()> onReady) {
             if (closing_) return false;

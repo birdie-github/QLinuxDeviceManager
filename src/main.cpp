@@ -1,3 +1,4 @@
+#include "receivers/translations.h"
 #include "receivers/gui/mainwindow.h"
 #include "receivers/gui/gpulinktest.h"
 #include "collectors/devices/graphics/gpuproperties.h"
@@ -88,15 +89,7 @@ int main(int argc, char **argv)
     if (qtTranslator.load(QLocale(), "qtbase", "_", QLibraryInfo::path(QLibraryInfo::TranslationsPath)))
         app.installTranslator(&qtTranslator);
     QTranslator translator;
-    QStringList locations = QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation);
-    locations.prepend(QDir(QCoreApplication::applicationDirPath()).absoluteFilePath("../share"));
-    for (const auto &location : locations) {
-        if (translator.load(QLocale(), "qlinuxdevicemanager", "_",
-                            location + "/QLinuxDeviceManager/translations")) {
-            app.installTranslator(&translator);
-            break;
-        }
-    }
+    installReportTranslations(app, translator);
     if (argc == 4 && (std::strcmp(argv[1], "--gpu-link-test") == 0 || std::strcmp(argv[1], "--gpu-shader-test") == 0))
         return runGpuLinkTest(QString::fromLocal8Bit(argv[2]), QString::fromLocal8Bit(argv[3]),
                               std::strcmp(argv[1], "--gpu-shader-test") == 0);

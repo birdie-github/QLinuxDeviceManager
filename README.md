@@ -359,6 +359,9 @@ desktop GUI), and enforces loopback
 `Host`/`Origin`/`Sec-Fetch-Site`/CSRF protections. Per-launch access-code
 authentication is optional for normal users (`--require-auth`, recommended on
 shared multi-user hosts) and mandatory when running as `root` (cannot be
-disabled). No daemon is installed and no elevation is requested. See
+disabled). The live view starts unredacted. Changing privacy settings clears
+the current view and reloads the inventory. A redacted export hides device names
+in progress messages even when the live view is unredacted.
+No daemon is installed and no elevation is requested. See
 [local HTTP hardware browser](doc/implementation.md#local-http-hardware-browser)
 for build, launch, authentication and shutdown instructions.

@@ -20,6 +20,13 @@ struct ReportExportData {
     TreeExportSnapshot tree;
 };
 
-// Pure helpers shared by ExportDialog and unit tests.
+// The save dialog and HTTP downloads use the same names.
+inline QString reportBaseName(bool system, bool tree, bool detailed)
+{
+    if (system && tree) return detailed ? QStringLiteral("hardware-report") : QStringLiteral("system-report");
+    if (system) return detailed ? QStringLiteral("system-information-detailed") : QStringLiteral("system-information");
+    return detailed ? QStringLiteral("device-report") : QStringLiteral("device-tree");
+}
+
 QByteArray buildReportText(const ReportExportData &data, const ReportExportOptions &options);
 QByteArray buildReportHtml(const ReportExportData &data, const ReportExportOptions &options);

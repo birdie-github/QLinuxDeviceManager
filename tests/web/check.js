@@ -50,6 +50,10 @@ class Element {
     getClientRects() { return [1]; }
     matches() { return this.role === 'tab'; }
     scrollIntoView() {}
+    addEventListener(name, handler) { this[name] = handler; }
+    showModal() { this.open = true; }
+    close() { this.open = false; }
+    focus() { this.focused = true; }
     all() { return [this, ...this.children.flatMap(c => c.all())]; }
     add(tag) { const e = new Element(tag); this.append(e); return e; }
     createTHead() { return this.add('thead'); }
@@ -64,7 +68,7 @@ async function run(data, asyncProvider) {
     for (const [,id] of read('index.html').matchAll(/ id="(.*?)"/g))
         ids.set(id, root.add(id));
     const get = id => ids.get(id) || root.all().find(node => node.id === id);
-    const document = {documentElement:root, activeElement:root, getElementById:get,
+    const document = {body:root, documentElement:root, activeElement:root, getElementById:get,
         createElement:tag => new Element(tag), createElementNS:(_,tag) => new Element(tag)};
     const window = {addEventListener(key, fn) { this[key] = fn; }};
     const location = {hash:''};
@@ -93,6 +97,41 @@ async function run(data, asyncProvider) {
     assert.equal(Boolean(get('showAll')), Boolean(asyncProvider),
         'Show all toggle appears only in live mode, never in offline snapshots');
     const {labels} = inventory;
+    if (asyncProvider) {
+        Object.assign(labels, {exportFilter:'Filtered %1', exportCancelled:'Cancelled by user'});
+        get('filter').value = 'test$&';
+        get('exportBtn').onclick();
+        const dialog = root.all().find(n => n.tag === 'dialog');
+        assert.ok(dialog.open && get(dialog['aria-labelledby']));
+        assert.ok(dialog.all().some(n => n.textContent === 'Filtered test$&'));
+        const [system, tree, filter, redact] = dialog.all().filter(n => n.tag === 'input');
+        const [cancel, download] = dialog.all().filter(n => n.tag === 'button');
+        assert.equal(redact.checked, true);
+        filter.checked = true;
+        tree.checked = system.checked = false;
+        tree.onchange();
+        assert.ok(download.disabled && filter.disabled);
+        system.checked = true;
+        system.onchange();
+        assert.equal(download.disabled, false);
+        let options;
+        provider.exportReport = async request => {
+            options = request;
+            return {status:'cancelled'};
+        };
+        await download.onclick();
+        assert.equal(options.query, '');
+        assert.equal(get('export-status').textContent, labels.exportCancelled);
+        assert.equal(get('export-status').role, 'status');
+        cancel.onclick();
+        assert.ok(!dialog.open && get('exportBtn').focused);
+        get('filter').value = '';
+        const changing = get('redact').onchange();
+        window.beforeprint();
+        for (const id of ['tree', 'detail', 'report'])
+            assert.equal(get(id).children.length, 0, 'Clear old content while changing redaction');
+        await changing;
+    }
     const deviceIds = Object.keys(devices || {});
     const id = deviceIds[0] || (inventory.system ? 'pc' : null);
     assert.ok(id, 'Snapshot must contain at least one selectable node');
@@ -157,6 +196,20 @@ async function run(data, asyncProvider) {
 }
 
 (async () => {
+    // Simulate cancellation after a successful HTTP response but before the
+    // browser finishes reading its body. No download may be offered afterwards.
+    let cancelDownload;
+    const live = {fetch: async url => {
+        if (url === '/api/export')
+            return {json: async () => ({status:'complete', job:'test'})};
+        if (url.endsWith('/cancel')) return {};
+        assert.equal(url, '/api/export/test/file');
+        return {ok:true, blob:async () => { cancelDownload(); return {}; }};
+    }};
+    vm.runInNewContext(read('live.js').split('(async function bootLiveBrowser')[0], live);
+    const transport = live.createLiveProvider('token', snapshot.inventory);
+    const outcome = await transport.exportReport({}, () => {}, fn => { cancelDownload = fn; });
+    assert.equal(outcome.status, 'cancelled');
     const output = await run(snapshot, false);
     assert.deepEqual(await run(snapshot, true), output);
     if (inputPath.endsWith('snapshot.json')

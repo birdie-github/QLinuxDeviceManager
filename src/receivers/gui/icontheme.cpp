@@ -8,7 +8,6 @@
 #include <QImageReader>
 #include <QPixmap>
 #include <QPointer>
-#include <array>
 
 #ifdef QLDM_HAVE_ICON_PATHS
 #include "iconpaths.h"
@@ -18,16 +17,10 @@
 #endif
 
 namespace {
-constexpr std::array<int, 9> sizes = {16, 20, 24, 32, 40, 48, 64, 96, 128};
 const QStringList &roles()
 {
-    static const QStringList names = {
-        "computer", "audio", "battery", "bluetooth", "camera", "disk", "graphics-card",
-        "human-interface", "keyboard", "mouse", "monitor", "network", "processor",
-        "storage-controller", "system-device", "usb", "uefi", "other-device",
-        "system-information", "refresh", "properties", "ethernet", "network-card",
-        "ssd", "usb-memory-stick", "nvme"
-    };
+    static const QStringList names = ReceiverIcons::treeRoles()
+        + QStringList{"system-information", "refresh", "properties"};
     return names;
 }
 QString rootPath()
@@ -60,7 +53,7 @@ QStringList IconTheme::availableThemes() const
     for (const QString &name : root.entryList(QDir::Dirs | QDir::Readable | QDir::NoDotAndDotDot, QDir::Name)) {
         const QDir directory(root.filePath(name));
         bool found = false;
-        for (int size : sizes) {
+        for (int size : ReceiverIcons::preferredSizes) {
             for (const QString &role : roles()) {
                 if (QFileInfo(imagePath(directory, size, role)).isFile()) { found = true; break; }
             }
@@ -79,7 +72,7 @@ void IconTheme::setTheme(const QString &name)
     const QDir directory(QDir(rootPath()).filePath(theme_));
     for (const QString &role : roles()) {
         QIcon result;
-        for (int size : sizes) {
+        for (int size : ReceiverIcons::preferredSizes) {
             const QString path = imagePath(directory, size, role);
             const QFileInfo file(path);
             if (!file.isFile() || file.size() > 1024 * 1024) continue;

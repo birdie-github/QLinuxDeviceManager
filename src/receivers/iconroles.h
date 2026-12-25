@@ -2,8 +2,31 @@
 
 #include "collectors/inventory/device.h"
 #include <QString>
+#include <QStringList>
+#include <array>
 
 namespace ReceiverIcons {
+
+inline constexpr std::array<int, 9> preferredSizes = {32, 48, 64, 24, 128, 96, 40, 20, 16};
+inline const QStringList &treeRoles()
+{
+    static const QStringList names = {
+        QStringLiteral("computer"), QStringLiteral("audio"), QStringLiteral("battery"),
+        QStringLiteral("bluetooth"), QStringLiteral("camera"), QStringLiteral("disk"),
+        QStringLiteral("graphics-card"), QStringLiteral("human-interface"), QStringLiteral("keyboard"),
+        QStringLiteral("mouse"), QStringLiteral("monitor"), QStringLiteral("network"),
+        QStringLiteral("processor"), QStringLiteral("storage-controller"), QStringLiteral("system-device"),
+        QStringLiteral("usb"), QStringLiteral("uefi"), QStringLiteral("other-device"),
+        QStringLiteral("ethernet"), QStringLiteral("network-card"),
+        QStringLiteral("ssd"), QStringLiteral("usb-memory-stick"), QStringLiteral("nvme")
+    };
+    return names;
+}
+
+inline bool isIcons8(const QString &theme)
+{
+    return theme.startsWith(QLatin1String("Icons8"), Qt::CaseInsensitive);
+}
 
 inline QString categoryRole(const QString &category)
 {

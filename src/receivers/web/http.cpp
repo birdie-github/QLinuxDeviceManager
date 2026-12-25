@@ -75,7 +75,9 @@ HttpParseResult parseHttpRequest(const QByteArray &raw)
     const QByteArray separator = QByteArrayLiteral("\r\n\r\n");
     const qsizetype headerEnd = raw.indexOf(separator);
     if (headerEnd < 0) {
-        if (raw.size() > maxHttpHeaderSectionBytes)
+        // A maximal header can arrive with only part of the delimiter.
+        const auto extra = raw.size() - maxHttpHeaderSectionBytes;
+        if (extra > 0 && (extra >= separator.size() || !raw.endsWith(separator.left(extra))))
             return {HttpParseStatus::TooLarge, {}};
         return {HttpParseStatus::Incomplete, {}};
     }
@@ -145,8 +147,10 @@ HttpParseResult parseHttpRequest(const QByteArray &raw)
             if (ch >= 'A' && ch <= 'Z')
                 ch = static_cast<char>(ch - 'A' + 'a');
         }
-        const QByteArray value = line.mid(colon + 1).trimmed();
-        if (hasUnsafeControlChars(value))
+        const QByteArray field = line.mid(colon + 1);
+        const QByteArray value = field.trimmed();
+        if (field.contains('\r') || field.contains('\n') || field.contains('\v')
+            || field.contains('\f') || hasUnsafeControlChars(value))
             return {HttpParseStatus::BadRequest, {}};
         if (name == "transfer-encoding")
             return {HttpParseStatus::UnsupportedTransferEncoding, {}};

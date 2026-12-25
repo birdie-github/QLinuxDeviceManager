@@ -364,8 +364,10 @@ The helper is isolated because nonblocking opens do not give arbitrary driver
 ioctls a timeout. The worker waits at most two seconds for its reply, checking
 cancellation every 25 ms; it kills the helper on timeout/cancellation and never
 blocks waiting for it to exit. A driver stuck in uninterruptible kernel sleep
-may delay exit: only one unreaped helper is allowed, and later camera requests
-retry reaping it rather than accumulating processes. This is on-demand collection,
+may delay exit. A dedicated waiter reaps the killed child. The camera slot
+then becomes available again. If the waiter cannot start, the next request
+retries cleanup. GPU, X11 and smartctl use the same mechanism with independent
+slots and budgets. This is on-demand collection,
 with no background hardware polling. Queries are bounded to 4096 ioctls, 128
 formats per queue, 128 sizes per format, 128 intervals per discrete size, 2048
 mode rows and a 1 MiB reply. Limits and partial enumeration are explicit.
@@ -761,7 +763,7 @@ for this encoding. The requirements remain Qt 6.8 and C++17.
 Both frontends and linked fixtures inherit the project include root `src/`
 from `qldm-core`. Give independent fixtures that root privately. Follow the
 [include convention](architecture.md#files-includes-and-examples) and keep
-generated headers private to the GUI. The root CMake file owns storage and
+generated icon paths private to the GUI. Both desktop and web entry points use generated project metadata. The root CMake file owns storage and
 network source lists used by fixtures even in TUI-only builds. These include
 storageformat and wirelessformat. The storage fixture needs no Details builder.
 The power fixture links powerformat with the power reader and builder.
@@ -771,22 +773,24 @@ Shared USB reports and EFI hex text belong to qldm-core in both configurations.
 
 [DeviceProperties.cmake](../cmake/DeviceProperties.cmake) adds full readers
 and document builders to a target through `target_device_properties`.
-Use PRIVATE on executables. The two dispatch fixtures share one OBJECT
+Use PRIVATE on executables. The full dispatch fixtures share one OBJECT
 target with PUBLIC usage requirements so the final links retain optional
 libraries, flags and conditional declarations. The GUI compiles its own
 copy with desktop features. Keep toolkit, search, live tree capture, actions
 and dialog code in [GuiFrontend.cmake](../cmake/GuiFrontend.cmake).
+[ReportAssets.cmake](../cmake/ReportAssets.cmake) installs shared data files,
+themes, desktop icons and translation catalogs once for GUI or WEB.
 The root `REPORT_EXPORT_SOURCES` list supplies compact writers and stylesheet
 to the GUI, headless `qlinuxdevicemanager-web`, `report-export-test` and
 `web-server-test` separately.
 
 | GUI | TUI | WEB | With `BUILD_TESTING` enabled | CTest count |
 | --- | --- | --- | --- | --- |
-| ON | OFF | OFF / ON | Desktop, full headless, camera, collection session, web report/server and model/search tests (single binary + `qlinuxdevicemanager-web` symlink when `WEB=ON`) | 29 |
-| ON | ON | OFF / ON | Same tests plus the terminal executable when FINAL CUT is available | 29 |
-| OFF | ON | OFF | [Terminal build](TUI.md) with lightweight family and export tests (no desktop or V4L2 packages) | 23 |
-| OFF | OFF | OFF / ON | Headless test-only (`WEB=OFF`) or standalone `qlinuxdevicemanager-web` (`WEB=ON`) with full headless, collection session, web report/server and camera fixtures | 28 |
-| OFF | ON | ON | Terminal + standalone `qlinuxdevicemanager-web` with full headless and web fixtures | 28 |
+| ON | OFF | OFF / ON | Desktop, full headless, camera, collection session, web report/server and model/search tests (single binary + `qlinuxdevicemanager-web` symlink when `WEB=ON`) | 30 |
+| ON | ON | OFF / ON | Same tests plus the terminal executable when FINAL CUT is available | 30 |
+| OFF | ON | OFF | [Terminal build](TUI.md) with lightweight family and export tests (no desktop or V4L2 packages) | 24 |
+| OFF | OFF | OFF / ON | Headless test-only (`WEB=OFF`) or standalone `qlinuxdevicemanager-web` (`WEB=ON`) with full headless, collection session, web report/server and camera fixtures | 29 |
+| OFF | ON | ON | Terminal + standalone `qlinuxdevicemanager-web` with full headless and web fixtures | 29 |
 
 With testing off, at least one frontend must be enabled. To exercise the
 full stack without either toolkit, use a clean directory from the repo root.
@@ -837,8 +841,8 @@ DRM tree and a missing device path, without querying live devices or services.
   directly via `file://` in Firefox and Chromium to check interactive tabs,
   Document mode, full-scope Print preview with a filter active, cancellation
   and atomic saving (existing destination preserved on cancel or error).
-- For `-DWEB=ON`, run `ctest --test-dir build-web --output-on-failure` (28 tests
-  for headless web-only, 29 for GUI + Web) and `node tests/web/check.js`
+- For `-DWEB=ON`, run `ctest --test-dir build-web --output-on-failure` (29 tests
+  for headless web-only, 30 for GUI + Web) and `node tests/web/check.js`
   (plus `web-report-test --html`). Launch `qlinuxdevicemanager-web` both as a
   normal user (direct launch + `xdg-open` + second-launch tab reopen, and
   `--require-auth` unlock flow) and optionally over SSH loopback forwarding
@@ -904,8 +908,9 @@ HTTP library (`libmicrohttpd`, `cpp-httplib`). This adds zero new build or
 packaging dependencies while keeping the attack surface strictly constrained:
 only `GET`, `HEAD` and `POST` on fixed routes, `Connection: close`, no chunked
 `Transfer-Encoding`, no pipelining, no static filesystem serving, 1 KiB max
-request line, 8 KiB max headers (32 headers max), 1 KiB max body, 5-second idle
-request timeout and 16 concurrent socket cap.
+request line, 8 KiB max headers (32 headers max), 1 KiB max body, a 5-second deadline
+for the whole request and a 16-connection cap. Each socket has a bounded read
+buffer. Queued responses have 60 seconds to drain.
 
 **Startup, authentication, refresh and shutdown:**
 
@@ -921,13 +926,18 @@ request timeout and 16 concurrent socket cap.
   to match the desktop GUI) and **Show all devices** (beside **Expand all** /
   **Collapse all** in the device tree) checkboxes toggle server-side via
   `POST /api/options`, clearing cached devices and advancing the revision so
-  redacted views never retain unredacted values in the browser DOM. Offline
+  an older worker result cannot replace the new selection. The browser clears
+  the previous tree, detail and print views while waiting. Redacted progress
+  omits device names and paths. Offline
   Detailed HTML export remains redacted by default and omits live-only controls.
 - When launched as a normal desktop user (and `$DISPLAY` or `$WAYLAND_DISPLAY`
   is set, without `--no-open`), the server automatically opens
   `http://127.0.0.1:<port>/` via `xdg-open`, and the first running instance
   records its PID and port in a `0600` file under
   `$XDG_RUNTIME_DIR/qlinuxdevicemanager-web.port` (removed on clean exit).
+  Discovery requires an absolute runtime directory owned by the current user
+  with no group or other permissions. Launchers lock discovery and atomically
+  replace the record. If locking fails the server can run independently.
   Launching `qlinuxdevicemanager-web` a second time with default options
   detects that live instance and reopens the browser tab instead of starting a
   duplicate server. Installation (`-DWEB=ON`) includes the

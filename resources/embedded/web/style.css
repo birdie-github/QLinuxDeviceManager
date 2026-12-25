@@ -133,10 +133,10 @@ dd small { display:block }
 .auth-card form { display:flex; flex-direction:column; gap:.75rem; margin-top:.75rem }
 .auth-card input { margin:0; width:100% }
 .auth-card button { align-self:flex-start; background:var(--accent); color:var(--paper); border-color:var(--accent); font-weight:600 }
-dialog.export-dialog { max-width:34rem; width:calc(100% - 2rem); padding:1.25rem; border:1px solid var(--line); border-radius:.65rem; background:var(--paper); color:var(--ink); box-shadow:0 1rem 3rem rgba(0,0,0,.35) }
+dialog.export-dialog { max-height:calc(100% - 2rem); overflow:auto; max-width:34rem; width:calc(100% - 2rem); padding:1.25rem; border:1px solid var(--line); border-radius:.65rem; background:var(--paper); color:var(--ink); box-shadow:0 1rem 3rem rgba(0,0,0,.35) }
 dialog.export-dialog::backdrop { background:rgba(11,24,38,.55) }
 .export-dialog h2 { margin:0 0 .9rem; color:var(--ink); font-size:1.15rem }
-.export-dialog fieldset { border:1px solid var(--line); border-radius:.45rem; padding:.65rem .85rem .75rem; margin:0 0 .8rem }
+.export-dialog fieldset { min-width:0; border:1px solid var(--line); border-radius:.45rem; padding:.65rem .85rem .75rem; margin:0 0 .8rem }
 .export-dialog legend { padding:0 .35rem; font-weight:600; font-size:.86rem; color:var(--accent) }
 .export-opt { display:flex; align-items:flex-start; gap:.5rem; font-size:.9rem; cursor:pointer; padding:.2rem 0 }
 .export-opt input { margin:.18rem 0 0; accent-color:var(--accent); flex:none }
@@ -144,7 +144,11 @@ dialog.export-dialog::backdrop { background:rgba(11,24,38,.55) }
 .export-hint { padding:.05rem 0 .45rem 1.45rem; font-size:.8rem; color:var(--muted) }
 .export-status { padding:.5rem .75rem; margin:.25rem 0 .6rem; font-size:.85rem; border-radius:.35rem }
 .export-progress { width:100%; height:.55rem; margin:0 0 .75rem; accent-color:var(--accent) }
-.export-actions { display:flex; justify-content:flex-end; gap:.5rem; margin-top:.6rem }
+.export-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.5rem; margin-top:.6rem }
 .export-actions button.primary { background:var(--accent); color:var(--paper); border-color:var(--accent); font-weight:600 }
 .export-actions button:disabled { opacity:.5; cursor:default }
 caption { text-align:left; padding:.6rem 1rem; font-weight:600 }
+@media print {
+  dialog.export-dialog, dialog.export-dialog::backdrop { display:none }
+  .preformatted { white-space:pre-wrap; overflow:visible }
+}

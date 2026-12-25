@@ -97,7 +97,7 @@ the different error mappings and address byte orders in these readers.
 | collectors/devices/commonproperties.h | CommonProperties owns the Device, captured values, sources and read outcome. Include the entry builder only when producing text. |
 | collectors/devices/commonpropertyreader.h | `CommonProperties s; s.device = d; collectCommonDeviceProperties(s);` uses a fresh snapshot. An optional synchronous callback receives borrowed fd and devnode before final checks. |
 | core/fileread.h · PropertyRead | `auto owner = openDirectoryAt(fd, "power");` refuses a final directory symlink, owns and closes a nonnegative descriptor, cannot be copied. Check owner.fd and capture errno immediately. Never wrap the borrowed parent as an owner. |
-| Same · PropertyRead | `QByteArray data; int error = readBoundedAt(fd, "edid", limit, data);` opens relative to a borrowed directory with O_NOFOLLOW. Zero means success. `readBounded(file.fd, limit, data)` borrows an open descriptor. Both append, count existing bytes against the limit, retry EINTR and roll back appended bytes on failure or interruption. |
+| Same · PropertyRead | `QByteArray data; int error = readBoundedAt(fd, "edid", limit, data);` opens a regular attribute relative to a borrowed directory with O_NOFOLLOW and O_NONBLOCK. Zero means success. `readBounded(file.fd, limit, data)` borrows an open descriptor. Both append, count existing bytes against the limit, retry EINTR and roll back appended bytes on failure or interruption. |
 | Same · PropertyRead | `bool cut; int error = readBounded(fd, limit, data, &cut);` explicitly accepts a truncated prefix. Otherwise overflow returns EOVERFLOW. Check error before using data. `inodeIdentity(st)` formats device and inode. Keep the initialization stamp and final validation where required. |
 | Same · PropertyRead | `readRegistryFile(path, 65536, bytes)` replaces bytes on success for optional regular lookup files. It follows links, checks size before and during the read and ignores worker interruption for static initialization. Keep diagnostic loaders separate. |
 | core/propertyreadhelpers.h · PropertyRead | `readText(fd, "type")` reads at most 4096 bytes plus an overflow probe, refuses a final symlink and trims UTF-8. Empty success remains available. `linkTarget(fd, "driver")` reads link text, which can be relative. `linkName(fd, "driver")` extracts just the basename. Retain the original target for binding comparisons. |
@@ -359,7 +359,7 @@ on this shared disclosure policy:
 | --- | --- | --- | --- |
 | OS and motherboard (`system/standalone.h`) | OS, board, firmware, MOK certificate summary | Hostname, serials, UUIDs, personal MOKs (retains public MOK predicate) | Read once per scope; EFI access may be denied |
 | Processor and Power & Clocks | Topology, caches, vulnerability table, populated power sections | IDs, paths, diagnostic strings | Bounded per-CPU reads; sources and actions omitted |
-| RAM and DMI (`system/ram.cpp`, `dmi.cpp`) | Socket table (desktop/web) or records (TUI) and available SMBIOS tables | Serial, asset tag, vendor strings; preserves DMI segment filtering | Privileged DMI tables may be absent or large |
+| RAM and DMI (`system/ram.cpp`, `dmi.cpp`) | Socket table and available SMBIOS tables. TUI records stay local | Serial, asset tag, module manufacturer and part number, DMI vendor strings; preserves DMI segment filtering | Privileged DMI tables may be absent or large |
 | General and Driver (`devices/commontabs.cpp`) | Report bodies and status, including unbound devices | Names, locations, module filenames, authors and firmware | Identity recheck; optional `libkmod` |
 | Details and EFI Value | Selected stable property IDs, advanced flags and unavailable states | Paths, udev data, IDs, firmware | Arbitrary udev and raw EFI excluded; decoded `Value` is live-only when unredacted and never exported offline |
 | Resources (`devices/commonpages.cpp`) | Rows with headers and PnP state | Addresses and details | Provenance omitted; kernel masking limits evidence |
@@ -639,7 +639,14 @@ devices. The request may lower the device count and five-minute elapsed
 budget. Cancellation and deadlines are cooperative between observations.
 Use QThread interruption during a read as well. A running backend can finish
 its own bounded wait before control returns. Serialize full scans with other
-Properties work because child helpers track outstanding processes.
+Properties work to avoid competing for the same devices.
+Use one static `HelperProcess` from `core/helperprocess.h` per helper family.
+Its `run` call borrows a terminated argument vector with an absolute executable
+path and optionally a duplicated camera directory descriptor above stderr.
+A concurrent or still-reaping request returns EAGAIN. Only pass an exit-code
+pointer when the caller interprets nonzero statuses, as smartctl does.
+The browser omits progress names if either the session or the export is redacted.
+GUI and web downloads share `reportBaseName` and `WebReport::exportFailureMessage`.
 
 DetailedExport uses passive Properties acquisition and skips smartctl.
 One worker retains at most one successful UDisks2 object snapshot for under

@@ -436,11 +436,7 @@ void ExportDialog::startDetailedExport()
         return;
     }
 
-    const QString baseName = (includeSystem && includeTree)
-        ? QStringLiteral("hardware-report")
-        : includeSystem
-            ? QStringLiteral("system-information-detailed")
-            : QStringLiteral("device-report");
+    const QString baseName = reportBaseName(includeSystem, includeTree, true);
     const QString path = chooseSavePath(baseName, QStringLiteral("html"), tr("HTML (*.html)"));
     if (path.isEmpty())
         return;
@@ -647,23 +643,7 @@ void ExportDialog::onDetailedFinished()
     if (result.collection.status != Collection::Status::Complete || result.html.isEmpty()) {
         statusLabel_->hide();
         setControlsEnabled(true);
-        QString reason;
-        switch (result.collection.status) {
-        case Collection::Status::LimitExceeded:
-            reason = tr("The export exceeded the device count or time limit.");
-            break;
-        case Collection::Status::CredentialsChanged:
-            reason = tr("Effective user credentials changed during collection.");
-            break;
-        case Collection::Status::InvalidSelection:
-            reason = tr("The captured device selection is no longer valid.");
-            break;
-        case Collection::Status::OutputFailed:
-        case Collection::Status::Complete:
-        case Collection::Status::Cancelled:
-            reason = tr("Could not package the detailed HTML report.");
-            break;
-        }
+        const QString reason = WebReport::exportFailureMessage(result.collection.status);
         QMessageBox::warning(this, tr("Export Report"), reason);
         return;
     }
@@ -727,11 +707,7 @@ void ExportDialog::finishCompactSave()
 
     const QString ext = opts.html ? QStringLiteral("html") : QStringLiteral("txt");
     const QString filter = opts.html ? tr("HTML (*.html)") : tr("Plain text (*.txt)");
-    const QString baseName = (opts.includeSystem && opts.includeTree)
-        ? QStringLiteral("system-report")
-        : opts.includeSystem
-            ? QStringLiteral("system-information")
-            : QStringLiteral("device-tree");
+    const QString baseName = reportBaseName(opts.includeSystem, opts.includeTree, false);
 
     const QString path = chooseSavePath(baseName, ext, filter);
     if (path.isEmpty())
