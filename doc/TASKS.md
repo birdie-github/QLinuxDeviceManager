@@ -21,7 +21,7 @@ Task 006 delivers the complete offline feature independently of the server.
 | [004 — Shared disclosure and text output](#task-004) | 003 | Complete | [Disclosure](#004-disclosure) |
 | [005 — Web serialization and browser integration](#task-005) | 004 | Complete | [Browser](#005-browser) |
 | [006 — Detailed standalone export](#task-006) | 005 | Complete | [Standalone](#006-standalone-export) |
-| [007 — Local HTTP server](#task-007) | 006 | Pending | |
+| [007 — Local HTTP server](#task-007) | 006 | Complete | [Server](#007-local-server) |
 | [008 — Independent audit and closeout](#task-008) | 007 | Pending | |
 
 ## How to run one task
@@ -550,3 +550,61 @@ with `MainWindow`'s `PropertiesReader`.
   Cancel/window-close preserving an existing target file, mid-export USB
   hotplug (inventory change rejection) and large-inventory timing/size
   (e.g. with **Show all devices** enabled).
+
+### 007 Local server
+
+[0b764c6](https://github.com/birdie-github/QLinuxDeviceManager/commit/0b764c66ca6a4eaba4708c94ad4a8402d803db94)
+extends `provider.js` and `browser.js` for live refresh, transient-error
+retry, and cancellable bulk scope collection, and adds `live.js` (never
+embedded into offline HTML).
+[3d9118c](https://github.com/birdie-github/QLinuxDeviceManager/commit/3d9118c9b6983d6e91ec390de3ae6b5fc8c5c28a)
+adds the opt-in `-DWEB=ON` executable (`qlinuxdevicemanager-web`),
+narrowly scoped `Qt6::Network` HTTP/1.1 layer
+([http.h](../src/receivers/web/http.h),
+[server.h](../src/receivers/web/server.h),
+[main.cpp](../src/receivers/web/main.cpp)) and `web-server-test`.
+
+- Evaluated `Qt6::HttpServer` (extra module outside `qtbase`) and
+  external libraries (`libmicrohttpd`, `cpp-httplib`) against a narrowly
+  scoped `QTcpServer` HTTP/1.1 service; chose `Qt6::Network` (already a
+  required dependency) with fixed routes, `Connection: close`, no
+  chunked `Transfer-Encoding`, no pipelining, bounded line/header/body
+  sizes, 5 s read timeout and 16-connection cap.
+- Loopback-only (`127.0.0.1`, ephemeral port `0` by default or `--port`);
+  no remote bind flag, no daemon install, no elevation. Per-launch
+  128-bit access code is entered on the unlock form (never in URLs, logs
+  or referrers) with rate limiting (5 failures → 5 s cooldown), issuing
+  an `HttpOnly; SameSite=Strict` cookie and per-session `X-QLDM-CSRF`
+  token. Enforces exact loopback `Host`, `Origin`, `Sec-Fetch-Site`,
+  `Cache-Control: no-store`, strict CSP (no `unsafe-inline`) and no CORS.
+- Initial load collects only inventory + system overview (zero device
+  reads); devices load on demand on one serialized worker thread with
+  60 s TTL / 256-device / 16 MiB cache. Document and Print all use
+  `POST /api/scope` (`Collection::run`) with progress polling, Cancel
+  and partial-failure notices. Offline mode omits Refresh and `live.js`.
+- Static checks verified `git diff --check`, QRC XML/files, offline
+  sample regeneration (confirming `live.js` and Refresh are absent from
+  `tests/web/sample.html`), live shell template markers and markdown
+  links. No local C++ compilation, CTest, Node execution or live browser
+  run.
+- Maintainer verification & headless browser checklist:
+  1. Build web-only (`-DGUI=OFF -DTUI=OFF -DWEB=ON -DBUILD_TESTING=ON`),
+     run `web-server`, `web-report`, then full `ctest` (28 headless
+     tests; GUI build has 29 tests; TUI-only stays at 23 tests).
+  2. Run `node tests/web/check.js` and `node tests/web/check.js tests/web/sample.html`.
+  3. Launch `./build-web/qlinuxdevicemanager-web` (without a desktop
+     session or via SSH local port forward `ssh -L 8080:127.0.0.1:8080`
+     with `--port 8080`):
+     - Open `http://127.0.0.1:<port>/` in Firefox and Chromium; verify
+       unlock page appears, wrong code fails and triggers rate limit,
+       valid code unlocks without putting credentials in the URL.
+     - Browse tree and click individual devices (on-demand loading,
+       headless helper fallbacks explicit, redaction active by default).
+     - Click **Document** and **Print all**; verify progress + **Cancel**
+       works mid-collection, and completed Document/Print covers full
+       scope regardless of tree filter.
+     - Click **Refresh**; verify stale tabs/requests update cleanly.
+     - Press `Ctrl+C` (`SIGINT`) while idle and during a bulk scan to
+       verify clean cancellation and exit.
+  4. Compare an equivalent `--unredacted` or default live view against a
+     Detailed HTML offline export from the GUI.
