@@ -343,9 +343,13 @@ and System Information. See [TUI build and usage](doc/TUI.md).
 
 ### Optional local HTTP hardware browser
 
-An opt-in, strictly read-only loopback HTTP executable (`qlinuxdevicemanager-web`)
-can be enabled with `-DWEB=ON` (including web-only builds with
-`-DGUI=OFF -DTUI=OFF -DWEB=ON`, requiring no desktop toolkit). It serves the
+An opt-in, strictly read-only loopback HTTP hardware browser can be enabled
+with `-DWEB=ON`. When built alongside the GUI (`-DGUI=ON -DWEB=ON`), it lives
+inside the single `qlinuxdevicemanager` binary — invoke `qlinuxdevicemanager --web`
+or the installed `qlinuxdevicemanager-web` symlink (which also gets GPU and
+camera helper support). For headless servers without desktop toolkits,
+`-DGUI=OFF -DTUI=OFF -DWEB=ON` builds a standalone `qlinuxdevicemanager-web`
+binary with no Qt Widgets, X11 or Wayland dependencies. It serves the
 same hardware browser interface as Detailed HTML export on `127.0.0.1` only,
 loads device details on demand without walking all devices at startup, applies
 privacy redaction by default (`--unredacted` opts out), and enforces loopback

@@ -867,8 +867,16 @@ testing):
 
 ### Local HTTP hardware browser
 
-Enable the optional read-only loopback server with `-DWEB=ON`. It builds
-independently of both desktop and terminal toolkits:
+Enable the optional read-only loopback server with `-DWEB=ON`:
+
+- **Combined GUI + Web (`-DGUI=ON -DWEB=ON`):** builds one executable
+  (`qlinuxdevicemanager`) and creates a `qlinuxdevicemanager-web` symlink to it.
+  Invoking `qlinuxdevicemanager --web` or `qlinuxdevicemanager-web` dispatches
+  before `QApplication` (using `QCoreApplication` only) while retaining GPU and
+  camera helper support (`QLDM_QUERY_HELPERS`).
+- **Headless Web-only (`-DGUI=OFF -DTUI=OFF -DWEB=ON`):** builds a standalone
+  `qlinuxdevicemanager-web` executable with no Qt Widgets, X11, Wayland,
+  PulseAudio or Vulkan dependencies:
 
 ```sh
 cmake -S . -B build-web -DGUI=OFF -DTUI=OFF -DWEB=ON -DBUILD_TESTING=ON

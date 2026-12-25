@@ -79,7 +79,7 @@ global names. Examples assume the indicated input variables already exist.
 | receivers/search/ | Deep search projection, matching and worker cache |
 | reports/disclosure.h | Approved document projection and redaction |
 | receivers/compact.h | Shared compact adapter for text/ and web/ writers |
-| receivers/web/ | Browser JSON v1 serializer (`serialize.h`), standalone offline HTML packager (`package.h`, `resources/embedded/web_assets.qrc`), bounded loopback HTTP server (`http.h`, `server.h`, `main.cpp`) and compact HTML writer (`standalone.cpp`) |
+| receivers/web/ | Browser JSON v1 serializer (`serialize.h`), standalone offline HTML packager (`package.h`, `resources/embedded/web_assets.qrc`), bounded loopback HTTP server (`http.h`, `server.h`, `cli.h`, `main.cpp`) and compact HTML writer (`standalone.cpp`) |
 | receivers/gui/ | Dialogs, rendering, clipboard coordination and live tree capture |
 | receivers/tui/ | Terminal adaptation of the supported subset |
 

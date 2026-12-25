@@ -175,22 +175,42 @@ if(GUI)
     include(cmake/GuiFrontend.cmake)
 endif()
 if(WEB)
-    add_executable(qlinuxdevicemanager-web
-        src/receivers/web/main.cpp
-        ${WEB_REPORT_SOURCES}
-        ${WEB_SERVER_SOURCES})
-    target_device_properties(qlinuxdevicemanager-web PRIVATE)
-    target_include_directories(qlinuxdevicemanager-web PRIVATE
-        "${CMAKE_CURRENT_BINARY_DIR}/generated")
-    target_link_libraries(qlinuxdevicemanager-web PRIVATE Qt6::Network)
-    target_compile_definitions(qlinuxdevicemanager-web PRIVATE
-        QLDM_INSTALLED_BLUETOOTH_SERVICES="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/bluetooth-services.ids"
-        QLDM_INSTALLED_PCIE_TERMS="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/pcie-terms.tsv"
-        QLDM_INSTALLED_ACPI_IDS="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/acpi-pnp.ids"
-        QLDM_INSTALLED_ICON_THEMES="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/icons")
-    target_compile_options(qlinuxdevicemanager-web PRIVATE -Wall -Wextra -Wpedantic)
-    install(TARGETS qlinuxdevicemanager-web RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-    if(NOT GUI)
+    if(GUI)
+        # Single binary when GUI and WEB are both enabled: qlinuxdevicemanager
+        # handles --web and argv[0] == qlinuxdevicemanager-web before QApplication.
+        target_sources(qlinuxdevicemanager PRIVATE
+            ${WEB_SERVER_SOURCES}
+            src/receivers/web/cli.h src/receivers/web/cli.cpp)
+        target_compile_definitions(qlinuxdevicemanager PRIVATE
+            QLDM_HAVE_WEB
+            QLDM_INSTALLED_ICON_THEMES="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/icons")
+        add_custom_command(TARGET qlinuxdevicemanager POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E rm -f
+                "$<TARGET_FILE_DIR:qlinuxdevicemanager>/qlinuxdevicemanager-web"
+            COMMAND ${CMAKE_COMMAND} -E create_symlink
+                $<TARGET_FILE_NAME:qlinuxdevicemanager>
+                "$<TARGET_FILE_DIR:qlinuxdevicemanager>/qlinuxdevicemanager-web"
+            COMMENT "Creating qlinuxdevicemanager-web symlink")
+        install(FILES "$<TARGET_FILE_DIR:qlinuxdevicemanager>/qlinuxdevicemanager-web"
+            DESTINATION ${CMAKE_INSTALL_BINDIR})
+    else()
+        # Pure headless executable when GUI=OFF and WEB=ON (no Widgets/X11/Wayland).
+        add_executable(qlinuxdevicemanager-web
+            src/receivers/web/main.cpp
+            src/receivers/web/cli.h src/receivers/web/cli.cpp
+            ${WEB_REPORT_SOURCES}
+            ${WEB_SERVER_SOURCES})
+        target_device_properties(qlinuxdevicemanager-web PRIVATE)
+        target_include_directories(qlinuxdevicemanager-web PRIVATE
+            "${CMAKE_CURRENT_BINARY_DIR}/generated")
+        target_link_libraries(qlinuxdevicemanager-web PRIVATE Qt6::Network)
+        target_compile_definitions(qlinuxdevicemanager-web PRIVATE
+            QLDM_INSTALLED_BLUETOOTH_SERVICES="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/bluetooth-services.ids"
+            QLDM_INSTALLED_PCIE_TERMS="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/pcie-terms.tsv"
+            QLDM_INSTALLED_ACPI_IDS="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/acpi-pnp.ids"
+            QLDM_INSTALLED_ICON_THEMES="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/icons")
+        target_compile_options(qlinuxdevicemanager-web PRIVATE -Wall -Wextra -Wpedantic)
+        install(TARGETS qlinuxdevicemanager-web RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
         configure_file("${ACPI_NAME_FILE}" "${CMAKE_CURRENT_BINARY_DIR}/acpi-pnp.ids" COPYONLY)
         install(FILES "${ACPI_NAME_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME})
         set(BLUETOOTH_SERVICE_FILE "${CMAKE_CURRENT_SOURCE_DIR}/resources/external/device-names/bluetooth-services.ids")

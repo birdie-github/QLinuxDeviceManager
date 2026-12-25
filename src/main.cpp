@@ -4,6 +4,9 @@
 #include "collectors/devices/cameraproperties.h"
 #include "collectors/devices/display/displaybackend.h"
 #include "collectors/inventory/functionnames.h"
+#ifdef QLDM_HAVE_WEB
+#include "receivers/web/cli.h"
+#endif
 #include <cstring>
 #include <cstdlib>
 #include <climits>
@@ -43,6 +46,28 @@ int main(int argc, char **argv)
         QCoreApplication app(argc, argv);
         return DisplayBackend::runX11QueryHelper(QString::fromUtf8(argv[2]), QString::fromLocal8Bit(argv[3]), parentPid);
     }
+#ifdef QLDM_HAVE_WEB
+    // Dispatch --web or symlinked qlinuxdevicemanager-web before constructing
+    // QApplication so headless sessions without X11/Wayland work cleanly, while
+    // keeping private child commands above handled first.
+    {
+        bool webMode = false;
+        if (argc >= 1 && argv[0]) {
+            const char *slash = std::strrchr(argv[0], '/');
+            const char *base = slash ? slash + 1 : argv[0];
+            if (std::strcmp(base, "qlinuxdevicemanager-web") == 0)
+                webMode = true;
+        }
+        for (int i = 1; !webMode && i < argc; ++i) {
+            if (std::strcmp(argv[i], "--") == 0)
+                break;
+            if (std::strcmp(argv[i], "--web") == 0)
+                webMode = true;
+        }
+        if (webMode)
+            return WebReport::runWebCli(argc, argv);
+    }
+#endif
     // Never write root settings into the sudo caller's XDG directories.
     // This does not modify display/session authorization.
     if (geteuid() == 0) {
@@ -82,6 +107,11 @@ int main(int argc, char **argv)
         QCoreApplication::translate("main", "Use an external ACPI/PNP device-name file (ID, tab, description)."),
         QStringLiteral("path"));
     parser.addOption(acpiIds);
+#ifdef QLDM_HAVE_WEB
+    const QCommandLineOption webOpt(QStringLiteral("web"),
+        QCoreApplication::translate("main", "Run the read-only local HTTP hardware browser instead of the desktop GUI."));
+    parser.addOption(webOpt);
+#endif
     parser.process(app);
     QString error;
     if (parser.isSet(acpiIds)) {
