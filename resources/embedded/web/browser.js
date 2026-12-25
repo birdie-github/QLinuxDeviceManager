@@ -138,6 +138,7 @@ function startBrowser(provider) {
     let lastPartialNotice = '';
     let reportBuilt = false;
     let refreshButton = null;
+    let exportButton = null;
     let redactInput = null;
     let redactText = null;
     let showAllInput = null;
@@ -154,6 +155,7 @@ function startBrowser(provider) {
             $(id).setAttribute('aria-label', labels[id]);
         $('scope').textContent = [inventory.scope, inventory.credit].filter(Boolean).join(' · ');
         if (refreshButton) refreshButton.textContent = labels.refresh || 'Refresh';
+        if (exportButton) exportButton.textContent = labels.exportBtn || 'Export…';
         if (redactInput) redactInput.checked = !!inventory.redacted;
         if (redactText) redactText.textContent = labels.redact || 'Redact private info';
         if (showAllInput) showAllInput.checked = !!inventory.showAll;
@@ -230,6 +232,7 @@ function startBrowser(provider) {
 
     function setLiveControlsBusy(busy) {
         if (refreshButton) refreshButton.disabled = busy;
+        if (exportButton) exportButton.disabled = busy;
         if (redactInput) redactInput.disabled = busy;
         if (showAllInput) showAllInput.disabled = busy;
     }
@@ -266,6 +269,252 @@ function startBrowser(provider) {
         refreshButton.onclick = () => applyLiveInventory(() => provider.refresh());
         if (printBtn?.parentElement) printBtn.parentElement.insertBefore(refreshButton, printBtn);
         else $('view')?.parentElement?.append(refreshButton);
+    }
+
+    if (typeof provider.exportReport === 'function') {
+        const printBtn = $('print');
+        exportButton = el('button', labels.exportBtn || 'Export…');
+        exportButton.id = 'exportBtn';
+        let exportDialog = null;
+        let exportBusy = false;
+        let cancelExport = null;
+
+        function openExportDialog() {
+            if (!exportDialog) {
+                exportDialog = el('dialog', undefined, 'export-dialog');
+                const heading = el('h2', labels.exportTitle || 'Export Report');
+
+                const makeOption = (type, name, value, text, checked) => {
+                    const wrap = el('label', undefined, 'export-opt');
+                    const input = el('input');
+                    input.type = type;
+                    if (name) input.name = name;
+                    if (value !== undefined) input.value = value;
+                    input.checked = !!checked;
+                    const span = el('span', text);
+                    wrap.append(input, span);
+                    return {wrap, input, span};
+                };
+
+                const incField = el('fieldset');
+                incField.append(el('legend', 'Include'));
+                const sysOpt = makeOption('checkbox', '', '', 'System Information', true);
+                const sysHint = el('p', 'OS, motherboard, processor, power & clocks, and RAM', 'export-hint');
+                const treeOpt = makeOption('checkbox', '', '', 'Device Tree', true);
+                const treeHint = el('p', '', 'export-hint');
+                const filterOpt = makeOption('checkbox', '', '', '', false);
+                filterOpt.wrap.className = 'export-opt export-sub';
+                incField.append(sysOpt.wrap, sysHint, treeOpt.wrap, treeHint, filterOpt.wrap);
+
+                const privField = el('fieldset');
+                privField.append(el('legend', 'Privacy'));
+                const redOpt = makeOption('checkbox', '', '', 'Redact private information', true);
+                const redHint = el('p', '', 'export-hint');
+                privField.append(redOpt.wrap, redHint);
+
+                const fmtField = el('fieldset');
+                fmtField.append(el('legend', 'Format'));
+                const textOpt = makeOption('radio', 'exportFormat', 'text', 'Plain text (.txt)', true);
+                const compactOpt = makeOption('radio', 'exportFormat', 'compact-html', 'Compact HTML (.html)', false);
+                const compactHint = el('p', 'Self-contained overview with collapsible tree; readable without JavaScript and does not query device properties', 'export-hint');
+                const detailedOpt = makeOption('radio', 'exportFormat', 'detailed-html', 'Detailed HTML (.html)', false);
+                const detailedHint = el('p', 'Interactive offline hardware browser with full device tabs and printable view. Queries passive properties for each included device (may take longer and produce a larger file). Requires JavaScript; excludes Events, raw UEFI values, and active tests.', 'export-hint');
+                const iconsOpt = makeOption('checkbox', '', '', 'Embed device tree icons', true);
+                iconsOpt.wrap.className = 'export-opt export-sub';
+                fmtField.append(textOpt.wrap, compactOpt.wrap, compactHint, detailedOpt.wrap, detailedHint, iconsOpt.wrap);
+
+                const statusEl = el('p', '', 'export-status');
+                statusEl.hidden = true;
+                const progressEl = el('progress', undefined, 'export-progress');
+                progressEl.hidden = true;
+
+                const actions = el('div', undefined, 'export-actions');
+                const cancelBtn = el('button', labels.cancel || 'Cancel');
+                cancelBtn.type = 'button';
+                const downloadBtn = el('button', labels.download || 'Download', 'primary');
+                downloadBtn.type = 'button';
+                actions.append(cancelBtn, downloadBtn);
+
+                exportDialog.append(heading, incField, privField, fmtField, statusEl, progressEl, actions);
+                document.body.append(exportDialog);
+
+                const currentFormat = () => detailedOpt.input.checked ? 'detailed-html'
+                    : compactOpt.input.checked ? 'compact-html' : 'text';
+
+                const syncState = () => {
+                    const any = sysOpt.input.checked || treeOpt.input.checked;
+                    const fmt = currentFormat();
+                    const detailed = fmt === 'detailed-html';
+                    const htmlFmt = fmt !== 'text';
+                    const activeQuery = $('filter').value.trim();
+                    filterOpt.wrap.hidden = !activeQuery;
+                    if (activeQuery) {
+                        const shown = activeQuery.length > 48 ? activeQuery.slice(0, 47) + '…' : activeQuery;
+                        filterOpt.span.textContent = 'Export filtered device tree ("' + shown + '")';
+                        filterOpt.wrap.title = activeQuery.length > 48 ? activeQuery : '';
+                    }
+                    sysOpt.input.disabled = exportBusy;
+                    treeOpt.input.disabled = exportBusy;
+                    redOpt.input.disabled = exportBusy;
+                    textOpt.input.disabled = exportBusy;
+                    compactOpt.input.disabled = exportBusy;
+                    detailedOpt.input.disabled = exportBusy;
+                    filterOpt.input.disabled = exportBusy || !treeOpt.input.checked;
+                    iconsOpt.input.disabled = exportBusy || !htmlFmt || !treeOpt.input.checked;
+                    downloadBtn.disabled = exportBusy || !any;
+
+                    const filtered = !filterOpt.wrap.hidden && filterOpt.input.checked;
+                    let tHint = filtered ? 'Devices by type · Filtered' : 'Devices by type';
+                    if (detailed && treeOpt.input.checked) tHint += ' · Includes passive device properties';
+                    treeHint.textContent = tHint;
+
+                    redHint.textContent = detailed
+                        ? 'Masks computer and device names, serials, UUIDs, network/Bluetooth identities, mounts, paths, and private MOK certificates. Raw UEFI values, Events, and active tests are never exported.'
+                        : 'Masks hostname, serial numbers, UUIDs, MAC addresses, and private MOK certificates';
+                };
+
+                for (const opt of [sysOpt, treeOpt, filterOpt, textOpt, compactOpt, detailedOpt])
+                    opt.input.onchange = syncState;
+
+                const closeDialog = () => {
+                    if (typeof exportDialog.close === 'function') exportDialog.close();
+                    else exportDialog.open = false;
+                };
+
+                cancelBtn.onclick = () => {
+                    if (exportBusy) {
+                        if (cancelExport) cancelExport();
+                        cancelBtn.disabled = true;
+                        statusEl.textContent = 'Cancelling…';
+                        statusEl.hidden = false;
+                        return;
+                    }
+                    closeDialog();
+                };
+
+                exportDialog.addEventListener('cancel', event => {
+                    if (exportBusy) {
+                        event.preventDefault();
+                        cancelBtn.click();
+                    }
+                });
+
+                downloadBtn.onclick = async () => {
+                    if (exportBusy) return;
+                    exportBusy = true;
+                    cancelExport = null;
+                    statusEl.className = 'export-status';
+                    statusEl.textContent = currentFormat() === 'detailed-html'
+                        ? (labels.loading || 'Loading…')
+                        : 'Generating report…';
+                    statusEl.hidden = false;
+                    progressEl.removeAttribute('value');
+                    progressEl.hidden = currentFormat() !== 'detailed-html';
+                    syncState();
+
+                    try {
+                        const activeQuery = $('filter').value.trim();
+                        const useQuery = (!filterOpt.wrap.hidden && filterOpt.input.checked) ? activeQuery : '';
+                        const outcome = await provider.exportReport(
+                            {
+                                format: currentFormat(),
+                                includeSystem: sysOpt.input.checked,
+                                includeTree: treeOpt.input.checked,
+                                redact: redOpt.input.checked,
+                                includeIcons: iconsOpt.input.checked,
+                                query: useQuery
+                            },
+                            (completed, total, current) => {
+                                if (total > 0) {
+                                    progressEl.max = total;
+                                    progressEl.value = completed;
+                                    const base = (labels.collecting || 'Collecting %1 of %2…')
+                                        .replace('%1', completed).replace('%2', total);
+                                    statusEl.textContent = current ? base + ' ' + current : base;
+                                } else {
+                                    statusEl.textContent = labels.loading || 'Loading…';
+                                }
+                            },
+                            fn => { cancelExport = fn; }
+                        );
+
+                        exportBusy = false;
+                        cancelExport = null;
+                        cancelBtn.disabled = false;
+                        progressEl.hidden = true;
+                        syncState();
+
+                        if (!outcome || outcome.status === 'cancelled') {
+                            statusEl.textContent = 'Export cancelled.';
+                            statusEl.hidden = false;
+                            return;
+                        }
+                        if (outcome.status === 'stale') {
+                            statusEl.className = 'export-status notice';
+                            statusEl.textContent = labels.stale || 'The inventory has changed. Reload the report.';
+                            statusEl.hidden = false;
+                            return;
+                        }
+                        if (outcome.status !== 'complete' || !outcome.blob) {
+                            statusEl.className = 'export-status notice';
+                            statusEl.textContent = outcome.message || 'Export failed.';
+                            statusEl.hidden = false;
+                            return;
+                        }
+
+                        const url = URL.createObjectURL(outcome.blob);
+                        const link = el('a');
+                        link.href = url;
+                        link.download = outcome.filename || 'hardware-report.html';
+                        link.hidden = true;
+                        document.body.append(link);
+                        link.click();
+                        link.remove();
+                        setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+                        if (outcome.failed > 0 && outcome.deviceTotal > 0) {
+                            const partialMsg = (labels.partial || '%1 of %2 devices could not be read and are marked unavailable.')
+                                .replace('%1', outcome.failed).replace('%2', outcome.deviceTotal);
+                            statusEl.className = 'export-status notice';
+                            statusEl.textContent = 'Downloaded ' + link.download + '. ' + partialMsg;
+                            statusEl.hidden = false;
+                        } else {
+                            statusEl.hidden = true;
+                            closeDialog();
+                        }
+                    } catch {
+                        exportBusy = false;
+                        cancelExport = null;
+                        cancelBtn.disabled = false;
+                        progressEl.hidden = true;
+                        syncState();
+                        statusEl.className = 'export-status notice';
+                        statusEl.textContent = 'Export failed.';
+                        statusEl.hidden = false;
+                    }
+                };
+
+                exportDialog._prepare = () => {
+                    heading.textContent = labels.exportTitle || 'Export Report';
+                    cancelBtn.textContent = labels.cancel || 'Cancel';
+                    downloadBtn.textContent = labels.download || 'Download';
+                    filterOpt.input.checked = false;
+                    redOpt.input.checked = true;
+                    statusEl.hidden = true;
+                    progressEl.hidden = true;
+                    cancelBtn.disabled = false;
+                    syncState();
+                };
+            }
+
+            exportDialog._prepare();
+            if (typeof exportDialog.showModal === 'function') exportDialog.showModal();
+            else exportDialog.open = true;
+        }
+
+        exportButton.onclick = openExportDialog;
+        if (printBtn?.parentElement) printBtn.parentElement.insertBefore(exportButton, printBtn);
+        else $('view')?.parentElement?.append(exportButton);
     }
 
     if (typeof provider.setOptions === 'function') {

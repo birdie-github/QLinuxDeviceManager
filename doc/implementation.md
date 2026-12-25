@@ -943,7 +943,13 @@ request timeout and 16 concurrent socket cap.
   thread and caches available responses for 60 seconds (capped at 256 devices /
   16 MiB). **Document** and **Print all** start an explicit cancellable bulk
   `Collection::run` job (`POST /api/scope`) with live progress polling and
-  partial-failure reporting. **Refresh** (`POST /api/refresh`) advances the
+  partial-failure reporting. **Export…** (`POST /api/export`) mirrors the GUI
+  export dialog and downloads Plain text (`.txt`), Compact HTML (`.html`), or
+  Detailed HTML (`.html`, packaged via the same `collectStandaloneHtml` worker
+  path with progress, cancellation, and one-shot download cleanup via
+  `GET /api/export/<job>/file`), defaulting **Redact private information** on
+  and never exporting raw UEFI values, live Events, or live-only web controls.
+  **Refresh** (`POST /api/refresh`) advances the
   revision so stale device/system requests receive explicit `stale` errors.
 - Press `Ctrl+C` (or send `SIGTERM`) for graceful shutdown: stops listening,
   closes sockets, cancels active worker reads cooperatively and exits cleanly.

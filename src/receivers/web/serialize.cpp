@@ -92,7 +92,10 @@ QJsonObject labels()
             {"cancelled", Text::tr("Collection cancelled.")},
             {"partial", Text::tr("%1 of %2 devices could not be read and are marked unavailable.")},
             {"redact", Text::tr("Redact private info")},
-            {"showAll", Text::tr("Show all devices")}};
+            {"showAll", Text::tr("Show all devices")},
+            {"exportBtn", Text::tr("Export…")},
+            {"exportTitle", Text::tr("Export Report")},
+            {"download", Text::tr("Download")}};
 }
 } // namespace
 

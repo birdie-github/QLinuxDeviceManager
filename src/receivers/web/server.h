@@ -3,6 +3,8 @@
 #include "collectors/collectionsession.h"
 #include "collectors/inventory/inventory.h"
 #include "http.h"
+#include "package.h"
+#include "receivers/treesnapshot.h"
 #include "serialize.h"
 #include <QByteArray>
 #include <QElapsedTimer>
@@ -90,8 +92,22 @@ private:
         int deviceTotal = 0;
         QByteArray completedPayload; // Pre-encoded JSON response once complete.
     };
+    struct ExportJobState {
+        QString jobId;
+        QString revision;
+        QString status; // "running", "complete", "cancelled", "failed", "stale"
+        QString message;
+        QString current;
+        QString filename;
+        QByteArray contentType;
+        int completed = 0;
+        int failed = 0;
+        int total = 0;
+        int deviceTotal = 0;
+        QByteArray payload; // Freed immediately on download, refresh, or shutdown.
+    };
 
-    enum class WorkerKind { None, Refresh, SingleDevice, FullScope };
+    enum class WorkerKind { None, Refresh, SingleDevice, FullScope, ExportDetailed };
 
     class Worker final : public QThread {
     public:
@@ -99,6 +115,7 @@ private:
         WorkerKind kind = WorkerKind::None;
         quint64 runId = 0;
         Collection::Selection selection;
+        TreeExportSnapshot visuals;
         std::optional<Serializer> serializer;
         QByteArray systemJson;
         QString revision;
@@ -118,10 +135,12 @@ private:
         Inventory refreshedInventory;
         SystemProperties refreshedSystem;
         Collection::Selection refreshedSelection;
+        TreeExportSnapshot refreshedVisuals;
         std::unique_ptr<Serializer> refreshedSerializer;
         QByteArray refreshedInventoryJson;
         QByteArray refreshedSystemJson;
         QString refreshedRevision;
+        QString refreshedCapturedAt;
         QString refreshError;
         quint64 nextGenerationCounter = 0;
 
@@ -131,6 +150,8 @@ private:
         Collection::Result scopeResult;
         QByteArray scopeCompleteJson;
         QHash<int, QByteArray> scopeDeviceCache;
+
+        StandaloneExportResult exportResult;
 
     protected:
         void run() override;
@@ -157,11 +178,16 @@ private:
     void handleScopeStart(QTcpSocket *socket, const HttpRequest &req);
     void handleScopePoll(QTcpSocket *socket, const HttpRequest &req);
     void handleScopeCancel(QTcpSocket *socket, const HttpRequest &req);
+    void handleExportStart(QTcpSocket *socket, const HttpRequest &req);
+    void handleExportPoll(QTcpSocket *socket, const HttpRequest &req);
+    void handleExportFile(QTcpSocket *socket, const HttpRequest &req);
+    void handleExportCancel(QTcpSocket *socket, const HttpRequest &req);
 
     void pumpWorker();
     void startRefreshJob();
     void startNextDeviceJob();
     void startScopeJob();
+    void startExportJob();
     void onWorkerFinished();
     void evictExpiredCache();
     void storeCachedDevice(int index, const QByteArray &json);
@@ -183,8 +209,11 @@ private:
     // Current snapshot state (main thread only).
     bool hasSnapshot_ = false;
     QVector<Device> currentDevices_;
+    SystemProperties currentSystem_;
     quint64 generationCounter_ = 0;
     Collection::Selection currentSelection_;
+    TreeExportSnapshot currentVisuals_;
+    QString currentCapturedAt_;
     std::unique_ptr<Serializer> currentSerializer_;
     QString currentRevision_;
     QByteArray inventoryJson_;
@@ -201,9 +230,14 @@ private:
     QQueue<PendingSocketReply> deviceQueue_;
     PendingSocketReply activeDeviceReply_;
     bool scopePending_ = false;
+    bool exportPending_ = false;
+    Collection::Selection pendingExportSelection_;
+    TreeExportSnapshot pendingExportVisuals_;
+    bool pendingExportRedact_ = true;
 
     mutable QMutex scopeMutex_;
     std::optional<ScopeJobState> scopeJob_;
+    std::optional<ExportJobState> exportJob_;
 };
 
 } // namespace WebReport

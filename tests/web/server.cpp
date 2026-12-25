@@ -473,6 +473,148 @@ int main(int argc, char **argv)
                   && QJsonDocument::fromJson(cancelled.body).object().value(QStringLiteral("status")).toString() == QLatin1String("cancelled"),
               "Scope cancellation marks job cancelled");
         slowDelayMs.store(0, std::memory_order_relaxed);
+
+        // 2e2. Live web export & download (Plain text, Compact HTML, Detailed HTML + cancellation).
+        // Re-enable showAll so the synthetic efivarfs devices are in the tree.
+        const auto showAllAgain = sendRawRequest(port, buildRequest("POST", "/api/options", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+            "{\"redact\":false,\"showAll\":true}"));
+        const QString revExp = QJsonDocument::fromJson(showAllAgain.body).object().value(QStringLiteral("revision")).toString();
+        check(showAllAgain.ok && !revExp.isEmpty(), "Prepare revision for export tests");
+
+        const auto expNoCsrf = sendRawRequest(port, buildRequest("POST", "/api/export", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"Content-Type", "application/json"}},
+            "{\"revision\":\"" + revExp.toLatin1() + "\",\"format\":\"text\"}"));
+        check(expNoCsrf.ok && expNoCsrf.status == 403, "POST /api/export without CSRF rejected with 403");
+
+        const auto expBadFmt = sendRawRequest(port, buildRequest("POST", "/api/export", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+            "{\"revision\":\"" + revExp.toLatin1() + "\",\"format\":\"pdf\"}"));
+        check(expBadFmt.ok && expBadFmt.status == 400, "Invalid export format rejected with 400");
+
+        const auto expEmpty = sendRawRequest(port, buildRequest("POST", "/api/export", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+            "{\"revision\":\"" + revExp.toLatin1() + "\",\"format\":\"text\",\"includeSystem\":false,\"includeTree\":false}"));
+        check(expEmpty.ok && expEmpty.status == 400, "Empty export selection rejected with 400");
+
+        const auto expStale = sendRawRequest(port, buildRequest("POST", "/api/export", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+            "{\"revision\":\"stale-rev\",\"format\":\"text\"}"));
+        check(expStale.ok && expStale.status == 200
+                  && QJsonDocument::fromJson(expStale.body).object().value(QStringLiteral("status")).toString() == QLatin1String("stale"),
+              "Export with stale revision returns stale");
+
+        // Synchronous Plain text export (default redacted).
+        const auto txtStart = sendRawRequest(port, buildRequest("POST", "/api/export", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+            "{\"revision\":\"" + revExp.toLatin1() + "\",\"format\":\"text\"}"));
+        const QJsonObject txtObj = QJsonDocument::fromJson(txtStart.body).object();
+        const QString txtJob = txtObj.value(QStringLiteral("job")).toString();
+        check(txtStart.ok && txtStart.status == 200
+                  && txtObj.value(QStringLiteral("status")).toString() == QLatin1String("complete")
+                  && txtObj.value(QStringLiteral("filename")).toString() == QLatin1String("system-report.txt")
+                  && !txtJob.isEmpty(),
+              "Synchronous plain text export prepares downloadable job");
+        const auto txtFile = sendRawRequest(port, buildRequest("GET", "/api/export/" + txtJob.toLatin1() + "/file", port,
+            {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+        check(txtFile.ok && txtFile.status == 200
+                  && txtFile.headers.value("content-disposition").contains("system-report.txt")
+                  && txtFile.body.contains("Synthetic Linux")
+                  && !txtFile.body.contains("alice-secret-host"),
+              "Redacted plain text download includes system overview and masks private hostname");
+        const auto txtAgain = sendRawRequest(port, buildRequest("GET", "/api/export/" + txtJob.toLatin1() + "/file", port,
+            {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+        check(txtAgain.ok && txtAgain.status == 404, "Export download payload is one-shot and freed after fetch");
+
+        // Unredacted filtered plain text export.
+        const auto filtStart = sendRawRequest(port, buildRequest("POST", "/api/export", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+            "{\"revision\":\"" + revExp.toLatin1() + "\",\"format\":\"text\",\"redact\":false,\"query\":\"Synthetic\"}"));
+        const QString filtJob = QJsonDocument::fromJson(filtStart.body).object().value(QStringLiteral("job")).toString();
+        const auto filtFile = sendRawRequest(port, buildRequest("GET", "/api/export/" + filtJob.toLatin1() + "/file", port,
+            {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+        check(filtFile.ok && filtFile.status == 200
+                  && filtFile.body.contains("alice-secret-host")
+                  && filtFile.body.contains("Synthetic Firmware Entry")
+                  && !filtFile.body.contains("Removed Firmware Entry"),
+              "Filtered unredacted plain text export preserves hostname and matching tree branch only");
+
+        // Synchronous Compact HTML export (tree only).
+        const auto compactStart = sendRawRequest(port, buildRequest("POST", "/api/export", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+            "{\"revision\":\"" + revExp.toLatin1() + "\",\"format\":\"compact-html\",\"includeSystem\":false,\"includeTree\":true}"));
+        const QJsonObject compactObj = QJsonDocument::fromJson(compactStart.body).object();
+        const QString compactJob = compactObj.value(QStringLiteral("job")).toString();
+        const auto compactFile = sendRawRequest(port, buildRequest("GET", "/api/export/" + compactJob.toLatin1() + "/file", port,
+            {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+        check(compactStart.ok && compactStart.status == 200
+                  && compactObj.value(QStringLiteral("filename")).toString() == QLatin1String("device-tree.html")
+                  && compactFile.ok && compactFile.status == 200
+                  && compactFile.headers.value("content-disposition").contains("device-tree.html")
+                  && compactFile.body.startsWith("<!doctype html>"),
+              "Compact HTML tree-only export downloads self-contained HTML");
+
+        // Asynchronous Detailed HTML export (unredacted, tree only) — must still exclude raw EFI / Value and live.js.
+        const auto detStart = sendRawRequest(port, buildRequest("POST", "/api/export", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+            "{\"revision\":\"" + revExp.toLatin1()
+            + "\",\"format\":\"detailed-html\",\"includeSystem\":false,\"includeTree\":true,\"redact\":false}"));
+        const QJsonObject detObj = QJsonDocument::fromJson(detStart.body).object();
+        const QString detJob = detObj.value(QStringLiteral("job")).toString();
+        check(detStart.ok && detStart.status == 202
+                  && detObj.value(QStringLiteral("filename")).toString() == QLatin1String("device-report.html")
+                  && !detJob.isEmpty(),
+              "Detailed HTML export starts async job (202 Accepted)");
+        QJsonObject detFinal;
+        QElapsedTimer detTimer;
+        detTimer.start();
+        while (detTimer.elapsed() < 5000) {
+            const auto poll = sendRawRequest(port, buildRequest("GET", "/api/export/" + detJob.toLatin1(), port,
+                {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+            check(poll.ok && poll.status == 200, "GET /api/export/<job> succeeds");
+            detFinal = QJsonDocument::fromJson(poll.body).object();
+            if (detFinal.value(QStringLiteral("status")).toString() != QLatin1String("running"))
+                break;
+            QThread::msleep(20);
+        }
+        check(detFinal.value(QStringLiteral("status")).toString() == QLatin1String("complete")
+                  && detFinal.value(QStringLiteral("failed")).toInt() == 1
+                  && detFinal.value(QStringLiteral("deviceTotal")).toInt() == 2,
+              "Detailed HTML export completes with explicit partial failure count");
+        const auto detFile = sendRawRequest(port, buildRequest("GET", "/api/export/" + detJob.toLatin1() + "/file", port,
+            {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+        check(detFile.ok && detFile.status == 200
+                  && detFile.headers.value("content-disposition").contains("device-report.html")
+                  && detFile.body.startsWith("<!doctype html>")
+                  && detFile.body.contains("<script id=\"snapshot\" type=\"application/json\">")
+                  && !detFile.body.contains("createLiveProvider")
+                  && !detFile.body.contains("local-efi-secret")
+                  && !detFile.body.contains("\"title\":\"Value\""),
+              "Detailed HTML download is standalone offline HTML without live.js, raw EFI, or EFI Value tab");
+
+        // Detailed HTML cancellation.
+        slowDelayMs.store(150, std::memory_order_relaxed);
+        const auto detSlow = sendRawRequest(port, buildRequest("POST", "/api/export", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+            "{\"revision\":\"" + revExp.toLatin1()
+            + "\",\"format\":\"detailed-html\",\"includeSystem\":false,\"includeTree\":true}"));
+        const QString detSlowJob = QJsonDocument::fromJson(detSlow.body).object().value(QStringLiteral("job")).toString();
+        const auto detCancelled = sendRawRequest(port, buildRequest("POST", "/api/export/" + detSlowJob.toLatin1() + "/cancel", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}}, "{}"));
+        check(detCancelled.ok && detCancelled.status == 200
+                  && QJsonDocument::fromJson(detCancelled.body).object().value(QStringLiteral("status")).toString() == QLatin1String("cancelled"),
+              "Detailed HTML export cancellation marks job cancelled");
+        slowDelayMs.store(0, std::memory_order_relaxed);
     }
 
     // 2f. Logout invalidates session and shutdown stops listening cleanly.

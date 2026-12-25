@@ -146,7 +146,7 @@ function(enable_monitor_decoder target scope)
     endif()
 endfunction()
 
-if(GUI OR BUILD_TESTING)
+if(GUI OR WEB OR BUILD_TESTING)
     qt_add_resources(REPORT_EXPORT_RESOURCES resources/embedded/report_assets.qrc)
     set(REPORT_EXPORT_SOURCES
         ${REPORT_EXPORT_RESOURCES}
@@ -198,6 +198,7 @@ if(WEB)
         add_executable(qlinuxdevicemanager-web
             src/receivers/web/main.cpp
             src/receivers/web/cli.h src/receivers/web/cli.cpp
+            ${REPORT_EXPORT_SOURCES}
             ${WEB_REPORT_SOURCES}
             ${WEB_SERVER_SOURCES})
         target_device_properties(qlinuxdevicemanager-web PRIVATE)
@@ -276,7 +277,8 @@ if(BUILD_TESTING)
         add_executable(web-report-test tests/web/serialize.cpp ${WEB_REPORT_SOURCES})
         target_link_libraries(web-report-test PRIVATE qldm-fixture-properties)
         add_test(NAME web-report COMMAND web-report-test)
-        add_executable(web-server-test tests/web/server.cpp ${WEB_REPORT_SOURCES} ${WEB_SERVER_SOURCES})
+        add_executable(web-server-test tests/web/server.cpp
+            ${REPORT_EXPORT_SOURCES} ${WEB_REPORT_SOURCES} ${WEB_SERVER_SOURCES})
         target_link_libraries(web-server-test PRIVATE qldm-fixture-properties Qt6::Network)
         add_test(NAME web-server COMMAND web-server-test)
         add_executable(collection-session-test tests/collection-session.cpp)

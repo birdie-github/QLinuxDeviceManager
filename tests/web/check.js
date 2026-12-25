@@ -80,11 +80,14 @@ async function run(data, asyncProvider) {
         collectAll: async onProgress => {
             onProgress(1, 1, '');
             return {status: 'complete', system: data.system, devices, failed: 0, total: Object.keys(devices || {}).length};
-        }
+        },
+        exportReport: async () => ({status: 'cancelled'})
     } : context.embedded(data);
     await context.startBrowser(provider);
     assert.equal(Boolean(get('refresh')), Boolean(asyncProvider),
         'Refresh control appears only in live mode, never in offline snapshots');
+    assert.equal(Boolean(get('exportBtn')), Boolean(asyncProvider),
+        'Export button appears only in live mode, never in offline snapshots');
     assert.equal(Boolean(get('redact')), Boolean(asyncProvider),
         'Redact toggle appears only in live mode, never in offline snapshots');
     assert.equal(Boolean(get('showAll')), Boolean(asyncProvider),
