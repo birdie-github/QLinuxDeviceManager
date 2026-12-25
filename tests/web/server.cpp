@@ -160,7 +160,11 @@ int main(int argc, char **argv)
         check(!validateLoopbackHost("127.0.0.1:9999", 12345), "Wrong port rejected");
         check(validateOrigin("http://127.0.0.1:12345", "127.0.0.1:12345", true), "Same-origin accepted");
         check(!validateOrigin("https://evil.example", "127.0.0.1:12345", true), "Cross-origin rejected");
-        check(!validateOrigin("", "127.0.0.1:12345", true), "Missing required Origin rejected");
+        check(!validateOrigin("", "127.0.0.1:12345", true), "Missing required Origin without Sec-Fetch-Site rejected");
+        check(validateOrigin("null", "127.0.0.1:12345", false, "none", true), "Opaque Origin: null allowed on top-level nav");
+        check(validateOrigin("null", "127.0.0.1:12345", true, "same-origin", false), "Same-origin form POST with Origin: null under no-referrer accepted");
+        check(!validateOrigin("null", "127.0.0.1:12345", true, "cross-site", false), "Cross-site sandboxed Origin: null rejected");
+        check(!validateOrigin("null", "127.0.0.1:12345", true, "", false), "Bare Origin: null on POST without Sec-Fetch-Site rejected");
         check(validateFetchSite("none", true) && !validateFetchSite("none", false), "Sec-Fetch-Site none limited to nav");
         check(validateFetchSite("same-origin", false) && !validateFetchSite("cross-site", true), "Sec-Fetch-Site blocks cross-site");
         check(constantTimeEqual("abc123", "abc123") && !constantTimeEqual("abc123", "abc124")
@@ -255,6 +259,24 @@ int main(int argc, char **argv)
 
         const auto unauthJs = sendRawRequest(port, buildRequest("GET", "/assets/browser.js", port));
         check(unauthJs.ok && unauthJs.status == 401, "Unauthenticated /assets/browser.js returns 401");
+
+        const auto opaqueNav = sendRawRequest(port, buildRequest("GET", "/", port,
+            {{"Origin", "null"}, {"Sec-Fetch-Site", "none"}}));
+        check(opaqueNav.ok && opaqueNav.status == 200 && opaqueNav.body.contains("action=\"/api/auth\""),
+              "Top-level GET / with Origin: null serves unlock page");
+
+        const auto sandboxPost = sendRawRequest(port, buildRequest("POST", "/api/auth", port,
+            {{"Origin", "null"}, {"Sec-Fetch-Site", "cross-site"}, {"Content-Type", "application/x-www-form-urlencoded"}},
+            "code=" + cfg.accessCode));
+        check(sandboxPost.ok && sandboxPost.status == 403,
+              "Sandboxed cross-site POST with Origin: null rejected with 403");
+
+        const auto formPost = sendRawRequest(port, buildRequest("POST", "/api/auth", port,
+            {{"Origin", "null"}, {"Sec-Fetch-Site", "same-origin"}, {"Content-Type", "application/x-www-form-urlencoded"}},
+            "code=" + cfg.accessCode));
+        check(formPost.ok && formPost.status == 303 && formPost.setCookies.size() == 1
+                  && formPost.headers.value("location") == "/",
+              "Same-origin form POST with Origin: null under Referrer-Policy: no-referrer unlocks cleanly");
     }
 
     // 2b. Authentication rate limit and cookie + CSRF login.

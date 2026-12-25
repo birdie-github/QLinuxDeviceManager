@@ -47,7 +47,8 @@ struct HttpParseResult {
 
 HttpParseResult parseHttpRequest(const QByteArray &raw);
 bool validateLoopbackHost(const QByteArray &hostHeader, quint16 port);
-bool validateOrigin(const QByteArray &originHeader, const QByteArray &hostHeader, bool required);
+bool validateOrigin(const QByteArray &originHeader, const QByteArray &hostHeader, bool required,
+                    const QByteArray &fetchSiteHeader = {}, bool navigation = false);
 bool validateFetchSite(const QByteArray &fetchSiteHeader, bool navigation);
 bool constantTimeEqual(QByteArrayView a, QByteArrayView b);
 QByteArray extractCookie(const QByteArray &cookieHeader, QByteArrayView name);

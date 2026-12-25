@@ -190,10 +190,19 @@ bool validateLoopbackHost(const QByteArray &hostHeader, quint16 port)
     return lowered == ipHost || lowered == localHost;
 }
 
-bool validateOrigin(const QByteArray &originHeader, const QByteArray &hostHeader, bool required)
+bool validateOrigin(const QByteArray &originHeader, const QByteArray &hostHeader, bool required,
+                    const QByteArray &fetchSiteHeader, bool navigation)
 {
+    const bool sameOriginFetch = fetchSiteHeader.toLower() == "same-origin";
     if (originHeader.isEmpty())
-        return !required;
+        return !required || sameOriginFetch;
+    if (originHeader.toLower() == "null") {
+        // Under Referrer-Policy: no-referrer, browsers may send "Origin: null"
+        // on same-origin form POSTs and top-level navigations. Accept it only
+        // for same-origin requests (Sec-Fetch-Site: same-origin) or top-level
+        // GET navigations (already gated by validateFetchSite).
+        return sameOriginFetch || (!required && navigation);
+    }
     if (hostHeader.isEmpty())
         return false;
     return originHeader.toLower() == QByteArrayLiteral("http://") + hostHeader.toLower();

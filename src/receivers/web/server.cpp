@@ -575,14 +575,14 @@ void WebServer::handleRequest(QTcpSocket *socket, const HttpRequest &req)
     }
 
     const bool isPost = (req.method == "POST");
-    if (!validateOrigin(req.headers.value("origin"), host, isPost)) {
-        sendResponse(socket, plainResponse(403, "Forbidden", "Cross-origin request rejected\n"), headOnly);
+    const bool isRootNav = !isPost && req.path == QLatin1String("/");
+    const QByteArray fetchSite = req.headers.value("sec-fetch-site");
+    if (!validateFetchSite(fetchSite, isRootNav)) {
+        sendResponse(socket, plainResponse(403, "Forbidden", "Cross-site request rejected\n"), headOnly);
         return;
     }
-
-    const bool isRootNav = !isPost && req.path == QLatin1String("/");
-    if (!validateFetchSite(req.headers.value("sec-fetch-site"), isRootNav)) {
-        sendResponse(socket, plainResponse(403, "Forbidden", "Cross-site request rejected\n"), headOnly);
+    if (!validateOrigin(req.headers.value("origin"), host, isPost, fetchSite, isRootNav)) {
+        sendResponse(socket, plainResponse(403, "Forbidden", "Cross-origin request rejected\n"), headOnly);
         return;
     }
 
