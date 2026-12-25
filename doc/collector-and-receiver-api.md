@@ -304,10 +304,17 @@ literal less-than sign as a JSON Unicode escape before insertion.
 - [WebReport::WebServer](../src/receivers/web/server.h) and
   [http.h](../src/receivers/web/http.h) provide the opt-in loopback server
   (`-DWEB=ON`): fixed routes only, `Host`/`Origin`/`Sec-Fetch-Site` validation,
-  per-launch access code authentication (never in URLs, logs or referrers),
-  `Cache-Control: no-store` and strict CSP without `unsafe-inline`, bounded
-  requests/connections/cache TTL, one serialized worker thread for inventory,
-  single-device `Collection::run`, and cancellable full-scope `Collection::run`.
+  `HttpOnly; SameSite=Strict` session cookies, per-session `X-QLDM-CSRF` +
+  `X-QLDM-Request` headers, optional `--require-auth` per-launch access code
+  for normal users and mandatory authentication under `root` (never in URLs,
+  logs or referrers), `Cache-Control: no-store` and strict CSP without
+  `unsafe-inline`, bounded requests/connections/cache TTL, one serialized
+  worker thread for inventory, single-device `Collection::run`, live options
+  (`POST /api/options`), cancellable full-scope `Collection::run`
+  (`POST /api/scope`) and report export downloads (`POST /api/export`).
+  Only the live unredacted server passes `includeLocalEfi = true` to
+  `Serializer` so decoded UEFI **Value** tabs remain local and never enter
+  exported offline HTML files.
 
 - [WebReport::collectStandaloneHtml](../src/receivers/web/package.h) streams
   one bounded `Collection::run` session through `WebReport::Serializer`,
@@ -327,15 +334,14 @@ literal less-than sign as a JSON Unicode escape before insertion.
   and commits through `QSaveFile` only after completion so an existing
   destination file is untouched on cancel or failure.
 
-Run the optional regression checks from the repository root with Node 18+
-and Python 3. Adjust BUILD to the test build directory. The Node harness
-simulates DOM operations and both delivery methods, and accepts either a raw
-JSON bundle or a packaged standalone HTML file. Check layout, focus and print
-preview separately in a browser.
+Run the optional regression checks from the repository root with Node 18+.
+Adjust BUILD to the test build directory. The Node harness simulates DOM
+operations and both delivery methods, and accepts either a raw JSON bundle
+or a packaged standalone HTML file. Check layout, focus and print preview
+separately in a browser.
 
 ```sh
 node tests/web/check.js
-node tests/web/check.js tests/web/sample.html
 BUILD/web-report-test --json > /tmp/web-report.json
 node tests/web/check.js /tmp/web-report.json
 BUILD/web-report-test --html > /tmp/web-package.html
@@ -343,8 +349,26 @@ node tests/web/check.js /tmp/web-package.html
 xdg-open /tmp/web-package.html
 ```
 
-Run `python3 tests/web/sample.py` without arguments to refresh the checked-in
-review sample from the synthetic inventory and shared assets.
+### Publication matrix
+
+Paths below are relative to `src/reports/`. Every publication receiver (plain
+text, compact HTML, detailed standalone HTML and the local HTTP browser) relies
+on this shared disclosure policy:
+
+| Surface and producer | Published content | Redacted when private | Cost and omissions |
+| --- | --- | --- | --- |
+| OS and motherboard (`system/standalone.h`) | OS, board, firmware, MOK certificate summary | Hostname, serials, UUIDs, personal MOKs (retains public MOK predicate) | Read once per scope; EFI access may be denied |
+| Processor and Power & Clocks | Topology, caches, vulnerability table, populated power sections | IDs, paths, diagnostic strings | Bounded per-CPU reads; sources and actions omitted |
+| RAM and DMI (`system/ram.cpp`, `dmi.cpp`) | Socket table (desktop/web) or records (TUI) and available SMBIOS tables | Serial, asset tag, vendor strings; preserves DMI segment filtering | Privileged DMI tables may be absent or large |
+| General and Driver (`devices/commontabs.cpp`) | Report bodies and status, including unbound devices | Names, locations, module filenames, authors and firmware | Identity recheck; optional `libkmod` |
+| Details and EFI Value | Selected stable property IDs, advanced flags and unavailable states | Paths, udev data, IDs, firmware | Arbitrary udev and raw EFI excluded; decoded `Value` is live-only when unredacted and never exported offline |
+| Resources (`devices/commonpages.cpp`) | Rows with headers and PnP state | Addresses and details | Provenance omitted; kernel masking limits evidence |
+| Storage (`devices/storage.cpp`) | Overview groups, Summary volume rows/bodies, Selector drive entries | Labels, mounts, serials and UUIDs | Aliases read once; bounded UDisks2 cache; no `smartctl` or SMART updates |
+| Network and Bluetooth | Interfaces, link/radio facts and peer records | SSID, IP, MAC, peer names and identifiers | Bounded protocol/BlueZ queries; missing services explicit |
+| Display, GPU, PCIe and NPU | Connector records, adapter facts and passive link readings | Hardware IDs, firmware and node names | Helper/session failures explicit; benchmark/test controls omitted |
+| Audio, camera and input | Capabilities, formats, endpoints and input properties | Endpoint cells, paths and unique IDs | Headless builds omit Pulse session; bounded V4L2 helper |
+| Power and USB | Batteries, supplies, ports, interfaces and transport data | Serials, bus addresses and firmware | Volatile sysfs reads; partial observations preserved |
+| Events and actions | Excluded across all exported and web views | Never published | Scope footer notes exclusion; tooltips, copy overrides and raw source paths stay local |
 
 ### Receiver boundaries
 

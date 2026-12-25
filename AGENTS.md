@@ -20,13 +20,3 @@ in collectors/, interpretation and documents in reports/, and frontend,
 search and export code in receivers/. Keep mechanical moves separate from behavior or
 API changes. Check GUI, TUI, independent fixtures and optional backends.
 Update documentation paths with the code.
-
-## Detailed HTML and local web work
-
-For requests to work through the [active plan](doc/TASKS.md), read the
-entire plan and its linked guides. Verify prerequisites, complete only
-the requested or earliest unfinished task, update the handoff and stop.
-Follow the plan's direct-to-main workflow and leave compilation and
-application testing to the maintainer. Task 008 retires this section and
-the tracker after preserving useful guidance. Do not advance the plan
-during unrelated work.

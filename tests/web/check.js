@@ -159,13 +159,13 @@ async function run(data, asyncProvider) {
 (async () => {
     const output = await run(snapshot, false);
     assert.deepEqual(await run(snapshot, true), output);
-    if (inputPath.endsWith('snapshot.json') || inputPath.endsWith('sample.html')
+    if (inputPath.endsWith('snapshot.json')
         || rawInput.includes('\\u003c/ScRiPt>') || rawInput.includes('</ScRiPt>')) {
         assert.ok(output.some(([tag]) => tag === 'table'));
         assert.ok(output.some(([,text]) => String(text).includes('</ScRiPt>')), 'Literal text survives rendering');
     }
     const modes = new Set(Object.values(snapshot.devices || {}).flatMap(d => (d.pages || []).map(p => p.mode)));
-    if (inputPath.endsWith('snapshot.json') || inputPath.endsWith('sample.html'))
+    if (inputPath.endsWith('snapshot.json'))
         assert.equal(modes.size, 5);
     const first = Object.values(snapshot.devices || {})[0];
     if (first) {

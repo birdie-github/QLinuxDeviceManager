@@ -776,15 +776,17 @@ target with PUBLIC usage requirements so the final links retain optional
 libraries, flags and conditional declarations. The GUI compiles its own
 copy with desktop features. Keep toolkit, search, live tree capture, actions
 and dialog code in [GuiFrontend.cmake](../cmake/GuiFrontend.cmake).
-The root REPORT_EXPORT_SOURCES list supplies compact writers and stylesheet
-to the GUI and report-export-test separately.
+The root `REPORT_EXPORT_SOURCES` list supplies compact writers and stylesheet
+to the GUI, headless `qlinuxdevicemanager-web`, `report-export-test` and
+`web-server-test` separately.
 
-| GUI | TUI | With BUILD_TESTING enabled | CTest count |
-| --- | --- | --- | --- |
-| ON | OFF | Desktop, full headless fixture, camera, collection session, web report and model/search tests | 28 |
-| ON | ON | Same tests plus the terminal executable when FINAL CUT is available | 28 |
-| OFF | ON | [Terminal build](TUI.md) with lightweight family and export tests | 23 |
-| OFF | OFF | Test-only build with full headless, collection session, web report and camera fixtures | 27 |
+| GUI | TUI | WEB | With `BUILD_TESTING` enabled | CTest count |
+| --- | --- | --- | --- | --- |
+| ON | OFF | OFF / ON | Desktop, full headless, camera, collection session, web report/server and model/search tests (single binary + `qlinuxdevicemanager-web` symlink when `WEB=ON`) | 29 |
+| ON | ON | OFF / ON | Same tests plus the terminal executable when FINAL CUT is available | 29 |
+| OFF | ON | OFF | [Terminal build](TUI.md) with lightweight family and export tests (no desktop or V4L2 packages) | 23 |
+| OFF | OFF | OFF / ON | Headless test-only (`WEB=OFF`) or standalone `qlinuxdevicemanager-web` (`WEB=ON`) with full headless, collection session, web report/server and camera fixtures | 28 |
+| OFF | ON | ON | Terminal + standalone `qlinuxdevicemanager-web` with full headless and web fixtures | 28 |
 
 With testing off, at least one frontend must be enabled. To exercise the
 full stack without either toolkit, use a clean directory from the repo root.
@@ -835,6 +837,16 @@ DRM tree and a missing device path, without querying live devices or services.
   directly via `file://` in Firefox and Chromium to check interactive tabs,
   Document mode, full-scope Print preview with a filter active, cancellation
   and atomic saving (existing destination preserved on cancel or error).
+- For `-DWEB=ON`, run `ctest --test-dir build-web --output-on-failure` (28 tests
+  for headless web-only, 29 for GUI + Web) and `node tests/web/check.js`
+  (plus `web-report-test --html`). Launch `qlinuxdevicemanager-web` both as a
+  normal user (direct launch + `xdg-open` + second-launch tab reopen, and
+  `--require-auth` unlock flow) and optionally over SSH loopback forwarding
+  (`--no-open --port 8080`). Verify on-demand device loading, **Redact private
+  info** and **Show all devices** live toggles, **Document** / **Print all**
+  progress and cancellation, **Export…** downloads (`.txt`, Compact `.html`,
+  Detailed `.html`, cancellation and redaction default), **Refresh** stale
+  handling, and clean `Ctrl+C` (`SIGINT`) shutdown.
 
 ### Detailed standalone HTML export limits and sizing
 
