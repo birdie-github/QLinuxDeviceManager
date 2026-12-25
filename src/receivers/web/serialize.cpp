@@ -179,7 +179,7 @@ QJsonObject Serializer::system(const SystemProperties &snapshot) const
             const auto item = page(title, doc);
             if (empty == DeviceReport::System::EmptyPage::Keep || !item.value("items").toArray().isEmpty())
                 pages.append(item);
-        }, DeviceReport::System::MemoryLayout::Records);
+        }, DeviceReport::System::MemoryLayout::Table);
     out.insert("pages", pages);
     return out;
 }

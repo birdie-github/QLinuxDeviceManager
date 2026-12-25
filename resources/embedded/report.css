@@ -114,6 +114,7 @@ table.kv th {
   white-space: nowrap;
 }
 table.kv td, table.grid td { white-space: pre-wrap; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 table.grid thead th {
   background: var(--surface-alt);
   font-weight: 600;

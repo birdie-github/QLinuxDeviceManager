@@ -1,5 +1,6 @@
 #include "receivers/compact.h"
 #include "reports/iconcredits.h"
+#include "reports/valueformat.h"
 #include <QFile>
 #include <QResource>
 
@@ -91,8 +92,9 @@ QByteArray buildReportHtml(const ReportExportData &data, const ReportExportOptio
         if (!sec.fields.isEmpty()) {
             html += QStringLiteral("<table class=\"kv\"><tbody>\n");
             for (const ReportKV &kv : sec.fields) {
-                html += QStringLiteral("<tr><th>%1</th><td>%2</td></tr>\n")
-                    .arg(kv.key.toHtmlEscaped(), kv.value.toHtmlEscaped());
+                const QString cls = isPureHexValue(kv.value) ? QStringLiteral(" class=\"mono\"") : QString();
+                html += QStringLiteral("<tr><th>%1</th><td%2>%3</td></tr>\n")
+                    .arg(kv.key.toHtmlEscaped(), cls, kv.value.toHtmlEscaped());
             }
             html += QStringLiteral("</tbody></table>\n");
         }
@@ -105,8 +107,11 @@ QByteArray buildReportHtml(const ReportExportData &data, const ReportExportOptio
             html += QStringLiteral("</tr></thead><tbody>\n");
             for (const QStringList &row : tbl.rows) {
                 html += QStringLiteral("<tr>");
-                for (qsizetype c = 0; c < tbl.headers.size(); ++c)
-                    html += QStringLiteral("<td>%1</td>").arg(row.value(c).toHtmlEscaped());
+                for (qsizetype c = 0; c < tbl.headers.size(); ++c) {
+                    const QString cell = row.value(c);
+                    const QString cls = isPureHexValue(cell) ? QStringLiteral(" class=\"mono\"") : QString();
+                    html += QStringLiteral("<td%1>%2</td>").arg(cls, cell.toHtmlEscaped());
+                }
                 html += QStringLiteral("</tr>\n");
             }
             html += QStringLiteral("</tbody></table>\n");

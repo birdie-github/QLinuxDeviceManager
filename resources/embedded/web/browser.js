@@ -1,4 +1,6 @@
 const $ = id => document.getElementById(id);
+const pureHex = /^(?:0[xX][0-9a-fA-F]+(?:\s*[–-]\s*0[xX][0-9a-fA-F]+)?|[0-9a-fA-F]{4,}\s+[–-]\s+[0-9a-fA-F]{4,})$/;
+function isPureHex(value) { return typeof value === 'string' && pureHex.test(value.trim()); }
 function el(tag, text, className) {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -46,14 +48,14 @@ function startBrowser(provider) {
         return svg;
     }
 
-    function renderBlock(block, depth = 0) {
+    function renderBlock(block, depth = 0, parentTitle = '') {
         if (block.notice) return el('p', block.notice, 'notice');
         if (block.empty) return el('p', block.empty);
         if (block.fields) {
             const list = el('dl');
             for (const [key, value] of block.fields) {
                 const row = el('div');
-                row.append(el('dt', key), el('dd', value));
+                row.append(el('dt', key), el('dd', value, isPureHex(value) ? 'mono' : ''));
                 list.append(row);
             }
             return list;
@@ -64,17 +66,21 @@ function startBrowser(provider) {
             const head = table.createTHead().insertRow();
             for (const name of block.headers) head.append(el('th', name));
             const body = table.createTBody();
-            if (block.title) table.append(el('caption', block.title));
+            if (block.title && block.title !== parentTitle) table.append(el('caption', block.title));
             for (const {cells} of block.rows) {
                 const row = body.insertRow();
-                for (const text of cells) row.insertCell().textContent = text;
+                for (const text of cells) {
+                    const cell = row.insertCell();
+                    cell.textContent = text;
+                    if (isPureHex(text)) cell.className = 'mono';
+                }
             }
             wrap.append(table);
             return wrap;
         }
         const group = el(depth ? 'div' : 'section');
         if (block.title) group.append(el(depth ? 'h4' : 'h3', block.title));
-        for (const item of block.items) group.append(renderBlock(item, depth + 1));
+        for (const item of block.items) group.append(renderBlock(item, depth + 1, block.title || parentTitle));
         return group;
     }
 
@@ -84,25 +90,28 @@ function startBrowser(provider) {
         if (page.notice) body.append(renderBlock({notice:page.notice}));
         for (const item of page.items) body.append(renderBlock(item));
         if (page.mode === 'Rows' && page.rows?.length)
-            body.append(renderBlock({headers:page.headers, rows:page.rows}));
+            body.append(renderBlock({items:[{headers:page.headers, rows:page.rows}]}));
         if (page.mode === 'Summary' && page.entries?.length && page.headers?.length)
-            body.append(renderBlock({headers:page.headers, rows:page.entries}));
+            body.append(renderBlock({items:[{headers:page.headers, rows:page.entries}]}));
         for (const entry of page.entries || []) body.append(renderBlock(entry));
         if (!page.items.length && !page.entries?.length && !page.rows?.length && !page.values?.length &&
             (page.empty || !page.notice)) body.append(el('p', page.empty || labels.emptyPage));
         const values = page.values || [];
         if (values.length) {
+            const card = el('section');
             const list = el('dl');
             const advancedRows = [];
             for (const value of values) {
                 const row = el('div');
-                const cell = el('dd', value.text, value.preformatted ? 'preformatted' : '');
+                const cls = value.preformatted ? 'preformatted' : isPureHex(value.text) ? 'mono' : '';
+                const cell = el('dd', value.text, cls);
                 if (value.status) cell.append(el('small', value.status));
                 row.append(el('dt', value.label), cell);
                 if (value.advanced) advancedRows.push(row);
                 list.append(row);
             }
             if (!full && advancedRows.length) {
+                const bar = el('div', undefined, 'card-bar');
                 const label = el('label');
                 const toggle = el('input');
                 toggle.type = 'checkbox';
@@ -113,9 +122,11 @@ function startBrowser(provider) {
                     for (const row of advancedRows) row.hidden = !advanced;
                 };
                 label.append(toggle, labels.advanced);
-                body.append(label);
+                bar.append(label);
+                card.append(bar);
             }
-            body.append(list);
+            card.append(list);
+            body.append(card);
         }
         return body;
     }

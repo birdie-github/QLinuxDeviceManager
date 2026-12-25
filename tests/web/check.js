@@ -100,6 +100,11 @@ async function run(data, asyncProvider) {
     const output = get('report').all().map(e => [e.tag, e.textContent]);
     assert.ok(!output.some(([tag]) => tag === 'script'));
     assert.ok(!output.some(([,text]) => text === labels.unsupported));
+    assert.equal(context.isPureHex('0x8086'), true);
+    assert.equal(context.isPureHex('00000000FE000000 – 00000000FE00FFFF'), true);
+    assert.equal(context.isPureHex('3000 – 30FF'), true);
+    assert.equal(context.isPureHex('Flags: 0x00040200'), false);
+    assert.equal(context.isPureHex('2026'), false);
     if (deviceIds.length) {
         for (const [reply,expected] of [[null,labels.missing], [{version:9},labels.unsupported],
             [{version:1,id,revision:'old'},labels.stale],

@@ -1,6 +1,7 @@
 #include "receivers/reportexport.h"
 #include "receivers/compact.h"
 #include "reports/document.h"
+#include "reports/valueformat.h"
 #include "collectors/system/cputopology.h"
 
 #include <QCoreApplication>
@@ -325,6 +326,23 @@ int main(int argc, char **argv)
               "Redacted HTML omits private MOK owner and issuer");
         check(htmlOut.contains("enxXXXXXXXXXXXX"), "Redacted HTML masks USB NIC MAC name");
         check(htmlOut.contains("PCI 0000:00:02.0"), "Redacted HTML preserves PCI BDF");
+        check(htmlOut.contains("<td class=\"mono\">0x0001</td>")
+                  && htmlOut.contains("Usable"),
+              "Compact HTML formats pure hex values with monospace and includes Usable RAM");
+        check(!htmlOut.contains("<td class=\"mono\">Serial Port</td>")
+                  && !htmlOut.contains("<td class=\"mono\">PCI 0000:00:02.0</td>"),
+              "Compact HTML keeps non-hex and mixed values in proportional text");
+        check(isPureHexValue(QStringLiteral("0x8086"))
+                  && isPureHexValue(QStringLiteral("0X0001"))
+                  && isPureHexValue(QStringLiteral("0x100\u20130xffc"))
+                  && isPureHexValue(QStringLiteral("00000000FE000000 \u2013 00000000FE00FFFF"))
+                  && isPureHexValue(QStringLiteral("3000 \u2013 30FF"))
+                  && !isPureHexValue(QStringLiteral("Flags: 0x00040200"))
+                  && !isPureHexValue(QStringLiteral("Type 0x06"))
+                  && !isPureHexValue(QStringLiteral("2026"))
+                  && !isPureHexValue(QStringLiteral("3000\u201330FF"))
+                  && !isPureHexValue(QStringLiteral("12345678-9abc-def0-1234-56789abcdef0")),
+              "Pure hexadecimal value predicate matches standalone hex and address ranges only");
         // The report has its own script for expanding and collapsing the tree.
         check(htmlOut.contains("Intel Wi-Fi 7 &lt;script&gt;") && !htmlOut.contains("Intel Wi-Fi 7 <script>"),
               "HTML escapes device labels safely");

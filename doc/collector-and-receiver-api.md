@@ -71,7 +71,7 @@ global names. Examples assume the indicated input variables already exist.
 | reports/devices/storageformat.h | Field values and durations independent of Details, tab layout and search |
 | reports/devices/bluetoothformat.h and wirelessformat.h | Controller settings, wireless units, channel interpretation and status text |
 | collectors/system/ | Machine-wide snapshots, CPU topology, memory, platform and firmware readers. Inventory uses only collectors/system/cpumetadata.h for CPU names. |
-| reports/valueformat.h | Read status, administrative hints, byte sizes and source lists |
+| reports/valueformat.h | Read status, administrative hints, byte sizes, pure-hex detection (`isPureHexValue`) and source lists |
 | reports/devices/propertyentries.h | Property groups, shared identity, inventory and common text entries |
 | reports/ | Document model, serialization, measurement fields and token labels |
 | reports/devices/ | builders.cpp selects tabs. commontabs.cpp assembles General, Driver and Details for full snapshots. commonpages.cpp builds General, Driver and Resources for both frontends. inventorydetails.cpp adapts inventory for the TUI. |
@@ -352,7 +352,8 @@ review sample from the synthetic inventory and shared assets.
 - [ReportInternal::disclosed](../src/reports/disclosure.h) rebuilds a
   document from approved content. Use the returned value once, before
   serialization. Use the same redaction setting for the system producer,
-  label policy and projection. Pass MemoryLayout::Records for detailed RAM.
+  label policy and projection. Use `MemoryLayout::Table` for desktop/web RAM
+  reports (keeping `MemoryLayout::Records` for the narrow TUI).
   Pass ReportRedactor the system snapshot and computer labels. Serialize
   only approved display fields. Sources, clipboard text, actions, tooltips,
   preferred IDs and local notices are never fallback content.

@@ -18,7 +18,7 @@ Document ram(const SystemProperties &snapshot, MemoryLayout layout)
                  systemRamInstalledSummary(snapshot),
                  combineSources({snapshot.sources.value(QStringLiteral("physical_memory")),
                                  systemMemoryScope()}));
-        summary->field(tr("Usable"),
+        summary->reportField(tr("Usable"),
                  systemRamSummaryValue(snapshot, QStringLiteral("memory")),
                  combineSources({snapshot.sources.value(QStringLiteral("memory")),
                                  tr("System reserved is reported physical RAM minus Linux MemTotal. "

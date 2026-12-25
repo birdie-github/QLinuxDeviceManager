@@ -1,5 +1,6 @@
 #include "documentpage.h"
 #include "reporttable.h"
+#include "reports/valueformat.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QCheckBox>
@@ -37,7 +38,10 @@ void populateTable(ReportTable *view, const Table &table)
         for (int r = 0; r < table.rows.size(); ++r) {
             const auto &row = table.rows.at(r);
             const auto info = row.info.value(c);
-            auto *cell = new QTableWidgetItem(row.cells.value(c));
+            const auto rawCell = row.cells.value(c);
+            auto *cell = new QTableWidgetItem(rawCell);
+            if (isPureHexValue(rawCell))
+                cell->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
             QString hint = headerHint;
             if (!info.hint.isEmpty()) hint.prepend(info.hint + '\n');
             if (!hint.isEmpty() && !row.hint.isEmpty()) hint += '\n';
@@ -148,6 +152,8 @@ struct Grid {
                     continue;
                 }
                 auto *value = propertyValueLabel(field->value, parent);
+                if (isPureHexValue(field->value))
+                    value->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
                 value->setFocusPolicy(Qt::StrongFocus);
                 value->setToolTip(propertyToolTip(field->source));
                 if (field->caption.isEmpty()) span(value);
@@ -587,7 +593,8 @@ void DocumentPage::showValue()
         return;
     }
     const auto &value = document_.values.at(index);
-    editor_->setFont(value.preformatted ? QFontDatabase::systemFont(QFontDatabase::FixedFont) : QApplication::font());
+    const bool fixed = value.preformatted || isPureHexValue(value.text);
+    editor_->setFont(fixed ? QFontDatabase::systemFont(QFontDatabase::FixedFont) : QApplication::font());
     editor_->setLineWrapMode(value.preformatted ? QPlainTextEdit::NoWrap : QPlainTextEdit::WidgetWidth);
     if (editor_->toPlainText() != value.text) editor_->setPlainText(value.text);
     if (source_) source_->setText(value.source);

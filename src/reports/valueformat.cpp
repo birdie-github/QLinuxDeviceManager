@@ -32,6 +32,48 @@ QString combineSources(const QStringList &sources)
     return lines.join('\n');
 }
 
+bool isPureHexValue(QStringView text)
+{
+    const QStringView s = text.trimmed();
+    if (s.isEmpty()) return false;
+    const auto isHex = [](QChar c) {
+        const ushort u = c.unicode();
+        return (u >= '0' && u <= '9') || (u >= 'a' && u <= 'f') || (u >= 'A' && u <= 'F');
+    };
+    const auto allHex = [&](QStringView part) {
+        if (part.isEmpty()) return false;
+        for (QChar c : part)
+            if (!isHex(c)) return false;
+        return true;
+    };
+    const auto isPrefixedHex = [&](QStringView part) {
+        return part.size() >= 3 && part.at(0) == QLatin1Char('0')
+            && (part.at(1) == QLatin1Char('x') || part.at(1) == QLatin1Char('X'))
+            && allHex(part.mid(2));
+    };
+    const auto isDash = [](QChar c) { return c == QLatin1Char('-') || c == QChar(0x2013); };
+
+    if (isPrefixedHex(s)) return true;
+
+    qsizetype dash = -1;
+    for (qsizetype i = 0; i < s.size(); ++i) {
+        if (isDash(s.at(i))) {
+            if (dash >= 0) return false;
+            dash = i;
+        }
+    }
+    if (dash <= 0 || dash + 1 >= s.size()) return false;
+    const QStringView leftRaw = s.left(dash);
+    const QStringView rightRaw = s.mid(dash + 1);
+    const QStringView left = leftRaw.trimmed();
+    const QStringView right = rightRaw.trimmed();
+    if (isPrefixedHex(left) && isPrefixedHex(right)) return true;
+    // Unprefixed hex ranges (e.g. PCI/PnP memory and I/O windows) require
+    // whitespace around the dash and at least four hex digits per endpoint.
+    const bool spaced = leftRaw.size() > left.size() && rightRaw.size() > right.size();
+    return spaced && left.size() >= 4 && right.size() >= 4 && allHex(left) && allHex(right);
+}
+
 QString propertyReadValue(const Attribute &a)
 {
     switch (a.state) {

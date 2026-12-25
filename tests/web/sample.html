@@ -63,19 +63,23 @@ h2 { font-size:1.2rem; margin:1.5rem 0 .75rem; color:var(--accent) }
 .tabs button { border:0; border-bottom:3px solid transparent; border-radius:0; padding:.6rem .8rem; font-weight:550 }
 .tabs button:hover { background:var(--paper) }
 .tabs [aria-selected=true] { border-color:var(--accent); color:var(--accent) }
-section { background:var(--paper); border:1px solid var(--line); border-radius:.55rem; margin:1rem 0 }
+section { background:var(--paper); border:1px solid var(--line); border-radius:.55rem; margin:1rem 0; overflow:hidden }
 h3,h4 { padding:.75rem 1rem; font-size:1rem }
 h4 { font-size:.9rem; color:var(--accent) }
 dl { margin:0; font-size:.93rem }
 dl>div { display:grid; grid-template-columns:30% 1fr; border-top:1px solid var(--line); padding:.55rem 1rem; gap:.5rem }
+section>dl:first-child>div:first-child,section>.scroll:first-child th { border-top:0 }
 dt { color:var(--muted) }
 dd { margin:0; white-space:pre-wrap }
 p { padding:.75rem 1rem; color:var(--muted); white-space:pre-wrap }
 .notice { color:var(--warn); border-left:3px solid; background:var(--paper) }
-table { width:100%; border-collapse:collapse; font-size:.86rem; font-variant-numeric:tabular-nums }
+table { width:100%; border-collapse:collapse; background:var(--paper); font-size:.86rem; font-variant-numeric:tabular-nums }
 th,td { text-align:left; border-top:1px solid var(--line); padding:.5rem 1rem; vertical-align:top; min-width:7rem }
-th,tr:nth-child(even) { background:var(--bg) }
+th,tbody tr:nth-child(even) { background:var(--bg) }
+.card-bar { padding:.55rem 1rem; font-size:.88rem }
+.card-bar label { display:inline-flex; align-items:center; gap:.45rem; cursor:pointer }
 label input { margin:.6rem; accent-color:var(--accent) }
+.card-bar input { margin:0 }
 footer { padding:.4rem 1rem; border-top:1px solid var(--line); background:var(--paper) }
 #report article { margin-bottom:3rem }
 @media screen {
@@ -107,6 +111,7 @@ footer { padding:.4rem 1rem; border-top:1px solid var(--line); background:var(--
   header,#workspace { display:none!important }
   #report[hidden] { display:block!important }
   #report { padding:0 }
+  section { overflow:visible }
   .scroll { overflow:visible }
   table { table-layout:fixed }
   td,th { min-width:0; padding:.3rem }
@@ -119,7 +124,7 @@ footer { padding:.4rem 1rem; border-top:1px solid var(--line); background:var(--
 summary .node { padding:0; font-weight:inherit }
 summary { padding-left:.15rem }
 dd small { display:block }
-.preformatted { font-family:monospace }
+.mono,.preformatted { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace }
 caption { text-align:left; padding:.6rem 1rem; font-weight:600 }
 </style>
 <header>
@@ -197,6 +202,8 @@ function reports(provider) {
 }
 
 const $ = id => document.getElementById(id);
+const pureHex = /^(?:0[xX][0-9a-fA-F]+(?:\s*[–-]\s*0[xX][0-9a-fA-F]+)?|[0-9a-fA-F]{4,}\s+[–-]\s+[0-9a-fA-F]{4,})$/;
+function isPureHex(value) { return typeof value === 'string' && pureHex.test(value.trim()); }
 function el(tag, text, className) {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -244,14 +251,14 @@ function startBrowser(provider) {
         return svg;
     }
 
-    function renderBlock(block, depth = 0) {
+    function renderBlock(block, depth = 0, parentTitle = '') {
         if (block.notice) return el('p', block.notice, 'notice');
         if (block.empty) return el('p', block.empty);
         if (block.fields) {
             const list = el('dl');
             for (const [key, value] of block.fields) {
                 const row = el('div');
-                row.append(el('dt', key), el('dd', value));
+                row.append(el('dt', key), el('dd', value, isPureHex(value) ? 'mono' : ''));
                 list.append(row);
             }
             return list;
@@ -262,17 +269,21 @@ function startBrowser(provider) {
             const head = table.createTHead().insertRow();
             for (const name of block.headers) head.append(el('th', name));
             const body = table.createTBody();
-            if (block.title) table.append(el('caption', block.title));
+            if (block.title && block.title !== parentTitle) table.append(el('caption', block.title));
             for (const {cells} of block.rows) {
                 const row = body.insertRow();
-                for (const text of cells) row.insertCell().textContent = text;
+                for (const text of cells) {
+                    const cell = row.insertCell();
+                    cell.textContent = text;
+                    if (isPureHex(text)) cell.className = 'mono';
+                }
             }
             wrap.append(table);
             return wrap;
         }
         const group = el(depth ? 'div' : 'section');
         if (block.title) group.append(el(depth ? 'h4' : 'h3', block.title));
-        for (const item of block.items) group.append(renderBlock(item, depth + 1));
+        for (const item of block.items) group.append(renderBlock(item, depth + 1, block.title || parentTitle));
         return group;
     }
 
@@ -282,25 +293,28 @@ function startBrowser(provider) {
         if (page.notice) body.append(renderBlock({notice:page.notice}));
         for (const item of page.items) body.append(renderBlock(item));
         if (page.mode === 'Rows' && page.rows?.length)
-            body.append(renderBlock({headers:page.headers, rows:page.rows}));
+            body.append(renderBlock({items:[{headers:page.headers, rows:page.rows}]}));
         if (page.mode === 'Summary' && page.entries?.length && page.headers?.length)
-            body.append(renderBlock({headers:page.headers, rows:page.entries}));
+            body.append(renderBlock({items:[{headers:page.headers, rows:page.entries}]}));
         for (const entry of page.entries || []) body.append(renderBlock(entry));
         if (!page.items.length && !page.entries?.length && !page.rows?.length && !page.values?.length &&
             (page.empty || !page.notice)) body.append(el('p', page.empty || labels.emptyPage));
         const values = page.values || [];
         if (values.length) {
+            const card = el('section');
             const list = el('dl');
             const advancedRows = [];
             for (const value of values) {
                 const row = el('div');
-                const cell = el('dd', value.text, value.preformatted ? 'preformatted' : '');
+                const cls = value.preformatted ? 'preformatted' : isPureHex(value.text) ? 'mono' : '';
+                const cell = el('dd', value.text, cls);
                 if (value.status) cell.append(el('small', value.status));
                 row.append(el('dt', value.label), cell);
                 if (value.advanced) advancedRows.push(row);
                 list.append(row);
             }
             if (!full && advancedRows.length) {
+                const bar = el('div', undefined, 'card-bar');
                 const label = el('label');
                 const toggle = el('input');
                 toggle.type = 'checkbox';
@@ -311,9 +325,11 @@ function startBrowser(provider) {
                     for (const row of advancedRows) row.hidden = !advanced;
                 };
                 label.append(toggle, labels.advanced);
-                body.append(label);
+                bar.append(label);
+                card.append(bar);
             }
-            body.append(list);
+            card.append(list);
+            body.append(card);
         }
         return body;
     }

@@ -240,19 +240,34 @@ int main(int argc, char **argv)
     if (rejectedVisuals.collection.status != Collection::Status::InvalidSelection || !rejectedVisuals.html.isEmpty())
         return 15;
 
-    // System-only selection (empty tree) produces valid system-scoped inventory metadata.
+    // System-only selection (empty tree) produces valid system-scoped inventory metadata
+    // and uses the multi-column MemoryLayout::Table RAM view with Usable RAM included.
+    SystemProperties ramSystem;
+    ramSystem.values.insert(QStringLiteral("physical_memory"), {ReadState::Available, QStringLiteral("17179869184"), 0});
+    ramSystem.values.insert(QStringLiteral("memory"), {ReadState::Available, QStringLiteral("16106127360"), 0});
+    ramSystem.memoryDevices.status = {ReadState::Available, QStringLiteral("1"), 0};
+    FirmwareMemoryDevice dimm;
+    dimm.index = 0;
+    dimm.values.insert(QStringLiteral("PRESENT"), {ReadState::Available, QStringLiteral("1"), 0});
+    dimm.values.insert(QStringLiteral("SIZE"), {ReadState::Available, QStringLiteral("17179869184"), 0});
+    dimm.values.insert(QStringLiteral("LOCATOR"), {ReadState::Available, QStringLiteral("DIMM_A1"), 0});
+    dimm.values.insert(QStringLiteral("TYPE"), {ReadState::Available, QStringLiteral("DDR5"), 0});
+    ramSystem.memoryDevices.devices.append(dimm);
     Collection::Selection sysOnlySel;
     sysOnlySel.includeSystem = true;
-    const WebReport::Serializer sysWriter(sysOnlySel, system, true);
+    const WebReport::Serializer sysWriter(sysOnlySel, ramSystem, true);
     const QJsonObject sysInv = sysWriter.inventory();
-    const QJsonObject sysPages = sysWriter.system(system);
+    const QJsonObject sysPages = sysWriter.system(ramSystem);
     const QByteArray sysHtml = WebReport::packageStandaloneHtml(
         WebReport::Serializer::encode(QJsonObject{{"inventory", sysInv}, {"system", sysPages},
                                                   {"devices", QJsonObject{}}}));
     const QJsonObject sysBundle = QJsonDocument::fromJson(extractSnapshotJson(sysHtml)).object();
+    const QByteArray sysPagesEncoded = WebReport::Serializer::encode(sysPages);
     if (sysHtml.isEmpty() || !sysBundle.value(QStringLiteral("inventory")).toObject().value(QStringLiteral("system")).toBool()
         || !sysBundle.value(QStringLiteral("inventory")).toObject().value(QStringLiteral("rows")).toArray().isEmpty()
-        || sysBundle.value(QStringLiteral("system")).toObject().value(QStringLiteral("pages")).toArray().isEmpty())
+        || sysBundle.value(QStringLiteral("system")).toObject().value(QStringLiteral("pages")).toArray().isEmpty()
+        || !sysPagesEncoded.contains("Usable") || !sysPagesEncoded.contains("DIMM_A1")
+        || !sysPagesEncoded.contains("\"headers\":[\"Location\",\"Capacity\"]"))
         return 16;
 
     if (app.arguments().contains("--json"))
