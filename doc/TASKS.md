@@ -20,7 +20,7 @@ Task 006 delivers the complete offline feature independently of the server.
 | [003 — Collection sessions](#task-003) | 002 | Complete | [Sessions](#003-collection-sessions) |
 | [004 — Shared disclosure and text output](#task-004) | 003 | Complete | [Disclosure](#004-disclosure) |
 | [005 — Web serialization and browser integration](#task-005) | 004 | Complete | [Browser](#005-browser) |
-| [006 — Detailed standalone export](#task-006) | 005 | Pending | |
+| [006 — Detailed standalone export](#task-006) | 005 | Complete | [Standalone](#006-standalone-export) |
 | [007 — Local HTTP server](#task-007) | 006 | Pending | |
 | [008 — Independent audit and closeout](#task-008) | 007 | Pending | |
 
@@ -499,3 +499,54 @@ to the shared browser and supersedes the provisional 001 shape.
   [review sample](../tests/web/sample.html) in Firefox and Chromium.
   Check advanced Details, keyboard focus, inline records, literal text,
   narrow layout and full print preview with a filter. GUI save remains 006.
+
+### 006 Standalone export
+
+[5e0e5df](https://github.com/birdie-github/QLinuxDeviceManager/commit/5e0e5df39217a3c361bd12a88b6c5bead28c6082)
+adds `resources/embedded/web_assets.qrc` and
+[standalone HTML packaging](../src/receivers/web/package.h).
+[ded26ee](https://github.com/birdie-github/QLinuxDeviceManager/commit/ded26eebbf506488a1aaf540ac81757b7a691b99)
+integrates opt-in Detailed HTML export into
+[ExportDialog](../src/receivers/gui/exportdialog.cpp) and serializes it
+with `MainWindow`'s `PropertiesReader`.
+
+- Plain text stays the default and Compact HTML remains script-free
+  without device queries. Detailed HTML is an explicit choice with scope,
+  privacy and cost notes plus an **Embed device tree icons** checkbox for
+  both HTML formats. `treeexport.cpp` now sets `selection.filtered` only
+  when a search query is active; system-only detailed scopes show the
+  System Information title in the browser footer.
+- `WebReport::collectStandaloneHtml` streams each `Collection::run`
+  observation through `WebReport::Serializer`, escapes every `<` to
+  `\u003c`, releases raw snapshots immediately, caps staged JSON at
+  128 MiB and splices shared `/web` QRC assets by exact template offsets
+  so marker strings inside hardware data cannot corrupt assembly.
+- `ExportDialog` selects the save path first, captures live tree visuals
+  and owned identities on the GUI thread, rejects empty device-only or
+  invalid selections, coordinates with `PropertiesReader` to prevent
+  concurrent helper-process tracking, handles cancel/close/inventory
+  revision changes/late replies cleanly, commits through `QSaveFile` only
+  on `Complete`, and summarizes `failed > 0` partial reads.
+- For 007 reuse `resources/embedded/web_assets.qrc` for embedded browser
+  assets. Note that `provider.js` currently caches transient failures per
+  revision and `browser.js` loads full-scope Document/Print serially —
+  plan async retry, progress and cancellation when adding the live
+  provider.
+- Static checks verified `git diff --check`, QRC XML and file presence,
+  template marker ordering, absence of `</style` or `</script` in shared
+  assets (~25 KiB total), markdown links, target registration, include
+  paths and Qt 6.8 strict-mode signatures. No local C++ compilation,
+  CTest, Node execution (`node` absent in environment) or browser/live
+  hardware run. Size/time/memory figures in
+  [implementation.md](implementation.md#detailed-standalone-html-export-limits-and-sizing)
+  are estimates pending live measurements.
+- Maintainer verification: rebuild and run `web-report`, `report-export`
+  and full CTest (28 GUI, 27 test-only, 23 TUI-only, plus optional
+  backend toggles). Run `BUILD/web-report-test --html > /tmp/web-package.html`,
+  `node tests/web/check.js /tmp/web-package.html` and open the file via
+  `file://` in Firefox and Chromium. In the GUI, test TXT, Compact HTML
+  (JS disabled) and Detailed HTML across System+Tree, System-only,
+  Tree-only, filtered full/empty scope, icons on/off, redaction on/off,
+  Cancel/window-close preserving an existing target file, mid-export USB
+  hotplug (inventory change rejection) and large-inventory timing/size
+  (e.g. with **Show all devices** enabled).
