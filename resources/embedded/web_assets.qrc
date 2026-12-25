@@ -1,0 +1,8 @@
+<RCC>
+    <qresource prefix="/web">
+        <file alias="index.html">web/index.html</file>
+        <file alias="style.css">web/style.css</file>
+        <file alias="provider.js">web/provider.js</file>
+        <file alias="browser.js">web/browser.js</file>
+    </qresource>
+</RCC>

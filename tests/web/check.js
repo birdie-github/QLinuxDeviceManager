@@ -5,7 +5,20 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const read = name => fs.readFileSync(__dirname + '/../../resources/embedded/web/' + name, 'utf8');
 const scripts = new vm.Script(read('provider.js') + '\n' + read('browser.js'));
-const snapshot = JSON.parse(fs.readFileSync(process.argv[2] || __dirname + '/snapshot.json', 'utf8'));
+const inputPath = process.argv[2] || __dirname + '/snapshot.json';
+const rawInput = fs.readFileSync(inputPath, 'utf8');
+function loadSnapshot(text) {
+    const marker = '<script id="snapshot" type="application/json">';
+    const start = text.indexOf(marker);
+    if (start < 0) return JSON.parse(text);
+    const payloadStart = start + marker.length;
+    const end = text.indexOf('</script>', payloadStart);
+    assert.ok(end > payloadStart, 'Packaged HTML must contain a closed snapshot script block');
+    const payload = text.slice(payloadStart, end);
+    assert.ok(!payload.includes('<'), 'Embedded snapshot JSON must escape literal less-than signs');
+    return JSON.parse(payload);
+}
+const snapshot = loadSnapshot(rawInput);
 
 // Only the DOM operations used by the shared assets. Layout and print CSS
 // need a real browser. Capture strings separately from element children.
@@ -53,21 +66,27 @@ async function run(data, asyncProvider) {
         device:async id => devices[id]} : context.embedded(data);
     await context.startBrowser(provider);
     const {labels} = inventory;
-    const id = Object.keys(devices)[0];
+    const deviceIds = Object.keys(devices || {});
+    const id = deviceIds[0] || (inventory.system ? 'pc' : null);
+    assert.ok(id, 'Snapshot must contain at least one selectable node');
     location.hash = '#devices/' + id + '/0';
     await window.hashchange();
     const tab = get('tab0');
     assert.ok(tab, 'Device renders');
-    tab.onkeydown({key:'ArrowRight', preventDefault() {}});
-    assert.equal(location.hash, 'devices/' + id + '/1');
-    location.hash = '#' + location.hash;
-    await window.hashchange();
-    assert.equal(get('tab1')['aria-selected'], true);
+    if (get('tab1')) {
+        tab.onkeydown({key:'ArrowRight', preventDefault() {}});
+        assert.equal(location.hash, 'devices/' + id + '/1');
+        location.hash = '#' + location.hash;
+        await window.hashchange();
+        assert.equal(get('tab1')['aria-selected'], true);
+    }
     get('filter').value = 'no-such-device-123456789';
     get('filter').oninput();
     assert.equal(get('empty').hidden, false);
-    assert.equal(get('tab1')['aria-selected'], true);
-    const count = new Set(inventory.rows.map(row => row.id).filter(Boolean)).size;
+    if (get('tab1')) assert.equal(get('tab1')['aria-selected'], true);
+    const idsSet = new Set(inventory.rows.map(row => row.id).filter(Boolean));
+    if (inventory.system) idsSet.add('pc');
+    const count = idsSet.size;
     window.print = () => {
         window.beforeprint();
         assert.equal(get('report').children.length, count);
@@ -75,17 +94,19 @@ async function run(data, asyncProvider) {
     };
     await get('print').onclick();
     assert.equal(get('report').children.length, 0);
-    location.hash = '#document/' + id + '/1';
+    location.hash = '#document/' + id + '/' + (get('tab1') ? 1 : 0);
     await window.hashchange();
     assert.equal(get('report').children.length, count);
     const output = get('report').all().map(e => [e.tag, e.textContent]);
     assert.ok(!output.some(([tag]) => tag === 'script'));
     assert.ok(!output.some(([,text]) => text === labels.unsupported));
-    for (const [reply,expected] of [[null,labels.missing], [{version:9},labels.unsupported],
-        [{version:1,id,revision:'old'},labels.stale],
-        [{...devices[id],pages:[{mode:'Invalid',items:[]}]},labels.unsupported]]) {
-        const source = context.reports({inventory, device:() => asyncProvider ? Promise.resolve(reply) : reply});
-        assert.equal((await source.load(id))[0].notice, expected);
+    if (deviceIds.length) {
+        for (const [reply,expected] of [[null,labels.missing], [{version:9},labels.unsupported],
+            [{version:1,id,revision:'old'},labels.stale],
+            [{...devices[id],pages:[{mode:'Invalid',items:[]}]},labels.unsupported]]) {
+            const source = context.reports({inventory, device:() => asyncProvider ? Promise.resolve(reply) : reply});
+            assert.equal((await source.load(id))[0].notice, expected);
+        }
     }
     assert.throws(() => context.reports({inventory:{...inventory, version:2}}));
     return output;
@@ -94,20 +115,26 @@ async function run(data, asyncProvider) {
 (async () => {
     const output = await run(snapshot, false);
     assert.deepEqual(await run(snapshot, true), output);
-    assert.ok(output.some(([tag]) => tag === 'table'));
-    assert.ok(output.some(([,text]) => String(text).includes('</ScRiPt>')), 'Literal text survives rendering');
-    const modes = new Set(Object.values(snapshot.devices).flatMap(d => (d.pages || []).map(p => p.mode)));
-    assert.equal(modes.size, 5);
-    const large = JSON.parse(JSON.stringify(snapshot));
-    const first = Object.values(large.devices)[0];
-    large.inventory.rows = [{id:'pc',name:'Computer',depth:0}];
-    large.devices = {};
-    for (let i = 1; i <= 1500; ++i) {
-        const id = 'd' + i;
-        large.inventory.rows.push({id, name:'Ω </script>', depth:1});
-        large.devices[id] = {...first, id, pages:first.pages.slice(0, 2)};
+    if (inputPath.endsWith('snapshot.json') || inputPath.endsWith('sample.html')
+        || rawInput.includes('\\u003c/ScRiPt>') || rawInput.includes('</ScRiPt>')) {
+        assert.ok(output.some(([tag]) => tag === 'table'));
+        assert.ok(output.some(([,text]) => String(text).includes('</ScRiPt>')), 'Literal text survives rendering');
     }
-    large.inventory.rows.push({...large.inventory.rows[1]});
-    await run(large, true);
+    const modes = new Set(Object.values(snapshot.devices || {}).flatMap(d => (d.pages || []).map(p => p.mode)));
+    if (inputPath.endsWith('snapshot.json') || inputPath.endsWith('sample.html'))
+        assert.equal(modes.size, 5);
+    const first = Object.values(snapshot.devices || {})[0];
+    if (first) {
+        const large = JSON.parse(JSON.stringify(snapshot));
+        large.inventory.rows = [{id:'pc',name:'Computer',depth:0}];
+        large.devices = {};
+        for (let i = 1; i <= 1500; ++i) {
+            const id = 'd' + i;
+            large.inventory.rows.push({id, name:'Ω </script>', depth:1});
+            large.devices[id] = {...first, id, pages:first.pages.slice(0, 2)};
+        }
+        large.inventory.rows.push({...large.inventory.rows[1]});
+        await run(large, true);
+    }
     console.log('Browser provider checks passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -138,7 +138,10 @@ QJsonObject Serializer::inventory(const TreeExportSnapshot &visuals) const
     out.insert("system", selection_.includeSystem);
     out.insert("labels", labels());
     out.insert("language", QLocale().bcp47Name());
-    out.insert("scope", QStringList{selection_.filtered ? Text::tr("Filtered inventory") : Text::tr("Inventory"),
+    const QString scopeKind = (selection_.rows().isEmpty() && selection_.includeSystem)
+        ? System::systemInformationTitle()
+        : (selection_.filtered ? Text::tr("Filtered inventory") : Text::tr("Inventory"));
+    out.insert("scope", QStringList{scopeKind,
                                    redact_ ? Text::tr("Private information redacted") : Text::tr("Unredacted"),
                                    Text::tr("Events and active tests excluded")}.join(QStringLiteral(" · ")));
     return out;

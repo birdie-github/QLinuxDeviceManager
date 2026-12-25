@@ -161,7 +161,11 @@ endif()
 # TUI-only builds retain the lightweight family fixtures and dependencies.
 if(GUI OR (BUILD_TESTING AND NOT TUI))
     include(cmake/DeviceProperties.cmake)
-    set(WEB_REPORT_SOURCES src/receivers/web/serialize.h src/receivers/web/serialize.cpp)
+    qt_add_resources(WEB_REPORT_RESOURCES resources/embedded/web_assets.qrc)
+    set(WEB_REPORT_SOURCES
+        ${WEB_REPORT_RESOURCES}
+        src/receivers/web/serialize.h src/receivers/web/serialize.cpp
+        src/receivers/web/package.h src/receivers/web/package.cpp)
 endif()
 if(GUI)
     include(cmake/GuiFrontend.cmake)

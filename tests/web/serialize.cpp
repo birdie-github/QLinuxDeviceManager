@@ -1,9 +1,31 @@
+#include "core/fileread.h"
+#include "receivers/web/package.h"
 #include "receivers/web/serialize.h"
 #include "reports/devices/builders.h"
 #include <QCoreApplication>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
 #include <cstdio>
+#include <sys/stat.h>
+
+namespace {
+QByteArray extractSnapshotJson(const QByteArray &html)
+{
+    const QByteArray openTag = QByteArrayLiteral("<script id=\"snapshot\" type=\"application/json\">");
+    const QByteArray closeTag = QByteArrayLiteral("</script>");
+    const qsizetype start = html.indexOf(openTag);
+    if (start < 0)
+        return {};
+    const qsizetype payloadStart = start + openTag.size();
+    const qsizetype end = html.indexOf(closeTag, payloadStart);
+    if (end < 0)
+        return {};
+    return html.mid(payloadStart, end - payloadStart);
+}
+} // namespace
 
 int main(int argc, char **argv)
 {
@@ -94,7 +116,148 @@ int main(int argc, char **argv)
     const auto json = WebReport::Serializer::encode(bundle);
     if (json.contains("local-secret") || json.contains("private-secret")
         || !json.contains("Диск Ω") || QJsonDocument::fromJson(json).object() != bundle) return 6;
+
+    // Exercise HTML JSON escaping and standalone packaging with adversarial strings
+    // including mixed-case closing script tags, comments, and template markers.
+    const QByteArray adversarial = QByteArrayLiteral(
+        "{\"text\":\"</script></ScRiPt><!-- -->/* STYLE *//* PROVIDER *//* SCRIPT */>DATA< Диск Ω ♡\"}");
+    const QByteArray escaped = WebReport::escapeEmbeddedJson(adversarial);
+    if (escaped.contains('<') || escaped.toLower().contains("</script")
+        || QJsonDocument::fromJson(escaped).object() != QJsonDocument::fromJson(adversarial).object())
+        return 8;
+    const QByteArray adversarialHtml = WebReport::packageStandaloneHtml(adversarial);
+    const QByteArray extractedAdversarial = extractSnapshotJson(adversarialHtml);
+    if (adversarialHtml.isEmpty() || extractedAdversarial.isEmpty() || extractedAdversarial.contains('<')
+        || QJsonDocument::fromJson(extractedAdversarial).object()
+               != QJsonDocument::fromJson(adversarial).object())
+        return 8;
+
+    const QByteArray packagedBundle = WebReport::packageStandaloneHtml(json);
+    if (packagedBundle.isEmpty() || packagedBundle.contains("<link ")
+        || packagedBundle.contains("<script src=") || packagedBundle.contains("type=\"module\"")
+        || !packagedBundle.contains("<noscript>"))
+        return 9;
+    const QByteArray embeddedJson = extractSnapshotJson(packagedBundle);
+    if (embeddedJson.isEmpty() || embeddedJson.contains('<')
+        || QJsonDocument::fromJson(embeddedJson).object() != bundle)
+        return 10;
+
+    // Exercise streaming standalone collection with one real file-backed device
+    // (passing checkDeviceIdentity) and one absent device (partial failure).
+    QTemporaryDir tempDir;
+    if (!tempDir.isValid()) return 11;
+    QFile efiFile(tempDir.filePath(QStringLiteral("entry")));
+    if (!efiFile.open(QIODevice::WriteOnly) || efiFile.write("local-efi-secret") != 16
+        || !efiFile.flush()
+        || !efiFile.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ReadOther))
+        return 11;
+    struct stat fileStat {};
+    if (fstat(efiFile.handle(), &fileStat) != 0) return 11;
+
+    Device liveDevice;
+    liveDevice.path = efiFile.fileName();
+    liveDevice.subsystem = QStringLiteral("efivarfs");
+    liveDevice.incarnation = PropertyRead::inodeIdentity(fileStat);
+    liveDevice.name = QStringLiteral("Live </ScRiPt> Device");
+    liveDevice.generation = 1;
+    Device absentDevice = liveDevice;
+    absentDevice.path = tempDir.filePath(QStringLiteral("absent"));
+    absentDevice.name = QStringLiteral("Absent Device");
+    absentDevice.generation = 2;
+
+    Collection::Selection liveSel;
+    liveSel.includeSystem = false;
+    if (!liveSel.append(Kind::Computer, QStringLiteral("my-host"), 0)
+        || !liveSel.append(Kind::Group, QStringLiteral("Firmware"), 1)
+        || !liveSel.append(Kind::Device, liveDevice.name, 2, &liveDevice)
+        || !liveSel.append(Kind::Resource, QStringLiteral("Alias"), 3, &liveDevice)
+        || !liveSel.append(Kind::Device, absentDevice.name, 2, &absentDevice))
+        return 11;
+
+    const QByteArray tinyPng = QByteArray::fromBase64(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9WQAAAAASUVORK5CYII=");
+    TreeExportSnapshot visuals;
+    visuals.view = QStringLiteral("Devices by type");
+    visuals.icons = {tinyPng};
+    visuals.icons8 = true;
+    visuals.rows = {
+        {QStringLiteral("my-host"), 0, true, true, 0, true},
+        {QStringLiteral("Firmware"), 1, true, true, -1, false},
+        {liveDevice.name, 2, false, false, 0, false},
+        {QStringLiteral("Alias"), 3, false, false, -1, false},
+        {absentDevice.name, 2, false, false, -1, false},
+    };
+    Collection::Request exportReq;
+    exportReq.selection = liveSel;
+    int progressSteps = 0;
+    const auto treeOnly = WebReport::collectStandaloneHtml(
+        exportReq, visuals, true,
+        [&](int, int, const Device *) { ++progressSteps; return true; });
+    if (treeOnly.collection.status != Collection::Status::Complete
+        || treeOnly.collection.total != 2 || treeOnly.collection.failed != 1
+        || progressSteps != 2 || treeOnly.html.isEmpty())
+        return 11;
+    const QByteArray treeJson = extractSnapshotJson(treeOnly.html);
+    const QJsonObject treeDoc = QJsonDocument::fromJson(treeJson).object();
+    const QJsonObject treeInv = treeDoc.value(QStringLiteral("inventory")).toObject();
+    const QJsonObject treeDevices = treeDoc.value(QStringLiteral("devices")).toObject();
+    if (treeJson.contains('<') || treeDoc.contains(QStringLiteral("system"))
+        || treeInv.value(QStringLiteral("system")).toBool(true)
+        || treeInv.value(QStringLiteral("icons")).toArray().size() != 1
+        || !treeInv.value(QStringLiteral("credit")).toString().contains(QStringLiteral("Icons8"))
+        || treeDevices.size() != 2
+        || treeDevices.value(QStringLiteral("d1")).toObject().value(QStringLiteral("pages")).toArray().isEmpty()
+        || treeDevices.value(QStringLiteral("d2")).toObject().value(QStringLiteral("error")).toString() != QStringLiteral("missing")
+        || treeJson.contains("local-efi-secret") || treeJson.contains("my-host"))
+        return 12;
+
+    // Unredacted export preserves device names (with '<' safely escaped) while
+    // still excluding raw EFI contents.
+    const auto unredacted = WebReport::collectStandaloneHtml(exportReq, visuals, false);
+    const QByteArray unredactedJson = extractSnapshotJson(unredacted.html);
+    if (unredacted.collection.status != Collection::Status::Complete
+        || unredactedJson.isEmpty() || unredactedJson.contains('<')
+        || !unredactedJson.contains("my-host")
+        || !unredactedJson.contains("\\u003c/ScRiPt>")
+        || unredactedJson.contains("local-efi-secret"))
+        return 12;
+
+    // Cancellation discards staged output and returns empty HTML.
+    const auto cancelled = WebReport::collectStandaloneHtml(
+        exportReq, visuals, true, {}, [] { return true; });
+    if (cancelled.collection.status != Collection::Status::Cancelled || !cancelled.html.isEmpty())
+        return 13;
+
+    // Single-device request and mismatched visuals are rejected before collection.
+    Collection::Request badReq = exportReq;
+    badReq.single = 0;
+    const auto rejectedSingle = WebReport::collectStandaloneHtml(badReq, visuals, true);
+    if (rejectedSingle.collection.status != Collection::Status::InvalidSelection || !rejectedSingle.html.isEmpty())
+        return 14;
+    TreeExportSnapshot badVisuals = visuals;
+    badVisuals.rows[0].label = QStringLiteral("Mismatch");
+    const auto rejectedVisuals = WebReport::collectStandaloneHtml(exportReq, badVisuals, true);
+    if (rejectedVisuals.collection.status != Collection::Status::InvalidSelection || !rejectedVisuals.html.isEmpty())
+        return 15;
+
+    // System-only selection (empty tree) produces valid system-scoped inventory metadata.
+    Collection::Selection sysOnlySel;
+    sysOnlySel.includeSystem = true;
+    const WebReport::Serializer sysWriter(sysOnlySel, system, true);
+    const QJsonObject sysInv = sysWriter.inventory();
+    const QJsonObject sysPages = sysWriter.system(system);
+    const QByteArray sysHtml = WebReport::packageStandaloneHtml(
+        WebReport::Serializer::encode(QJsonObject{{"inventory", sysInv}, {"system", sysPages},
+                                                  {"devices", QJsonObject{}}}));
+    const QJsonObject sysBundle = QJsonDocument::fromJson(extractSnapshotJson(sysHtml)).object();
+    if (sysHtml.isEmpty() || !sysBundle.value(QStringLiteral("inventory")).toObject().value(QStringLiteral("system")).toBool()
+        || !sysBundle.value(QStringLiteral("inventory")).toObject().value(QStringLiteral("rows")).toArray().isEmpty()
+        || sysBundle.value(QStringLiteral("system")).toObject().value(QStringLiteral("pages")).toArray().isEmpty())
+        return 16;
+
     if (app.arguments().contains("--json"))
         std::fwrite(json.constData(), 1, static_cast<size_t>(json.size()), stdout);
+    if (app.arguments().contains("--html"))
+        std::fwrite(packagedBundle.constData(), 1, static_cast<size_t>(packagedBundle.size()), stdout);
     return 0;
 }
