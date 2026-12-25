@@ -9,16 +9,8 @@ function el(tag, text, className) {
 }
 
 function startBrowser(provider) {
-    const {inventory, labels, load, ready} = reports(provider);
-    document.documentElement.lang = inventory.language || 'en';
-    document.title = labels.title;
-    for (const id of ['browse','read','print','expand','collapse','empty'])
-        $(id).textContent = labels[id];
-    $('tree').parentElement?.setAttribute('aria-label', labels.tree);
-    $('filter').placeholder = labels.filter;
-    for (const id of ['view','filter','tree'])
-        $(id).setAttribute('aria-label', labels[id]);
-    $('scope').textContent = [inventory.scope, inventory.credit].filter(Boolean).join(' · ');
+    let store = reports(provider);
+    let {inventory, labels, load, prime, ready} = store;
 
     // Original line icons. Only fixed paths can enter SVG.
     const paths = {
@@ -84,6 +76,7 @@ function startBrowser(provider) {
         return group;
     }
 
+    let advanced = false;
     function pageBody(page, full) {
         const body = el('div');
         if (full) body.append(el('h2', page.title));
@@ -131,42 +124,33 @@ function startBrowser(provider) {
         return body;
     }
 
-    const nodes = new Map();
-    const links = [];
-    const groups = [];
-    const stack = [];
-    const rows = inventory.rows.slice();
-    if (inventory.system && !rows.some(row => row.id === 'pc'))
-        rows.unshift({name:labels.computer, kind:'computer', id:'pc', depth:0});
-    for (let i = 0; i < rows.length; ++i) {
-        const node = rows[i];
-        if (!Number.isInteger(node.depth) || node.depth < 0 || node.depth > stack.length ||
-            node.depth > 256 || (node.id && !/^(pc|d[0-9]+)$/.test(node.id))) throw new Error(labels.unsupported);
-        stack.length = node.depth;
-        const parent = stack.at(-1);
-        const container = parent?.box || $('tree');
-        const branch = rows[i+1]?.depth > node.depth;
-        const label = el(node.id ? 'a' : 'span', undefined, 'node');
-        label.append(icon(node), node.name);
-        if (node.id) {
-            if (!nodes.has(node.id)) nodes.set(node.id, {...node, parents:stack.map(item => item.name)});
-            label.href = '#devices/' + node.id + '/0';
-            links.push({node, label, parent});
-        }
-        if (branch) {
-            const group = el('details');
-            const summary = el('summary');
-            const box = el('div');
-            summary.append(label);
-            group.open = !!node.open;
-            group.append(summary, box);
-            container.append(group);
-            const item = {group, box, name:node.name, parent, label};
-            groups.push(item);
-            stack.push(item);
-        } else container.append(label);
-    }
+    let nodes = new Map();
+    let links = [];
+    let groups = [];
     let savedExpansion;
+    let selected;
+    let index;
+    let reading;
+    let detailScroll = 0;
+    let sequence = 0;
+    let activeAbort = null;
+    let lastPartialNotice = '';
+    let reportBuilt = false;
+    let refreshButton = null;
+
+    function applyLabels() {
+        document.documentElement.lang = inventory.language || 'en';
+        document.title = labels.title;
+        for (const id of ['browse','read','print','expand','collapse','empty'])
+            $(id).textContent = labels[id];
+        $('tree').parentElement?.setAttribute('aria-label', labels.tree);
+        $('filter').placeholder = labels.filter;
+        for (const id of ['view','filter','tree'])
+            $(id).setAttribute('aria-label', labels[id]);
+        $('scope').textContent = [inventory.scope, inventory.credit].filter(Boolean).join(' · ');
+        if (refreshButton) refreshButton.textContent = labels.refresh || 'Refresh';
+    }
+
     function filterTree() {
         const query = $('filter').value.trim().toLocaleLowerCase();
         if (query && !savedExpansion) savedExpansion = groups.map(item => item.group.open);
@@ -193,11 +177,85 @@ function startBrowser(provider) {
         $('empty').hidden = matches.size !== 0;
         $('count').textContent = labels.count.replace('%1', matches.size);
     }
+
+    function buildTree() {
+        nodes = new Map();
+        links = [];
+        groups = [];
+        savedExpansion = null;
+        $('tree').replaceChildren();
+        const stack = [];
+        const rows = inventory.rows.slice();
+        if (inventory.system && !rows.some(row => row.id === 'pc'))
+            rows.unshift({name:labels.computer, kind:'computer', id:'pc', depth:0});
+        for (let i = 0; i < rows.length; ++i) {
+            const node = rows[i];
+            if (!Number.isInteger(node.depth) || node.depth < 0 || node.depth > stack.length ||
+                node.depth > 256 || (node.id && !/^(pc|d[0-9]+)$/.test(node.id))) throw new Error(labels.unsupported);
+            stack.length = node.depth;
+            const parent = stack.at(-1);
+            const container = parent?.box || $('tree');
+            const branch = rows[i+1]?.depth > node.depth;
+            const label = el(node.id ? 'a' : 'span', undefined, 'node');
+            label.append(icon(node), node.name);
+            if (node.id) {
+                if (!nodes.has(node.id)) nodes.set(node.id, {...node, parents:stack.map(item => item.name)});
+                label.href = '#devices/' + node.id + '/0';
+                links.push({node, label, parent});
+            }
+            if (branch) {
+                const group = el('details');
+                const summary = el('summary');
+                const box = el('div');
+                summary.append(label);
+                group.open = !!node.open;
+                group.append(summary, box);
+                container.append(group);
+                const item = {group, box, name:node.name, parent, label};
+                groups.push(item);
+                stack.push(item);
+            } else container.append(label);
+        }
+        filterTree();
+    }
+
+    // Live-only Refresh control is added only when the provider supports refresh.
+    // Offline snapshots never render live-only controls.
+    if (typeof provider.refresh === 'function') {
+        const printBtn = $('print');
+        refreshButton = el('button', labels.refresh || 'Refresh');
+        refreshButton.id = 'refresh';
+        refreshButton.onclick = async () => {
+            if (activeAbort) activeAbort();
+            ++sequence;
+            refreshButton.disabled = true;
+            try {
+                const nextInventory = await provider.refresh();
+                provider.inventory = nextInventory;
+                store = reports(provider);
+                ({inventory, labels, load, prime, ready} = store);
+                lastPartialNotice = '';
+                reportBuilt = false;
+                selected = undefined;
+                index = 0;
+                applyLabels();
+                buildTree();
+                await route();
+            } catch {
+                showError(labels.stale || labels.missing);
+            } finally {
+                refreshButton.disabled = false;
+            }
+        };
+        if (printBtn?.parentElement) printBtn.parentElement.insertBefore(refreshButton, printBtn);
+        else $('view')?.parentElement?.append(refreshButton);
+    }
+
+    applyLabels();
+    buildTree();
     $('filter').oninput = filterTree;
-    filterTree();
     $('expand').onclick = () => groups.forEach(({group}) => group.open = true);
     $('collapse').onclick = () => groups.forEach(({group}) => group.open = false);
-
 
     function article(node) {
         const result = el('article');
@@ -209,11 +267,6 @@ function startBrowser(provider) {
         return result;
     }
 
-    let advanced = false;
-    let selected;
-    let index;
-    let reading;
-    let detailScroll = 0;
     function navigate(full, id, tab) {
         location.hash = [full ? 'document' : 'devices', id, tab].join('/');
     }
@@ -251,27 +304,107 @@ function startBrowser(provider) {
     }
 
     function fillReport() {
-        if ($('report').firstElementChild?.id) return;
+        if (reportBuilt) return;
         $('report').replaceChildren();
+        if (lastPartialNotice) $('report').append(el('p', lastPartialNotice, 'notice'));
         const articles = [];
         for (const [id, node] of nodes) {
             const result = article(node);
             result.id = 'record-' + id;
-            for (const page of load(id)) result.append(pageBody(page, true));
+            const pages = load(id);
+            for (const page of pages) result.append(pageBody(page, true));
             articles.push(result);
         }
         for (const result of articles) $('report').append(result);
+        reportBuilt = true;
     }
-    let sequence = 0;
-    async function collectAll(ticket) {
+
+    function showBulkProgress(container, onCancel) {
+        const box = el('section', undefined, 'bulk-progress');
+        const text = el('p', labels.loading);
+        const actions = el('div', undefined, 'card-bar');
+        const cancelBtn = el('button', labels.cancel || 'Cancel');
+        cancelBtn.onclick = () => {
+            cancelBtn.disabled = true;
+            onCancel();
+        };
+        actions.append(cancelBtn);
+        box.append(text, actions);
+        container.replaceChildren(box);
+        return (completed, total, current) => {
+            const base = (labels.collecting || 'Collecting %1 of %2…')
+                .replace('%1', completed).replace('%2', total);
+            text.textContent = current ? base + ' ' + current : base;
+        };
+    }
+
+    async function collectAll(ticket, progressContainer) {
+        if (activeAbort) { activeAbort(); activeAbort = null; }
+        lastPartialNotice = '';
+        let allReady = true;
+        for (const id of nodes.keys()) {
+            if (!ready(id)) { allReady = false; break; }
+        }
+        if (allReady) return ticket === sequence;
+
+        if (typeof provider.collectAll === 'function') {
+            let aborted = false;
+            const cancelFns = [];
+            const abort = () => {
+                aborted = true;
+                while (cancelFns.length) cancelFns.pop()();
+            };
+            activeAbort = abort;
+            const updateProgress = progressContainer
+                ? showBulkProgress(progressContainer, abort) : () => {};
+            try {
+                const outcome = await provider.collectAll(
+                    (completed, total, current) => {
+                        if (!aborted && ticket === sequence) updateProgress(completed, total, current);
+                    },
+                    fn => cancelFns.push(fn)
+                );
+                if (activeAbort === abort) activeAbort = null;
+                if (aborted || ticket !== sequence) return false;
+                if (!outcome || outcome.status === 'cancelled') {
+                    if (progressContainer) progressContainer.replaceChildren(el('p', labels.cancelled || 'Collection cancelled.', 'notice'));
+                    return false;
+                }
+                if (outcome.status === 'stale') {
+                    if (progressContainer) progressContainer.replaceChildren(el('p', labels.stale, 'notice'));
+                    return false;
+                }
+                if (outcome.status !== 'complete') {
+                    if (progressContainer) progressContainer.replaceChildren(el('p', outcome.message || labels.missing, 'notice'));
+                    return false;
+                }
+                if (outcome.system) prime('pc', outcome.system);
+                for (const [id, reply] of Object.entries(outcome.devices || {}))
+                    prime(id, reply);
+                if (outcome.failed > 0 && outcome.total > 0) {
+                    const deviceTotal = outcome.deviceTotal ?? outcome.total;
+                    lastPartialNotice = (labels.partial || '%1 of %2 devices could not be read and are marked unavailable.')
+                        .replace('%1', outcome.failed).replace('%2', deviceTotal);
+                }
+                return ticket === sequence;
+            } catch {
+                if (activeAbort === abort) activeAbort = null;
+                if (progressContainer && ticket === sequence)
+                    progressContainer.replaceChildren(el('p', labels.missing, 'notice'));
+                return false;
+            }
+        }
+
         for (const id of nodes.keys()) {
             if (ticket !== sequence) return false;
             if (!ready(id)) await load(id);
         }
         return ticket === sequence;
     }
+
     async function route() {
         const ticket = ++sequence;
+        if (activeAbort) { activeAbort(); activeAbort = null; }
         const [mode, id, position] = location.hash.slice(1).split('/');
         const previous = selected;
         const previousTab = index;
@@ -295,20 +428,23 @@ function startBrowser(provider) {
             for (let item = current.parent; item; item = item.parent) item.group.open = true;
             current.label.scrollIntoView({block:'nearest'});
         }
-        const reply = load(selected);
-        if (reply.then) $(reading ? 'report' : 'detail').replaceChildren(el('p', labels.loading));
-        const items = reply.then ? await reply : reply;
-        if (ticket !== sequence) return;
-        index = Number(position);
-        if (!Number.isInteger(index) || !items[index]) index = 0;
         if (reading) {
             $('detail').replaceChildren();
-            $('report').replaceChildren(el('p', labels.loading));
-            if (!await collectAll(ticket)) return;
+            reportBuilt = false;
+            if (!await collectAll(ticket, $('report'))) return;
+            if (ticket !== sequence) return;
             $('report').replaceChildren();
             fillReport();
-            $('record-' + selected).scrollIntoView();
+            const anchor = $('record-' + selected);
+            if (anchor) anchor.scrollIntoView();
         } else {
+            const reply = load(selected);
+            if (reply.then) $('detail').replaceChildren(el('p', labels.loading));
+            const items = reply.then ? await reply : reply;
+            if (ticket !== sequence) return;
+            index = Number(position);
+            if (!Number.isInteger(index) || !items[index]) index = 0;
+            reportBuilt = false;
             $('report').replaceChildren();
             showDevice(nodes.get(selected), items);
             if (wasReading && selected === previous && index === previousTab)
@@ -318,7 +454,15 @@ function startBrowser(provider) {
     $('browse').onclick = () => navigate(false, selected, index);
     $('read').onclick = () => navigate(true, selected, index);
     $('print').onclick = async () => {
-        if (await collectAll(sequence)) window.print();
+        const ticket = ++sequence;
+        const container = reading ? $('report') : $('detail');
+        if (await collectAll(ticket, container)) {
+            if (!reading && selected && ready(selected)) {
+                const items = load(selected);
+                if (!items.then) showDevice(nodes.get(selected), items);
+            }
+            window.print();
+        }
     };
     window.addEventListener('beforeprint', () => {
         // Native print is synchronous. Offline loads resolve in this call.
@@ -331,7 +475,10 @@ function startBrowser(provider) {
         fillReport();
     });
     window.addEventListener('afterprint', () => {
-        if (!reading) $('report').replaceChildren();
+        if (!reading) {
+            reportBuilt = false;
+            $('report').replaceChildren();
+        }
     });
     const update = () => route().catch(() => showError(labels.unsupported));
     window.addEventListener('hashchange', update);

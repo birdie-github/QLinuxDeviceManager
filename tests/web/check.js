@@ -31,8 +31,17 @@ class Element {
     append(...children) {
         for (const child of children) {
             if (typeof child === 'string') this.textContent += child;
-            else this.children.push(child);
+            else {
+                child.parentElement = this;
+                this.children.push(child);
+            }
         }
+    }
+    insertBefore(node, ref) {
+        node.parentElement = this;
+        const idx = this.children.indexOf(ref);
+        if (idx < 0) this.children.push(node);
+        else this.children.splice(idx, 0, node);
     }
     replaceChildren(...children) { this.children = []; this.append(...children); }
     setAttribute(key, value) { this[key] = value; }
@@ -62,9 +71,19 @@ async function run(data, asyncProvider) {
     const context = {document, location, window};
     scripts.runInNewContext(context);
     const {inventory, devices} = data;
-    const provider = asyncProvider ? {inventory, system:async () => data.system,
-        device:async id => devices[id]} : context.embedded(data);
+    const provider = asyncProvider ? {
+        inventory,
+        system: async () => data.system,
+        device: async id => devices[id],
+        refresh: async () => inventory,
+        collectAll: async onProgress => {
+            onProgress(1, 1, '');
+            return {status: 'complete', system: data.system, devices, failed: 0, total: Object.keys(devices || {}).length};
+        }
+    } : context.embedded(data);
     await context.startBrowser(provider);
+    assert.equal(Boolean(get('refresh')), Boolean(asyncProvider),
+        'Refresh control appears only in live mode, never in offline snapshots');
     const {labels} = inventory;
     const deviceIds = Object.keys(devices || {});
     const id = deviceIds[0] || (inventory.system ? 'pc' : null);
@@ -111,6 +130,18 @@ async function run(data, asyncProvider) {
             [{...devices[id],pages:[{mode:'Invalid',items:[]}]},labels.unsupported]]) {
             const source = context.reports({inventory, device:() => asyncProvider ? Promise.resolve(reply) : reply});
             assert.equal((await source.load(id))[0].notice, expected);
+        }
+        if (asyncProvider) {
+            // Transient async failures must not be cached permanently.
+            let attempt = 0;
+            const retryable = context.reports({
+                inventory,
+                device: async () => (++attempt === 1 ? null : devices[id])
+            });
+            assert.equal((await retryable.load(id))[0].notice, labels.missing);
+            assert.equal(retryable.ready(id), false);
+            assert.equal((await retryable.load(id))[0].title, devices[id].pages[0].title);
+            assert.equal(retryable.ready(id), true);
         }
     }
     assert.throws(() => context.reports({inventory:{...inventory, version:2}}));

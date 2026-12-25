@@ -87,7 +87,10 @@ QJsonObject labels()
             {"unsupported", Text::tr("Unsupported report version or format")},
             {"emptyPage", Text::tr("No published data for this page.")},
             {"title", Text::tr("Hardware snapshot")}, {"view", Text::tr("View")},
-            {"tree", Text::tr("Computer and devices")}};
+            {"tree", Text::tr("Computer and devices")}, {"refresh", Text::tr("Refresh")},
+            {"cancel", Text::tr("Cancel")}, {"collecting", Text::tr("Collecting %1 of %2…")},
+            {"cancelled", Text::tr("Collection cancelled.")},
+            {"partial", Text::tr("%1 of %2 devices could not be read and are marked unavailable.")}};
 }
 } // namespace
 

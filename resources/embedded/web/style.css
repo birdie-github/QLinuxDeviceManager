@@ -119,4 +119,11 @@ summary .node { padding:0; font-weight:inherit }
 summary { padding-left:.15rem }
 dd small { display:block }
 .mono,.preformatted { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace }
+.bulk-progress { max-width:36rem; margin:2rem auto }
+.auth-card { max-width:26rem; margin:4rem auto; padding:1.5rem }
+.auth-card h1 { font-size:1.25rem; margin-bottom:.5rem }
+.auth-card p { padding:.4rem 0 }
+.auth-card form { display:flex; flex-direction:column; gap:.75rem; margin-top:.75rem }
+.auth-card input { margin:0; width:100% }
+.auth-card button { align-self:flex-start; background:var(--accent); color:var(--paper); border-color:var(--accent); font-weight:600 }
 caption { text-align:left; padding:.6rem 1rem; font-weight:600 }
