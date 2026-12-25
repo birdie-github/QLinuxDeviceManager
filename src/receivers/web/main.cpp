@@ -68,7 +68,7 @@ QString runtimePortFilePath()
     if (runtimeDir.isEmpty())
         return {};
     struct stat st {};
-    if (::lstat(runtimeDir.toLocal8Bit().constData(), &st) != 0
+    if (::stat(runtimeDir.toLocal8Bit().constData(), &st) != 0
         || !S_ISDIR(st.st_mode) || st.st_uid != geteuid())
         return {};
     return QDir(runtimeDir).filePath(QStringLiteral("qlinuxdevicemanager-web.port"));
@@ -218,20 +218,21 @@ int main(int argc, char **argv)
     }
 
     const QString portFile = (geteuid() != 0) ? runtimePortFilePath() : QString();
-    const bool customLaunch = parser.isSet(portOpt) || parser.isSet(unredactedOpt)
+    pid_t existingPid = 0;
+    quint16 existingPort = 0;
+    const bool hasLiveInstance = !portFile.isEmpty() && readLiveInstance(portFile, existingPid, existingPort);
+    // Reuse any already-running instance unless the user explicitly requested a
+    // specific port or different privacy/auth/visibility settings.
+    const bool wantsSeparateInstance = parser.isSet(portOpt) || parser.isSet(unredactedOpt)
         || parser.isSet(showAllOpt) || parser.isSet(requireAuthOpt) || parser.isSet(iconThemeOpt);
-    if (!customLaunch && !portFile.isEmpty()) {
-        pid_t existingPid = 0;
-        quint16 existingPort = 0;
-        if (readLiveInstance(portFile, existingPid, existingPort)) {
-            const QString existingUrl = QStringLiteral("http://127.0.0.1:%1/").arg(existingPort);
-            std::printf("QLinuxDeviceManager local hardware browser is already running: %s\n",
-                        qPrintable(existingUrl));
-            std::fflush(stdout);
-            if (!parser.isSet(noOpenOpt))
-                openInBrowser(existingUrl);
-            return 0;
-        }
+    if (hasLiveInstance && !wantsSeparateInstance) {
+        const QString existingUrl = QStringLiteral("http://127.0.0.1:%1/").arg(existingPort);
+        std::printf("QLinuxDeviceManager local hardware browser is already running: %s\n",
+                    qPrintable(existingUrl));
+        std::fflush(stdout);
+        if (!parser.isSet(noOpenOpt))
+            openInBrowser(existingUrl);
+        return 0;
     }
 
     loadAcpiDatabase(parser.isSet(acpiOpt) ? parser.value(acpiOpt) : QString());
@@ -257,7 +258,8 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    if (!customLaunch && !portFile.isEmpty())
+    const bool ownsPortFile = !hasLiveInstance && !portFile.isEmpty();
+    if (ownsPortFile)
         writeRuntimePortFile(portFile, server.port());
 
     if (::pipe(gSignalPipe) == 0) {
@@ -299,7 +301,7 @@ int main(int argc, char **argv)
 
     const int exitCode = app.exec();
     server.shutdown();
-    if (!customLaunch && !portFile.isEmpty())
+    if (ownsPortFile)
         removeOwnedRuntimePortFile(portFile);
     if (gSignalPipe[0] >= 0) ::close(gSignalPipe[0]);
     if (gSignalPipe[1] >= 0) ::close(gSignalPipe[1]);
