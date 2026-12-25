@@ -31,6 +31,8 @@ struct WebServerConfig {
     quint16 port = 0; // Ephemeral loopback port by default.
     bool redact = true;
     bool showAll = false;
+    QString iconTheme;    // Empty = auto-detect external theme; "none" = built-in SVG line icons only.
+    QString iconThemeDir; // Optional directory containing icon theme folders (for custom paths/tests).
     QByteArray accessCode; // Generated via QRandomGenerator::system() when empty.
     int maxConnections = 16;
     int maxPendingDeviceRequests = 16;
@@ -101,6 +103,8 @@ private:
         int deviceIndex = -1;
         bool redact = true;
         bool showAll = false;
+        QString iconTheme;
+        QString iconThemeDir;
         int scopeTimeoutMs = 300000;
         qsizetype maxPayloadBytes = 16 * 1024 * 1024;
         QVector<Device> previousDevices;

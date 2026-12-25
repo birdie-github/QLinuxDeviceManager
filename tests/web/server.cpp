@@ -5,6 +5,7 @@
 #include "receivers/web/server.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
@@ -209,6 +210,7 @@ int main(int argc, char **argv)
     cfg.port = 0; // Ephemeral loopback port.
     cfg.redact = true;
     cfg.showAll = true; // Include efivarfs test devices.
+    cfg.iconTheme = QStringLiteral("none"); // Keep parity snapshot deterministic without ambient installed themes.
     cfg.accessCode = QByteArrayLiteral("test-launch-secret-code-1234");
     cfg.authFailureLimit = 2;
     cfg.authCooldownMs = 300;
@@ -443,6 +445,44 @@ int main(int argc, char **argv)
 
     server.shutdown();
     check(!server.isRunning() && server.port() == 0, "Shutdown closes listener cleanly");
+
+    // 3. External PNG icon theme loading (deduplicated PNGs + Icons8 attribution).
+    {
+        QTemporaryDir iconRoot;
+        if (!iconRoot.isValid()) return 1;
+        const QByteArray tinyPng = QByteArray::fromBase64(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9WQAAAAASUVORK5CYII=");
+        const QString themeSubdir = iconRoot.filePath(QStringLiteral("Icons8 Test/32x32"));
+        check(QDir().mkpath(themeSubdir), "Create synthetic icon theme directory");
+        for (const char *name : {"computer.png", "uefi.png"}) {
+            QFile pngFile(themeSubdir + QLatin1Char('/') + QLatin1String(name));
+            check(pngFile.open(QIODevice::WriteOnly) && pngFile.write(tinyPng) == tinyPng.size(),
+                  "Write synthetic theme PNG");
+        }
+        WebServerConfig iconCfg = cfg;
+        iconCfg.iconTheme = QStringLiteral("Icons8 Test");
+        iconCfg.iconThemeDir = iconRoot.path();
+        WebServer iconServer(iconCfg);
+        check(iconServer.start(&err), "Start server with external icon theme");
+        const quint16 iPort = iconServer.port();
+        const QByteArray iOrigin = "http://127.0.0.1:" + QByteArray::number(iPort);
+        const auto iAuth = sendRawRequest(iPort, buildRequest("POST", "/api/auth", iPort,
+            {{"Origin", iOrigin}, {"Content-Type", "application/json"}},
+            "{\"code\":\"" + iconCfg.accessCode + "\"}"));
+        check(iAuth.ok && iAuth.status == 200 && !iAuth.setCookies.isEmpty(), "Auth succeeds for icon theme server");
+        if (!iAuth.setCookies.isEmpty()) {
+            const QByteArray iCookie = iAuth.setCookies.first().split(';').first().trimmed();
+            const auto iInv = sendRawRequest(iPort, buildRequest("GET", "/api/inventory", iPort,
+                {{"Cookie", iCookie}, {"X-QLDM-Request", "1"}}));
+            const QJsonObject iObj = QJsonDocument::fromJson(iInv.body).object();
+            check(iInv.ok && iInv.status == 200
+                      && iObj.value(QStringLiteral("icons")).toArray().size() == 1
+                      && iObj.value(QStringLiteral("credit")).toString().contains(QStringLiteral("Icons8"))
+                      && iObj.value(QStringLiteral("rows")).toArray().first().toObject().value(QStringLiteral("icon")).toInt(-1) == 0,
+                  "External PNG icon theme populates deduplicated inventory icons and Icons8 attribution");
+        }
+        iconServer.shutdown();
+    }
 
     return failures ? 1 : 0;
 }

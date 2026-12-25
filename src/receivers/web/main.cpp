@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QSettings>
 #include <QSocketNotifier>
 #include <QStandardPaths>
 #include <csignal>
@@ -86,7 +87,11 @@ int main(int argc, char **argv)
         QStringLiteral("acpi-ids"),
         QCoreApplication::translate("WebServer", "Use an external ACPI/PNP device-name file."),
         QStringLiteral("path"));
-    parser.addOptions({portOpt, unredactedOpt, showAllOpt, acpiOpt});
+    const QCommandLineOption iconThemeOpt(
+        QStringLiteral("icon-theme"),
+        QCoreApplication::translate("WebServer", "External icon theme name (or 'none' for built-in line icons)."),
+        QStringLiteral("name"));
+    parser.addOptions({portOpt, unredactedOpt, showAllOpt, acpiOpt, iconThemeOpt});
     parser.process(app);
 
     bool portOk = false;
@@ -102,6 +107,14 @@ int main(int argc, char **argv)
     config.port = static_cast<quint16>(requestedPort);
     config.redact = !parser.isSet(unredactedOpt);
     config.showAll = parser.isSet(showAllOpt);
+    if (parser.isSet(iconThemeOpt)) {
+        config.iconTheme = parser.value(iconThemeOpt).trimmed();
+    } else {
+        // Reuse the desktop GUI's saved icon theme choice when set; otherwise
+        // auto-detect an installed external icon theme or fall back to line SVGs.
+        config.iconTheme = QSettings(QStringLiteral(QLDM_NAME), QStringLiteral(QLDM_NAME))
+            .value(QStringLiteral("icons/theme")).toString().trimmed();
+    }
 
     WebReport::WebServer server(std::move(config));
     QString startError;

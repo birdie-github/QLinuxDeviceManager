@@ -1,5 +1,6 @@
 #include "icontheme.h"
 #include "collectors/inventory/device.h"
+#include "receivers/iconroles.h"
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDir>
@@ -101,32 +102,9 @@ QIcon IconTheme::icon(const QString &role, const QString &systemName,
 }
 QString IconTheme::categoryRole(const QString &category)
 {
-    if (category == "display") return QStringLiteral("graphics-card");
-    if (category == "hid") return QStringLiteral("human-interface");
-    if (category == "cpu" || category == "accel") return QStringLiteral("processor");
-    if (category == "storage") return QStringLiteral("storage-controller");
-    if (category == "system") return QStringLiteral("system-device");
-    if (category == "efi") return QStringLiteral("uefi");
-    if (category == "other" || category.isEmpty()) return QStringLiteral("other-device");
-    return category;
+    return ReceiverIcons::categoryRole(category);
 }
 QString IconTheme::deviceRole(const Device &device)
 {
-    if (device.category == "network") {
-        bool valid = false;
-        const uint pciClass = device.properties.value("PCI_CLASS").toUInt(&valid, 16);
-        if (device.subsystem == "pci" && valid && (pciClass >> 8) == 0x0200)
-            return QStringLiteral("ethernet");
-        return QStringLiteral("network-card");
-    }
-    if (device.subsystem == "block" && device.devtype == "disk") {
-        const QString bus = device.properties.value("ID_BUS");
-        if (bus == "usb" && device.properties.value("ID_DRIVE_THUMB") == "1") return QStringLiteral("usb-memory-stick");
-        if (bus == "nvme") return QStringLiteral("nvme");
-        const auto rotation = device.attributes.constFind("queue/rotational");
-        if (bus == "ata" && rotation != device.attributes.cend()
-            && rotation->state == ReadState::Available && rotation->value == "0")
-            return QStringLiteral("ssd");
-    }
-    return categoryRole(device.category);
+    return ReceiverIcons::deviceRole(device);
 }

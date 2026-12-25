@@ -891,9 +891,11 @@ request timeout and 16 concurrent socket cap.
 
 - Launch explicitly from a terminal (`--port N` chooses a loopback port, default
   `0` ephemeral; `--show-all` includes virtual/internal/UEFI records;
-  `--unredacted` opts out of default privacy redaction; `--acpi-ids PATH`
-  selects an ACPI name file). No remote bind flag exists, no daemon is
-  installed and no privilege escalation is requested.
+  `--unredacted` opts out of default privacy redaction; `--icon-theme NAME`
+  selects an installed external PNG icon theme or `none` for built-in line
+  icons, defaulting to the saved GUI preference or first installed theme;
+  `--acpi-ids PATH` selects an ACPI name file). No remote bind flag exists, no
+  daemon is installed and no privilege escalation is requested.
 - The server binds exclusively to `127.0.0.1` and prints the clean URL
   (`http://127.0.0.1:<port>/`) and a 128-bit per-launch access code to the
   terminal. Open the URL and paste the code into the unlock form. Credentials

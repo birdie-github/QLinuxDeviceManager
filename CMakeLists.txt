@@ -186,7 +186,8 @@ if(WEB)
     target_compile_definitions(qlinuxdevicemanager-web PRIVATE
         QLDM_INSTALLED_BLUETOOTH_SERVICES="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/bluetooth-services.ids"
         QLDM_INSTALLED_PCIE_TERMS="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/pcie-terms.tsv"
-        QLDM_INSTALLED_ACPI_IDS="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/acpi-pnp.ids")
+        QLDM_INSTALLED_ACPI_IDS="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/acpi-pnp.ids"
+        QLDM_INSTALLED_ICON_THEMES="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/icons")
     target_compile_options(qlinuxdevicemanager-web PRIVATE -Wall -Wextra -Wpedantic)
     install(TARGETS qlinuxdevicemanager-web RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     if(NOT GUI)
@@ -198,6 +199,15 @@ if(WEB)
         set(PCIE_TERMS_FILE "${CMAKE_CURRENT_SOURCE_DIR}/resources/external/device-names/pcie-terms.tsv")
         configure_file("${PCIE_TERMS_FILE}" "${CMAKE_CURRENT_BINARY_DIR}/pcie-terms.tsv" COPYONLY)
         install(FILES "${PCIE_TERMS_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME})
+        option(ICONS8_ICONS "Install the separately licensed Icons8 icon set" ON)
+        install(DIRECTORY resources/external/icon-themes/
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME}/icons
+            PATTERN "Icons8 Windows 11 Color" EXCLUDE
+            PATTERN "README.md" EXCLUDE)
+        if(ICONS8_ICONS)
+            install(DIRECTORY "resources/external/icon-themes/Icons8 Windows 11 Color"
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME}/icons)
+        endif()
     endif()
 endif()
 install(FILES project.json DESTINATION ${CMAKE_INSTALL_DATADIR}/QLinuxDeviceManager)

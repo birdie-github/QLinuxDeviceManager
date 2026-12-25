@@ -1,19 +1,24 @@
 #include "server.h"
 #include "collectors/inventory/devicelabel.h"
 #include "collectors/inventory/typeprojection.h"
+#include "receivers/iconroles.h"
 #include "receivers/treesnapshot.h"
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMutexLocker>
 #include <QRandomGenerator>
 #include <QResource>
+#include <QStandardPaths>
 #include <QSysInfo>
 #include <QTimer>
 #include <QUrl>
 #include <QUrlQuery>
 #include <algorithm>
+#include <array>
 #include <utility>
 
 static void initServerWebAssetsResource()
@@ -77,6 +82,152 @@ HttpResponse jsonResponse(int status, const QByteArray &reason, const QByteArray
 HttpResponse plainResponse(int status, const QByteArray &reason, const QByteArray &message)
 {
     return {status, reason, QByteArrayLiteral("text/plain; charset=utf-8"), message, {}};
+}
+
+struct WebIconPack {
+    QHash<QString, QByteArray> rolePngs;
+    bool icons8 = false;
+};
+
+QByteArray readValidatedPng(const QString &path)
+{
+    static constexpr char kPngMagic[8] = {'\x89', 'P', 'N', 'G', '\r', '\n', '\x1a', '\n'};
+    const QFileInfo info(path);
+    if (!info.isFile() || info.size() < 8 || info.size() > 256 * 1024)
+        return {};
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    const QByteArray bytes = file.read(256 * 1024 + 1);
+    if (bytes.size() < 8 || bytes.size() > 256 * 1024
+        || bytes.left(8) != QByteArrayView(kPngMagic, 8))
+        return {};
+    return bytes;
+}
+
+WebIconPack loadWebIconPack(const QString &requestedTheme, const QString &explicitDir)
+{
+    WebIconPack pack;
+    if (requestedTheme.compare(QLatin1String("none"), Qt::CaseInsensitive) == 0)
+        return pack;
+    if (requestedTheme.contains(QLatin1Char('/')) || requestedTheme.contains(QLatin1Char('\\'))
+        || requestedTheme.contains(QLatin1String("..")))
+        return pack;
+
+    QStringList roots;
+    if (!explicitDir.isEmpty()) {
+        roots.append(explicitDir);
+    } else {
+        const QDir appDir(QCoreApplication::applicationDirPath());
+        roots.append(appDir.absoluteFilePath(QStringLiteral("../share/QLinuxDeviceManager/icons")));
+        roots.append(appDir.filePath(QStringLiteral("icons")));
+        roots.append(appDir.absoluteFilePath(QStringLiteral("../resources/external/icon-themes")));
+        for (const QString &loc : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation))
+            roots.append(loc + QStringLiteral("/QLinuxDeviceManager/icons"));
+#ifdef QLDM_INSTALLED_ICON_THEMES
+        roots.append(QStringLiteral(QLDM_INSTALLED_ICON_THEMES));
+#endif
+        roots.removeDuplicates();
+    }
+
+    static constexpr std::array<int, 9> kPreferredSizes = {32, 48, 64, 24, 128, 96, 40, 20, 16};
+    static const QStringList kRoles = {
+        QStringLiteral("computer"), QStringLiteral("audio"), QStringLiteral("battery"),
+        QStringLiteral("bluetooth"), QStringLiteral("camera"), QStringLiteral("disk"),
+        QStringLiteral("graphics-card"), QStringLiteral("human-interface"), QStringLiteral("keyboard"),
+        QStringLiteral("mouse"), QStringLiteral("monitor"), QStringLiteral("network"),
+        QStringLiteral("processor"), QStringLiteral("storage-controller"), QStringLiteral("system-device"),
+        QStringLiteral("usb"), QStringLiteral("uefi"), QStringLiteral("other-device"),
+        QStringLiteral("ethernet"), QStringLiteral("network-card"),
+        QStringLiteral("ssd"), QStringLiteral("usb-memory-stick"), QStringLiteral("nvme")
+    };
+
+    const auto loadFromThemeDir = [&](const QDir &themeDir, const QString &themeName) -> bool {
+        QHash<QString, QByteArray> loaded;
+        for (const QString &role : kRoles) {
+            for (const int size : kPreferredSizes) {
+                const QString file = themeDir.filePath(QStringLiteral("%1x%1/%2.png").arg(size).arg(role));
+                const QByteArray png = readValidatedPng(file);
+                if (!png.isEmpty()) {
+                    loaded.insert(role, png);
+                    break;
+                }
+            }
+        }
+        if (loaded.isEmpty())
+            return false;
+        pack.rolePngs = std::move(loaded);
+        pack.icons8 = themeName.startsWith(QLatin1String("Icons8"), Qt::CaseInsensitive);
+        return true;
+    };
+
+    for (const QString &rootPath : roots) {
+        const QDir root(rootPath);
+        if (!root.exists())
+            continue;
+        const QStringList candidates = root.entryList(QDir::Dirs | QDir::Readable | QDir::NoDotAndDotDot, QDir::Name);
+        if (!requestedTheme.isEmpty()) {
+            if (candidates.contains(requestedTheme)
+                && loadFromThemeDir(QDir(root.filePath(requestedTheme)), requestedTheme))
+                return pack;
+            continue;
+        }
+        for (const QString &name : candidates) {
+            if (loadFromThemeDir(QDir(root.filePath(name)), name))
+                return pack;
+        }
+    }
+    return pack;
+}
+
+TreeExportSnapshot buildWebVisuals(const Collection::Selection &selection, const WebIconPack &pack)
+{
+    TreeExportSnapshot visuals;
+    if (!selection.valid() || pack.rolePngs.isEmpty())
+        return visuals;
+    visuals.view = selection.view;
+    visuals.icons8 = pack.icons8;
+
+    QHash<QByteArray, int> pngIndices;
+    const auto resolveIcon = [&](const QString &primaryRole, const QString &fallbackRole = {}) -> int {
+        QByteArray png = pack.rolePngs.value(primaryRole);
+        if (png.isEmpty() && !fallbackRole.isEmpty())
+            png = pack.rolePngs.value(fallbackRole);
+        if (png.isEmpty())
+            return -1;
+        const auto existing = pngIndices.constFind(png);
+        if (existing != pngIndices.cend())
+            return existing.value();
+        const int idx = static_cast<int>(visuals.icons.size());
+        visuals.icons.append(png);
+        pngIndices.insert(png, idx);
+        return idx;
+    };
+
+    QHash<QString, QString> categoryByLabel;
+    for (const Category &cat : categories())
+        categoryByLabel.insert(treeExportLine(categoryLabel(cat.id)), QString::fromLatin1(cat.id));
+
+    const auto &rows = selection.rows();
+    visuals.rows.reserve(rows.size());
+    for (qsizetype i = 0; i < rows.size(); ++i) {
+        const auto &row = rows.at(i);
+        const bool branch = (i + 1 < rows.size() && rows.at(i + 1).depth > row.depth);
+        const bool computer = (row.kind == Collection::Kind::Computer);
+        int iconIdx = -1;
+        if (computer) {
+            iconIdx = resolveIcon(QStringLiteral("computer"));
+        } else if (row.device >= 0 && row.device < selection.devices().size()) {
+            const Device &d = selection.devices().at(row.device);
+            iconIdx = resolveIcon(ReceiverIcons::deviceRole(d), ReceiverIcons::categoryRole(d.category));
+        } else if (row.kind == Collection::Kind::Group) {
+            const QString catId = categoryByLabel.value(row.label);
+            if (!catId.isEmpty())
+                iconIdx = resolveIcon(ReceiverIcons::categoryRole(catId));
+        }
+        visuals.rows.append({row.label, row.depth, branch, computer, iconIdx, computer});
+    }
+    return visuals;
 }
 
 } // namespace
@@ -196,7 +347,9 @@ void WebServer::Worker::run()
             return;
         }
         refreshedSerializer = std::make_unique<Serializer>(refreshedSelection, refreshedSystem, redact);
-        const QJsonObject invObj = refreshedSerializer->inventory();
+        const WebIconPack iconPack = loadWebIconPack(iconTheme, iconThemeDir);
+        const TreeExportSnapshot visuals = buildWebVisuals(refreshedSelection, iconPack);
+        const QJsonObject invObj = refreshedSerializer->inventory(visuals);
         const QJsonObject sysObj = refreshedSerializer->system(refreshedSystem);
         if (invObj.isEmpty() || sysObj.isEmpty()) {
             refreshError = QStringLiteral("Failed to serialize hardware inventory");
@@ -1031,6 +1184,8 @@ void WebServer::startRefreshJob()
     worker_.runId = ++nextRunId_;
     worker_.redact = config_.redact;
     worker_.showAll = config_.showAll;
+    worker_.iconTheme = config_.iconTheme;
+    worker_.iconThemeDir = config_.iconThemeDir;
     worker_.previousDevices = currentDevices_;
     worker_.generationCounter = generationCounter_;
     worker_.refreshError.clear();
