@@ -14,7 +14,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QProcess>
+#include "core/helperprocess.h"
+#include <QFile>
 #include <QSet>
 #include <QStandardPaths>
 #include <QThread>
@@ -400,32 +401,27 @@ void smartctlCounters(StorageEntity &entity, const StorageObjects &objects,
     if (!budget.isValid()) budget.start();
     constexpr int timeoutMs = 5000, outputLimit = 1024 * 1024;
     if (budget.elapsed() >= timeoutMs || QThread::currentThread()->isInterruptionRequested()) return;
-    QProcess process;
-    process.setStandardInputFile(QProcess::nullDevice());
-    process.setStandardErrorFile(QProcess::nullDevice());
-    process.start(executable, {"-j", "-a", "-n", "standby", device});
-    QByteArray output;
-    while (process.state() != QProcess::NotRunning) {
-        process.waitForFinished(50);
-        output += process.readAllStandardOutput();
-        if (output.size() > outputLimit || budget.elapsed() >= timeoutMs
-            || QThread::currentThread()->isInterruptionRequested()) {
-            process.kill();
-            process.waitForFinished(1000);
+    static HelperProcess helper;
+    QByteArray path = QFile::encodeName(executable), node = QFile::encodeName(device);
+    char jsonArg[] = "-j", allArg[] = "-a", noCheck[] = "-n", standby[] = "standby";
+    char *args[] = {path.data(), jsonArg, allArg, noCheck, standby, node.data(), nullptr};
+    int exitCode = -1;
+    const int remaining = timeoutMs - static_cast<int>(budget.elapsed());
+    const auto reply = helper.run(args, remaining, outputLimit, -1, true, &exitCode);
+    if (reply.error) {
+        if (reply.error == ETIMEDOUT || reply.error == ECANCELED || reply.error == EOVERFLOW)
             entity.ataCounterStatus = tr("smartctl query timed out, was cancelled, or exceeded its output limit.");
-            return;
-        }
+        return;
     }
-    output += process.readAllStandardOutput();
-    if (output.size() > outputLimit || process.exitStatus() != QProcess::NormalExit || !sameDevice()) return;
+    if (!sameDevice()) return;
     QJsonParseError error;
-    const QJsonDocument document = QJsonDocument::fromJson(output, &error);
+    const QJsonDocument document = QJsonDocument::fromJson(reply.bytes, &error);
     if (error.error != QJsonParseError::NoError || !document.isObject()) return;
     const QJsonObject json = document.object();
     const int status = json.value("smartctl").toObject().value("exit_status").toInt(-1);
     // Bit 2 may concern an optional log requested by -a; a valid attributes
     // table can still be usable. Bits 3..7 are health findings, not read failures.
-    if (status < 0 || status > 255 || (status & 3) || process.exitCode() != status) {
+    if (status < 0 || status > 255 || (status & 3) || exitCode != status) {
         entity.ataCounterStatus = tr("smartctl could not read the drive. Device permissions (root/sudo), "
                                    "standby mode, or an unsupported command may prevent access.");
         return;

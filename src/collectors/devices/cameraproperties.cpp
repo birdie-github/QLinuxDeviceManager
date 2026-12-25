@@ -1,3 +1,4 @@
+#include "core/helperprocess.h"
 #include "cameraproperties.h"
 #include "core/propertyreadhelpers.h"
 #include <QCoreApplication>
@@ -8,23 +9,18 @@
 #include <QJsonDocument>
 #include <QLocale>
 #include <QStringList>
-#include <QThread>
 #include <QVector>
 #include <libv4l2.h>
 #include <linux/videodev2.h>
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
-#include <poll.h>
 #include <signal.h>
-#include <spawn.h>
 #include <sys/stat.h>
 #include <sys/prctl.h>
 #include <sys/sysmacros.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
-extern char **environ;
 namespace {
 constexpr int reportLimit = 1024 * 1024;
 constexpr int modeLimit = 2048;
@@ -486,119 +482,18 @@ QJsonObject queryDevice(int directory, const QString &path, const QString &node)
     return result;
 }
 
-struct HelperReply {
-    QByteArray bytes;
-    int error = 0;
-};
-
-// Own process lifetime and bounded transport independently of the camera report schema.
 HelperReply runCameraHelper(int directory, const QString &devicePath, const QString &node)
 {
-    // One properties worker serializes requests. Never accumulate stuck helpers.
-    static pid_t pending = -1;
-    if (pending > 0) {
-        const pid_t reaped = waitpid(pending, nullptr, WNOHANG);
-        if (reaped == 0 || (reaped < 0 && errno == EINTR)) {
-            return {{}, EAGAIN};
-        }
-        pending = -1;
-    }
-    int pipes[2];
-    if (pipe2(pipes, O_CLOEXEC | O_NONBLOCK) != 0) {
-        return {{}, errno};
-    }
-    Descriptor input(pipes[0]), output(pipes[1]);
+    static HelperProcess helper;
     Descriptor inherited(fcntl(directory, F_DUPFD_CLOEXEC, 64));
-    if (inherited.fd < 0) {
-        return {{}, errno};
-    }
-    // Only stdout is nonblocking in the parent; helper writes use a blocking pipe.
-    if (fcntl(output.fd, F_SETFL, 0) < 0) {
-        return {{}, errno};
-    }
+    if (inherited.fd < 0) return {{}, errno};
     const QByteArray executable = QFile::encodeName(QCoreApplication::applicationFilePath());
     const QByteArray path = QFile::encodeName(devicePath), dev = QFile::encodeName(node),
                      fd = QByteArray::number(inherited.fd);
     char *arguments[] = {const_cast<char *>(executable.constData()), const_cast<char *>("--camera-query"),
                          const_cast<char *>(path.constData()),       const_cast<char *>(dev.constData()),
                          const_cast<char *>(fd.constData()),         nullptr};
-    posix_spawn_file_actions_t actions;
-    int error = posix_spawn_file_actions_init(&actions);
-    if (error) {
-        return {{}, error};
-    }
-    error = posix_spawn_file_actions_adddup2(&actions, inherited.fd, inherited.fd);
-    if (!error)
-        error = posix_spawn_file_actions_adddup2(&actions, output.fd, STDOUT_FILENO);
-    if (!error && input.fd != STDOUT_FILENO)
-        error = posix_spawn_file_actions_addclose(&actions, input.fd);
-    if (!error && output.fd != STDOUT_FILENO)
-        error = posix_spawn_file_actions_addclose(&actions, output.fd);
-    pid_t child = -1;
-    if (!error)
-        error = posix_spawn(&child, executable.constData(), &actions, nullptr, arguments, environ);
-    posix_spawn_file_actions_destroy(&actions);
-    if (error) {
-        return {{}, error};
-    }
-    output.reset();
-    QElapsedTimer timer;
-    timer.start();
-    QByteArray bytes;
-    bool eof = false;
-    int exitStatus = 0;
-    bool exited = false;
-    while (!eof || !exited) {
-        if (QThread::currentThread()->isInterruptionRequested()) {
-            error = ECANCELED;
-            break;
-        }
-        if (timer.elapsed() >= budgetMs) {
-            error = ETIMEDOUT;
-            break;
-        }
-        char buffer[4096];
-        const ssize_t count = read(input.fd, buffer, sizeof(buffer));
-        if (count > 0) {
-            bytes.append(buffer, static_cast<int>(count));
-            if (bytes.size() > reportLimit) {
-                error = EOVERFLOW;
-                break;
-            }
-        } else if (count == 0)
-            eof = true;
-        else if (errno != EAGAIN && errno != EINTR) {
-            error = errno;
-            break;
-        }
-        if (!exited) {
-            const pid_t reaped = waitpid(child, &exitStatus, WNOHANG);
-            if (reaped == child)
-                exited = true;
-            else if (reaped < 0 && errno != EINTR) {
-                error = errno;
-                break;
-            }
-        }
-        if (!eof && count <= 0) {
-            pollfd wait{input.fd, POLLIN, 0};
-            poll(&wait, 1, 25);
-        } else if (eof && !exited) {
-            poll(nullptr, 0, 10);
-        }
-    }
-    if (error) {
-        if (!exited) {
-            kill(child, SIGKILL);
-            if (waitpid(child, nullptr, WNOHANG) != child)
-                pending = child;
-        }
-        return {{}, error};
-    }
-    if (!WIFEXITED(exitStatus) || WEXITSTATUS(exitStatus) != 0) {
-        return {{}, EPROTO};
-    }
-    return {bytes, 0};
+    return helper.run(arguments, budgetMs, reportLimit, inherited.fd);
 }
 } // namespace
 

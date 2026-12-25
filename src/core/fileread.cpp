@@ -41,8 +41,15 @@ int readBounded(int fd, qsizetype limit, QByteArray &bytes, bool *truncated)
 
 int readBoundedAt(int parent, const char *name, qsizetype limit, QByteArray &bytes)
 {
-    Descriptor file(openat(parent, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
+    int fd;
+    do {
+        fd = openat(parent, name, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
+    } while (fd < 0 && errno == EINTR);
+    Descriptor file(fd);
     if (file.fd < 0) return errno;
+    struct stat info {};
+    if (fstat(file.fd, &info) != 0) return errno;
+    if (!S_ISREG(info.st_mode)) return EINVAL;
     return readBounded(file.fd, limit, bytes);
 }
 

@@ -34,7 +34,7 @@ Choose the owner by what a function knows and produces. The static library
 
 | Owner | Contract and permitted project dependencies |
 | --- | --- |
-| `core/` | Read states, attributes, bounded I/O, parsing, ordering and measurements. Depends only on other primitives. No Device, report or family headers. |
+| `core/` | Read states, attributes, bounded I/O and helper processes, parsing, ordering and measurements. Depends only on other primitives. No Device, report or family headers. |
 | `collectors/inventory/` | Device and Inventory, discovery, names, classification, grouping, event history, reconciliation and tree relationships. Record definitions depend on core and local value types. Discovery may call the specific readers described below. |
 | `collectors/devices/` | Common validated read, purpose, eligibility, family snapshots, protocol readers and typed dispatch. Uses core and inventory records or identity helpers. Family readers never call enumeration, full dispatch or a receiver. |
 | `collectors/system/` | SystemProperties, CPU topology, memory, firmware and platform readers. Use core and narrowly scoped hardware parsers. Keep machine snapshots independent of tree records and selected-device dispatch. |
@@ -605,8 +605,11 @@ battery, USB, camera and storage snapshots. These use explicit applicability
 checks and preserve unsupported, permission-denied, removed and malformed states.
 Deep search retains basic network discovery including the permanent address
 lookup. It skips detailed Ethernet and Wi-Fi queries, desktop-session queries,
-camera capability enumeration, optical node opens, UDisks2 and smartctl. Camera queries run in a bounded
-headless helper process; the other collectors remain in the existing workers.
+camera capability enumeration, optical node opens, UDisks2 and smartctl. Camera, GPU and X11 queries use bounded child
+processes in builds with the corresponding private commands. Optional smartctl
+reads use the same process runner and interpret the exit status as a bitmask.
+The local web worker retains its job until the queued completion handler
+joins it. A superseding refresh invalidates the old revision immediately.
 See the [device-property reference](implementation.md#device-properties) for
 collection budgets, interpretation rules and platform-specific behavior.
 

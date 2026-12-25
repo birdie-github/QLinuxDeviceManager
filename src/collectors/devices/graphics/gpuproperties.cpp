@@ -1,3 +1,4 @@
+#include "core/helperprocess.h"
 #include "gpuproperties.h"
 #include "collectors/devices/devicematch.h"
 #include "core/directoryscan.h"
@@ -6,13 +7,11 @@
 
 #include <QByteArray>
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
-#include <QThread>
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
@@ -20,12 +19,9 @@
 #include <cstring>
 #include <dlfcn.h>
 #include <fcntl.h>
-#include <poll.h>
 #include <signal.h>
-#include <spawn.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 #if __has_include(<vulkan/vulkan.h>)
@@ -34,7 +30,6 @@
 #define QLDM_HAVE_VULKAN_HEADER 1
 #endif
 
-extern char **environ;
 
 using namespace PropertyRead;
 
@@ -595,24 +590,9 @@ QJsonObject queryVaapi(const QString &renderNode, const QString &renderDevNum)
     return out;
 }
 
-struct HelperReply {
-    QByteArray bytes;
-    int error = 0;
-};
-
 HelperReply runGpuHelper(const QString &pciBdf, const QString &renderNode, const QString &renderDevNum)
 {
-    static pid_t pending = -1;
-    if (pending > 0) {
-        const pid_t reaped = waitpid(pending, nullptr, WNOHANG);
-        if (reaped == 0 || (reaped < 0 && errno == EINTR)) return {{}, EAGAIN};
-        pending = -1;
-    }
-    int pipes[2];
-    if (pipe2(pipes, O_CLOEXEC | O_NONBLOCK) != 0) return {{}, errno};
-    Descriptor input(pipes[0]), output(pipes[1]);
-    if (fcntl(output.fd, F_SETFL, 0) < 0) return {{}, errno};
-
+    static HelperProcess helper;
     const QByteArray executable = QFile::encodeName(QCoreApplication::applicationFilePath());
     const QByteArray bdfArg = pciBdf.toLatin1();
     const QByteArray nodeArg = QFile::encodeName(renderNode);
@@ -626,62 +606,7 @@ HelperReply runGpuHelper(const QString &pciBdf, const QString &renderNode, const
         nullptr
     };
 
-    posix_spawn_file_actions_t actions;
-    int error = posix_spawn_file_actions_init(&actions);
-    if (error) return {{}, error};
-    error = posix_spawn_file_actions_adddup2(&actions, output.fd, STDOUT_FILENO);
-    if (!error) error = posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
-    if (!error && input.fd != STDOUT_FILENO) error = posix_spawn_file_actions_addclose(&actions, input.fd);
-    if (!error && output.fd != STDOUT_FILENO) error = posix_spawn_file_actions_addclose(&actions, output.fd);
-
-    pid_t child = -1;
-    if (!error) error = posix_spawn(&child, executable.constData(), &actions, nullptr, arguments, environ);
-    posix_spawn_file_actions_destroy(&actions);
-    if (error) return {{}, error};
-
-    output.reset();
-
-    QElapsedTimer timer;
-    timer.start();
-    QByteArray bytes;
-    bool eof = false;
-    int exitStatus = 0;
-    bool exited = false;
-    while (!eof || !exited) {
-        if (QThread::currentThread()->isInterruptionRequested()) { error = ECANCELED; break; }
-        if (timer.elapsed() >= budgetMs) { error = ETIMEDOUT; break; }
-        char buffer[4096];
-        const ssize_t count = read(input.fd, buffer, sizeof(buffer));
-        if (count > 0) {
-            bytes.append(buffer, static_cast<int>(count));
-            if (bytes.size() > reportLimit) { error = EOVERFLOW; break; }
-        } else if (count == 0) {
-            eof = true;
-        } else if (errno != EAGAIN && errno != EINTR) {
-            error = errno;
-            break;
-        }
-        if (!exited) {
-            const pid_t reaped = waitpid(child, &exitStatus, WNOHANG);
-            if (reaped == child) exited = true;
-            else if (reaped < 0 && errno != EINTR) { error = errno; break; }
-        }
-        if (!eof && count <= 0) {
-            pollfd wait {input.fd, POLLIN, 0};
-            poll(&wait, 1, 25);
-        } else if (eof && !exited) {
-            poll(nullptr, 0, 10);
-        }
-    }
-    if (error) {
-        if (!exited) {
-            kill(child, SIGKILL);
-            if (waitpid(child, nullptr, WNOHANG) != child) pending = child;
-        }
-        return {{}, error};
-    }
-    if (!WIFEXITED(exitStatus) || WEXITSTATUS(exitStatus) != 0) return {{}, EPROTO};
-    return {bytes, 0};
+    return helper.run(arguments, budgetMs, reportLimit, -1, true);
 }
 } // namespace
 

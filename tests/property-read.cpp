@@ -30,6 +30,9 @@ int main(int argc, char **argv)
     auto directory = openDirectoryAt(AT_FDCWD, QFile::encodeName(root.path()).constData());
     const int fd = directory.fd;
     if (fd < 0) return 1;
+    QByteArray preserved("prefix");
+    check(mkfifoat(fd, "fifo", 0600) == 0 && readBoundedAt(fd, "fifo", 64, preserved) == EINVAL
+          && preserved == "prefix", "Reject non-regular attributes without waiting for a writer");
     const auto writeFile = [&](const QString &name, const QByteArray &data) {
         QFile file(root.filePath(name));
         return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.flush();

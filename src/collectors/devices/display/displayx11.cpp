@@ -1,5 +1,5 @@
+#include "core/helperprocess.h"
 #include "displaybackend.h"
-#include "core/fileread.h"
 #include "displayidentity.h"
 #include "core/directoryscan.h"
 #include <QElapsedTimer>
@@ -10,21 +10,16 @@
 #include <cerrno>
 #include <cstdlib>
 #include <memory>
-#include <poll.h>
 #include <xcb/xcb.h>
 #include <xcb/xcbext.h>
 #include <xcb/randr.h>
 #include <QCoreApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
-#include <spawn.h>
 #include <sys/prctl.h>
-#include <sys/wait.h>
 #include <unistd.h>
-
-extern char **environ;
 
 namespace DisplayBackend {
 namespace {
@@ -357,7 +352,6 @@ static DisplayProperties x11Direct(const QString &connector, const QString &kern
 namespace {
 constexpr int reportLimit = 65536;
 constexpr int processBudgetMs = 3000; // Includes connection setup and XCB cleanup.
-using PropertyRead::Descriptor;
 QJsonObject encodeAttribute(const Attribute &attribute)
 {
     return {{"state", static_cast<int>(attribute.state)}, {"value", attribute.value}, {"error", attribute.error}};
@@ -434,69 +428,14 @@ DisplayProperties x11(const QString &connector, const QString &kernelPath)
         return failure;
     };
     if (QThread::currentThread()->isInterruptionRequested()) return failed(ECANCELED);
-    // Only the serialized properties worker invokes this wrapper. If a killed
-    // helper remains in the kernel, retain its PID and refuse to accumulate more.
-    static pid_t pending = -1;
-    if (pending > 0) {
-        const pid_t reaped = waitpid(pending, nullptr, WNOHANG);
-        if (reaped == 0 || (reaped < 0 && errno == EINTR)) return failed(EAGAIN);
-        if (reaped < 0 && errno != ECHILD) return failed(errno);
-        pending = -1;
-    }
-    int pipes[2];
-    if (pipe2(pipes, O_CLOEXEC | O_NONBLOCK) != 0) return failed(errno);
-    Descriptor input(pipes[0]), output(pipes[1]);
-    if (fcntl(output.fd, F_SETFL, 0) < 0) return failed(errno);
+    static HelperProcess helper;
     const QByteArray executable = QFile::encodeName(QCoreApplication::applicationFilePath());
     const QByteArray name = connector.toUtf8(), path = QFile::encodeName(kernelPath), parent = QByteArray::number(getpid());
     char *arguments[] = {const_cast<char *>(executable.constData()), const_cast<char *>("--x11-query"),
         const_cast<char *>(name.constData()), const_cast<char *>(path.constData()), const_cast<char *>(parent.constData()), nullptr};
-    posix_spawn_file_actions_t actions;
-    int code = posix_spawn_file_actions_init(&actions);
-    if (code) return failed(code);
-    code = posix_spawn_file_actions_adddup2(&actions, output.fd, STDOUT_FILENO);
-    if (!code && input.fd != STDOUT_FILENO) code = posix_spawn_file_actions_addclose(&actions, input.fd);
-    if (!code && output.fd != STDOUT_FILENO) code = posix_spawn_file_actions_addclose(&actions, output.fd);
-    pid_t child = -1;
-    QElapsedTimer timer;
-    timer.start();
-    if (!code) code = posix_spawn(&child, executable.constData(), &actions, nullptr, arguments, environ);
-    posix_spawn_file_actions_destroy(&actions);
-    if (code) return failed(code);
-    output.reset();
-    QByteArray bytes;
-    bool eof = false, exited = false;
-    int exitStatus = 0;
-    while (!eof || !exited) {
-        if (QThread::currentThread()->isInterruptionRequested()) { code = ECANCELED; break; }
-        if (timer.elapsed() >= processBudgetMs) { code = ETIMEDOUT; break; }
-        char buffer[4096];
-        const ssize_t count = read(input.fd, buffer, sizeof(buffer));
-        if (count > 0) {
-            bytes.append(buffer, static_cast<int>(count));
-            if (bytes.size() > reportLimit) { code = EOVERFLOW; break; }
-        } else if (count == 0) eof = true;
-        else if (errno != EAGAIN && errno != EINTR) { code = errno; break; }
-        if (!exited) {
-            const pid_t reaped = waitpid(child, &exitStatus, WNOHANG);
-            if (reaped == child) exited = true;
-            else if (reaped < 0 && errno != EINTR) {
-                code = errno;
-                if (code == ECHILD) exited = true; // Do not signal a PID no longer owned by us.
-                break;
-            }
-        }
-        if (!eof && count <= 0) { pollfd ready {input.fd, POLLIN, 0}; poll(&ready, 1, 25); }
-        else if (eof && !exited) poll(nullptr, 0, 10);
-    }
-    if (code) {
-        if (!exited) {
-            kill(child, SIGKILL);
-            if (waitpid(child, nullptr, WNOHANG) != child) pending = child;
-        }
-        return failed(code);
-    }
-    if (!WIFEXITED(exitStatus) || WEXITSTATUS(exitStatus) != 0 || !decodeReport(bytes, result)) return failed(EPROTO);
+    const auto reply = helper.run(arguments, processBudgetMs, reportLimit);
+    if (reply.error) return failed(reply.error);
+    if (!decodeReport(reply.bytes, result)) return failed(EPROTO);
     return result;
 }
 }

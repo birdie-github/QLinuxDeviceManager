@@ -24,6 +24,8 @@ set(CMAKE_CXX_STANDARD ${APP_CXX_STANDARD})
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
+# Cover all frontends and independent fixtures, including targets added later.
+add_compile_definitions(QT_ENABLE_STRICT_MODE_UP_TO=${APP_QT_STRICT_VERSION})
 option(GUI "Build the Qt Widgets desktop frontend" ON)
 option(TUI "Build the optional FINAL CUT terminal frontend" OFF)
 option(WEB "Build the optional read-only local HTTP hardware browser" OFF)
@@ -35,6 +37,7 @@ endif()
 find_package(Qt6 ${APP_MINIMUM_QT} REQUIRED COMPONENTS Core Network)
 include(GNUInstallDirs)
 find_package(PkgConfig REQUIRED)
+find_package(Threads REQUIRED)
 pkg_check_modules(UDEV REQUIRED IMPORTED_TARGET libudev)
 set(QLDM_MISSING_DEPENDENCIES "")
 option(KMOD "Use optional libkmod for function descriptions and installed module properties" ON)
@@ -58,6 +61,7 @@ add_library(qldm-core STATIC
     src/reports/valueformat.h src/reports/valueformat.cpp
     src/collectors/devices/commonpropertyreader.h src/collectors/devices/commonpropertyreader.cpp
     src/core/fileread.h src/core/fileread.cpp
+    src/core/helperprocess.h src/core/helperprocess.cpp
     src/core/propertyreadhelpers.h src/core/propertyreadhelpers.cpp
     src/core/measurement.h src/core/measurement.cpp
     src/collectors/devices/power/powerfields.h
@@ -106,9 +110,7 @@ add_library(qldm-core STATIC
     src/reports/devices/resourceformat.h src/reports/devices/resourceformat.cpp
 )
 target_include_directories(qldm-core PUBLIC src)
-target_link_libraries(qldm-core PUBLIC Qt6::Core PRIVATE Qt6::Network PkgConfig::UDEV)
-target_compile_definitions(qldm-core PRIVATE
-    QT_ENABLE_STRICT_MODE_UP_TO=${APP_QT_STRICT_VERSION})
+target_link_libraries(qldm-core PUBLIC Qt6::Core PRIVATE Qt6::Network PkgConfig::UDEV Threads::Threads)
 if(KMOD AND TARGET PkgConfig::KMOD)
     target_link_libraries(qldm-core PRIVATE PkgConfig::KMOD)
     target_compile_definitions(qldm-core PRIVATE QLDM_HAVE_KMOD)
@@ -168,9 +170,11 @@ if(GUI OR WEB OR (BUILD_TESTING AND NOT TUI))
         src/receivers/web/serialize.h src/receivers/web/serialize.cpp
         src/receivers/web/package.h src/receivers/web/package.cpp)
     set(WEB_SERVER_SOURCES
+        src/receivers/web/runtimeport.h src/receivers/web/runtimeport.cpp
         src/receivers/web/http.h src/receivers/web/http.cpp
         src/receivers/web/server.h src/receivers/web/server.cpp)
 endif()
+set(APP_ICON_SIZES 16 32 48 64 128 256 512)
 if(GUI)
     include(cmake/GuiFrontend.cmake)
 endif()
@@ -181,9 +185,7 @@ if(WEB)
         target_sources(qlinuxdevicemanager PRIVATE
             ${WEB_SERVER_SOURCES}
             src/receivers/web/cli.h src/receivers/web/cli.cpp)
-        target_compile_definitions(qlinuxdevicemanager PRIVATE
-            QLDM_HAVE_WEB
-            QLDM_INSTALLED_ICON_THEMES="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/icons")
+        target_compile_definitions(qlinuxdevicemanager PRIVATE QLDM_HAVE_WEB)
         add_custom_command(TARGET qlinuxdevicemanager POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E rm -f
                 "$<TARGET_FILE_DIR:qlinuxdevicemanager>/qlinuxdevicemanager-web"
@@ -205,43 +207,14 @@ if(WEB)
         target_include_directories(qlinuxdevicemanager-web PRIVATE
             "${CMAKE_CURRENT_BINARY_DIR}/generated")
         target_link_libraries(qlinuxdevicemanager-web PRIVATE Qt6::Network)
-        target_compile_definitions(qlinuxdevicemanager-web PRIVATE
-            QLDM_INSTALLED_BLUETOOTH_SERVICES="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/bluetooth-services.ids"
-            QLDM_INSTALLED_PCIE_TERMS="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/pcie-terms.tsv"
-            QLDM_INSTALLED_ACPI_IDS="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/acpi-pnp.ids"
-            QLDM_INSTALLED_ICON_THEMES="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/icons")
         target_compile_options(qlinuxdevicemanager-web PRIVATE -Wall -Wextra -Wpedantic)
         install(TARGETS qlinuxdevicemanager-web RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-        configure_file("${ACPI_NAME_FILE}" "${CMAKE_CURRENT_BINARY_DIR}/acpi-pnp.ids" COPYONLY)
-        install(FILES "${ACPI_NAME_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME})
-        set(BLUETOOTH_SERVICE_FILE "${CMAKE_CURRENT_SOURCE_DIR}/resources/external/device-names/bluetooth-services.ids")
-        configure_file("${BLUETOOTH_SERVICE_FILE}" "${CMAKE_CURRENT_BINARY_DIR}/bluetooth-services.ids" COPYONLY)
-        install(FILES "${BLUETOOTH_SERVICE_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME})
-        set(PCIE_TERMS_FILE "${CMAKE_CURRENT_SOURCE_DIR}/resources/external/device-names/pcie-terms.tsv")
-        configure_file("${PCIE_TERMS_FILE}" "${CMAKE_CURRENT_BINARY_DIR}/pcie-terms.tsv" COPYONLY)
-        install(FILES "${PCIE_TERMS_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME})
-        option(ICONS8_ICONS "Install the separately licensed Icons8 icon set" ON)
-        install(DIRECTORY resources/external/icon-themes/
-            DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME}/icons
-            PATTERN "Icons8 Windows 11 Color" EXCLUDE
-            PATTERN "README.md" EXCLUDE)
-        if(ICONS8_ICONS)
-            install(DIRECTORY "resources/external/icon-themes/Icons8 Windows 11 Color"
-                DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME}/icons)
-        endif()
-        set(WEB_APP_ICON_SIZES 16 32 48 64 128 256 512)
-        set(WEB_APP_DESKTOP_ID io.github.birdie-github.QLinuxDeviceManager)
-        foreach(icon_size IN LISTS WEB_APP_ICON_SIZES)
-            install(FILES resources/external/icons/${icon_size}x${icon_size}/QLinuxDeviceManager.png
-                DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${icon_size}x${icon_size}/apps
-                RENAME ${WEB_APP_DESKTOP_ID}.png)
-        endforeach()
-        install(FILES resources/external/icons/QLinuxDeviceManager.svg
-            DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
-            RENAME ${WEB_APP_DESKTOP_ID}.svg)
     endif()
     install(FILES packaging/io.github.birdie-github.QLinuxDeviceManager.Web.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+endif()
+if(GUI OR WEB)
+    include(cmake/ReportAssets.cmake)
 endif()
 install(FILES project.json DESTINATION ${CMAKE_INSTALL_DATADIR}/QLinuxDeviceManager)
 
@@ -271,7 +244,7 @@ if(TUI)
             qldm-core PkgConfig::FINALCUT ${TUI_FINALCUT_EXTRA_LIBRARIES})
         target_compile_options(qlinuxdevicemanager-tui PRIVATE -Wall -Wextra -Wpedantic)
         install(TARGETS qlinuxdevicemanager-tui RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-    elseif(GUI)
+    elseif(GUI OR WEB)
         list(APPEND QLDM_MISSING_DEPENDENCIES "FINAL CUT >= 0.9.0 (terminal frontend)")
     else()
         message(FATAL_ERROR "FINAL CUT >= 0.9.0 is required for a TUI-only build")
@@ -359,6 +332,11 @@ if(BUILD_TESTING)
     target_link_libraries(monitor-properties-test PRIVATE qldm-core)
     enable_monitor_decoder(monitor-properties-test PRIVATE)
     add_test(NAME monitor-properties COMMAND monitor-properties-test)
+    add_executable(helper-process-test tests/helper-process.cpp)
+    target_link_libraries(helper-process-test PRIVATE qldm-core)
+    add_test(NAME helper-process COMMAND helper-process-test)
+    set_tests_properties(helper-process PROPERTIES TIMEOUT 10)
+
     add_executable(property-read-test tests/property-read.cpp)
     target_link_libraries(property-read-test PRIVATE qldm-core)
     add_test(NAME property-read COMMAND property-read-test)
@@ -401,15 +379,6 @@ if(BUILD_TESTING)
     target_link_libraries(smbios-test PRIVATE qldm-core)
     add_test(NAME smbios COMMAND smbios-test)
 endif()
-
-# Apply the declared Qt baseline's API checks to project executables and fixture targets.
-foreach(qldm_target IN ITEMS qlinuxdevicemanager qlinuxdevicemanager-web web-report-test web-server-test collection-session-test qldm-fixture-properties headless-properties-test monitor-state-test device-events-test
-        device-rules-test device-resources-test device-search-test system-properties-test system-report-test
-        property-read-test directory-scan-test display-identity-test monitor-properties-test gpu-link-sample-test pcie-link-text-test pcie-properties-test input-properties-test accel-properties-test gpu-properties-test audio-properties-test power-supply-properties-test storage-media-test network-properties-test camera-properties-test smbios-test report-export-test)
-    if(TARGET ${qldm_target})
-        target_compile_definitions(${qldm_target} PRIVATE QT_ENABLE_STRICT_MODE_UP_TO=${APP_QT_STRICT_VERSION})
-    endif()
-endforeach()
 
 if(QLDM_MISSING_DEPENDENCIES)
     list(JOIN QLDM_MISSING_DEPENDENCIES "\n  - " missing_dependencies)
