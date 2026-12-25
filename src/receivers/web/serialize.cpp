@@ -96,8 +96,11 @@ QJsonObject labels()
 }
 } // namespace
 
-Serializer::Serializer(Collection::Selection selection, const SystemProperties &system, bool redact)
-    : selection_(std::move(selection)), redact_(redact), revision_(QUuid::createUuid().toString(QUuid::WithoutBraces))
+Serializer::Serializer(Collection::Selection selection, const SystemProperties &system,
+                       bool redact, bool includeLocalEfi)
+    : selection_(std::move(selection)), redact_(redact),
+      includeLocalEfi_(!redact && includeLocalEfi),
+      revision_(QUuid::createUuid().toString(QUuid::WithoutBraces))
 {
     QStringList hosts;
     for (const auto &row : selection_.rows())
@@ -208,12 +211,22 @@ QJsonObject Serializer::device(int index, const DeviceProperties &snapshot) cons
         return out;
     }
     const auto common = commonReports(snapshot, false);
-    const auto extra = snapshot.device.subsystem == "efivarfs" ? QVector<Tab>{}
+    const bool efiDevice = (snapshot.device.subsystem == "efivarfs");
+    const auto extra = (efiDevice && !includeLocalEfi_) ? QVector<Tab>{}
         : tabs(snapshot, Text::tr("Unavailable"));
     QJsonArray pages;
     const auto append = [&](Placement placement) {
-        for (const auto &tab : extra)
-            if (tab.placement == placement && tab.id != "efi") pages.append(page(tab.title, tab.document));
+        for (const auto &tab : extra) {
+            if (tab.placement != placement) continue;
+            if (tab.id == "efi") {
+                if (!includeLocalEfi_) continue;
+                Document efiDoc = tab.document;
+                for (auto &val : efiDoc.values) val.disclosure = Disclosure::Include;
+                pages.append(page(tab.title, efiDoc));
+                continue;
+            }
+            pages.append(page(tab.title, tab.document));
+        }
     };
     pages.append(page(tr("General"), common.general));
     pages.append(page(tr("Driver"), common.driver));

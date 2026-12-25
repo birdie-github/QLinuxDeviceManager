@@ -348,7 +348,7 @@ void WebServer::Worker::run()
             refreshError = QStringLiteral("Failed to build hardware selection");
             return;
         }
-        refreshedSerializer = std::make_unique<Serializer>(refreshedSelection, refreshedSystem, redact);
+        refreshedSerializer = std::make_unique<Serializer>(refreshedSelection, refreshedSystem, redact, !redact);
         const WebIconPack iconPack = loadWebIconPack(iconTheme, iconThemeDir);
         const TreeExportSnapshot visuals = buildWebVisuals(refreshedSelection, iconPack);
         const QJsonObject invObj = refreshedSerializer->inventory(visuals);

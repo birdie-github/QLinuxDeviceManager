@@ -67,6 +67,7 @@ h3,h4 { padding:.75rem 1rem; font-size:1rem }
 h4 { font-size:.9rem; color:var(--accent) }
 dl { margin:0; font-size:.93rem }
 dl>div { display:grid; grid-template-columns:30% 1fr; border-top:1px solid var(--line); padding:.55rem 1rem; gap:.5rem }
+dl>div.single { grid-template-columns:minmax(0,1fr) }
 section>dl:first-child>div:first-child,section>.scroll:first-child th { border-top:0 }
 dt { color:var(--muted) }
 dd { margin:0; white-space:pre-wrap }
@@ -124,6 +125,7 @@ summary .node { padding:0; font-weight:inherit }
 summary { padding-left:.15rem }
 dd small { display:block }
 .mono,.preformatted { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace }
+.preformatted { white-space:pre; overflow-x:auto }
 .bulk-progress { max-width:36rem; margin:2rem auto }
 .auth-card { max-width:26rem; margin:4rem auto; padding:1.5rem }
 .auth-card h1 { font-size:1.25rem; margin-bottom:.5rem }

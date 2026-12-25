@@ -440,8 +440,13 @@ int main(int argc, char **argv)
               "Unredacted live system response includes hostname");
         const auto unredDev = sendRawRequest(port, buildRequest("GET", "/api/device/d2?revision=" + rev3.toLatin1(), port,
             {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+#ifdef QLDM_HAVE_EFIVARDECODE
+        check(unredDev.ok && unredDev.body.contains("\"title\":\"Value\""),
+              "Unredacted live web view includes decoded EFI Value tab");
+#else
         check(unredDev.ok && !unredDev.body.contains("local-efi-secret"),
-              "Unredacted live device response still excludes raw EFI bytes");
+              "Without libefivardecode raw EFI bytes stay excluded");
+#endif
 
         const auto reRedacted = sendRawRequest(port, buildRequest("POST", "/api/options", port,
             {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},

@@ -95,11 +95,12 @@ function startBrowser(provider) {
             const list = el('dl');
             const advancedRows = [];
             for (const value of values) {
-                const row = el('div');
+                const row = el('div', undefined, value.label ? '' : 'single');
                 const cls = value.preformatted ? 'preformatted' : isPureHex(value.text) ? 'mono' : '';
                 const cell = el('dd', value.text, cls);
                 if (value.status) cell.append(el('small', value.status));
-                row.append(el('dt', value.label), cell);
+                if (value.label) row.append(el('dt', value.label), cell);
+                else row.append(cell);
                 if (value.advanced) advancedRows.push(row);
                 list.append(row);
             }

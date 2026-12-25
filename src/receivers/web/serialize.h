@@ -9,7 +9,7 @@ namespace WebReport {
 class Serializer {
 public:
     explicit Serializer(Collection::Selection selection, const SystemProperties &system,
-                        bool redact = true);
+                        bool redact = true, bool includeLocalEfi = false);
     QJsonObject inventory(const TreeExportSnapshot &visuals = {}) const;
     QJsonObject system(const SystemProperties &snapshot) const;
     QJsonObject device(int index, const DeviceProperties &snapshot) const;
@@ -19,6 +19,7 @@ private:
     QJsonObject envelope(const QString &id) const;
     Collection::Selection selection_;
     bool redact_;
+    bool includeLocalEfi_ = false;
     ReportInternal::ReportRedactor redactor_;
     QString revision_;
 };
