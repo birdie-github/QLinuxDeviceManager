@@ -31,7 +31,10 @@ class Element {
     append(...children) {
         for (const child of children) {
             if (typeof child === 'string') this.textContent += child;
-            else {
+            else if (child.tag === '#fragment') {
+                for (const item of child.children) this.append(item);
+                child.children = [];
+            } else {
                 child.parentElement = this;
                 this.children.push(child);
             }
@@ -47,12 +50,12 @@ class Element {
     setAttribute(key, value) { this[key] = value; }
     removeAttribute(key) { delete this[key]; }
     get firstElementChild() { return this.children[0]; }
-    getClientRects() { return [1]; }
     matches() { return this.role === 'tab'; }
     scrollIntoView() {}
     addEventListener(name, handler) { this[name] = handler; }
     showModal() { this.open = true; }
     close() { this.open = false; }
+    click() { if (!this.disabled) this.onclick(); }
     focus() { this.focused = true; }
     all() { return [this, ...this.children.flatMap(c => c.all())]; }
     add(tag) { const e = new Element(tag); this.append(e); return e; }
@@ -69,10 +72,19 @@ async function run(data, asyncProvider, checkNested = false) {
         ids.set(id, root.add(id));
     const get = id => ids.get(id) || root.all().find(node => node.id === id);
     const document = {body:root, documentElement:root, activeElement:root, getElementById:get,
+        createDocumentFragment:() => new Element('#fragment'),
         createElement:tag => new Element(tag), createElementNS:(_,tag) => new Element(tag)};
     const window = {addEventListener(key, fn) { this[key] = fn; }};
     const location = {hash:''};
-    const context = {document, location, window};
+    const timers = new Set();
+    const context = {document, location, window,
+        setTimeout(fn) { timers.add(fn); return fn; },
+        clearTimeout(fn) { timers.delete(fn); }};
+    function applyFilter() {
+        get('filter').oninput();
+        for (const fn of [...timers]) fn();
+        assert.equal(timers.size, 0);
+    }
     scripts.runInNewContext(context);
     const {inventory, devices} = data;
     if (asyncProvider) {
@@ -112,7 +124,7 @@ async function run(data, asyncProvider, checkNested = false) {
         window.afterprint();
         assert.ok(branches.every(n => n['aria-expanded'] === 'false'));
         get('filter').value = 'no-such-device-123456789';
-        get('filter').oninput();
+        applyFilter();
         assert.equal(get('empty').hidden, false);
         window.beforeprint();
         assert.equal(get('filter').value, '');
@@ -168,11 +180,16 @@ async function run(data, asyncProvider, checkNested = false) {
         assert.ok(options.detailed && options.includeTree && options.format === 'html');
         assert.equal(get('export-status').textContent, inventory.exportDialog.exportCancelled);
         assert.equal(get('export-status').role, 'status');
+        assert.ok(!get('export-status').hidden);
         cancel.onclick();
         assert.ok(!dialog.open && get('exportBtn').focused);
         get('exportBtn').onclick();
         assert.ok(text.checked && redact.checked && !html.checked && !details.checked && !icons.checked && !filter.checked);
-        cancel.onclick();
+        assert.equal(get('export-status').textContent, '');
+        get('exportBtn').focused = false;
+        let prevented = false;
+        dialog.cancel({preventDefault() { prevented = true; }});
+        assert.ok(prevented && !dialog.open && get('exportBtn').focused);
         get('filter').value = '';
         const changing = get('redact').onchange();
         window.beforeprint();
@@ -208,6 +225,11 @@ async function run(data, asyncProvider, checkNested = false) {
         get('filter').value = '';
         get('filter').oninput();
         assert.equal(toggle['aria-expanded'], 'false');
+        location.hash = '#devices/d02/0';
+        await window.hashchange();
+        assert.equal(toggle['aria-expanded'], 'true');
+        assert.equal(child['aria-current'], 'page');
+        assert.equal(parent['aria-current'], undefined);
     }
     const deviceIds = Object.keys(devices || {});
     const id = deviceIds[0] || (inventory.system ? 'pc' : null);
@@ -223,8 +245,15 @@ async function run(data, asyncProvider, checkNested = false) {
         await window.hashchange();
         assert.equal(get('tab1')['aria-selected'], true);
     }
+    if (deviceIds.length >= 500) {
+        get('filter').value = 'first query';
+        get('filter').oninput();
+        get('filter').value = 'second query';
+        get('filter').oninput();
+        assert.equal(timers.size, 1, 'Coalesce rapid input for large trees');
+    }
     get('filter').value = 'no-such-device-123456789';
-    get('filter').oninput();
+    applyFilter();
     assert.equal(get('empty').hidden, false);
     if (get('tab1')) assert.equal(get('tab1')['aria-selected'], true);
     const idsSet = new Set(inventory.rows.map(row => row.id).filter(Boolean));
@@ -232,15 +261,23 @@ async function run(data, asyncProvider, checkNested = false) {
     const count = idsSet.size;
     window.print = () => {
         window.beforeprint();
-        assert.equal(get('report').children.length, count);
+        assert.equal(get('report').children.filter(n => n.tag === 'article').length, count);
         window.afterprint();
     };
     await get('print').onclick();
     assert.equal(get('report').children.length, 0);
     location.hash = '#document/' + id + '/' + (get('tab1') ? 1 : 0);
     await window.hashchange();
-    assert.equal(get('report').children.length, count);
-    const output = get('report').all().map(e => [e.tag, e.textContent]);
+    assert.equal(get('report').children.filter(n => n.tag === 'article').length, count);
+    const report = get('report').all();
+    for (const element of report) {
+        if (element.tag === 'th') assert.equal(element.scope, 'col');
+        if (element.tag === 'caption') assert.equal(element.parentElement.firstElementChild, element);
+        if (['scroll','preformatted'].includes(element.className)) assert.equal(element.tabIndex, 0);
+    }
+    const warnings = report.filter(e => e.className === 'notice print-only');
+    assert.equal(warnings.length, !asyncProvider && data.failed > 0 && data.deviceTotal > 0 ? 1 : 0);
+    const output = report.filter(e => e.className !== 'notice print-only').map(e => [e.tag, e.textContent]);
     assert.ok(!output.some(([tag]) => tag === 'script'));
     assert.ok(!output.some(([,text]) => text === labels.unsupported));
     assert.equal(context.isPureHex('0x8086'), true);
@@ -315,6 +352,8 @@ async function run(data, asyncProvider, checkNested = false) {
             {id:'d01', name:'Fixture parent 987', depth:1, kind:'device'},
             {id:'d02', name:'Fixture child 987', depth:2, kind:'device'}
         ];
+        nested.failed = 1;
+        nested.deviceTotal = 2;
         nested.devices = {d01:nested.devices.d01, d02:nested.devices.d02};
         await run(nested, false, true);
     }

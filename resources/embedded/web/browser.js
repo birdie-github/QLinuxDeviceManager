@@ -54,11 +54,16 @@ function startBrowser(provider) {
         }
         if (block.headers) {
             const wrap = el('div', undefined, 'scroll');
+            wrap.tabIndex = 0;
             const table = el('table');
-            const head = table.createTHead().insertRow();
-            for (const name of block.headers) head.append(el('th', name));
-            const body = table.createTBody();
             if (block.title && block.title !== parentTitle) table.append(el('caption', block.title));
+            const head = table.createTHead().insertRow();
+            for (const name of block.headers) {
+                const column = el('th', name);
+                column.scope = 'col';
+                head.append(column);
+            }
+            const body = table.createTBody();
             for (const {cells} of block.rows) {
                 const row = body.insertRow();
                 for (const text of cells) {
@@ -98,6 +103,7 @@ function startBrowser(provider) {
                 const row = el('div', undefined, value.label ? '' : 'single');
                 const cls = value.preformatted ? 'preformatted' : isPureHex(value.text) ? 'mono' : '';
                 const cell = el('dd', value.text, cls);
+                if (value.preformatted) cell.tabIndex = 0;
                 if (value.status) cell.append(el('small', value.status));
                 if (value.label) row.append(el('dt', value.label), cell);
                 else row.append(cell);
@@ -155,7 +161,6 @@ function startBrowser(provider) {
         document.title = labels.title;
         for (const id of ['browse','read','print','expand','collapse','empty'])
             $(id).textContent = labels[id];
-        $('tree').parentElement?.setAttribute('aria-label', labels.tree);
         $('filter').placeholder = labels.filter;
         for (const id of ['view','filter','tree'])
             $(id).setAttribute('aria-label', labels[id]);
@@ -174,15 +179,18 @@ function startBrowser(provider) {
         box.hidden = !open;
     }
 
+    let filterTimer;
     function filterTree() {
+        clearTimeout(filterTimer);
         const query = $('filter').value.trim().toLocaleLowerCase();
         if (query && !savedExpansion) savedExpansion = groups.map(item => !item.box.hidden);
         const matches = new Set();
         // Match disclosed rows independently, then retain their ancestors.
         for (const item of groups) item.visible = false;
-        for (const {node,label,parent} of links) {
-            const match = node.name.toLocaleLowerCase().includes(query);
-            label.hidden = !match && node.id !== 'pc';
+        for (const {node,label,parent,searchName} of links) {
+            const match = searchName.includes(query);
+            const hidden = !match && node.id !== 'pc';
+            if (label.hidden !== hidden) label.hidden = hidden;
             if (match && node.id !== 'pc') matches.add(node.id ?? node);
             if (match && parent) parent.visible = true;
         }
@@ -205,7 +213,7 @@ function startBrowser(provider) {
         links = [];
         groups = [];
         savedExpansion = null;
-        $('tree').replaceChildren();
+        const tree = document.createDocumentFragment();
         const stack = [];
         const rows = inventory.rows.slice();
         if (!inventory.overview && inventory.system && !rows.some(row => row.id === 'pc'))
@@ -216,16 +224,19 @@ function startBrowser(provider) {
                 node.depth > 256 || (node.id && !/^(pc|d[0-9]+)$/.test(node.id))) throw new Error(labels.unsupported);
             stack.length = node.depth;
             const parent = stack.at(-1);
-            const container = parent?.box || $('tree');
+            const container = parent?.box || tree;
             const branch = rows[i+1]?.depth > node.depth;
             const label = el(node.id ? 'a' : 'span', undefined, 'node');
-            if (inventory.overview && !node.id && !branch && node.kind !== 'computer')
-                links.push({node, label, parent});
             label.append(icon(node), node.name);
-            if (node.id) {
-                if (!nodes.has(node.id)) nodes.set(node.id, {...node, parents:stack.map(item => item.name)});
-                label.href = inventory.overview ? '#system' : '#devices/' + node.id + '/0';
-                links.push({node, label, parent});
+            if (node.id || (inventory.overview && !branch && node.kind !== 'computer')) {
+                const link = {node, label, parent, searchName:node.name.toLocaleLowerCase()};
+                links.push(link);
+                if (node.id) {
+                    if (!nodes.has(node.id))
+                        nodes.set(node.id, {...node, parents:stack.map(item => item.name), aliases:[]});
+                    nodes.get(node.id).aliases.push(link);
+                    label.href = inventory.overview ? '#system' : '#devices/' + node.id + '/0';
+                }
             }
             if (branch) {
                 // Keep the computer in the filter ancestry without a disclosure control.
@@ -252,6 +263,7 @@ function startBrowser(provider) {
             } else container.append(label);
         }
         filterTree();
+        $('tree').replaceChildren(tree);
     }
 
     function setLiveControlsBusy(busy) {
@@ -272,6 +284,7 @@ function startBrowser(provider) {
         try {
             // Remove the previous revision immediately, including hidden print data.
             for (const id of ['tree', 'detail', 'report']) $(id).replaceChildren();
+            clearTimeout(filterTimer);
             nodes.clear();
             links = [];
             groups = [];
@@ -377,7 +390,6 @@ function startBrowser(provider) {
                 const statusEl = el('p', '', 'export-status');
                 statusEl.setAttribute('role', 'status');
                 statusEl.id = 'export-status';
-                statusEl.hidden = true;
                 const progressEl = el('progress', undefined, 'export-progress');
                 progressEl.setAttribute('aria-labelledby', statusEl.id);
                 progressEl.hidden = true;
@@ -436,17 +448,14 @@ function startBrowser(provider) {
                         if (cancelExport) cancelExport();
                         cancelBtn.disabled = true;
                         statusEl.textContent = ui.exportCancelling;
-                        statusEl.hidden = false;
                         return;
                     }
                     closeDialog();
                 };
 
                 exportDialog.addEventListener('cancel', event => {
-                    if (exportBusy) {
-                        event.preventDefault();
-                        cancelBtn.click();
-                    }
+                    event.preventDefault();
+                    cancelBtn.click(); // Same cancellation and focus path as the button.
                 });
 
                 downloadBtn.onclick = async () => {
@@ -457,7 +466,6 @@ function startBrowser(provider) {
                     statusEl.textContent = withDetails()
                         ? (labels.loading || 'Loading…')
                         : ui.exportGenerating;
-                    statusEl.hidden = false;
                     progressEl.removeAttribute('value');
                     progressEl.hidden = !withDetails();
                     syncState();
@@ -497,19 +505,16 @@ function startBrowser(provider) {
 
                         if (!outcome || outcome.status === 'cancelled') {
                             statusEl.textContent = ui.exportCancelled;
-                            statusEl.hidden = false;
                             return;
                         }
                         if (outcome.status === 'stale') {
                             statusEl.className = 'export-status notice';
                             statusEl.textContent = labels.stale || 'The inventory has changed. Reload the report.';
-                            statusEl.hidden = false;
                             return;
                         }
                         if (outcome.status !== 'complete' || !outcome.blob) {
                             statusEl.className = 'export-status notice';
                             statusEl.textContent = outcome.message || ui.exportFailed;
-                            statusEl.hidden = false;
                             return;
                         }
 
@@ -527,9 +532,8 @@ function startBrowser(provider) {
                         if (partialMsg) {
                             statusEl.className = 'export-status notice';
                             statusEl.textContent = ui.exportSaved.replace('%2', () => partialMsg).replace('%1', () => link.download);
-                            statusEl.hidden = false;
                         } else {
-                            statusEl.hidden = true;
+                            statusEl.textContent = '';
                             closeDialog();
                         }
                     } catch {
@@ -540,7 +544,6 @@ function startBrowser(provider) {
                         syncState();
                         statusEl.className = 'export-status notice';
                         statusEl.textContent = ui.exportFailed;
-                        statusEl.hidden = false;
                     }
                 };
 
@@ -554,7 +557,8 @@ function startBrowser(provider) {
                     htmlOpt.input.checked = defaults.format === 'html';
                     detailedOpt.input.checked = defaults.detailed;
                     iconsOpt.input.checked = defaults.includeIcons;
-                    statusEl.hidden = true;
+                    statusEl.className = 'export-status';
+                    statusEl.textContent = '';
                     progressEl.hidden = true;
                     cancelBtn.disabled = false;
                     syncState();
@@ -600,7 +604,11 @@ function startBrowser(provider) {
     const captureWarning = partialNotice(provider);
     if (captureWarning) $('view').parentElement.append(el('span', captureWarning, 'notice'));
     buildTree();
-    $('filter').oninput = filterTree;
+    $('filter').oninput = () => {
+        clearTimeout(filterTimer);
+        if (links.length < 500 || !$('filter').value) filterTree();
+        else filterTimer = setTimeout(filterTree, 100);
+    };
     for (const [id, open] of [['expand', true], ['collapse', false]]) {
         $(id).onclick = () => {
             for (const item of groups) setExpanded(item, open);
@@ -709,25 +717,25 @@ function startBrowser(provider) {
 
     function fillReport() {
         if (reportBuilt) return;
-        $('report').replaceChildren();
+        const fragment = document.createDocumentFragment();
         // The header is hidden in print.
-        if (captureWarning) $('report').append(el('p', captureWarning, 'notice print-only'));
-        if (lastPartialNotice) $('report').append(el('p', lastPartialNotice, 'notice'));
-        const articles = [];
+        if (captureWarning) fragment.append(el('p', captureWarning, 'notice print-only'));
+        if (lastPartialNotice) fragment.append(el('p', lastPartialNotice, 'notice'));
         for (const [id, node] of nodes) {
             const result = article(node);
             result.id = 'record-' + id;
             const pages = load(id);
             for (const page of pages) result.append(pageBody(page, true));
-            articles.push(result);
+            fragment.append(result);
         }
-        for (const result of articles) $('report').append(result);
+        $('report').replaceChildren(fragment);
         reportBuilt = true;
     }
 
     function showBulkProgress(container, onCancel) {
         const box = el('section', undefined, 'bulk-progress');
-        const text = el('p', labels.loading);
+        const text = el('p');
+        text.setAttribute('role', 'status');
         const actions = el('div', undefined, 'card-bar');
         const cancelBtn = el('button', labels.cancel || 'Cancel');
         cancelBtn.onclick = () => {
@@ -737,6 +745,7 @@ function startBrowser(provider) {
         actions.append(cancelBtn);
         box.append(text, actions);
         container.replaceChildren(box);
+        text.textContent = labels.loading;
         return (completed, total, current) => {
             const base = (labels.collecting || 'Collecting %1 of %2…')
                 .replace('%1', completed).replace('%2', total);
@@ -820,29 +829,39 @@ function startBrowser(provider) {
         if (!wasReading && reading) detailScroll = $('detail').scrollTop;
         $('workspace').hidden = reading;
         $('report').hidden = !reading;
-        let current;
-        for (const {node,label,parent} of links) {
-            if (node.id === selected) {
-                label.setAttribute('aria-current', 'page');
-                if (!current || label.getClientRects().length) current = {label,parent};
-            } else label.removeAttribute('aria-current');
-        }
-        if (previous !== selected && !current.label.hidden && !current.label.getClientRects().length) {
-            for (let item = current.parent; item?.group; item = item.parent) setExpanded(item, true);
-            current.label.scrollIntoView({block:'nearest'});
+        if (previous !== selected) {
+            for (const {label} of nodes.get(previous)?.aliases || []) label.removeAttribute('aria-current');
+            const {aliases} = nodes.get(selected);
+            for (const {label} of aliases) label.setAttribute('aria-current', 'page');
+            // Prefer an already visible alias. Never reveal a filtered-out branch.
+            const candidates = aliases.filter(link => !link.label.hidden);
+            const visible = candidates.some(({parent}) => {
+                for (let item = parent; item; item = item.parent)
+                    if (item.box.hidden || item.group?.hidden) return false;
+                return true;
+            });
+            if (!visible && candidates.length) {
+                const {label, parent} = candidates[0];
+                for (let item = parent; item?.group; item = item.parent) setExpanded(item, true);
+                label.scrollIntoView({block:'nearest'});
+            }
         }
         if (reading) {
             $('detail').replaceChildren();
             reportBuilt = false;
             if (!await collectAll(ticket, $('report'))) return;
             if (ticket !== sequence) return;
-            $('report').replaceChildren();
             fillReport();
             const anchor = $('record-' + selected);
             if (anchor) anchor.scrollIntoView();
         } else {
             const reply = load(selected);
-            if (reply.then) $('detail').replaceChildren(el('p', labels.loading));
+            if (reply.then) {
+                const loading = el('p');
+                loading.setAttribute('role', 'status');
+                $('detail').replaceChildren(loading);
+                loading.textContent = labels.loading;
+            }
             const items = reply.then ? await reply : reply;
             if (ticket !== sequence) return;
             index = Number(position);

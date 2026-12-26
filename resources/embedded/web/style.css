@@ -26,7 +26,15 @@ header button:hover { background:#29475e }
 header nav { gap:0; background:#0b2033; border-radius:.4rem; padding:3px }
 header nav button, .tools button { border:none }
 header nav [aria-pressed=true] { background:#a1ede0; color:#0e3437; font-weight:600 }
-:focus-visible { outline:2px solid #4598ef; outline-offset:-2px }
+/* Inset rings stay visible inside clipped cards and scrolling panes. */
+:focus-visible { outline:3px solid var(--ink); outline-offset:-3px }
+header :focus-visible { outline-color:white }
+header nav [aria-pressed=true]:focus-visible { outline-color:#0e3437 }
+.auth-card button:focus-visible, .export-actions .primary:focus-visible { outline-color:var(--paper) }
+input[type=checkbox]:focus-visible, input[type=radio]:focus-visible { outline-offset:2px }
+@media (forced-colors:active) {
+  :focus-visible { outline-color:Highlight !important }
+}
 #workspace { display:grid; grid-template-columns:clamp(21rem,28vw,32rem) minmax(0,1fr); min-height:0 }
 aside { background:var(--paper); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0 }
 input { border:1px solid var(--line); padding:.55rem .75rem; background:var(--bg); margin:1rem 1rem .3rem }
@@ -97,7 +105,12 @@ footer { padding:.4rem 1rem; border-top:1px solid var(--line); background:var(--
 @media screen and (max-width:48rem) {
   header { padding:.4rem .65rem }
   strong { width:100%; font-size:.95rem }
-  #workspace { grid-template-columns:100%; grid-template-rows:36% 64% }
+  /* Allow the page to scroll when wrapped controls leave too little room. */
+  body:has(#workspace:not([hidden])) { grid-template-rows:auto minmax(31rem,1fr) auto }
+  #workspace { grid-template-columns:100%; grid-template-rows:minmax(17rem,2fr) minmax(14rem,3fr) }
+  #workspace aside { overflow:auto }
+  #workspace aside > * { flex-shrink:0 }
+  #workspace #tree { flex:1 0 9rem }
   aside { border-bottom:2px solid var(--line) }
   input { margin:.35rem .6rem 0; padding:.35rem }
   .tools { padding:0 .5rem }
@@ -108,10 +121,12 @@ footer { padding:.4rem 1rem; border-top:1px solid var(--line); background:var(--
 }
 @media screen and (max-height:32rem) {
   body:has(#workspace:not([hidden])) { height:auto; min-height:100dvh }
-  #workspace { grid-template-rows:auto auto }
-  aside { max-height:16rem }
+  #workspace aside { max-height:max(17rem,90dvh) }
   #detail { max-height:90dvh }
   body:has(#report:not([hidden])) header { position:static }
+}
+@media screen and (max-height:32rem) and (max-width:48rem) {
+  #workspace { grid-template-rows:17rem max(14rem,90dvh) }
 }
 @media print {
   :root { color-scheme:light; --ink:black; --paper:white; --bg:white; --muted:#333; --line:#bbb; --accent:#124344; --warn:black; font-size:10pt }
@@ -120,11 +135,12 @@ footer { padding:.4rem 1rem; border-top:1px solid var(--line); background:var(--
   #report { padding:0 }
   section { overflow:visible }
   .scroll { overflow:visible }
-  table { table-layout:fixed }
+  table { table-layout:auto; overflow-wrap:anywhere }
   td,th { min-width:0; padding:.3rem }
   article+article { break-before:page }
   .identity,h2,h3,h4 { break-after:avoid }
-  tr,dl>div { break-inside:avoid }
+  tr,dl>div:not(:has(.preformatted)) { break-inside:avoid }
+  dl>div:has(.preformatted) { display:block; break-inside:auto }
 }
 .node img { width:1.15rem; height:1.15rem }
 .identity img { width:2.5rem; height:2.5rem }
@@ -148,6 +164,7 @@ dialog.export-dialog::backdrop { background:rgba(11,24,38,.55) }
 .export-sub { margin-left:1.35rem }
 .export-hint { padding:.05rem 0 .45rem 1.45rem; font-size:.8rem; color:var(--muted) }
 .export-status { padding:.5rem .75rem; margin:.25rem 0 .6rem; font-size:.85rem; border-radius:.35rem }
+.export-status:empty { margin:0; padding:0; border:0 }
 .export-progress { width:100%; height:.55rem; margin:0 0 .75rem; accent-color:var(--accent) }
 .export-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.5rem; margin-top:.6rem }
 .export-actions button.primary { background:var(--accent); color:var(--paper); border-color:var(--accent); font-weight:600 }
