@@ -777,6 +777,11 @@ actual rendering, adapter selection and link activation require hardware tests.
 
 ## Build and installation
 
+Set `release.version` in `project.json` to the full release label, for example
+`3.0.0-rc0` for the first release candidate or `3.0.0` for the final release.
+CMake uses the numeric part for `project(VERSION ...)`. The application and
+AppImage filename keep the full label.
+
 CMake uses the application name and bundle namespace in `project.json` for
 the desktop ID. The GUI and installed icons use that same ID. Frontend builds
 install the manifest alongside `acpi-pnp.ids`. Test-only builds install neither.

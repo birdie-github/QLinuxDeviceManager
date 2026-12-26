@@ -16,7 +16,12 @@ list(GET APP_QT_VERSION_PARTS 2 APP_QT_PATCH)
 math(EXPR APP_QT_STRICT_VERSION
     "(${APP_QT_MAJOR} << 16) | (${APP_QT_MINOR} << 8) | ${APP_QT_PATCH}"
     OUTPUT_FORMAT HEXADECIMAL)
-project(${APP_NAME} VERSION ${APP_VERSION} LANGUAGES CXX)
+# Keep the full release label for the application. CMake requires a numeric VERSION.
+if(NOT APP_VERSION MATCHES "^([0-9]+[.][0-9]+[.][0-9]+)(-[A-Za-z0-9]+([.-][A-Za-z0-9]+)*)?$")
+    message(FATAL_ERROR "Invalid release.version in project.json (expected 3.0.0 or 3.0.0-rc0)")
+endif()
+set(APP_NUMERIC_VERSION "${CMAKE_MATCH_1}")
+project(${APP_NAME} VERSION ${APP_NUMERIC_VERSION} LANGUAGES CXX)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS project.json)
 configure_file(resources/embedded/projectmetadata.h.in generated/projectmetadata.h @ONLY)
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
