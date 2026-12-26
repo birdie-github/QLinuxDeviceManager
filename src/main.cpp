@@ -114,10 +114,13 @@ int main(int argc, char **argv)
         }
     } else {
         QStringList databases {QDir(QCoreApplication::applicationDirPath()).filePath("acpi-pnp.ids")};
-        for (const QString &location : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation)) {
+        const auto locations = QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation);
+        for (const QString &location : locations) {
             databases.append(location + "/hwdata/acpi-pnp.ids");
             databases.append(location + "/misc/acpi-pnp.ids");
         }
+        databases.append(QDir(QCoreApplication::applicationDirPath()).filePath(
+            QStringLiteral("../share/QLinuxDeviceManager/acpi-pnp.ids")));
         for (const QString &location : locations)
             databases.append(location + "/QLinuxDeviceManager/acpi-pnp.ids");
         databases.append(QStringLiteral(QLDM_INSTALLED_ACPI_IDS));
