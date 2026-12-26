@@ -100,9 +100,9 @@ int main(int argc, char **argv)
         const auto safe = ReportInternal::disclosed(page, true).text();
         check(full.count("Unknown service") == 2 && full.contains(local) && full.contains(remote),
               "Unredacted Bluetooth services lost names or UUIDs");
-        check(safe.contains("Unknown service\t[redacted]") && safe.contains("[redacted]\t[redacted]")
-                  && safe.count("Unknown service") == 1 && !safe.contains(local) && !safe.contains(remote),
-              "Redacted Bluetooth reports should retain only controller service names");
+        check(safe.count("Unknown service\t[redacted]") == 2
+                  && !safe.contains(local) && !safe.contains(remote),
+              "Keep controller and peer service names while redacting both UUIDs");
     }
 
     Device camera;
