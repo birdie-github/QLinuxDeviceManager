@@ -20,7 +20,11 @@ and [TUI](TUI.md) for the experimental frontend.
    The synchronous inventory uses udev, names and classifies devices. The GUI
    model calls `reconcile(next, previous, generation)` from `collectors/inventory/device.h`.
    A path can be reused. Carry the generation through asynchronous requests.
-   `connectionParents(devices)` projects ancestry without changing inventory.
+   Use `InventoryTree::build(devices, view, showAll)` from
+   `collectors/inventory/inventorytree.h` for ordered type or connection rows.
+   Resolve device indices against that same snapshot. `InventoryTree::matchingRows`
+   tests each device once and retains ancestors. `connectionParents(devices)`
+   supplies the underlying path relationships without changing inventory.
    Enumeration already captures PCI/PnP resources and applicable USB data
    as immutable snapshots on Device. It rechecks device and inode numbers before
    accepting each udev record. Properties refreshes these reads independently.

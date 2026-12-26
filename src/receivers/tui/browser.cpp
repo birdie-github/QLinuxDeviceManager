@@ -4,7 +4,6 @@
 #include "systemdialog.h"
 #include "systemsnapshot.h"
 #include "treeprojection.h"
-#include "inventoryfilter.h"
 #include "terminaltext.h"
 #include "propertiesdialog.h"
 #include <algorithm>
@@ -168,8 +167,7 @@ private:
         for (int i = 0; i < items.size(); ++i) {
             if (items[i] == tree_.getCurrentItem()) current = i;
             const int index = items[i]->getData<int>();
-            if (index >= 0 && index < inventory_.devices.size()
-                && matches(inventory_.devices.at(index), query_)) hits.append(i);
+            if (projection_.isMatch(index)) hits.append(i);
         }
         if (hits.isEmpty()) {
             status_.setMessage("No matches in current view. F4: change search");

@@ -4,11 +4,12 @@
 #include <QSet>
 #include <array>
 
-// Builds frontend projections and preserves the unfiltered state of each view.
+// Renders inventory rows and preserves the unfiltered state of each view.
 // Keys are paths/group identities; no item pointer survives a rebuild.
 class TreeProjection final {
 public:
     explicit TreeProjection(DeviceTree &tree) : tree_(tree) {}
+    bool isMatch(int index) const { return hits_.contains(index); }
     int rebuild(const Inventory &inventory, bool connection, const QString &query, bool showAll);
 private:
     struct State { QSet<QString> expanded; QString selected; bool valid = false; };
@@ -23,5 +24,6 @@ private:
     bool initialized_ = false;
     bool connection_ = false;
     bool showAll_ = false;
+    QSet<int> hits_;
     QString query_;
 };

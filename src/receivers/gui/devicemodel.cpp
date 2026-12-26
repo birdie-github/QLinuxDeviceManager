@@ -1,8 +1,7 @@
 #include "collectors/inventory/inventory.h"
-#include "collectors/inventory/typeprojection.h"
+#include "collectors/inventory/inventorytree.h"
 #include "devicemodel.h"
 #include "icontheme.h"
-#include "collectors/inventory/devicelabel.h"
 #include "core/naturalsort.h"
 #include "reports/devices/resourceformat.h"
 #include <QApplication>
@@ -251,34 +250,6 @@ void DeviceModel::rebuild()
     lookup_.clear();
     visible_ = 0;
     for (int i = 0; i < devices_.size(); ++i) lookup_.insert(devices_.at(i).path, i);
-    QVector<const Device *> members;
-    for (const Device &d : devices_) members.append(&d);
-    std::sort(members.begin(), members.end(), [](const Device *a, const Device *b) {
-        return a->path < b->path;
-    });
-    const auto type = view_ == View::Type ? typeProjection(devices_, showInternal_) : TypeProjection();
-    QHash<QString, QString> labels;
-    QHash<QString, int> counts;
-    for (const Device *d : members) {
-        const QString label = view_ == View::Type
-            ? typeDeviceLabel(*d, type.parents.contains(d->path), showInternal_)
-            : deviceDisplayName(*d, showInternal_);
-        labels.insert(d->path, label);
-        if (showInternal_ || !d->hidden) ++counts[d->category + ":" + label];
-    }
-    QHash<QString, int> namespaceNumbers;
-    for (const Device *d : members) {
-        const QString label = labels.value(d->path);
-        if (counts.value(d->category + ":" + label) <= 1) continue;
-        if (d->subsystem == "efivarfs" && !showInternal_)
-            labels[d->path] = tr("%1 (namespace %2)").arg(label).arg(++namespaceNumbers[label]);
-        else labels[d->path] = view_ == View::Type
-            ? typeDeviceLabel(*d, type.parents.contains(d->path), true) : deviceDisplayName(*d, true);
-    }
-    std::sort(members.begin(), members.end(), [&labels](const Device *a, const Device *b) {
-        const int cmp = naturalCompare(labels.value(a->path), labels.value(b->path));
-        return cmp == 0 ? a->path < b->path : cmp < 0;
-    });
     const auto add = [](Node *parent, const QString &key, const QString &label,
                         const QString &category, const QString &path = QString()) {
         auto item = std::make_unique<Node>();
@@ -294,9 +265,9 @@ void DeviceModel::rebuild()
     };
     const QString hostname = QSysInfo::machineHostName();
     Node *computer = add(&root_, "computer", hostname.isEmpty() ? tr("This computer") : hostname, {});
-    const auto deviceNode = [&](Node *parent, const Device &d) {
+    const auto deviceNode = [&](Node *parent, const Device &d, const QString &label) {
         const QString suffix = view_ == View::ResourcesByType ? ':' + parent->key : QString();
-        Node *item = add(parent, "device:" + d.path + suffix, labels.value(d.path), d.category, d.path);
+        Node *item = add(parent, "device:" + d.path + suffix, label, d.category, d.path);
         item->generation = d.generation;
         return item;
     };
@@ -325,88 +296,73 @@ void DeviceModel::rebuild()
         Node *item = add(parent, parent->key + "/resource:" + row.key, label, d.category);
         item->ownerPath = d.path;
         item->generation = d.generation;
-        item->description = label + '\n' + tr("Device: %1").arg(labels.value(d.path))
+        item->description = label + '\n' + tr("Device: %1").arg(parent->label)
             + '\n' + tr("Source: %1").arg(row.source);
     };
-    if (resourcesByType) {
-        for (const Device *d : members) {
-            if ((!showInternal_ && d->hidden) || !hasResources(*d)) continue;
-            QHash<QString, Node *> deviceGroups;
-            for (const ResourceRow &row : resourceRows(*d->resources)) {
-                const QString &type = row.group;
-                Node *category = group(computer, "resource-type:" + type, row.type, "other");
-                Node *item = deviceGroups.value(type, nullptr);
-                if (!item) { item = deviceNode(category, *d); deviceGroups.insert(type, item); }
-                resourceNode(item, *d, row);
-            }
+    const bool byType = view_ == View::Type;
+    if (byType || view_ == View::Connection || resourcesByConnection) {
+        const auto view = byType ? InventoryTree::View::Type : InventoryTree::View::Connection;
+        const auto rows = InventoryTree::build(devices_, view, showInternal_);
+        QVector<bool> keep;
+        if (resourcesByConnection) {
+            keep = InventoryTree::matchingRows(rows, [&](const InventoryTree::Row &row) {
+                const auto &d = devices_.at(row.device);
+                return (showInternal_ || !d.hidden) && hasResources(d);
+            });
         }
-    } else if (view_ == View::Connection || resourcesByConnection) {
-        // Some real sysfs parents (e.g. ata5) have no enumerated device record.
-        // Bridge those gaps to the nearest inventoried directory ancestor. This
-        // changes only the projection; keep recorded parentPath metadata intact.
-        const auto parents = connectionParents(devices_);
-        // Hidden inventory ancestors still provide connection context.
-        QSet<QString> included;
-        for (const Device *d : members) {
-            if ((!showInternal_ && d->hidden) || (resourcesByConnection && !hasResources(*d))) continue;
-            QString path = d->path;
-            QSet<QString> chain;
-            while (lookup_.contains(path) && !chain.contains(path)) {
-                chain.insert(path);
-                included.insert(path);
-                path = parents.value(path);
+        QVector<Node *> nodes(rows.size());
+        for (qsizetype i = 0; i < rows.size(); ++i) {
+            if (resourcesByConnection && !keep.at(i)) continue;
+            const auto &row = rows.at(i);
+            Node *parent = row.parent < 0 ? computer : nodes.at(row.parent);
+            if (row.device < 0) {
+                const QString key = byType ? "category:" + row.category : QStringLiteral("firmware:efivars");
+                nodes[i] = add(parent, key, row.label, row.category);
+                if (!byType)
+                    nodes[i]->description = tr("Firmware variable records from /sys/firmware/efi/efivars. "
+                                               "This is a presentation group, not a hardware controller.");
+                continue;
             }
-        }
-        QHash<QString, Node *> nodes;
-        QSet<QString> building;
-        std::function<Node *(const Device &)> ensure = [&](const Device &d) -> Node * {
-            if (nodes.contains(d.path)) return nodes.value(d.path);
-            building.insert(d.path);
-            Node *parent = computer;
-            const QString parentPath = parents.value(d.path);
-            if (d.subsystem == "efivarfs") {
-                parent = group(computer, "firmware:efivars", tr("UEFI variables"), "efi");
-                parent->description = tr("Firmware variable records from /sys/firmware/efi/efivars. "
-                    "This is a presentation group, not a hardware controller.");
-            } else if (included.contains(parentPath) && !building.contains(parentPath))
-                parent = ensure(devices_.at(lookup_.value(parentPath)));
-            Node *item = deviceNode(parent, d);
+            const auto &d = devices_.at(row.device);
+            Node *item = deviceNode(parent, d, row.label);
+            nodes[i] = item;
             item->context = !showInternal_ && d.hidden;
-            nodes.insert(d.path, item);
-            building.remove(d.path);
-            return item;
-        };
-        for (const Device *d : members) if (included.contains(d->path)) {
-            Node *item = ensure(*d);
-            if (resourcesByConnection && (showInternal_ || !d->hidden) && hasResources(*d))
-                for (const ResourceRow &row : resourceRows(*d->resources)) resourceNode(item, *d, row);
+            ++visible_;
+            if (resourcesByConnection && !item->context && hasResources(d))
+                for (const auto &resource : resourceRows(*d.resources)) resourceNode(item, d, resource);
         }
-    } else if (view_ == View::Type) {
-        QHash<QString, Node *> nodes;
-        std::function<Node *(const Device &)> ensure = [&](const Device &device) -> Node * {
-            if (nodes.contains(device.path)) return nodes.value(device.path);
-            const QString ancestor = type.parents.value(device.path);
-            Node *parent = type.included.contains(ancestor)
-                ? ensure(devices_.at(lookup_.value(ancestor)))
-                : group(computer, "category:" + device.category, categoryLabel(device.category), device.category);
-            Node *item = deviceNode(parent, device);
-            item->context = !showInternal_ && device.hidden;
-            nodes.insert(device.path, item);
-            return item;
-        };
-        for (const Device *device : members)
-            if (type.included.contains(device->path)) ensure(*device);
+        // Resource children still need to be merged into the sibling order.
+        if (!resourcesByConnection) return;
     } else {
+        const auto labels = InventoryTree::deviceLabels(devices_, showInternal_);
+        QVector<const Device *> members;
+        for (const Device &d : devices_)
+            if (showInternal_ || !d.hidden) members.append(&d);
+        std::sort(members.begin(), members.end(), [&labels](const Device *a, const Device *b) {
+            const int cmp = naturalCompare(labels.value(a->path), labels.value(b->path));
+            return cmp == 0 ? a->path < b->path : cmp < 0;
+        });
         for (const Device *d : members) {
-            if (!showInternal_ && d->hidden) continue;
+            if (resourcesByType) {
+                if (!hasResources(*d)) continue;
+                QHash<QString, Node *> deviceGroups;
+                for (const ResourceRow &row : resourceRows(*d->resources)) {
+                    const QString &type = row.group;
+                    Node *category = group(computer, "resource-type:" + type, row.type, "other");
+                    Node *&item = deviceGroups[type];
+                    if (!item) item = deviceNode(category, *d, labels.value(d->path));
+                    resourceNode(item, *d, row);
+                }
+                continue;
+            }
             Node *parent = computer;
-            if (view_ == View::Type || view_ == View::DriversByType)
+            if (view_ == View::DriversByType)
                 parent = group(parent, "category:" + d->category, categoryLabel(d->category), d->category);
             if (view_ == View::DevicesByDriver || view_ == View::DriversByType) {
                 const QString prefix = view_ == View::DriversByType ? d->category + ':' : QString();
                 parent = group(parent, "driver:" + prefix + driverKey(*d), driverLabel(*d), d->category);
             }
-            Node *item = deviceNode(parent, *d);
+            Node *item = deviceNode(parent, *d, labels.value(d->path));
             if (view_ != View::DriversByDevice) continue;
             Node *driver = add(item, item->key + "/driver", driverLabel(*d), d->category);
             if (!d->driver.isEmpty())
@@ -432,7 +388,7 @@ void DeviceModel::rebuild()
             }
         }
     }
-    // Stable sibling order, including connection ancestors inserted before children.
+    // Driver and resource views mix device rows with receiver-specific children.
     QSet<QString> visiblePaths;
     std::function<void(Node *)> sort = [&](Node *parent) {
         std::sort(parent->children.begin(), parent->children.end(), [](const auto &a, const auto &b) {

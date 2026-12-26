@@ -172,12 +172,10 @@ function startBrowser(provider) {
         const query = $('filter').value.trim().toLocaleLowerCase();
         if (query && !savedExpansion) savedExpansion = groups.map(item => !item.box.hidden);
         const matches = new Set();
-        for (const item of groups) {
-            item.match = item.parent?.match || item.name.toLocaleLowerCase().includes(query);
-            item.visible = false;
-        }
+        // Match disclosed rows independently, then retain their ancestors.
+        for (const item of groups) item.visible = false;
         for (const {node,label,parent} of links) {
-            const match = parent?.match || node.name.toLocaleLowerCase().includes(query);
+            const match = node.name.toLocaleLowerCase().includes(query);
             label.hidden = !match && node.id !== 'pc';
             if (match && node.id !== 'pc') matches.add(node.id ?? node);
             if (match && parent) parent.visible = true;

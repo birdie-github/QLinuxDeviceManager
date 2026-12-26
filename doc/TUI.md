@@ -170,7 +170,7 @@ The TUI source is separated by responsibility:
 - `main.cpp`: QtCore context, initial enumeration and FINAL CUT startup.
 - `browser.cpp`: controls, callbacks and match navigation.
 - `browsermenu.cpp`: native on-demand view/visibility menu.
-- `treeprojection.cpp`: type/connection construction, ancestor retention and state.
+- `treeprojection.cpp` renders shared inventory rows and tracks expansion, selection and matching device indices.
 - `inventoryfilter.cpp`: snapshot-only matching.
 - `devicetree.cpp`: FINAL CUT 0.9.1-compatible selection and scrolling.
 - `propertiesdialog.cpp`: device tab selection, loading and modal layout.
@@ -408,7 +408,7 @@ The GUI and TUI share hex rendering, including the efivarfs attribute prefix.
 
 ### Type-view hierarchy
 
-Both frontends share a type-view projection. All Devices nests logical
+The GUI, terminal and live web browser share the type-view projection. All Devices nests logical
 network/audio/DRM/Bluetooth endpoints, USB interfaces/root hubs and grouped
 implementation records under their nearest recorded sysfs parent. Each record
 appears once; top-level devices retain their category, and children may cross

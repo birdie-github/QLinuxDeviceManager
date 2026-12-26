@@ -4,12 +4,58 @@
 #include <QCoreApplication>
 #include <algorithm>
 
-TypeProjection typeProjection(const QVector<Device> &devices, bool showAll)
+namespace {
+void completeHierarchy(InventoryHierarchy &result)
+{
+    // Malformed fixture/kernel metadata must not produce recursive projections.
+    auto paths = result.parents.keys();
+    std::sort(paths.begin(), paths.end());
+    QSet<QString> complete;
+    for (const QString &start : paths) {
+        if (complete.contains(start)) continue;
+        QSet<QString> visited;
+        QString path = start;
+        while (result.parents.contains(path) && !complete.contains(path)) {
+            visited.insert(path);
+            const QString parent = result.parents.value(path);
+            if (visited.contains(parent)) { result.parents.remove(path); break; }
+            path = parent;
+        }
+        complete.unite(visited);
+    }
+    // Context ancestors may be normally hidden. Keep each record exactly once.
+    const auto seeds = result.included.values();
+    for (const QString &start : seeds) {
+        QString path = start;
+        while (result.parents.contains(path)) {
+            path = result.parents.value(path);
+            if (result.included.contains(path)) break;
+            result.included.insert(path);
+        }
+    }
+}
+}
+
+InventoryHierarchy connectionProjection(const QVector<Device> &devices, bool showAll)
+{
+    const auto ancestry = connectionParents(devices);
+    InventoryHierarchy result;
+    for (const auto &d : devices) {
+        if (showAll || !d.hidden) result.included.insert(d.path);
+        const auto parent = ancestry.value(d.path);
+        if (d.subsystem != "efivarfs" && !parent.isEmpty() && ancestry.contains(parent))
+            result.parents.insert(d.path, parent);
+    }
+    completeHierarchy(result);
+    return result;
+}
+
+InventoryHierarchy typeProjection(const QVector<Device> &devices, bool showAll)
 {
     const auto ancestry = connectionParents(devices);
     QHash<QString, const Device *> records;
     for (const Device &device : devices) records.insert(device.path, &device);
-    TypeProjection result;
+    InventoryHierarchy result;
     for (const Device &device : devices) {
         if (showAll || !device.hidden) result.included.insert(device.path);
         const QString parent = ancestry.value(device.path);
@@ -27,28 +73,7 @@ TypeProjection typeProjection(const QVector<Device> &devices, bool showAll)
             result.parents.insert(device.path, parent);
         }
     }
-    // Malformed fixture/kernel metadata must not produce recursive projections.
-    auto paths = result.parents.keys();
-    std::sort(paths.begin(), paths.end());
-    for (const QString &start : paths) {
-        QSet<QString> visited;
-        QString path = start;
-        while (result.parents.contains(path)) {
-            visited.insert(path);
-            const QString parent = result.parents.value(path);
-            if (visited.contains(parent)) { result.parents.remove(path); break; }
-            path = parent;
-        }
-    }
-    // Context ancestors may be normally hidden. Keep each record exactly once.
-    const auto seeds = result.included.values();
-    for (const QString &start : seeds) {
-        QString path = start;
-        while (result.parents.contains(path)) {
-            path = result.parents.value(path);
-            result.included.insert(path);
-        }
-    }
+    completeHierarchy(result);
     return result;
 }
 

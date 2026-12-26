@@ -1,3 +1,4 @@
+#include "collectors/inventory/inventorytree.h"
 #include "collectors/inventory/typeprojection.h"
 #include <QCoreApplication>
 #include <cstdio>
@@ -89,5 +90,40 @@ int main(int argc, char **argv)
     unrelated.parentPath.clear();
     const auto separate = typeProjection({pci, unrelated}, true);
     check(!separate.parents.contains(unrelated.path), "Model names and stale grouping hints must never invent ancestry");
+    using InventoryTree::View;
+    auto ten = record("/sys/devices/dev10", {}, "fixture", "future-category");
+    auto two = record("/sys/devices/dev2", {}, "fixture", "future-category");
+    ten.name = ten.sysname;
+    two.name = two.sysname;
+    const auto ordered = InventoryTree::build({ten, two}, View::Type, false);
+    check(ordered.size() == 3 && ordered[0].category == "other" && ordered[0].device == -1
+              && ordered[1].device == 1 && ordered[2].device == 0 && ordered[1].parent == 0,
+          "Unknown categories survive under Other with natural sibling order and original indices");
+
+    auto efiA = record("/efi/a", {}, "efivarfs", "efi");
+    auto efiB = record("/efi/b", {}, "efivarfs", "efi");
+    efiA.name = efiB.name = "BootOrder";
+    efiA.properties.insert("EFI_VENDOR_GUID", "vendor-a");
+    efiB.properties.insert("EFI_VENDOR_GUID", "vendor-b");
+    for (const auto view : {View::Type, View::Connection}) {
+        const auto normalRows = InventoryTree::build({efiB, efiA}, view, false);
+        check(normalRows.size() == 3 && normalRows[1].device == 1
+                  && normalRows[1].label.endsWith("(namespace 1)")
+                  && normalRows[2].label.endsWith("(namespace 2)")
+                  && !normalRows[1].label.contains("vendor-a"),
+              "EFI duplicates use path-stable namespace numbers without GUIDs");
+        const auto full = InventoryTree::build({efiB, efiA}, view, true);
+        check(full.size() == 3 && full[1].label.contains("vendor-a") && full[2].label.contains("vendor-b"),
+              "Show all exposes the EFI namespaces");
+        const auto nested = InventoryTree::build({resource, bus, root}, view, false);
+        const auto parentOnly = InventoryTree::matchingRows(nested, [](const auto &r) { return r.device == 1; });
+        const auto leaf = InventoryTree::matchingRows(nested, [](const auto &r) { return r.device == 0; });
+        check(nested.size() == (view == View::Type ? 4 : 3)
+                  && nested.last().device == 0 && !parentOnly.last()
+                  && parentOnly.count(true) == nested.size() - 1 && leaf.count(true) == nested.size(),
+              "Filters retain hidden ancestors without accepting descendants of a matching parent");
+    }
+    check(InventoryTree::build({first, second}, View::Connection, true).size() == 2,
+          "A connection cycle retains each device once");
     return failures ? 1 : 0;
 }

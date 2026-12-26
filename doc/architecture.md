@@ -409,6 +409,20 @@ stale-generation matches. They need compilation/execution on the target machine.
 
 ## Inventory projections
 
+`InventoryTree::build` in `src/collectors/inventory/inventorytree.h` returns
+preorder rows below the computer root for type and connection views. GUI and
+TUI consume both views. The live web server consumes the type view. The shared
+projection resolves duplicate names, numbers EFI namespaces by path in normal
+view, groups unknown type categories under Other devices and sorts siblings
+naturally by their final translated labels. Indices refer to the input snapshot.
+Receivers own selection, expansion, icons, and any additional driver or resource rows.
+
+A device match retains its ancestors without selecting its descendants.
+Terminal metadata search and GUI deep search can match more fields than the
+web browser. Live web filtering and filtered downloads compare only disclosed
+device labels. The Show all setting controls presentation independently of
+redaction.
+
 `DeviceModel::View` selects one of seven projections: Devices by type, Devices
 by connection, Devices by driver, Drivers by device, Drivers by type, Resources
 by type and Resources by connection. Stable untranslated IDs scope tree state

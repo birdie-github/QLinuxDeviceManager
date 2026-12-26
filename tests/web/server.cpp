@@ -234,6 +234,22 @@ int main(int argc, char **argv)
     Inventory syntheticInventory;
     syntheticInventory.devices = {liveDevice, absentDevice};
 
+    {
+        Inventory sample = syntheticInventory;
+        sample.devices[0].properties.insert("EFI_VENDOR_GUID", "private-vendor");
+        sample.devices[1].category = QStringLiteral("future-category");
+        const auto normal = buildWebSelection(sample, false, 1);
+        const auto all = buildWebSelection(sample, true, 2);
+        const auto containsVendor = [](const Collection::Selection &selection) {
+            for (const auto &row : selection.rows())
+                if (row.label.contains("private-vendor")) return true;
+            return false;
+        };
+        check(normal.valid() && normal.devices().size() == 2 && !containsVendor(normal)
+                  && all.valid() && containsVendor(all),
+              "Live web selection retains unknown categories and respects normal EFI labels");
+    }
+
     SystemProperties syntheticSystem;
     syntheticSystem.values.insert(QStringLiteral("hostname"), {ReadState::Available, QStringLiteral("alice-secret-host"), 0});
     syntheticSystem.values.insert(QStringLiteral("os"), {ReadState::Available, QStringLiteral("Synthetic Linux"), 0});
@@ -399,6 +415,10 @@ int main(int argc, char **argv)
         check(!displayed.isEmpty() && file.status == 200 && file.body.contains("Synthetic Firmware Entry")
                   && !file.body.contains("Removed Firmware Entry"),
               "Redacted live filter selects only the displayed ordinal for an unredacted download");
+        const auto groupOnly = filtered(categoryLabel(QStringLiteral("efi")), QStringLiteral("html"));
+        check(groupOnly.status == 200 && QJsonDocument::fromJson(groupOnly.body).object().value("error").toString() == QLatin1String("empty")
+                  && deviceReads.load() == 0,
+              "A category label alone cannot select its devices for a filtered download");
         const auto hidden = filtered(liveDevice.name, QStringLiteral("html"));
         check(hidden.status == 200 && QJsonDocument::fromJson(hidden.body).object().value("error").toString() == QLatin1String("empty")
                   && deviceReads.load() == 0,

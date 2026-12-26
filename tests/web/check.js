@@ -62,7 +62,7 @@ class Element {
     insertCell() { return this.add('td'); }
 }
 
-async function run(data, asyncProvider) {
+async function run(data, asyncProvider, checkNested = false) {
     const root = new Element('html');
     const ids = new Map();
     for (const [,id] of read('index.html').matchAll(/ id="(.*?)"/g))
@@ -106,11 +106,11 @@ async function run(data, asyncProvider) {
         assert.ok(!tree.some(n => n.href?.includes('devices/')));
         assert.equal(tree.filter(n => n.className === 'node').length, inventory.rows.length);
         get('collapse').onclick();
-        const branches = tree.filter(n => n.tag === 'details');
+        const branches = tree.filter(n => n.className === 'disclosure');
         window.beforeprint();
-        assert.ok(branches.every(n => n.open));
+        assert.ok(branches.every(n => n['aria-expanded'] === 'true'));
         window.afterprint();
-        assert.ok(branches.every(n => !n.open));
+        assert.ok(branches.every(n => n['aria-expanded'] === 'false'));
         get('filter').value = 'no-such-device-123456789';
         get('filter').oninput();
         assert.equal(get('empty').hidden, false);
@@ -185,12 +185,29 @@ async function run(data, asyncProvider) {
         const label = get('tree').firstElementChild;
         assert.equal(label.tag, computer.id ? 'a' : 'span', 'Computer is outside collapsible branches');
         if (computer.id) assert.equal(label.href, '#devices/pc/0');
-        const branches = get('tree').all().filter(node => node.tag === 'details');
+        const branches = get('tree').all().filter(node => node.className === 'disclosure');
         for (const open of [true, false]) {
             get(open ? 'expand' : 'collapse').onclick();
-            assert.ok(branches.every(branch => branch.open === open));
+            assert.ok(branches.every(branch => branch['aria-expanded'] === String(open)));
             assert.equal(label.open, undefined);
         }
+    }
+    if (checkNested) {
+        const link = id => get('tree').all().find(n => n.href === '#devices/' + id + '/0');
+        const parent = link('d01'), child = link('d02');
+        const toggle = parent.parentElement.firstElementChild;
+        assert.equal(toggle.tag, 'button');
+        assert.equal(toggle['aria-expanded'], 'false');
+        get('filter').value = 'Fixture parent 987';
+        get('filter').oninput();
+        assert.ok(!parent.hidden && child.hidden, 'Parent match must not include its descendants');
+        get('filter').value = 'Fixture child 987';
+        get('filter').oninput();
+        assert.ok(!parent.hidden && !child.hidden && toggle['aria-expanded'] === 'true',
+            'A child match reveals the complete ancestor chain');
+        get('filter').value = '';
+        get('filter').oninput();
+        assert.equal(toggle['aria-expanded'], 'false');
     }
     const deviceIds = Object.keys(devices || {});
     const id = deviceIds[0] || (inventory.system ? 'pc' : null);
@@ -290,8 +307,17 @@ async function run(data, asyncProvider) {
         assert.ok(output.some(([,text]) => String(text).includes('</ScRiPt>')), 'Literal text survives rendering');
     }
     const modes = new Set(Object.values(snapshot.devices || {}).flatMap(d => (d.pages || []).map(p => p.mode)));
-    if (inputPath.endsWith('snapshot.json'))
+    if (inputPath.endsWith('snapshot.json')) {
         assert.equal(modes.size, 5);
+        const nested = JSON.parse(JSON.stringify(snapshot));
+        nested.inventory.rows = [
+            {id:'pc', name:'Computer', depth:0, kind:'computer'},
+            {id:'d01', name:'Fixture parent 987', depth:1, kind:'device'},
+            {id:'d02', name:'Fixture child 987', depth:2, kind:'device'}
+        ];
+        nested.devices = {d01:nested.devices.d01, d02:nested.devices.d02};
+        await run(nested, false, true);
+    }
     const first = Object.values(snapshot.devices || {})[0];
     if (first) {
         const large = JSON.parse(JSON.stringify(snapshot));

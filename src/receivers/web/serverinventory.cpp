@@ -2,15 +2,13 @@
 #include "receivers/exportlabels.h"
 #include "receivers/reportexport.h"
 #include "core/fileread.h"
-#include "collectors/inventory/devicelabel.h"
-#include "collectors/inventory/typeprojection.h"
+#include "collectors/inventory/inventorytree.h"
 #include "receivers/iconroles.h"
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QStandardPaths>
 #include <QSysInfo>
-#include <algorithm>
 #include <utility>
 
 namespace WebReport {
@@ -226,7 +224,7 @@ bool WebServer::WebSnapshot::exportTree(const QString &query, bool icons, Collec
     out.capturedAt = visuals.capturedAt;
 
     // Match disclosed names before applying the download's own privacy policy.
-    // Propagate matches down first, then retain ancestors of matching leaves.
+    // Keep matching devices and their ancestors, never unrelated descendants.
     QVector<qsizetype> stack, parent(rows.size());
     QVector<bool> keep(rows.size());
     for (qsizetype i = 0; i < rows.size(); ++i) {
@@ -235,8 +233,8 @@ bool WebServer::WebSnapshot::exportTree(const QString &query, bool icons, Collec
             return false;
         stack.resize(row.depth);
         parent[i] = stack.isEmpty() ? -1 : stack.last();
-        keep[i] = (parent[i] >= 0 && keep[parent[i]])
-            || serializer->inventoryLabel(row).contains(query, Qt::CaseInsensitive);
+        keep[i] = row.kind == Collection::Kind::Device
+            && serializer->inventoryLabel(row).contains(query, Qt::CaseInsensitive);
         stack.append(i);
     }
     for (qsizetype i = rows.size() - 1; i >= 0; --i) {
@@ -288,67 +286,13 @@ Collection::Selection buildWebSelection(const Inventory &inventory, bool showAll
     if (!selection.append(Collection::Kind::Computer, computerLabel, 0))
         return selection;
 
-    const auto &devices = inventory.devices;
-    if (devices.isEmpty())
-        return selection;
-
-    QVector<int> order;
-    order.reserve(devices.size());
-    for (int i = 0; i < devices.size(); ++i)
-        order.append(i);
-    std::sort(order.begin(), order.end(), [&](int a, int b) {
-        const int cmp = QString::localeAwareCompare(devices.at(a).name, devices.at(b).name);
-        return cmp ? cmp < 0 : devices.at(a).path < devices.at(b).path;
-    });
-
-    const TypeProjection projection = typeProjection(devices, showAll);
-    QSet<QString> knownCategories;
-    for (const Category &cat : categories())
-        knownCategories.insert(QString::fromLatin1(cat.id));
-    QHash<QString, QVector<int>> childrenByParent;
-    QHash<QString, QVector<int>> rootsByCategory;
-
-    for (const int idx : order) {
-        const Device &d = devices.at(idx);
-        if (!projection.included.contains(d.path))
-            continue;
-        const QString ancestor = projection.parents.value(d.path);
-        if (!ancestor.isEmpty() && projection.included.contains(ancestor)) {
-            childrenByParent[ancestor].append(idx);
-        } else {
-            const QString catId = knownCategories.contains(d.category) ? d.category : QStringLiteral("other");
-            rootsByCategory[catId].append(idx);
-        }
-    }
-
-    QSet<QString> emitted;
-    std::function<bool(int, int)> emitDevice = [&](int idx, int depth) -> bool {
-        const Device &d = devices.at(idx);
-        if (emitted.contains(d.path))
-            return true;
-        emitted.insert(d.path);
-        const bool nested = projection.parents.contains(d.path);
-        const QString label = treeExportLine(typeDeviceLabel(d, nested, true));
-        if (!selection.append(Collection::Kind::Device, label, depth, &d))
-            return false;
-        const auto kids = childrenByParent.value(d.path);
-        for (const int childIdx : kids)
-            if (!emitDevice(childIdx, depth + 1))
-                return false;
-        return true;
-    };
-
-    for (const Category &cat : categories()) {
-        const auto roots = rootsByCategory.value(cat.id);
-        if (roots.isEmpty())
-            continue;
-        if (!selection.append(Collection::Kind::Group, treeExportLine(categoryLabel(cat.id)), 1))
+    const auto rows = InventoryTree::build(inventory.devices, InventoryTree::View::Type, showAll);
+    for (const auto &row : rows) {
+        const Device *device = row.device < 0 ? nullptr : &inventory.devices.at(row.device);
+        const auto kind = device ? Collection::Kind::Device : Collection::Kind::Group;
+        if (!selection.append(kind, treeExportLine(row.label), row.depth, device))
             return selection;
-        for (const int rootIdx : roots)
-            if (!emitDevice(rootIdx, 2))
-                return selection;
     }
-
     return selection;
 }
 

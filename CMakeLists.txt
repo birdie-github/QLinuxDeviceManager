@@ -55,6 +55,7 @@ add_library(qldm-core STATIC
     ${UEFI_SPELLING_RESOURCES}
     src/collectors/inventory/inventory.h src/collectors/inventory/inventory.cpp src/collectors/inventory/connectionparents.cpp
     src/collectors/inventory/typeprojection.h src/collectors/inventory/typeprojection.cpp
+    src/collectors/inventory/inventorytree.h src/collectors/inventory/inventorytree.cpp
     src/core/attribute.h
     src/collectors/devices/commonproperties.h
     src/reports/devices/propertyentries.h src/reports/devices/propertyentries.cpp
