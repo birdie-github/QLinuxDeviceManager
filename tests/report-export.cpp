@@ -321,7 +321,6 @@ int main(int argc, char **argv)
             {QStringLiteral("Serial %1"), QStringLiteral("5CD60468Z6"), true},
         };
         sysRec.sensitiveValues = {QStringLiteral("5CD60468Z6")};
-        sysRec.summary = formatSmbiosSummary(sysRec, false);
 
         SmbiosRecord portRec;
         portRec.type = 8;
@@ -333,7 +332,6 @@ int main(int argc, char **argv)
             {QStringLiteral("Serial Port"), {}, false},
             {QStringLiteral("DB-9 (male)"), {}, false},
         };
-        portRec.summary = formatSmbiosSummary(portRec, false);
 
         const auto oem = parseSmbiosTable(QByteArrayLiteral("\x0b\x05\x0b\x00\x01" "PrivateOEM9988\0\0"));
         const SmbiosRecord oemRec = oem.value(0);
@@ -349,7 +347,6 @@ int main(int argc, char **argv)
             {QStringLiteral("Enabled"), {}, false},
             {QStringLiteral("PCI 0000:00:02.0"), {}, false},
         };
-        onboardRec.summary = formatSmbiosSummary(onboardRec, false);
 
         data.system.dmi.records = {sysRec, portRec, oemRec, onboardRec};
 
@@ -535,7 +532,6 @@ int main(int argc, char **argv)
             {QStringLiteral("Seriennummer %1"), QStringLiteral("A1"), true},
         };
         board.sensitiveValues = {QStringLiteral("A1")};
-        board.summary = formatSmbiosSummary(board, false);
         localized.system.dmi.records = {board};
 
         const QByteArray txt = buildReportText(localized, {true, false, true, false});

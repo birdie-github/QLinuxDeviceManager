@@ -1,7 +1,7 @@
 #include "valueformat.h"
 #include <QCoreApplication>
 #include <QLocale>
-#include <cmath>
+#include <limits>
 #include <cerrno>
 #include <unistd.h>
 
@@ -9,18 +9,38 @@ namespace {
 struct Text { Q_DECLARE_TR_FUNCTIONS(PropertiesDialog) };
 }
 
+QString compactDecimal(double value, int precision, const QLocale &locale)
+{
+    QString formatted = locale.toString(value, 'f', precision);
+    const QString dec = locale.decimalPoint();
+    const QString zero = locale.zeroDigit();
+    if (!dec.isEmpty() && !zero.isEmpty() && formatted.contains(dec)) {
+        while (formatted.endsWith(zero))
+            formatted.chop(zero.size());
+        if (formatted.endsWith(dec))
+            formatted.chop(dec.size());
+        if (formatted == locale.negativeSign() + zero)
+            formatted = zero;
+    }
+    return formatted;
+}
+
 QString formatMemorySize(quint64 bytes)
 {
-    constexpr quint64 KiB = 1024, MiB = KiB * 1024, GiB = MiB * 1024;
     const QLocale locale;
-    if (bytes < KiB) return locale.toString(bytes) + " B";
-    if (bytes >= GiB) return locale.toString(double(bytes) / GiB, 'f', 1) + " GiB";
+    // Preserve unsigned values outside the signed size range verbatim.
+    if (bytes < 1024 || bytes > quint64(std::numeric_limits<qint64>::max()))
+        return locale.toString(bytes) + " B";
 
-    const auto unit = bytes < MiB ? KiB : MiB;
-    const double value = double(bytes) / unit;
-    const bool whole = bytes % unit == 0 || bytes >= 100 * MiB;
-    return (whole ? locale.toString(std::llround(value)) : locale.toString(value, 'f', 1))
-        + (unit == KiB ? " KiB" : " MiB");
+    static constexpr const char *units[] = {" KiB", " MiB", " GiB", " TiB", " PiB", " EiB"};
+    double size = static_cast<double>(bytes) / 1024;
+    int unit = 0;
+    // Promote values that would round to 1024 at two decimal places.
+    while (size >= 1024 - 0.005) {
+        size /= 1024;
+        ++unit;
+    }
+    return compactDecimal(size, 2, locale) + QLatin1String(units[unit]);
 }
 
 QString combineSources(const QStringList &sources)

@@ -13,6 +13,7 @@ Document processor(const SystemProperties &snapshot);
 Document powerClocks(const SystemProperties &snapshot);
 enum class MemoryLayout { Table, Records };
 Document ram(const SystemProperties &snapshot, MemoryLayout layout = MemoryLayout::Table);
+QString formatSmbiosSummary(const SmbiosRecord &record, bool redact = false);
 Document dmi(const SystemProperties &snapshot, bool redact = false);
 
 // Standalone reports retain every vulnerability and summarize certificates.

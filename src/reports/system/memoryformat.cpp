@@ -22,20 +22,6 @@ bool isPopulatedDevice(const FirmwareMemoryDevice &device)
     return size.state == ReadState::Available && size.value.toULongLong() > 0;
 }
 
-QString formatBytesCompact(qulonglong bytes)
-{
-    constexpr qulonglong gib = 1024ULL * 1024 * 1024;
-    constexpr qulonglong mib = 1024ULL * 1024;
-    const QLocale locale;
-    if (bytes >= gib && bytes % gib == 0)
-        return Text::tr("%1 GiB").arg(locale.toString(bytes / gib));
-    if (bytes >= mib && bytes < gib && bytes % mib == 0)
-        return Text::tr("%1 MiB").arg(locale.toString(bytes / mib));
-    if (bytes <= static_cast<qulonglong>(std::numeric_limits<qlonglong>::max()))
-        return locale.formattedDataSize(static_cast<qlonglong>(bytes), 2, QLocale::DataSizeIecFormat);
-    return Text::tr("%1 bytes").arg(locale.toString(bytes));
-}
-
 QString formatVoltageMv(qulonglong mv)
 {
     return Text::tr("%1 V").arg(QLocale().toString(static_cast<double>(mv) / 1000.0, 'f', 2));
@@ -79,17 +65,13 @@ QString systemRamSummaryValue(const SystemProperties &snapshot, const QString &k
 {
     const Attribute value = snapshot.values.value(key);
     if (value.state != ReadState::Available) return propertyReadValue(value);
-    constexpr qulonglong gib = 1024ULL * 1024 * 1024;
-    constexpr qulonglong mib = 1024ULL * 1024;
     const qulonglong bytes = value.value.toULongLong();
-    const int precision = key == "physical_memory" && bytes % gib == 0 ? 0 : 2;
-    QString text = Text::tr("%1 GiB").arg(QLocale().toString(bytes / static_cast<double>(gib), 'f', precision));
+    QString text = formatMemorySize(bytes);
     const Attribute physical = snapshot.values.value("physical_memory");
     if (key == "memory" && physical.state == ReadState::Available) {
         const qulonglong installed = physical.value.toULongLong();
         if (installed >= bytes)
-            text += Text::tr(" (%1 MiB is system reserved)")
-                .arg(QLocale().toString((installed - bytes) / static_cast<double>(mib), 'f', 0));
+            text += Text::tr(" (%1 is system reserved)").arg(formatMemorySize(installed - bytes));
     }
     return text;
 }
@@ -187,7 +169,7 @@ QString systemRamArraySummary(const SystemProperties &snapshot)
     const Attribute maxCap = array.value(QStringLiteral("MAX_CAPACITY"));
     if (maxCap.state == ReadState::Available) {
         const qulonglong bytes = maxCap.value.toULongLong();
-        if (bytes > 0) parts.append(Text::tr("Up to %1 max").arg(formatBytesCompact(bytes)));
+        if (bytes > 0) parts.append(Text::tr("Up to %1 max").arg(formatMemorySize(bytes)));
     }
     const Attribute loc = array.value(QStringLiteral("LOCATION"));
     if (loc.state == ReadState::Available && !loc.value.isEmpty())
@@ -314,9 +296,9 @@ TableResult systemMemoryDeviceTable(const SystemProperties &snapshot)
         } else if (empty) {
             capacity = Text::tr("Empty");
         } else if (size.state == ReadState::Available) {
-            capacity = formatBytesCompact(size.value.toULongLong());
+            capacity = formatMemorySize(size.value.toULongLong());
             if (nvSize.state == ReadState::Available && nvSize.value.toULongLong() > 0)
-                capacity += Text::tr(" (+%1 NV)").arg(formatBytesCompact(nvSize.value.toULongLong()));
+                capacity += Text::tr(" (+%1 NV)").arg(formatMemorySize(nvSize.value.toULongLong()));
         } else if (size.state == ReadState::Error) {
             capacity = propertyReadValue(size);
         } else {
@@ -391,15 +373,15 @@ TableResult systemMemoryDeviceTable(const SystemProperties &snapshot)
         QStringList tip {Text::tr("Memory device %1 (firmware record %2)").arg(dev.index + 1).arg(dev.index)};
         tip.append(Text::tr("Presence: %1").arg(systemMemoryValue(QStringLiteral("PRESENT"), present)));
         if (size.state == ReadState::Available) {
-            QString capLine = Text::tr("Capacity: %1").arg(formatBytesCompact(size.value.toULongLong()));
+            QString capLine = Text::tr("Capacity: %1").arg(formatMemorySize(size.value.toULongLong()));
             const Attribute vol = dev.values.value(QStringLiteral("VOLATILE_SIZE"));
             if (nvSize.state == ReadState::Available && nvSize.value.toULongLong() > 0) {
                 if (vol.state == ReadState::Available)
                     capLine += Text::tr(" (Volatile %1, Nonvolatile %2)")
-                        .arg(formatBytesCompact(vol.value.toULongLong()),
-                             formatBytesCompact(nvSize.value.toULongLong()));
+                        .arg(formatMemorySize(vol.value.toULongLong()),
+                             formatMemorySize(nvSize.value.toULongLong()));
                 else
-                    capLine += Text::tr(" (Nonvolatile %1)").arg(formatBytesCompact(nvSize.value.toULongLong()));
+                    capLine += Text::tr(" (Nonvolatile %1)").arg(formatMemorySize(nvSize.value.toULongLong()));
             }
             tip.append(capLine);
         }
@@ -484,12 +466,8 @@ QString systemMemoryValue(const QString &key, const Attribute &value)
         return formatRankVerbose(value.value.toULongLong());
     if (key == "CONFIGURED_VOLTAGE" || key == "MINIMUM_VOLTAGE" || key == "MAXIMUM_VOLTAGE")
         return formatVoltageMv(value.value.toULongLong());
-    if (key == "SIZE" || key == "VOLATILE_SIZE" || key == "NON_VOLATILE_SIZE") {
-        const qulonglong bytes = value.value.toULongLong();
-        if (bytes <= static_cast<qulonglong>(std::numeric_limits<qlonglong>::max()))
-            return QLocale().formattedDataSize(static_cast<qlonglong>(bytes), 2, QLocale::DataSizeIecFormat);
-        return Text::tr("%1 bytes").arg(QLocale().toString(bytes));
-    }
+    if (key == "SIZE" || key == "VOLATILE_SIZE" || key == "NON_VOLATILE_SIZE")
+        return formatMemorySize(value.value.toULongLong());
     return value.value;
 }
 

@@ -13,17 +13,7 @@ QString formatDecimal(qint64 rawValue, double divisor, int maxDecimals,
     } else if (divisor == 1.0 || maxDecimals <= 0) {
         formatted = locale.toString(rawValue);
     } else {
-        formatted = locale.toString(static_cast<double>(rawValue) / divisor, 'f', maxDecimals);
-        const QString dec = locale.decimalPoint();
-        const QString zero = locale.zeroDigit();
-        if (!dec.isEmpty() && !zero.isEmpty() && formatted.contains(dec)) {
-            while (formatted.endsWith(zero))
-                formatted.chop(zero.size());
-            if (formatted.endsWith(dec))
-                formatted.chop(dec.size());
-            if (formatted == locale.negativeSign() + zero)
-                formatted = zero;
-        }
+        formatted = compactDecimal(static_cast<double>(rawValue) / divisor, maxDecimals, locale);
     }
     if (unit.isEmpty()) return formatted;
     if (unit == QLatin1String("%")) return formatted + unit;

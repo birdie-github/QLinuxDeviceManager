@@ -5,7 +5,6 @@
 #include <QDateTime>
 #include <QLocale>
 #include <algorithm>
-#include <limits>
 
 namespace DeviceReport::System {
 namespace {
@@ -22,10 +21,7 @@ QString systemOsValue(const SystemProperties &snapshot, const QString &key, cons
         if (snapshot.gpuRebar.isEmpty()) return Text::tr("No PCI display controller reported");
         const auto size = [](const Attribute &value) {
             if (value.state != ReadState::Available) return propertyReadValue(value);
-            const qulonglong bytes = value.value.toULongLong();
-            if (bytes <= static_cast<qulonglong>(std::numeric_limits<qlonglong>::max()))
-                return QLocale().formattedDataSize(static_cast<qlonglong>(bytes), 0, QLocale::DataSizeIecFormat);
-            return Text::tr("%1 bytes").arg(QLocale().toString(bytes));
+            return formatMemorySize(value.value.toULongLong());
         };
         QStringList devices;
         for (const GpuResizableBar &gpu : snapshot.gpuRebar) {
@@ -215,10 +211,8 @@ QString systemFirmwarePlatformSummary(const SystemProperties &snapshot)
     if (!rom.isEmpty()) {
         bool ok = false;
         const qulonglong bytes = rom.toULongLong(&ok);
-        if (ok && bytes > 0 && bytes <= static_cast<qulonglong>(std::numeric_limits<qlonglong>::max())) {
-            parts.append(Text::tr("%1 flash ROM")
-                .arg(QLocale().formattedDataSize(static_cast<qlonglong>(bytes), 0, QLocale::DataSizeIecFormat)));
-        }
+        if (ok && bytes > 0)
+            parts.append(Text::tr("%1 flash ROM").arg(formatMemorySize(bytes)));
     }
     return parts.join(QStringLiteral(" · "));
 }

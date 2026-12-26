@@ -1,4 +1,5 @@
 #include "reports/disclosure.h"
+#include "reports/valueformat.h"
 #include "reports/system/memoryformat.h"
 #include "reports/system/pages.h"
 #include "reports/system/platformformat.h"
@@ -17,6 +18,13 @@ int main(int argc, char **argv)
     const auto check = [&](bool ok, const char *message) {
         if (!ok) { std::fprintf(stderr, "%s\n", message); ++failures; }
     };
+    check(formatMemorySize(0) == "0 B" && formatMemorySize(1536) == "1.5 KiB"
+          && formatMemorySize(16ULL << 30) == "16 GiB" && formatMemorySize(1ULL << 40) == "1 TiB"
+          && formatMemorySize((1ULL << 20) - 1) == "1 MiB",
+          "IEC sizes trim insignificant zeros and promote rounded unit boundaries");
+    QLocale::setDefault(QLocale(QLocale::German, QLocale::Germany));
+    check(formatMemorySize(1536) == "1,5 KiB", "IEC sizes use the locale decimal separator");
+    QLocale::setDefault(QLocale::c());
     {
         using Document = DeviceReport::Document;
         Document doc;
@@ -88,7 +96,7 @@ int main(int argc, char **argv)
     // SMT fixture: two cores, each with two logical CPUs and a private cache.
     QVector<CpuTopologyRecord> members;
     for (int cpu = 0; cpu < 4; ++cpu)
-        members.append({cpu, "0", QString::number(cpu % 2), 0, available("4000000")});
+        members.append({cpu, "0", QString::number(cpu % 2), 0, available("5125000")});
     snapshot.cpuGroups.append({members});
     snapshot.cpuCaches = {{1, "Data", 32768, {0, 2}}, {1, "Data", 32768, {1, 3}}};
     snapshot.values["cache_topology"] = available("present");
@@ -114,14 +122,19 @@ int main(int argc, char **argv)
     freqGroup.baseMinKhz = 1900000;
     freqGroup.baseMaxKhz = 1900000;
     freqGroup.maxMinKhz = 4700000;
+    snapshot.values["core_groups"] = available("present");
+    freqGroup.maxMaxKhz = 5125000;
+    const auto core = systemProcessorTable(snapshot, "core_groups").table.rows.value(0);
+    check(core.cells.value(2) == "5.125 GHz" && systemFrequencyGroupRange(freqGroup).contains("5.125 GHz"),
+          "Core groups and clock ranges agree on fractional GHz");
     freqGroup.maxMaxKhz = 4800000;
     freqGroup.maxTiers = {{4800000, {2}}, {4700000, {0, 1, 3}}};
     const QString range = systemFrequencyGroupRange(freqGroup);
     const QString details = systemFrequencyGroupRangeDetails(freqGroup);
-    check(range.contains("0.40") && range.contains("4.80 GHz") && range.contains("per-CPU max: 4.70")
-          && range.contains("Base 1.90 GHz"),
+    check(range.contains("0.4") && range.contains("4.8 GHz") && range.contains("per-CPU max: 4.7")
+          && range.contains("Base 1.9 GHz"),
           "Heterogeneous per-CPU max clocks stay summarized inside one core group");
-    check(details.contains("4.80 GHz — CPU 2 (fastest)") && details.contains("4.70 GHz — CPUs 0-1,3"),
+    check(details.contains("4.8 GHz — CPU 2 (fastest)") && details.contains("4.7 GHz — CPUs 0-1,3"),
           "Frequency tooltip ranks fastest CPU tier first with aligned frequency prefix");
 
     freqGroup.maxMinKhz = 3300000;
@@ -133,7 +146,7 @@ int main(int argc, char **argv)
     freqGroup.policyMaxKhz = 3300000;
     freqGroup.policyOverrides = {{400000, 400000, {14}}};
     check(systemFrequencyGroupRange(freqGroup).contains("Policy limited on CPU 14")
-          && systemFrequencyGroupRangeDetails(freqGroup).contains("0.40–0.40 GHz — CPU 14"),
+          && systemFrequencyGroupRangeDetails(freqGroup).contains("0.4–0.4 GHz — CPU 14"),
           "Per-CPU scaling policy overrides stay inside their core group with tooltip details");
 
     snapshot.values["manufacturer"] = available("LENOVO");

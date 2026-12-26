@@ -1,8 +1,11 @@
 #include "collectors/system/smbios.h"
+#include "reports/system/pages.h"
 
 #include <QCoreApplication>
 #include <QLocale>
 #include <cstdio>
+
+using DeviceReport::System::formatSmbiosSummary;
 
 namespace {
 QByteArray makeRecord(quint8 type, quint16 handle, const QByteArray &payload, const QStringList &strings)
@@ -140,20 +143,20 @@ int main(int argc, char **argv)
         const QVector<SmbiosRecord> records = parseSmbiosTable(table);
         check(records.size() == 7, "All 7 non-sentinel SMBIOS structures parsed");
         if (records.size() == 7) {
-            check(records[0].type == 0 && records[0].summary == QStringLiteral("AMI · Version F.12 · 04/16/2026 · 32 MiB ROM · UEFI"),
+            check(records[0].type == 0 && formatSmbiosSummary(records[0]) == QStringLiteral("AMI · Version F.12 · 04/16/2026 · 32 MiB ROM · UEFI"),
                   "Type 0 BIOS Information decoded");
-            check(records[1].type == 8 && records[1].summary == QStringLiteral("Right Type C (Right USB 3.2 GEN4) · Thunderbolt / USB-C · USB"),
+            check(records[1].type == 8 && formatSmbiosSummary(records[1]) == QStringLiteral("Right Type C (Right USB 3.2 GEN4) · Thunderbolt / USB-C · USB"),
                   "Type 8 Port Connector decoded");
-            check(records[2].type == 17 && records[2].summary == QStringLiteral("Bottom - on board (BANK 0) · 16 GiB LPDDR5 · Samsung · 8533 MT/s"),
+            check(records[2].type == 17 && formatSmbiosSummary(records[2]) == QStringLiteral("Bottom - on board (BANK 0) · 16 GiB LPDDR5 · Samsung · 8533 MT/s"),
                   "Type 17 Memory Device decoded");
-            check(records[3].type == 22 && records[3].summary == QStringLiteral("Primary · HH04070XL · LION · 70.07 Wh · 15.4 V"),
+            check(records[3].type == 22 && formatSmbiosSummary(records[3]) == QStringLiteral("Primary · HH04070XL · LION · 70.07 Wh · 15.4 V"),
                   "Type 22 Portable Battery decoded");
-            check(records[4].type == 41 && records[4].summary == QStringLiteral("Onboard IGD · Video · Enabled · PCI 0000:00:02.0"),
+            check(records[4].type == 41 && formatSmbiosSummary(records[4]) == QStringLiteral("Onboard IGD · Video · Enabled · PCI 0000:00:02.0"),
                   "Type 41 Onboard Device decoded and sorted");
-            check(records[5].type == 45 && records[5].summary == QStringLiteral("TPM Firmware · 2BC0015.205CA · INTEL · 2021-05-15T00:00:00Z · Enabled"),
+            check(records[5].type == 45 && formatSmbiosSummary(records[5]) == QStringLiteral("TPM Firmware · 2BC0015.205CA · INTEL · 2021-05-15T00:00:00Z · Enabled"),
                   "Type 45 Firmware Inventory decoded");
             check(records[6].type == 221 && records[6].typeName == QStringLiteral("OEM-specific")
-                      && records[6].summary == QStringLiteral("FSP Binary Version\n02.11.0026.0740"),
+                      && formatSmbiosSummary(records[6]) == QStringLiteral("FSP Binary Version\n02.11.0026.0740"),
                   "Type 221 OEM-specific strings formatted on separate lines without truncation");
         }
     }
@@ -179,7 +182,7 @@ int main(int argc, char **argv)
 
         // Type 17 (Memory Device with DIMM serial at offset 0x18).
         QByteArray t17(30, '\0');
-        t17[8] = 0x00; t17[9] = 0x40; // 16384 MiB
+        t17[8] = 0x00; t17[9] = 0x42; // 16896 MiB
         t17[12] = 1;                  // locator (0x10)
         t17[14] = 0x22;               // DDR5 (0x12)
         t17[19] = 2;                  // manufacturer (0x17)
@@ -193,18 +196,18 @@ int main(int argc, char **argv)
         const QVector<SmbiosRecord> records = parseSmbiosTable(table);
         check(records.size() == 3, "Structured redaction fixture parsed all 3 records");
         if (records.size() == 3) {
-            check(records[0].summary == QStringLiteral("HP · HP OmniBook 7 · Serial 5CD60468Z6")
+            check(formatSmbiosSummary(records[0]) == QStringLiteral("HP · HP OmniBook 7 · Serial 5CD60468Z6")
                       && formatSmbiosSummary(records[0], true) == QStringLiteral("HP · HP OmniBook 7 · Serial [redacted]")
                       && records[0].sensitiveValues == QStringList {QStringLiteral("5CD60468Z6")},
                   "Type 1 serial is preserved structurally and redacted without regex parsing");
-            check(records[1].summary == QStringLiteral("COM1 · Serial Port · DB-9 (male)")
-                      && formatSmbiosSummary(records[1], true) == records[1].summary
+            check(formatSmbiosSummary(records[1]) == QStringLiteral("COM1 · Serial Port · DB-9 (male)")
+                      && formatSmbiosSummary(records[1], true) == formatSmbiosSummary(records[1])
                       && records[1].sensitiveValues.isEmpty(),
                   "Type 8 Serial Port is not misclassified as a serial number");
             check(records[2].sensitiveValues == QStringList {QStringLiteral("DIMMSER9988"),
                       QStringLiteral("DIMM-ASSET"), QStringLiteral("DIMM-PART")}
-                      && records[2].summary.contains(QStringLiteral("Crucial"))
-                      && formatSmbiosSummary(records[2], true) == QStringLiteral("DIMM_A1 · 16 GiB DDR5 · [redacted]"),
+                      && formatSmbiosSummary(records[2]).contains(QStringLiteral("Crucial"))
+                      && formatSmbiosSummary(records[2], true) == QStringLiteral("DIMM_A1 · 16.5 GiB DDR5 · [redacted]"),
                   "DIMM manufacturer is masked locally and identifiers are registered for reuse");
         }
     }
@@ -216,7 +219,7 @@ int main(int argc, char **argv)
         payload[5] = 2;
         const QStringList values {QStringLiteral("Private-A"), QStringLiteral("Private-B")};
         const auto records = parseSmbiosTable(makeRecord(type, 1, payload, values));
-        check(records.size() == 1 && records[0].summary == values.join(QLatin1Char('\n'))
+        check(records.size() == 1 && formatSmbiosSummary(records[0]) == values.join(QLatin1Char('\n'))
                   && formatSmbiosSummary(records[0], true) == QStringLiteral("[redacted]\n[redacted]")
                   && (type != 39 || records[0].sensitiveValues == values),
               "Opaque strings stay local and PSU identifiers are registered");
@@ -242,7 +245,7 @@ int main(int argc, char **argv)
         chassis[1] = static_cast<char>(code | 0x80);
         const auto rows = parseSmbiosTable(makeRecord(3, 1, chassis, {}));
         check(rows.size() == 1 && !decodeChassisType(code).isEmpty()
-                  && rows.first().summary == decodeChassisType(code),
+                  && formatSmbiosSummary(rows.first()) == decodeChassisType(code),
               "Lock bit does not change the chassis type in either projection");
     }
     check(decodeChassisType(0x8a) == QStringLiteral("Notebook")
@@ -258,12 +261,12 @@ int main(int argc, char **argv)
         qulonglong bytes = 0;
         const auto rows = parseSmbiosTable(raw);
         check(parseBiosSmbiosRomBytes(raw, bytes) && bytes == (2ULL << 30)
-                  && rows.size() == 1 && rows.first().summary == QStringLiteral("2 GiB ROM"),
+                  && rows.size() == 1 && formatSmbiosSummary(rows.first()) == QStringLiteral("2 GiB ROM"),
               "Extended GiB ROM size agrees across both readers");
         bios[0x19 - 4] = static_cast<char>(0x80);
         const auto reserved = makeRecord(0, 1, bios, {});
         check(!parseBiosSmbiosRomBytes(reserved, bytes)
-                  && !parseSmbiosTable(reserved).value(0).summary.contains(QStringLiteral("ROM")),
+                  && !formatSmbiosSummary(parseSmbiosTable(reserved).value(0)).contains(QStringLiteral("ROM")),
               "Reserved size units do not produce a ROM capacity");
         const auto truncated = raw.chopped(1);
         check(!parseBiosSmbiosRomBytes(truncated, bytes) && parseSmbiosTable(truncated).isEmpty(),
@@ -277,7 +280,7 @@ int main(int argc, char **argv)
         const auto raw = makeRecord(1, 1, system, {QStringLiteral(" Not Available "),
             QStringLiteral("SYSTEM VERSION"), QStringLiteral("Example")});
         const auto rows = parseSmbiosTable(raw);
-        check(rows.size() == 1 && rows.first().summary == QStringLiteral("Example"),
+        check(rows.size() == 1 && formatSmbiosSummary(rows.first()) == QStringLiteral("Example"),
               "Ignoring placeholder fields preserves subsequent string indices");
     }
 

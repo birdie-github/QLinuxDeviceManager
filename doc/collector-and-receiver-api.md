@@ -578,7 +578,7 @@ Required missing fields and visible failures retain their paths.
 | Header or local implementation | Example and limits |
 | --- | --- |
 | collectors/system/internal.h · SystemInternal | `unsignedDecimal(text, u)` accepts 1–20 ASCII digits and checks conversion overflow. Ignore outputs on failure. |
-| reports/valueformat.h | `formatMemorySize(1536)` displays 1.5 KiB in the C locale. Binary units, localized rounding and one decimal for GiB. Retain raw bytes for arithmetic. |
+| reports/valueformat.h | `formatMemorySize(1536)` displays 1.5 KiB in the C locale. Use compact IEC units with up to two localized decimal places. Keep raw bytes for arithmetic and SMBIOS summary segments. CPU clocks use compact GHz values preserving the source kHz or MHz precision. |
 | reports/devices/pcielinktext.h | `pcieLinkText(16.0, 8)` shows PCIe Gen 4 and lane count. Only unknown positive finite rates display GT/s. `pcieGenerationLabel(16.0)` identifies Gen 4. Unknown rates have no generation label. Signalling rate is not throughput. |
 | reports/devices/powerformat.h | `formatUsbPowerType(raw)` and `formatChargeBehaviour(raw)` interpret selections. |
 | reports/devices/power.cpp · local | PowerBuilder::addVoltage combines typed values. addCapacityRows computes retention from matching positive raw readings. |

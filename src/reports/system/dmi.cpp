@@ -4,6 +4,26 @@
 #include <QLocale>
 
 namespace DeviceReport::System {
+QString formatSmbiosSummary(const SmbiosRecord &record, bool redact)
+{
+    QStringList rendered;
+    rendered.reserve(record.summarySegments.size());
+    for (const SmbiosSummarySegment &seg : record.summarySegments) {
+        if (seg.sensitive) {
+            const QString value = redact ? QStringLiteral("[redacted]") : seg.value;
+            rendered.append(seg.text.contains(QLatin1String("%1"))
+                                ? seg.text.arg(value)
+                                : value);
+        } else if (seg.bytes) {
+            const QString size = formatMemorySize(seg.bytes);
+            rendered.append(seg.text.isEmpty() ? size : seg.text.arg(size));
+        } else {
+            rendered.append(seg.text);
+        }
+    }
+    return rendered.join(record.multilineSummary ? QStringLiteral("\n") : QStringLiteral(" · "));
+}
+
 Document dmi(const SystemProperties &snapshot, bool redact)
 {
     Document doc;
@@ -40,7 +60,7 @@ Document dmi(const SystemProperties &snapshot, bool redact)
             const SmbiosRecord &rec = dmi.records.at(row);
             const QString typeCol = QStringLiteral("%1 — %2").arg(rec.type).arg(rec.typeName);
             const QString handleCol = QStringLiteral("0x%1").arg(rec.handle, 4, 16, QLatin1Char('0'));
-            const QString detailsCol = redact ? formatSmbiosSummary(rec, true) : rec.summary;
+            const QString detailsCol = formatSmbiosSummary(rec, redact);
 
             QStringList tipLines;
             tipLines.append(SystemText::tr("SMBIOS Type %1 (%2) · Handle %3 · %4 bytes")

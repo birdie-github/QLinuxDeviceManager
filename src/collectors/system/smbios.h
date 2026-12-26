@@ -7,9 +7,10 @@
 #include <QVector>
 
 struct SmbiosSummarySegment {
-    QString text; // Plain segment text, or translated format string containing "%1" when sensitive.
+    QString text; // Plain text or a %1 template for a sensitive value or size.
     QString value; // Raw sensitive value when sensitive is true.
     bool sensitive = false;
+    quint64 bytes = 0; // Only positive capacities are reported.
 };
 
 struct SmbiosRecord {
@@ -17,7 +18,6 @@ struct SmbiosRecord {
     quint16 handle = 0;
     quint8 formattedLength = 0;
     QString typeName;
-    QString summary;
     QString details;
     QVector<SmbiosSummarySegment> summarySegments;
     QStringList sensitiveValues;
@@ -38,7 +38,6 @@ QString decodeChassisType(int code);
 bool parseBiosSmbiosRomBytes(const QByteArray &raw, qulonglong &romBytes);
 QString parseSmbiosEntryPointVersion(const QByteArray &entryPoint);
 QVector<SmbiosRecord> parseSmbiosTable(const QByteArray &dmiBytes);
-QString formatSmbiosSummary(const SmbiosRecord &record, bool redact = false);
 
 // Reads /sys/firmware/dmi/tables/DMI (and smbios_entry_point for version).
 // Preserves ReadState::PermissionDenied when not run as root.

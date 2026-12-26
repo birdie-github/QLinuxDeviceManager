@@ -51,7 +51,7 @@ QString storageFieldValue(const StorageField &field)
         const auto bytes = Measurement::decimal<quint64>(value);
         if (!bytes) return QCoreApplication::translate("Storage", "Invalid capacity or sector-size metadata");
         if (*bytes > static_cast<quint64>(std::numeric_limits<qint64>::max())) return QCoreApplication::translate("Storage", "%1 bytes").arg(QLocale().toString(*bytes));
-        return QCoreApplication::translate("Storage", "%1 bytes (%2)").arg(QLocale().toString(*bytes), QLocale().formattedDataSize(static_cast<qint64>(*bytes)));
+        return QCoreApplication::translate("Storage", "%1 bytes (%2)").arg(QLocale().toString(*bytes), formatMemorySize(*bytes));
     }
     case Format::Boolean: return value.value == "1" ? QCoreApplication::translate("Storage", "Yes") : value.value == "0" ? QCoreApplication::translate("Storage", "No") : QCoreApplication::translate("Storage", "Invalid boolean metadata");
     case Format::Removable: return value.value == "1" ? QCoreApplication::translate("Storage", "Removable (UDisks2 hint)") : value.value == "0" ? QCoreApplication::translate("Storage", "Fixed (UDisks2 hint)") : QCoreApplication::translate("Storage", "Invalid removable metadata");

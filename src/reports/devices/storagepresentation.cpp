@@ -3,6 +3,7 @@
 #include "core/sysfsselection.h"
 #include "pcielinktext.h"
 #include "storageformat.h"
+#include "reports/valueformat.h"
 #include "core/naturalsort.h"
 #include <QCoreApplication>
 #include <QFileInfo>
@@ -418,14 +419,6 @@ private:
     QHash<QString, const StorageField *> available;
 };
 
-QString formatByteLimit(qulonglong bytes)
-{
-    const QLocale locale;
-    if (bytes > static_cast<qulonglong>(std::numeric_limits<qint64>::max()))
-        return StorageText::tr("%1 B").arg(locale.toString(bytes));
-    return locale.formattedDataSize(static_cast<qint64>(bytes));
-}
-
 struct MmcHealth {
     StorageDisplayField summary;
     QVector<StorageDisplayField> details;
@@ -723,7 +716,7 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
     if (discardMax) {
         if (*discardMax > 0) {
             capParts.append(StorageText::tr("TRIM / Discard supported"));
-            QString line = StorageText::tr("Discard max: %1").arg(formatByteLimit(*discardMax));
+            QString line = StorageText::tr("Discard max: %1").arg(formatMemorySize(*discardMax));
             const auto granularity = overview.unsignedValue(QStringLiteral("queue/discard_granularity"), capSources);
             if (granularity && *granularity > 0)
                 line += StorageText::tr(" · Granularity: %1 B").arg(QLocale().toString(*granularity));
@@ -756,7 +749,7 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
         capParts.append(StorageText::tr("Zoned: %1").arg(zoned));
     const auto atomicMax = overview.unsignedValue(QStringLiteral("queue/atomic_write_max_bytes"), capSources);
     if (atomicMax && *atomicMax > 0)
-        capParts.append(StorageText::tr("Atomic writes up to %1").arg(formatByteLimit(*atomicMax)));
+        capParts.append(StorageText::tr("Atomic writes up to %1").arg(formatMemorySize(*atomicMax)));
     overview.appendParts(capTip, capSources, {
         {"queue/nr_requests", QT_TRANSLATE_NOOP("Storage", "Block queue depth (nr_requests): %1"),
          OverviewFields::Format::Unsigned},

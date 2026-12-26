@@ -3,6 +3,9 @@
 #include <QStringList>
 #include <QStringView>
 
+class QLocale;
+
+QString compactDecimal(double value, int precision, const QLocale &locale);
 QString formatMemorySize(quint64 bytes);
 QString combineSources(const QStringList &sources);
 bool isPureHexValue(QStringView text);

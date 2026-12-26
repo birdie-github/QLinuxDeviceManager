@@ -15,6 +15,16 @@
 namespace DeviceReport::System {
 namespace {
 struct Text { Q_DECLARE_TR_FUNCTIONS(SystemDialog) };
+
+QString formatGhzFromKhz(qulonglong khz)
+{
+    return compactDecimal(static_cast<double>(khz) / 1000000.0, 6, QLocale());
+}
+
+QString formatGhzFromMhz(qulonglong mhz)
+{
+    return compactDecimal(static_cast<double>(mhz) / 1000.0, 3, QLocale());
+}
 }
 
 QString systemProcessorValue(const SystemProperties &snapshot, const QString &key, const Attribute &value)
@@ -62,7 +72,7 @@ QString systemProcessorValue(const SystemProperties &snapshot, const QString &ke
             else if (type == "Unified") type = Text::tr("unified");
             lines.append(Text::tr("%1 %2: %3 (%4 unique instances)")
                 .arg(kind.section(' ', 0, 0), type,
-                     QLocale().formattedDataSize(parts.value(1).toLongLong()), parts.value(2)));
+                     formatMemorySize(parts.value(1).toULongLong()), parts.value(2)));
         }
         return lines.join('\n');
     }
@@ -104,10 +114,9 @@ TableResult systemProcessorTable(const SystemProperties &snapshot, const QString
                     maximum = qMax(maximum, khz);
                 }
             }
-            const auto ghz = [](qulonglong khz) { return QLocale().toString(khz / 1000000.0, 'g', 6); };
             const QString frequency = !frequencyComplete ? propertyReadValue(frequencyError)
-                : minimum == maximum ? Text::tr("%1 GHz").arg(ghz(maximum))
-                : Text::tr("%1–%2 GHz").arg(ghz(minimum), ghz(maximum));
+                : minimum == maximum ? Text::tr("%1 GHz").arg(formatGhzFromKhz(maximum))
+                : Text::tr("%1–%2 GHz").arg(formatGhzFromKhz(minimum), formatGhzFromKhz(maximum));
             const QString name = showPackage ? Text::tr("%1 (package %2)").arg(kind, first.package) : kind;
             table.rows.append(Row{{name, Text::tr("%1 / %2").arg(threads.size()).arg(cpus.size()),
                                    frequency, cpuListText(cpus)}, {}, {}});
@@ -172,7 +181,7 @@ TableResult systemProcessorTable(const SystemProperties &snapshot, const QString
                 else if (instances.size() == 1 && cache.cpus == onlineCpus)
                     domains = Text::tr("Shared by all online cores");
             }
-            const QString size = QLocale().formattedDataSize(static_cast<qlonglong>(cache.bytes), 0, QLocale::DataSizeIecFormat);
+            const QString size = formatMemorySize(cache.bytes);
             QStringList geometry;
             if (cache.lineBytes) geometry.append(Text::tr("%1 B/line").arg(cache.lineBytes));
             if (cache.ways) geometry.append(Text::tr("%1-way").arg(cache.ways));
@@ -192,16 +201,6 @@ TableResult systemProcessorTable(const SystemProperties &snapshot, const QString
 }
 
 namespace {
-QString formatGhzFromKhz(qulonglong khz)
-{
-    return QLocale().toString(static_cast<double>(khz) / 1000000.0, 'f', 2);
-}
-
-QString formatGhzFromMhz(qulonglong mhz)
-{
-    return QLocale().toString(static_cast<double>(mhz) / 1000.0, 'f', 2);
-}
-
 QString singleIdentityToken(const SystemProperties &snapshot, const QString &key)
 {
     const Attribute value = snapshot.values.value(key);
@@ -315,12 +314,11 @@ QString systemProcessorSocketSummary(const SystemProperties &snapshot)
 QString systemNumaSummary(const SystemProperties &snapshot)
 {
     if (snapshot.numaNodes.size() <= 1) return {};
-    const QLocale locale;
     QStringList parts;
     for (const NumaNodeInfo &node : snapshot.numaNodes) {
         QString item = Text::tr("Node %1: CPUs %2").arg(node.id).arg(node.cpuList.isEmpty() ? Text::tr("none") : node.cpuList);
         if (node.memTotalBytes > 0)
-            item += QStringLiteral(" (%1)").arg(locale.formattedDataSize(static_cast<qlonglong>(node.memTotalBytes), 1, QLocale::DataSizeIecFormat));
+            item += QStringLiteral(" (%1)").arg(formatMemorySize(node.memTotalBytes));
         parts.append(item);
     }
     return parts.join(QStringLiteral(" · "));

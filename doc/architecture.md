@@ -509,7 +509,7 @@ bounded copying. The pure parser requires complete advertised records, checks
 unsigned-decimal input and sum overflow, accepts explicitly empty slots, and
 refuses known persistent-memory capacity. Unknown optional nonvolatile size does
 not invalidate known installed sizes. Physical and usable capacity remain separate
-raw byte values; only SystemDialog formats GiB and the nonnegative MiB difference.
+raw byte values. Reports format both capacities and their nonnegative difference in IEC units.
 No guessed total, cgroup adjustment or detailed reservation attribution is made.
 Detailed memory records use the same cache with a separate 256-record limit.
 The system-properties fixture target links the existing libudev dependency.

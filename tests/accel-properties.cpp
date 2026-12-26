@@ -52,7 +52,7 @@ int main(int argc, char **argv)
     check(formatAccelPowerMode(4) == QStringLiteral("Turbo"), "Power mode 4 decoded");
     check(formatAccelPowerMode(99).isEmpty(), "Unknown power mode returns empty");
     check(formatAccelBusyTime(0) == QStringLiteral("0 ms"), "Zero busy time formatted");
-    check(formatMemorySize(68714496ULL) == QLocale().toString(65.5, 'f', 1) + " MiB",
+    check(formatMemorySize(68714496ULL) == QLocale().toString(65.53, 'f', 2) + " MiB",
           "Allocated memory formatted in MiB");
 
     // 2. Classification and refinePresentation promotion.

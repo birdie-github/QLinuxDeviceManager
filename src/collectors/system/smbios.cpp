@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <algorithm>
 #include <cerrno>
+#include <limits>
 
 namespace {
 constexpr int kMaxDmiBytes = 4 * 1024 * 1024;
@@ -39,18 +40,6 @@ quint64 u64At(const QByteArray &b, int off)
     if (off < 0 || off + 8 > b.size()) return 0;
     return static_cast<quint64>(u32At(b, off))
         | (static_cast<quint64>(u32At(b, off + 4)) << 32);
-}
-
-QString formatIecBytes(quint64 bytes)
-{
-    const QLocale locale;
-    if (bytes >= (1ULL << 30) && (bytes % (1ULL << 30)) == 0)
-        return QStringLiteral("%1 GiB").arg(locale.toString(bytes >> 30));
-    if (bytes >= (1ULL << 20) && (bytes % (1ULL << 20)) == 0)
-        return QStringLiteral("%1 MiB").arg(locale.toString(bytes >> 20));
-    if (bytes >= (1ULL << 10) && (bytes % (1ULL << 10)) == 0)
-        return QStringLiteral("%1 KiB").arg(locale.toString(bytes >> 10));
-    return QStringLiteral("%1 B").arg(locale.toString(bytes));
 }
 
 QString smbiosTypeName(quint8 type)
@@ -309,6 +298,10 @@ void decodeRecord(SmbiosRecord &rec, const SystemInternal::SmbiosFrame &frame)
         if (!text.isEmpty())
             rec.summarySegments.append({text, {}, false});
     };
+    const auto addSize = [&](quint64 bytes, const QString &pattern = {}) {
+        if (bytes > 0)
+            rec.summarySegments.append({pattern, {}, false, bytes});
+    };
     const auto addSensitiveValue = [&](const QString &value) {
         if (!value.isEmpty() && !rec.sensitiveValues.contains(value))
             rec.sensitiveValues.append(value);
@@ -329,7 +322,7 @@ void decodeRecord(SmbiosRecord &rec, const SystemInternal::SmbiosFrame &frame)
         if (!ver.isEmpty()) addPart(SystemDialogText::tr("Version %1").arg(ver));
         if (!date.isEmpty()) addPart(date);
         const quint64 romBytes = biosRomBytes(body);
-        if (romBytes > 0) addPart(SystemDialogText::tr("%1 ROM").arg(formatIecBytes(romBytes)));
+        addSize(romBytes, SystemDialogText::tr("%1 ROM"));
         if (body.size() >= 0x14 && (u8At(body, 0x13) & 0x08u))
             addPart(QStringLiteral("UEFI"));
         break;
@@ -418,7 +411,7 @@ void decodeRecord(SmbiosRecord &rec, const SystemInternal::SmbiosFrame &frame)
                 const quint64 gran = (inst16 & 0x8000u) ? 65536ULL : 1024ULL;
                 instBytes = static_cast<quint64>(inst16 & 0x7fffu) * gran;
             }
-            if (instBytes > 0) addPart(formatIecBytes(instBytes));
+            addSize(instBytes);
         }
         break;
     }
@@ -489,7 +482,7 @@ void decodeRecord(SmbiosRecord &rec, const SystemInternal::SmbiosFrame &frame)
             maxBytes = u64At(body, 0x0f);
         else if (maxKb > 0)
             maxBytes = static_cast<quint64>(maxKb) * 1024ULL;
-        if (maxBytes > 0) addPart(SystemDialogText::tr("Max %1").arg(formatIecBytes(maxBytes)));
+        addSize(maxBytes, SystemDialogText::tr("Max %1"));
         const quint16 ndev = u16At(body, 0x0d);
         if (ndev > 0) addPart(ndev == 1 ? SystemDialogText::tr("1 slot") : SystemDialogText::tr("%1 slots").arg(ndev));
         const QString ecc = smbiosEccName(u8At(body, 0x06));
@@ -515,9 +508,7 @@ void decodeRecord(SmbiosRecord &rec, const SystemInternal::SmbiosFrame &frame)
         }
         const QString memType = smbiosMemoryTypeName(u8At(body, 0x12));
         if (bytes > 0) {
-            addPart(memType.isEmpty()
-                        ? formatIecBytes(bytes)
-                        : QStringLiteral("%1 %2").arg(formatIecBytes(bytes), memType));
+            addSize(bytes, memType.isEmpty() ? QString() : QStringLiteral("%1 ") + memType);
         } else if (sizeWord == 0) {
             addPart(SystemDialogText::tr("Empty slot"));
         }
@@ -551,7 +542,8 @@ void decodeRecord(SmbiosRecord &rec, const SystemInternal::SmbiosFrame &frame)
             addPart(QStringLiteral("0x%1–0x%2")
                         .arg(startB, 8, 16, QLatin1Char('0'))
                         .arg(endB, 8, 16, QLatin1Char('0')));
-            addPart(formatIecBytes(endB - startB + 1ULL));
+            if (endB - startB < std::numeric_limits<quint64>::max())
+                addSize(endB - startB + 1ULL);
         }
         break;
     }
@@ -663,7 +655,6 @@ void decodeRecord(SmbiosRecord &rec, const SystemInternal::SmbiosFrame &frame)
 
     if (rec.summarySegments.isEmpty())
         addPart(SystemDialogText::tr("%1 bytes").arg(body.size()));
-    rec.summary = formatSmbiosSummary(rec, false);
 }
 } // namespace
 
@@ -779,25 +770,6 @@ bool parseBiosSmbiosRomBytes(const QByteArray &raw, qulonglong &romBytes)
     if (!bytes) return false;
     romBytes = bytes;
     return true;
-}
-
-QString formatSmbiosSummary(const SmbiosRecord &record, bool redact)
-{
-    if (record.summarySegments.isEmpty())
-        return record.summary;
-    QStringList rendered;
-    rendered.reserve(record.summarySegments.size());
-    for (const SmbiosSummarySegment &seg : record.summarySegments) {
-        if (seg.sensitive) {
-            const QString value = redact ? QStringLiteral("[redacted]") : seg.value;
-            rendered.append(seg.text.contains(QLatin1String("%1"))
-                                ? seg.text.arg(value)
-                                : value);
-        } else {
-            rendered.append(seg.text);
-        }
-    }
-    return rendered.join(record.multilineSummary ? QStringLiteral("\n") : QStringLiteral(" · "));
 }
 
 QString parseSmbiosEntryPointVersion(const QByteArray &entryPoint)
