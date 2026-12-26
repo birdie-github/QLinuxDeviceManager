@@ -206,7 +206,7 @@ if(WEB)
             ${REPORT_EXPORT_SOURCES}
             ${WEB_REPORT_SOURCES}
             ${WEB_SERVER_SOURCES})
-        target_device_properties(qlinuxdevicemanager-web PRIVATE)
+        target_device_host(qlinuxdevicemanager-web)
         target_include_directories(qlinuxdevicemanager-web PRIVATE
             "${CMAKE_CURRENT_BINARY_DIR}/generated")
         target_link_libraries(qlinuxdevicemanager-web PRIVATE Qt6::Network)
@@ -259,7 +259,7 @@ if(BUILD_TESTING)
     target_link_libraries(report-export-test PRIVATE qldm-core)
     add_test(NAME report-export COMMAND report-export-test)
     if(COMMAND target_device_properties)
-        # Compile once for the headless fixtures, always without the GUI child dispatcher.
+        # Compile once for the headless fixtures, always without hardware child dispatch or PulseAudio.
         add_library(qldm-fixture-properties OBJECT)
         target_device_properties(qldm-fixture-properties PUBLIC)
         add_executable(web-report-test tests/web/serialize.cpp ${WEB_REPORT_SOURCES})

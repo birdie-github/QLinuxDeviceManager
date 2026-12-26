@@ -1,8 +1,7 @@
 #include "receivers/translations.h"
 #include "receivers/gui/mainwindow.h"
 #include "receivers/gui/gpulinktest.h"
-#include "collectors/devices/graphics/gpuproperties.h"
-#include "collectors/devices/cameraproperties.h"
+#include "receivers/queryhelpers.h"
 #include "collectors/devices/display/displaybackend.h"
 #include "collectors/inventory/functionnames.h"
 #ifdef QLDM_HAVE_WEB
@@ -26,18 +25,8 @@
 
 int main(int argc, char **argv)
 {
-    // Private hardware-query child: no GUI, settings, session access or capture.
-    if (argc == 5 && std::strcmp(argv[1], "--gpu-query") == 0) {
-        return runGpuQueryHelper(QString::fromLatin1(argv[2]), QString::fromLocal8Bit(argv[3]),
-                                 QString::fromLatin1(argv[4]));
-    }
-    if (argc == 5 && std::strcmp(argv[1], "--camera-query") == 0) {
-        char *end = nullptr;
-        errno = 0;
-        const long directory = std::strtol(argv[4], &end, 10);
-        if (errno || end == argv[4] || !end || *end || directory < 0 || directory > INT_MAX) return 1;
-        return runCameraQueryHelper(static_cast<int>(directory), QString::fromLocal8Bit(argv[2]), QString::fromLocal8Bit(argv[3]));
-    }
+    if (const auto status = dispatchHardwareQuery(argc, argv))
+        return *status;
     // Private desktop query: QCoreApplication only, without GUI or settings.
     if (argc == 5 && std::strcmp(argv[1], "--x11-query") == 0) {
         char *end = nullptr;

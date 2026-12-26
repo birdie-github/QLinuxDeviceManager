@@ -375,7 +375,7 @@ on this shared disclosure policy:
 | Storage (`devices/storage.cpp`) | Overview groups, Summary volume rows/bodies, Selector drive entries | Labels, mounts, serials and UUIDs | Aliases read once; bounded UDisks2 cache; no `smartctl` or SMART updates |
 | Network and Bluetooth | Interfaces, link/radio facts and peer records | SSID, IP, MAC, peer names and identifiers | Bounded protocol/BlueZ queries; missing services explicit |
 | Display, GPU, PCIe and NPU | Connector records, adapter facts and passive link readings | Hardware IDs, firmware and node names | Helper/session failures explicit; benchmark/test controls omitted |
-| Audio, camera and input | Capabilities, formats, endpoints and input properties | Endpoint cells, paths and unique IDs | Headless builds omit Pulse session; bounded V4L2 helper |
+| Audio, camera and input | Capabilities, formats, endpoints and input properties | Endpoint cells, paths and unique IDs | GUI and web hosts support optional Pulse and bounded V4L2 queries. Fixtures omit both |
 | Power and USB | Batteries, supplies, ports, interfaces and transport data | Serials, bus addresses and firmware | Volatile sysfs reads; partial observations preserved |
 | Events and actions | Excluded across all exported and web views | Never published | Scope footer notes exclusion; tooltips, copy overrides and raw source paths stay local |
 

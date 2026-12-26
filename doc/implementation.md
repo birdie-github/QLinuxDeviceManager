@@ -813,13 +813,15 @@ missing D-Bus. Existing explicit Properties reads can still consult cached
 health and installed smartctl in fixed system directories. DeepSearch keeps
 its cheaper query policy.
 
-Only the GUI entry point handles private GPU, camera and X11 child commands.
+The GUI and standalone web entry points dispatch private GPU and camera
+queries through `src/receivers/queryhelpers.h` before application startup.
+Only the GUI entry point handles the X11 child command.
 Enable QLDM_QUERY_HELPERS only in a host implementing the GPU and camera
 commands. Without it, DRM nodes remain readable and helper queries report
 Unsupported. QLDM_DESKTOP_SESSION requires both display backends and the
 X11 child dispatcher. Without it the kernel disconnect state and monitor
 reader remain available while desktop configuration is unsupported. Pulse
-session queries require the GUI AUDIO backend. ALSA and codec reads remain
+session queries use the optional AUDIO backend in both executables. ALSA and codec reads remain
 independent. [The fixture](../tests/headless-properties.cpp) uses a temporary
 DRM tree and a missing device path, without querying live devices or services.
 
@@ -892,8 +894,10 @@ Enable the optional read-only loopback server with `-DWEB=ON`:
   before `QApplication` (using `QCoreApplication` only) while retaining GPU and
   camera helper support (`QLDM_QUERY_HELPERS`).
 - **Headless Web-only (`-DGUI=OFF -DTUI=OFF -DWEB=ON`):** builds a standalone
-  `qlinuxdevicemanager-web` executable with no Qt Widgets, X11, Wayland,
-  PulseAudio or Vulkan dependencies:
+  `qlinuxdevicemanager-web` executable without Qt Widgets, X11 or Wayland.
+  GPU and camera queries run in private children. Vulkan queries require
+  Vulkan headers at build time. Vulkan and VA-API libraries load at runtime.
+  Set `-DAUDIO=OFF` to omit optional libpulse support:
 
 ```sh
 cmake -S . -B build-web -DGUI=OFF -DTUI=OFF -DWEB=ON -DBUILD_TESTING=ON
@@ -978,11 +982,10 @@ buffer. Queued responses have 60 seconds to drain.
   revision so stale device/system requests receive explicit `stale` errors.
 - Press `Ctrl+C` (or send `SIGTERM`) for graceful shutdown: stops listening,
   closes sockets, cancels active worker reads cooperatively and exits cleanly.
-- Headless limitations match [Full device properties](#full-device-properties):
-  without a GUI child dispatcher (`QLDM_QUERY_HELPERS` / `QLDM_DESKTOP_SESSION`),
-  passive DRM/monitor/ALSA/storage/network/PCIe/USB/power evidence stays
-  available while helper-only GPU/camera and desktop-session queries report
-  Unsupported explicitly.
+- The standalone web executable supports the same GPU and camera queries as
+  the combined executable. Display session queries require `QLDM_DESKTOP_SESSION`
+  and remain unavailable in web-only builds. Passive DRM and monitor data
+  remain available. See [Full device properties](#full-device-properties).
 - Run the `update-translations` target with Python and Qt Linguist installed.
   Review context, source and translation changes separately from file paths.
   Check a packaged GUI build with tests disabled.

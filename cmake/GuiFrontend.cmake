@@ -1,10 +1,6 @@
 # Included from the project root so source and install paths stay relative to it.
 find_package(Qt6 ${APP_MINIMUM_QT} REQUIRED COMPONENTS Widgets)
 option(ENABLE_DONATION_BUTTON "Include the toolbar donation button and its preference" ON)
-option(AUDIO "Use optional libpulse for local audio session information" ON)
-if(AUDIO)
-    pkg_check_modules(PULSE QUIET IMPORTED_TARGET libpulse>=5.0)
-endif()
 # Headers only: session libraries are opened on demand with QLibrary (dlopen).
 # Do not link PkgConfig targets for these backends into the executable.
 pkg_check_modules(DISPLAY_X11 REQUIRED xcb-randr)
@@ -43,8 +39,8 @@ add_executable(qlinuxdevicemanager
     src/receivers/gui/reportwidgets.h src/receivers/gui/reportwidgets.cpp
     src/receivers/gui/pciecontroller.h src/receivers/gui/pciecontroller.cpp
     src/receivers/gui/systemdialog.h src/receivers/gui/systemdialog.cpp)
-target_device_properties(qlinuxdevicemanager PRIVATE)
-target_compile_definitions(qlinuxdevicemanager PRIVATE QLDM_QUERY_HELPERS QLDM_DESKTOP_SESSION)
+target_device_host(qlinuxdevicemanager)
+target_compile_definitions(qlinuxdevicemanager PRIVATE QLDM_DESKTOP_SESSION)
 if(ENABLE_DONATION_BUTTON)
     target_sources(qlinuxdevicemanager PRIVATE src/receivers/gui/donatebutton.h src/receivers/gui/donatebutton.cpp)
     set_source_files_properties(resources/embedded/icons/kofi_logo.svg
@@ -70,15 +66,6 @@ target_include_directories(qlinuxdevicemanager PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/generated"
     ${DISPLAY_X11_INCLUDE_DIRS} ${DISPLAY_WAYLAND_INCLUDE_DIRS})
 target_link_libraries(qlinuxdevicemanager PRIVATE Qt6::Widgets Qt6::Network)
-if(AUDIO AND TARGET PkgConfig::PULSE)
-    target_link_libraries(qlinuxdevicemanager PRIVATE PkgConfig::PULSE)
-    target_compile_definitions(qlinuxdevicemanager PRIVATE QLDM_HAVE_PULSE)
-    message(STATUS "Audio session information: enabled (libpulse)")
-elseif(AUDIO)
-    list(APPEND QLDM_MISSING_DEPENDENCIES "libpulse >= 5.0 (audio session information)")
-else()
-    message(STATUS "Audio session information: disabled")
-endif()
 if(KMOD AND TARGET PkgConfig::KMOD)
     target_link_libraries(qlinuxdevicemanager PRIVATE PkgConfig::KMOD)
     target_compile_definitions(qlinuxdevicemanager PRIVATE QLDM_HAVE_KMOD)
