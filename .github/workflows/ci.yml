@@ -59,7 +59,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX=/usr \
             -DCMAKE_INSTALL_LIBDIR=lib \
-            -DBUILD_TESTING=OFF -DKMOD=ON -DUDISKS2=ON -DDISPLAY_INFO=ON -DAUDIO=ON
+            -DBUILD_TESTING=OFF -DWEB=ON -DKMOD=ON -DUDISKS2=ON -DDISPLAY_INFO=ON -DAUDIO=ON
           cmake --build _build --parallel "$(nproc)"
           # A missing optional dependency must fail the AppImage build.
           nm --defined-only _build/qlinuxdevicemanager | grep -E ' [Tt] evd_decode$'

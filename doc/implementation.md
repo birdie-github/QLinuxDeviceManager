@@ -819,13 +819,13 @@ and HTML overview support to the GUI, web server and export fixture.
 The full `WEB_REPORT_SOURCES` adds the collection session and device page
 adapters. The lightweight export fixture needs only qldm-core.
 
-| GUI | TUI | WEB | With `BUILD_TESTING` enabled | CTest count |
-| --- | --- | --- | --- | --- |
-| ON | OFF | OFF / ON | Desktop, full headless, camera, collection session, web report/server and model/search tests (single binary + `qlinuxdevicemanager-web` symlink when `WEB=ON`) | 30 |
-| ON | ON | OFF / ON | Same tests plus the terminal executable when FINAL CUT is available | 30 |
-| OFF | ON | OFF | [Terminal build](TUI.md) with lightweight family and export tests (no desktop or V4L2 packages) | 24 |
-| OFF | OFF | OFF / ON | Headless test-only (`WEB=OFF`) or standalone `qlinuxdevicemanager-web` (`WEB=ON`) with full headless, collection session, web report/server and camera fixtures | 29 |
-| OFF | ON | ON | Terminal + standalone `qlinuxdevicemanager-web` with full headless and web fixtures | 29 |
+| GUI | TUI | WEB | With `BUILD_TESTING` enabled |
+| --- | --- | --- | --- |
+| ON | OFF | OFF / ON | Desktop, full headless, camera, collection session, web dispatch/report/server and model tests (single binary + `qlinuxdevicemanager-web` symlink when `WEB=ON`) |
+| ON | ON | OFF / ON | Same tests plus the terminal executable when FINAL CUT is available |
+| OFF | ON | OFF | [Terminal build](TUI.md) with lightweight family and export tests (no desktop or V4L2 packages) |
+| OFF | OFF | OFF / ON | Headless test-only (`WEB=OFF`) or standalone `qlinuxdevicemanager-web` (`WEB=ON`) with full headless, collection session, web report/server and camera fixtures |
+| OFF | ON | ON | Terminal + standalone `qlinuxdevicemanager-web` with full headless and web fixtures |
 
 With testing off, at least one frontend must be enabled. To exercise the
 full stack without either toolkit, use a clean directory from the repo root.
@@ -880,8 +880,7 @@ DRM tree and a missing device path, without querying live devices or services.
   directly via `file://` in Firefox and Chromium to check interactive tabs,
   Document mode, full-scope Print preview with a filter active, cancellation
   and atomic saving (existing destination preserved on cancel or error).
-- For `-DWEB=ON`, run `ctest --test-dir build-web --output-on-failure` (29 tests
-  for headless web-only, 30 for GUI + Web) and `node tests/web/check.js`
+- For `-DWEB=ON`, run `ctest --test-dir build-web --output-on-failure` and `node tests/web/check.js`
   (plus `web-report-test --html`). Launch `qlinuxdevicemanager-web` both as a
   normal user (direct launch + `xdg-open` + second-launch tab reopen, and
   `--require-auth` unlock flow) and optionally over SSH loopback forwarding
@@ -922,7 +921,9 @@ testing):
 
 ### Local HTTP hardware browser
 
-Enable the optional read-only loopback server with `-DWEB=ON`:
+On first configuration, `WEB` defaults to the value of `GUI`. Set `-DWEB=ON`
+explicitly for a standalone server or to override an existing `WEB=OFF` cache.
+With `-DWEB=OFF`, `--web` prints a diagnostic before Qt opens a display.
 
 - **Combined GUI + Web (`-DGUI=ON -DWEB=ON`):** builds one executable
   (`qlinuxdevicemanager`) and creates a `qlinuxdevicemanager-web` symlink to it.

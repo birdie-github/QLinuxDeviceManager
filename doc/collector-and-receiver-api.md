@@ -319,8 +319,8 @@ literal less-than sign as a JSON Unicode escape before insertion.
   It is served only by `qlinuxdevicemanager-web` and never embedded into
   offline standalone HTML files.
 - [WebReport::WebServer](../src/receivers/web/server.h) and
-  [http.h](../src/receivers/web/http.h) provide the opt-in loopback server
-  (`-DWEB=ON`): fixed routes only, `Host`/`Origin`/`Sec-Fetch-Site` validation,
+  [http.h](../src/receivers/web/http.h) provide the loopback server
+  (built by default with the GUI, started on request). It uses fixed routes, `Host`/`Origin`/`Sec-Fetch-Site` validation,
   `HttpOnly; SameSite=Strict` session cookies, per-session `X-QLDM-CSRF` +
   `X-QLDM-Request` headers, optional `--require-auth` per-launch access code
   for normal users and mandatory authentication under `root` (never in URLs,

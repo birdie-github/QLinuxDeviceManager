@@ -3,8 +3,8 @@
 **QLinuxDeviceManager is a lightweight graphical device manager for Linux,
 inspired by Windows Device Manager.** Browse your hardware, inspect kernel drivers,
 check device properties and view system information in one desktop application —
-or, in builds with `-DWEB=ON` or `-DTUI=ON`, through a **GUI-less local Web UI**
-(ideal for browsers and headless servers over SSH) or a **terminal TUI**.
+or use the built-in **local Web UI** over SSH. A **terminal TUI** is available
+with `-DTUI=ON`.
 
 It works on **X11 and Wayland**, requires no particular desktop environment, and
 runs as a normal user. Hardware information stays on your computer; the application
@@ -293,8 +293,9 @@ discovery and reporting core:
 
 ### Local HTTP hardware browser (Web UI, `-DWEB=ON`)
 
-An opt-in, strictly read-only loopback HTTP hardware browser can be enabled
-with `-DWEB=ON`:
+Fresh GUI builds and the AppImage include the read-only loopback server.
+It starts only when requested. Use `-DWEB=OFF` to omit it, or `-DWEB=ON`
+to enable it in an existing build directory that cached `WEB=OFF`.
 
 - **Combined GUI + Web (`-DGUI=ON -DWEB=ON`):** lives inside the single
   `qlinuxdevicemanager` binary — invoke `qlinuxdevicemanager --web` or the

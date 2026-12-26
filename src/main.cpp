@@ -7,6 +7,7 @@
 #ifdef QLDM_HAVE_WEB
 #include "receivers/web/cli.h"
 #endif
+#include <cstdio>
 #include <cstring>
 #include <cstdlib>
 #include <climits>
@@ -33,7 +34,6 @@ int main(int argc, char **argv)
         QCoreApplication app(argc, argv);
         return DisplayBackend::runX11QueryHelper(QString::fromUtf8(argv[2]), QString::fromLocal8Bit(argv[3]), parentPid);
     }
-#ifdef QLDM_HAVE_WEB
     // Dispatch --web or symlinked qlinuxdevicemanager-web before constructing
     // QApplication so headless sessions without X11/Wayland work cleanly, while
     // keeping private child commands above handled first.
@@ -51,10 +51,15 @@ int main(int argc, char **argv)
             if (std::strcmp(argv[i], "--web") == 0)
                 webMode = true;
         }
-        if (webMode)
+        if (webMode) {
+#ifdef QLDM_HAVE_WEB
             return WebReport::runWebCli(argc, argv);
-    }
+#else
+            std::fputs("This build lacks web support. Reconfigure with -DWEB=ON and rebuild.\n", stderr);
+            return EXIT_FAILURE;
 #endif
+        }
+    }
     // Never write root settings into the sudo caller's XDG directories.
     // This does not modify display/session authorization.
     if (geteuid() == 0) {
