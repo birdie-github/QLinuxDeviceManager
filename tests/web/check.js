@@ -254,6 +254,25 @@ async function run(data, asyncProvider, checkNested = false) {
         await window.hashchange();
         assert.equal(get('tab1')['aria-selected'], true);
     }
+    if (asyncProvider && deviceIds.length >= 500) {
+        const collect = provider.collectAll;
+        const detail = get('detail');
+        detail.scrollTop = 73;
+        const selected = get('tab1') ? 'tab1' : 'tab0';
+        provider.collectAll = (_, register) => new Promise(resolve => {
+            register(() => resolve({status:'cancelled'}));
+        });
+        const printing = get('print').onclick();
+        detail.all().find(n => n.tag === 'button').onclick();
+        await printing;
+        assert.equal(get(selected)['aria-selected'], true);
+        assert.equal(detail.scrollTop, 73);
+        provider.collectAll = async () => ({status:'cancelled'});
+        await get('print').onclick();
+        assert.equal(get(selected)['aria-selected'], true);
+        assert.equal(detail.scrollTop, 73);
+        provider.collectAll = collect;
+    }
     if (deviceIds.length >= 500) {
         get('filter').value = 'first query';
         get('filter').oninput();
@@ -286,6 +305,11 @@ async function run(data, asyncProvider, checkNested = false) {
     }
     const warnings = report.filter(e => e.className === 'notice print-only');
     assert.equal(warnings.length, !asyncProvider && data.failed > 0 && data.deviceTotal > 0 ? 1 : 0);
+    if (checkNested) {
+        const cell = report.find(n => n.tag === 'dd' && n.textContent === 'Captionless fixture');
+        assert.equal(cell.parentElement.className, 'single');
+        assert.equal(cell.parentElement.children.length, 1);
+    }
     const output = report.filter(e => e.className !== 'notice print-only').map(e => [e.tag, e.textContent]);
     assert.ok(!output.some(([tag]) => tag === 'script'));
     assert.ok(!output.some(([,text]) => text === labels.unsupported));
@@ -361,6 +385,7 @@ async function run(data, asyncProvider, checkNested = false) {
             {id:'d01', name:'Fixture parent 987', depth:1, kind:'device'},
             {id:'d02', name:'Fixture child 987', depth:2, kind:'device'}
         ];
+        nested.system.pages[0].items[0].items.push({fields:[['', 'Captionless fixture']]});
         nested.failed = 1;
         nested.deviceTotal = 2;
         nested.devices = {d01:nested.devices.d01, d02:nested.devices.d02};

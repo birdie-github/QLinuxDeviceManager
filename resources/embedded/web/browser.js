@@ -46,8 +46,9 @@ function startBrowser(provider) {
         if (block.fields) {
             const list = el('dl');
             for (const [key, value] of block.fields) {
-                const row = el('div');
-                row.append(el('dt', key), el('dd', value, isPureHex(value) ? 'mono' : ''));
+                const row = el('div', undefined, key ? '' : 'single');
+                if (key) row.append(el('dt', key));
+                row.append(el('dd', value, isPureHex(value) ? 'mono' : ''));
                 list.append(row);
             }
             return list;
@@ -776,8 +777,23 @@ function startBrowser(provider) {
                 while (cancelFns.length) cancelFns.pop()();
             };
             activeAbort = abort;
+            const scroll = progressContainer?.scrollTop;
+            const cancelled = () => {
+                if (ticket !== sequence || !progressContainer) return;
+                if (reading) {
+                    progressContainer.replaceChildren(el('p', labels.cancelled || 'Collection cancelled.', 'notice'));
+                    return;
+                }
+                // Print all temporarily replaced the active device, possibly mid-load.
+                return route(scroll).catch(() => showError(labels.unsupported));
+            };
             const updateProgress = progressContainer
-                ? showBulkProgress(progressContainer, abort) : () => {};
+                ? showBulkProgress(progressContainer, () => {
+                    if (ticket !== sequence) return;
+                    activeAbort = null;
+                    abort();
+                    cancelled();
+                }) : () => {};
             try {
                 const outcome = await provider.collectAll(
                     (completed, total, current) => {
@@ -788,7 +804,7 @@ function startBrowser(provider) {
                 if (activeAbort === abort) activeAbort = null;
                 if (aborted || ticket !== sequence) return false;
                 if (!outcome || outcome.status === 'cancelled') {
-                    if (progressContainer) progressContainer.replaceChildren(el('p', labels.cancelled || 'Collection cancelled.', 'notice'));
+                    await cancelled();
                     return false;
                 }
                 if (outcome.status === 'stale') {
@@ -806,7 +822,7 @@ function startBrowser(provider) {
                 return ticket === sequence;
             } catch {
                 if (activeAbort === abort) activeAbort = null;
-                if (progressContainer && ticket === sequence)
+                if (!aborted && progressContainer && ticket === sequence)
                     progressContainer.replaceChildren(el('p', labels.missing, 'notice'));
                 return false;
             }
@@ -819,7 +835,7 @@ function startBrowser(provider) {
         return ticket === sequence;
     }
 
-    async function route() {
+    async function route(restoreScroll) {
         if (inventoryUnavailable()) return;
         const ticket = ++sequence;
         if (activeAbort) { activeAbort(); activeAbort = null; }
@@ -875,7 +891,8 @@ function startBrowser(provider) {
             reportBuilt = false;
             $('report').replaceChildren();
             showDevice(nodes.get(selected), items);
-            if (wasReading && selected === previous && index === previousTab)
+            if (restoreScroll !== undefined) $('detail').scrollTop = restoreScroll;
+            else if (wasReading && selected === previous && index === previousTab)
                 $('detail').scrollTop = detailScroll;
         }
     }
