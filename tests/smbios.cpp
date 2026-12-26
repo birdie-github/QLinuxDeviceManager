@@ -183,9 +183,12 @@ int main(int argc, char **argv)
         t17[12] = 1;                  // locator (0x10)
         t17[14] = 0x22;               // DDR5 (0x12)
         t17[19] = 2;                  // manufacturer (0x17)
+        t17[21] = 4; // asset tag
+        t17[22] = 5; // part number
         t17[20] = 3;                  // serial number (0x18)
         table.append(makeRecord(17, 0x0011, t17,
-                                {QStringLiteral("DIMM_A1"), QStringLiteral("Crucial"), QStringLiteral("DIMMSER9988")}));
+                                {QStringLiteral("DIMM_A1"), QStringLiteral("Crucial"), QStringLiteral("DIMMSER9988"),
+                                 QStringLiteral("DIMM-ASSET"), QStringLiteral("DIMM-PART")}));
 
         const QVector<SmbiosRecord> records = parseSmbiosTable(table);
         check(records.size() == 3, "Structured redaction fixture parsed all 3 records");
@@ -198,9 +201,39 @@ int main(int argc, char **argv)
                       && formatSmbiosSummary(records[1], true) == records[1].summary
                       && records[1].sensitiveValues.isEmpty(),
                   "Type 8 Serial Port is not misclassified as a serial number");
-            check(records[2].sensitiveValues == QStringList {QStringLiteral("DIMMSER9988")},
-                  "Type 17 DIMM serial number is recorded structurally in sensitiveValues");
+            check(records[2].sensitiveValues == QStringList {QStringLiteral("DIMMSER9988"),
+                      QStringLiteral("DIMM-ASSET"), QStringLiteral("DIMM-PART")}
+                      && records[2].summary.contains(QStringLiteral("Crucial"))
+                      && formatSmbiosSummary(records[2], true) == QStringLiteral("DIMM_A1 · 16 GiB DDR5 · [redacted]"),
+                  "DIMM manufacturer is masked locally and identifiers are registered for reuse");
         }
+    }
+
+    for (int type : {11, 12, 39, 128, 221, 255}) {
+        QByteArray payload(18, '\0');
+        payload[0] = 2;
+        payload[4] = 1;
+        payload[5] = 2;
+        const QStringList values {QStringLiteral("Private-A"), QStringLiteral("Private-B")};
+        const auto records = parseSmbiosTable(makeRecord(type, 1, payload, values));
+        check(records.size() == 1 && records[0].summary == values.join(QLatin1Char('\n'))
+                  && formatSmbiosSummary(records[0], true) == QStringLiteral("[redacted]\n[redacted]")
+                  && (type != 39 || records[0].sensitiveValues == values),
+              "Opaque strings stay local and PSU identifiers are registered");
+    }
+    for (int type : {2, 3, 4}) {
+        QByteArray payload(32, '\0');
+        const int serial = type == 4 ? 28 : 3;
+        payload[serial] = 1;
+        payload[serial + 1] = 2;
+        QStringList values {QStringLiteral("Serial-A"), QStringLiteral("Asset-B")};
+        if (type == 4) {
+            payload[serial + 2] = 3;
+            values.append(QStringLiteral("Part-C"));
+        }
+        const auto records = parseSmbiosTable(makeRecord(type, 1, payload, values));
+        check(records.size() == 1 && records[0].sensitiveValues == values,
+              "Board, chassis and processor identifiers are registered");
     }
 
     // 4. Truncated/malformed input stops cleanly without crashing.

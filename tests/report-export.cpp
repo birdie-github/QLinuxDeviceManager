@@ -298,14 +298,8 @@ int main(int argc, char **argv)
         };
         portRec.summary = formatSmbiosSummary(portRec, false);
 
-        SmbiosRecord oemRec;
-        oemRec.type = 11;
-        oemRec.handle = 0x000b;
-        oemRec.formattedLength = 5;
-        oemRec.typeName = QStringLiteral("OEM Strings");
-        oemRec.summarySegments = {{QStringLiteral("ServiceTag=5CD60468Z6"), {}, false}};
-        oemRec.multilineSummary = true;
-        oemRec.summary = formatSmbiosSummary(oemRec, false);
+        const auto oem = parseSmbiosTable(QByteArrayLiteral("\x0b\x05\x0b\x00\x01" "PrivateOEM9988\0\0"));
+        const SmbiosRecord oemRec = oem.value(0);
 
         SmbiosRecord onboardRec;
         onboardRec.type = 41;
@@ -391,6 +385,9 @@ int main(int argc, char **argv)
         check(htmlFull.contains("alice-workstation") && htmlFull.contains("5CD60468Z6")
                   && htmlFull.contains("Alice Personal Key") && htmlFull.contains("enx001122334455"),
               "Unredacted HTML preserves explicitly disclosed private values");
+        check(!htmlOut.contains("PrivateOEM9988") && !txtHidden.contains("PrivateOEM9988")
+                  && htmlFull.contains("PrivateOEM9988") && txtOut.contains("PrivateOEM9988"),
+              "OEM strings without a matching system serial appear only in full reports");
         for (const auto &output : {htmlOut, txtOut, txtHidden, htmlFull}) {
             check(output.contains("Private per core") && !output.contains("0,2; 1,3"),
                   "Standalone cache rows omit the local sharing tooltip and copy override");

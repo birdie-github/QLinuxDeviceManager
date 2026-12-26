@@ -410,6 +410,7 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         if (!prod.isEmpty()) addPart(prod);
         if (!ver.isEmpty()) addPart(trDmi("Rev %1").arg(ver));
         addSerial(ser);
+        addSensitiveValue(cleanStr(0x08)); // Asset tag
         break;
     }
     case 3: { // Chassis
@@ -419,9 +420,13 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         if (!mfg.isEmpty()) addPart(mfg);
         if (!ch.isEmpty()) addPart(ch);
         addSerial(ser);
+        addSensitiveValue(cleanStr(0x08)); // Asset tag
         break;
     }
     case 4: { // Processor
+        addSensitiveValue(cleanStr(0x20)); // Serial
+        addSensitiveValue(cleanStr(0x21)); // Asset tag
+        addSensitiveValue(cleanStr(0x22)); // Part number
         const QString ver = cleanStr(0x10);
         const QString sock = cleanStr(0x04);
         const QString sockType = body.size() >= 0x33 ? cleanStr(0x32) : QString();
@@ -513,15 +518,6 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
             rec.multilineSummary = true;
         break;
     }
-    case 11:
-    case 12: { // OEM Strings / System Configuration Options
-        const QStringList all = nonEmptyStrings();
-        for (const QString &s : all)
-            addPart(s);
-        if (!rec.summarySegments.isEmpty())
-            rec.multilineSummary = true;
-        break;
-    }
     case 13: { // BIOS Language
         const quint8 count = u8At(body, 0x04);
         const QString current = body.size() >= 0x16 ? cleanStr(0x15) : QString();
@@ -577,9 +573,11 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         } else if (sizeWord == 0) {
             addPart(trDmi("Empty slot"));
         }
-        const QString mfg = body.size() > 0x17 ? cleanStr(0x17) : QString();
-        if (!mfg.isEmpty()) addPart(mfg);
-        if (body.size() > 0x18) addSensitiveValue(cleanStr(0x18));
+        const QString mfg = cleanStr(0x17);
+        if (!mfg.isEmpty()) rec.summarySegments.append({{}, mfg, true});
+        addSensitiveValue(cleanStr(0x18)); // Serial
+        addSensitiveValue(cleanStr(0x19)); // Asset tag
+        addSensitiveValue(cleanStr(0x1a)); // Part number
         const quint16 cfgSpd = body.size() >= 0x22 ? u16At(body, 0x20) : 0;
         const quint16 spd = u16At(body, 0x15);
         const quint16 shownSpd = cfgSpd > 0 && cfgSpd != 0xffff ? cfgSpd : (spd > 0 && spd != 0xffff ? spd : 0);
@@ -699,10 +697,16 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         if (!state.isEmpty()) addPart(state);
         break;
     }
+    case 39: // System Power Supply
+        addSensitiveValue(cleanStr(0x08)); // Serial
+        addSensitiveValue(cleanStr(0x09)); // Asset tag
+        [[fallthrough]];
+    case 11: // OEM Strings
+    case 12: // System Configuration Options
     default: {
-        const QStringList all = nonEmptyStrings();
-        for (const QString &s : all)
-            addPart(s);
+        // Opaque firmware strings can contain arbitrary identifiers.
+        for (const QString &s : nonEmptyStrings())
+            rec.summarySegments.append({{}, s, true});
         if (!rec.summarySegments.isEmpty())
             rec.multilineSummary = true;
         break;
