@@ -526,9 +526,12 @@ void ExportDialog::onInventoryChanged(quint64 revision)
         progressBar_->hide();
         statusLabel_->hide();
         setControlsEnabled(true);
-        QMessageBox::information(
-            this, windowTitle(),
-            tr("The device inventory changed before collection started.\nTry exporting again."));
+        // The inventory observer runs synchronously inside MainWindow::acceptInventory().
+        auto *notice = new QMessageBox(QMessageBox::Information, windowTitle(),
+            tr("The device inventory changed before collection started.\nTry exporting again."),
+            QMessageBox::Ok, this);
+        notice->setAttribute(Qt::WA_DeleteOnClose);
+        notice->open();
         return;
     }
     if (detailedCollecting_ && !inventoryChanged_) {

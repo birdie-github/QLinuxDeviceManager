@@ -438,10 +438,10 @@ void MainWindow::acceptInventory(const Inventory &inventory)
     const bool manualRefresh = busy_ && inventory.request >= requested_;
     busy_ = inventory.request < requested_;
     if (!inventory.error.isEmpty()) {
-        if (inventory.identityLost || !inventory.removedPaths.isEmpty()) {
+        const bool resetInventory = inventory.identityLost || !inventory.removedPaths.isEmpty();
+        if (resetInventory) {
             invalidatePropertiesCache();
             model_->setInventory({}, {}, true);
-            if (exportInventoryObserver_) exportInventoryObserver_(model_->inventoryRevision());
             if (propertiesDialog_) propertiesDialog_->reconcileInstance(nullptr);
             pendingProperties_.reset();
             ++propertiesRequest_;
@@ -449,12 +449,12 @@ void MainWindow::acceptInventory(const Inventory &inventory)
         }
         applyFilter();
         statusBar()->showMessage(inventory.error);
+        if (resetInventory && exportInventoryObserver_)
+            exportInventoryObserver_(model_->inventoryRevision());
         return;
     }
     rememberTree();
     const bool changed = model_->setInventory(inventory.devices, inventory.removedPaths, inventory.identityLost);
-    if (changed && exportInventoryObserver_)
-        exportInventoryObserver_(model_->inventoryRevision());
     if (changed || manualRefresh) {
         invalidatePropertiesCache();
         cancelSearch();
@@ -481,6 +481,9 @@ void MainWindow::acceptInventory(const Inventory &inventory)
         if (searchPending_ && !searchBusy_ && !busy_) startSearch();
         updateStatus();
     }
+    // Releasing the export reservation can resume property reads immediately.
+    if (changed && exportInventoryObserver_)
+        exportInventoryObserver_(model_->inventoryRevision());
 }
 void MainWindow::rememberTree()
 {
