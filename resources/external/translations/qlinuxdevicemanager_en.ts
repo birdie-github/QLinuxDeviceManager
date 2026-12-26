@@ -10298,6 +10298,66 @@ Expires: %3</source>
         <source>ECC</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Pizza Box</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Space-saving</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Lunch Box</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Expansion Chassis</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>SubChassis</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bus Expansion Chassis</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Peripheral Chassis</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>RAID Chassis</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sealed-case PC</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Multi-system Chassis</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compact PCI</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Advanced TCA</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Blade Enclosure</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>IoT Gateway</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Embedded PC</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>WebServer</name>

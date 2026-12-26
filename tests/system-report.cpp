@@ -153,6 +153,16 @@ int main(int argc, char **argv)
     check(systemSystemSummary(snapshot) == "LENOVO · 21KC0001US · ThinkPad X1 Carbon Gen 12",
           "System summary combines vendor, model and non-placeholder version");
     check(systemChassisSummary(snapshot) == "Notebook", "Chassis summary decodes SMBIOS type");
+    {
+        auto sample = snapshot;
+        sample.values["chassis_type"] = available("138");
+        sample.values["product_version"] = available(" Not Available ");
+        sample.values["board_vendor"] = available("System Manufacturer");
+        check(systemChassisSummary(sample) == "Notebook"
+                  && systemSystemSummary(sample) == "LENOVO · 21KC0001US"
+                  && systemBoardSummary(sample) == "21KC0001US",
+              "Summary ignores the lock bit and suppresses firmware placeholders");
+    }
     check(systemBoardSummary(snapshot) == "LENOVO · 21KC0001US",
           "Board summary omits OEM placeholder revision strings");
     check(systemFirmwareSummary(snapshot) == "LENOVO · N3YET74W (1.39) · 11/18/2025",

@@ -13,13 +13,8 @@ using namespace SystemInternal;
 
 Attribute parseFirmwareTpm(const QByteArray &raw)
 {
-    constexpr int minimumLength = 0x1b;
-    if (raw.size() < minimumLength + 2 || raw.at(0) != 43) return systemFailure(EPROTO);
-    const auto byte = [&](int index) { return static_cast<unsigned char>(raw.at(index)); };
-    const int length = byte(1);
-    if (length < minimumLength || length + 2 > raw.size()) return systemFailure(EPROTO);
-    const auto end = raw.indexOf(QByteArray(2, '\0'), length);
-    if (end < 0) return systemFailure(EPROTO);
+    const auto frame = readSmbiosFrame(raw);
+    if (!frame.is(43, 0x1b)) return systemFailure(EPROTO);
     const auto printable = [](const QByteArray &bytes) {
         QString text;
         for (const char c : bytes) {
@@ -29,12 +24,9 @@ Attribute parseFirmwareTpm(const QByteArray &raw)
         }
         return text.trimmed();
     };
-    const auto strings = raw.mid(length, end - length).split('\0');
-    const int index = byte(0x12);
-    const QString vendor = printable(raw.mid(4, 4));
-    const QString description = index > 0 && index <= strings.size()
-        ? printable(strings.at(index - 1).left(128)) : QString();
-    const unsigned major = byte(8), minor = byte(9);
+    const QString vendor = printable(frame.body.mid(4, 4));
+    const QString description = printable(frame.stringAt(0x12).left(128).toLatin1());
+    const unsigned major = frame.byte(8), minor = frame.byte(9);
     QStringList identity;
     if (major && major != 0xff && minor != 0xff)
         identity.append(QStringLiteral("TPM %1.%2").arg(major).arg(minor));
@@ -45,31 +37,26 @@ Attribute parseFirmwareTpm(const QByteArray &raw)
 
 bool parseExpansionSlot(const QByteArray &raw, ExpansionSlot &slot)
 {
-    const auto byte = [&](qsizetype index) { return static_cast<unsigned char>(raw.at(index)); };
-    if (raw.size() < 14 || byte(0) != 9) return false;
-    const int length = byte(1);
-    if (length < 12 || length + 2 > raw.size()) return false;
-    const auto end = raw.indexOf(QByteArray(2, '\0'), length);
-    if (end < 0) return false;
-    const auto strings = raw.mid(length, end - length).split('\0');
-    if (byte(4) > 0 && byte(4) <= strings.size())
-        slot.designation = QString::fromLatin1(strings.at(byte(4) - 1).left(128)).simplified();
-    slot.type = byte(5);
-    slot.reportedWidth = byte(6);
-    slot.usage = byte(7);
-    slot.length = byte(8);
+    const auto frame = readSmbiosFrame(raw);
+    if (!frame.is(9, 12)) return false;
+    const auto length = frame.body.size();
+    slot.designation = frame.stringAt(4).left(128).simplified();
+    slot.type = frame.byte(5);
+    slot.reportedWidth = frame.byte(6);
+    slot.usage = frame.byte(7);
+    slot.length = frame.byte(8);
     if (length >= 17) {
-        const unsigned domain = byte(13) | (byte(14) << 8);
-        const unsigned bus = byte(15), devfn = byte(16);
+        const unsigned domain = frame.word(13);
+        const unsigned bus = frame.byte(15), devfn = frame.byte(16);
         if (domain != 0xffff || bus != 0xff || devfn != 0xff) {
             slot.address = QStringLiteral("%1:%2:%3.%4").arg(domain, 4, 16, QLatin1Char('0'))
                 .arg(bus, 2, 16, QLatin1Char('0')).arg(devfn >> 3, 2, 16, QLatin1Char('0')).arg(devfn & 7);
         }
     }
     if (length >= 19) {
-        slot.baseLanes = byte(17);
-        const int physicalWidthOffset = 20 + byte(18) * 5;
-        if (physicalWidthOffset < length) slot.physicalWidth = byte(physicalWidthOffset);
+        slot.baseLanes = frame.byte(17);
+        const int physicalWidthOffset = 20 + frame.byte(18) * 5;
+        if (physicalWidthOffset < length) slot.physicalWidth = frame.byte(physicalWidthOffset);
     }
     return true;
 }
@@ -396,26 +383,4 @@ Attribute parseResizableBarAllocation(const QString &resources, int bar)
     if (end < start) return systemFailure(EINVAL);
     if (end - start == std::numeric_limits<qulonglong>::max()) return systemFailure(EOVERFLOW);
     return available(QString::number(end - start + 1));
-}
-
-bool parseBiosSmbiosRomBytes(const QByteArray &raw, qulonglong &romBytes)
-{
-    const auto byte = [&](qsizetype index) { return static_cast<unsigned char>(raw.at(index)); };
-    if (raw.size() < 0x14 || byte(0) != 0) return false;
-    const int length = byte(1);
-    if (length < 0x12 || length + 2 > raw.size()) return false;
-    const unsigned romField = byte(0x09);
-    if (romField != 0xffu) {
-        romBytes = static_cast<qulonglong>(romField + 1u) * 65536ULL;
-        return true;
-    }
-    if (length >= 0x1a) {
-        const unsigned ext = byte(0x18) | (byte(0x19) << 8);
-        const unsigned unit = (ext >> 14) & 0x3u;
-        const qulonglong value = ext & 0x3fffu;
-        if (!value) return false;
-        if (unit == 0) { romBytes = value * 1024ULL * 1024ULL; return true; }
-        if (unit == 1) { romBytes = value * 1024ULL * 1024ULL * 1024ULL; return true; }
-    }
-    return false;
 }

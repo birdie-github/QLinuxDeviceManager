@@ -13,6 +13,19 @@ Attribute readSystemBytes(const QString &path, int limit, QByteArray &bytes);
 Attribute readText(const QString &path, int limit = 4096);
 bool unsignedDecimal(const QString &text, qulonglong &value);
 
+// A formatted structure and its own double-NUL-terminated string set.
+// An empty body indicates malformed input. Offsets include the four-byte header.
+struct SmbiosFrame {
+    QByteArray body;
+    QStringList strings;
+    qsizetype nextOffset = 0;
+    bool is(quint8 type, int minimumLength) const;
+    quint8 byte(int offset) const;
+    quint16 word(int offset) const;
+    QString stringAt(int offset) const;
+};
+SmbiosFrame readSmbiosFrame(const QByteArray &raw, qsizetype offset = 0);
+
 // Processor, power, vulnerabilities & NUMA (cpu.cpp)
 void cpuTopology(SystemProperties &result);
 void collectCpuPower(SystemProperties &result);

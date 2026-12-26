@@ -142,6 +142,7 @@ int main(int argc, char **argv)
         {"MEMORY_DEVICE_0_CONFIGURED_SPEED_MTS", "0"}, {"MEMORY_DEVICE_0_PART_NUMBER", "Unknown"},
         {"MEMORY_DEVICE_1_SIZE", "Unknown"}, {"MEMORY_DEVICE_2_PRESENT", "0"}
     };
+    records["MEMORY_DEVICE_0_MANUFACTURER"] = "Not Available";
     auto details = parseMemoryDevices(records);
     check(details.status.state == ReadState::Available && details.devices.size() == 3,
           "Keep populated, unknown and explicitly empty firmware records separate");
@@ -155,6 +156,7 @@ int main(int argc, char **argv)
           "Unknown capacity differs from explicitly empty device");
     check(details.devices[0].values.value("SPEED_MTS").value == "8533"
           && details.devices[0].values.value("CONFIGURED_SPEED_MTS").state == ReadState::Unavailable
+          && details.devices[0].values.value("MANUFACTURER").state == ReadState::Unavailable
           && details.devices[0].values.value("PART_NUMBER").state == ReadState::Unavailable,
           "MT/s remains numeric; zero rate and firmware placeholders remain unavailable");
     records["MEMORY_DEVICE_0_NON_VOLATILE_SIZE"] = "1073741824";
@@ -245,6 +247,7 @@ int main(int argc, char **argv)
           && sock.externalClockMhz == 100 && sock.maxSpeedMhz == 5125
           && sock.voltage > 1.19 && sock.voltage < 1.21,
           "Populated SMBIOS Type 4 processor record decodes accurately");
+    check(!parseCpuSmbiosSocket(type4.chopped(1), sock), "Reject an unterminated processor record");
     type4[0x18] = 0x00; // Unpopulated socket
     check(!parseCpuSmbiosSocket(type4, sock), "Unpopulated SMBIOS Type 4 socket is skipped");
 
@@ -255,7 +258,7 @@ int main(int argc, char **argv)
           && parseBracketedToken("no brackets here").isEmpty(),
           "Lockdown token parser handles leading selection and missing brackets");
 
-    // SMBIOS Type 0: standard 16 MiB (0xfe -> 255 * 64 KiB) and extended 32 MiB (0xff + 0x0020).
+    // SMBIOS Type 0: standard 8 MiB (0x7f -> 128 * 64 KiB) and extended 32 MiB (0xff + 0x0020).
     QByteArray type0(0x14, '\0');
     type0[0] = 0;
     type0[1] = 0x12;

@@ -113,33 +113,10 @@ QString systemMotherboardValue(const QString &key, const Attribute &value)
 }
 
 namespace {
-bool isDmiPlaceholder(const QString &text)
-{
-    const QString lower = text.trimmed().toLower();
-    if (lower.isEmpty()) return true;
-    static const QStringList placeholders {
-        QStringLiteral("default string"),
-        QStringLiteral("to be filled by o.e.m."),
-        QStringLiteral("not specified"),
-        QStringLiteral("not provided"),
-        QStringLiteral("not applicable"),
-        QStringLiteral("none"),
-        QStringLiteral("unknown"),
-        QStringLiteral("n/a"),
-        QStringLiteral("o.e.m."),
-        QStringLiteral("system version"),
-        QStringLiteral("system product name"),
-        QStringLiteral("system manufacturer"),
-        QStringLiteral("base board version"),
-        QStringLiteral("type1productconfigid")
-    };
-    return placeholders.contains(lower);
-}
-
 QString availableText(const SystemProperties &snapshot, const QString &key)
 {
     const Attribute attr = snapshot.values.value(key);
-    return attr.state == ReadState::Available ? attr.value.trimmed() : QString();
+    return attr.state == ReadState::Available && !isDmiPlaceholder(attr.value) ? attr.value.trimmed() : QString();
 }
 } // namespace
 
@@ -151,7 +128,7 @@ QString systemSystemSummary(const SystemProperties &snapshot)
     const QString version = availableText(snapshot, QStringLiteral("product_version"));
     if (!vendor.isEmpty()) parts.append(vendor);
     if (!model.isEmpty() && model.compare(vendor, Qt::CaseInsensitive) != 0) parts.append(model);
-    if (!isDmiPlaceholder(version)
+    if (!version.isEmpty()
         && !model.contains(version, Qt::CaseInsensitive)
         && version.compare(vendor, Qt::CaseInsensitive) != 0) {
         parts.append(version);
@@ -163,10 +140,10 @@ QString systemSystemDetails(const SystemProperties &snapshot)
 {
     QStringList lines;
     const QString family = availableText(snapshot, QStringLiteral("product_family"));
-    if (!isDmiPlaceholder(family))
+    if (!family.isEmpty())
         lines.append(Text::tr("Product family: %1").arg(family));
     const QString sku = availableText(snapshot, QStringLiteral("product_sku"));
-    if (!isDmiPlaceholder(sku))
+    if (!sku.isEmpty())
         lines.append(Text::tr("SKU: %1").arg(sku));
     return lines.join('\n');
 }
@@ -189,7 +166,7 @@ QString systemBoardSummary(const SystemProperties &snapshot)
     const QString version = availableText(snapshot, QStringLiteral("board_version"));
     if (!vendor.isEmpty()) parts.append(vendor);
     if (!model.isEmpty() && model.compare(vendor, Qt::CaseInsensitive) != 0) parts.append(model);
-    if (!isDmiPlaceholder(version) && !model.contains(version, Qt::CaseInsensitive)) {
+    if (!version.isEmpty() && !model.contains(version, Qt::CaseInsensitive)) {
         const bool prefixed = version.startsWith(QLatin1String("rev"), Qt::CaseInsensitive)
             || version.startsWith(QLatin1String("v"), Qt::CaseInsensitive);
         parts.append(prefixed ? version : Text::tr("Rev %1").arg(version));

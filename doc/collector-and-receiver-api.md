@@ -463,6 +463,14 @@ for PropertiesDialog. Keep literal calls visible to lupdate. Run the
 `update-translations` target to include external ACPI and PCIe captions.
 Keep token comparisons independent of locale.
 
+For SMBIOS entries use `SystemInternal::readSmbiosFrame` from
+`collectors/system/internal.h`. Check the type and minimum formatted length
+with `frame.is()` before interpreting fields. `frame.stringAt(offset)` follows
+the one-based index in the formatted structure and suppresses DMI placeholders.
+Use `isDmiPlaceholder` for equivalent text from sysfs and udev, preserving
+field-specific meanings such as explicit "None" for memory error correction.
+`smbios.h` exposes the shared chassis and BIOS ROM decoders.
+
 ## 9. Failures and unavailable hardware
 
 core/attribute.h defines Attribute and ReadState. PropertyRead::failure

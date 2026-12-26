@@ -236,6 +236,51 @@ int main(int argc, char **argv)
               "Board, chassis and processor identifiers are registered");
     }
 
+    // The individual sysfs entries and the complete DMI table use the same decoders.
+    for (int code = 3; code <= 36; ++code) {
+        QByteArray chassis(5, '\0');
+        chassis[1] = static_cast<char>(code | 0x80);
+        const auto rows = parseSmbiosTable(makeRecord(3, 1, chassis, {}));
+        check(rows.size() == 1 && !decodeChassisType(code).isEmpty()
+                  && rows.first().summary == decodeChassisType(code),
+              "Lock bit does not change the chassis type in either projection");
+    }
+    check(decodeChassisType(0x8a) == QStringLiteral("Notebook")
+              && decodeChassisType(0x10a).isEmpty() && decodeChassisType(-118).isEmpty(),
+          "Mask only valid one-byte chassis codes");
+
+    {
+        QByteArray bios(0x1a - 4, '\0');
+        bios[0x09 - 4] = static_cast<char>(0xff);
+        bios[0x18 - 4] = 2;
+        bios[0x19 - 4] = 0x40;
+        const auto raw = makeRecord(0, 1, bios, {});
+        qulonglong bytes = 0;
+        const auto rows = parseSmbiosTable(raw);
+        check(parseBiosSmbiosRomBytes(raw, bytes) && bytes == (2ULL << 30)
+                  && rows.size() == 1 && rows.first().summary == QStringLiteral("2 GiB ROM"),
+              "Extended GiB ROM size agrees across both readers");
+        bios[0x19 - 4] = static_cast<char>(0x80);
+        const auto reserved = makeRecord(0, 1, bios, {});
+        check(!parseBiosSmbiosRomBytes(reserved, bytes)
+                  && !parseSmbiosTable(reserved).value(0).summary.contains(QStringLiteral("ROM")),
+              "Reserved size units do not produce a ROM capacity");
+        const auto truncated = raw.chopped(1);
+        check(!parseBiosSmbiosRomBytes(truncated, bytes) && parseSmbiosTable(truncated).isEmpty(),
+              "Both readers require the complete double-NUL terminator");
+    }
+    {
+        QByteArray system(4, '\0');
+        system[0] = 1;
+        system[1] = 3;
+        system[2] = 2;
+        const auto raw = makeRecord(1, 1, system, {QStringLiteral(" Not Available "),
+            QStringLiteral("SYSTEM VERSION"), QStringLiteral("Example")});
+        const auto rows = parseSmbiosTable(raw);
+        check(rows.size() == 1 && rows.first().summary == QStringLiteral("Example"),
+              "Ignoring placeholder fields preserves subsequent string indices");
+    }
+
     // 4. Truncated/malformed input stops cleanly without crashing.
     {
         QByteArray bad;

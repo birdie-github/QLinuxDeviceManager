@@ -1,4 +1,5 @@
 #include "smbios.h"
+#include "internal.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -12,17 +13,6 @@ constexpr int kMaxDmiBytes = 4 * 1024 * 1024;
 constexpr int kMaxSmbiosRecords = 1024;
 
 struct SystemDialogText { Q_DECLARE_TR_FUNCTIONS(SystemDialog) };
-
-bool isPlaceholder(const QString &value)
-{
-    const QString s = value.trimmed();
-    if (s.isEmpty()) return true;
-    return s.compare(QLatin1String("To Be Filled By O.E.M."), Qt::CaseInsensitive) == 0
-        || s.compare(QLatin1String("Not Specified"), Qt::CaseInsensitive) == 0
-        || s.compare(QLatin1String("Not Available"), Qt::CaseInsensitive) == 0
-        || s.compare(QLatin1String("Default string"), Qt::CaseInsensitive) == 0
-        || s.compare(QLatin1String("None"), Qt::CaseInsensitive) == 0;
-}
 
 quint8 u8At(const QByteArray &b, int off)
 {
@@ -115,32 +105,6 @@ QString smbiosTypeName(quint8 type)
     case 46: return SystemDialogText::tr("String Property");
     default:
         return type >= 128 ? SystemDialogText::tr("OEM-specific") : SystemDialogText::tr("SMBIOS Type %1").arg(type);
-    }
-}
-
-QString smbiosChassisName(quint8 code)
-{
-    switch (code & 0x7fu) {
-    case 3: return SystemDialogText::tr("Desktop");
-    case 4: return SystemDialogText::tr("Low Profile Desktop");
-    case 6: return SystemDialogText::tr("Mini Tower");
-    case 7: return SystemDialogText::tr("Tower");
-    case 8: return SystemDialogText::tr("Portable");
-    case 9: return SystemDialogText::tr("Laptop");
-    case 10: return SystemDialogText::tr("Notebook");
-    case 11: return SystemDialogText::tr("Handheld");
-    case 12: return SystemDialogText::tr("Docking Station");
-    case 13: return SystemDialogText::tr("All-in-One");
-    case 14: return SystemDialogText::tr("Sub Notebook");
-    case 17: return SystemDialogText::tr("Main Server Chassis");
-    case 23: return SystemDialogText::tr("Rack Mount Chassis");
-    case 28: return SystemDialogText::tr("Blade");
-    case 30: return SystemDialogText::tr("Tablet");
-    case 31: return SystemDialogText::tr("Convertible");
-    case 32: return SystemDialogText::tr("Detachable");
-    case 35: return SystemDialogText::tr("Mini PC");
-    case 36: return SystemDialogText::tr("Stick PC");
-    default: return {};
     }
 }
 
@@ -321,27 +285,26 @@ QString formatPciBdf(quint16 seg, quint8 bus, quint8 devfn)
         .arg(devfn & 0x07);
 }
 
-void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &strings)
+quint64 biosRomBytes(const QByteArray &body)
 {
+    if (body.size() < 0x12 || u8At(body, 0) != 0) return 0;
+    const quint8 size = u8At(body, 0x09);
+    if (size != 0xff) return (size + 1ULL) << 16;
+    if (body.size() < 0x1a) return 0;
+    const quint16 extended = u16At(body, 0x18);
+    const quint64 count = extended & 0x3fff;
+    switch (extended >> 14) {
+    case 0: return count << 20; // MiB
+    case 1: return count << 30; // GiB
+    default: return 0; // Reserved unit
+    }
+}
+
+void decodeRecord(SmbiosRecord &rec, const SystemInternal::SmbiosFrame &frame)
+{
+    const auto &body = frame.body;
     const quint8 type = rec.type;
     QString &details = rec.details;
-    const auto str = [&](int off) -> QString {
-        const quint8 idx = u8At(body, off);
-        if (idx == 0 || idx > strings.size()) return {};
-        return strings.at(idx - 1).trimmed();
-    };
-    const auto cleanStr = [&](int off) -> QString {
-        const QString s = str(off);
-        return isPlaceholder(s) ? QString() : s;
-    };
-    const auto nonEmptyStrings = [&]() -> QStringList {
-        QStringList out;
-        for (const QString &s : strings) {
-            const QString t = s.trimmed();
-            if (!t.isEmpty()) out.append(t);
-        }
-        return out;
-    };
     const auto addPart = [&](const QString &text) {
         if (!text.isEmpty())
             rec.summarySegments.append({text, {}, false});
@@ -359,37 +322,25 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
 
     switch (type) {
     case 0: { // BIOS Information
-        const QString vendor = cleanStr(0x04);
-        const QString ver = cleanStr(0x05);
-        const QString date = cleanStr(0x08);
+        const QString vendor = frame.stringAt(0x04);
+        const QString ver = frame.stringAt(0x05);
+        const QString date = frame.stringAt(0x08);
         if (!vendor.isEmpty()) addPart(vendor);
         if (!ver.isEmpty()) addPart(SystemDialogText::tr("Version %1").arg(ver));
         if (!date.isEmpty()) addPart(date);
-        quint64 romBytes = 0;
-        if (body.size() >= 0x12) {
-            const quint8 rom = u8At(body, 0x09);
-            if (rom != 0xff) {
-                romBytes = static_cast<quint64>(rom + 1u) * 65536ULL;
-            } else if (body.size() >= 0x1a) {
-                const quint16 ext = u16At(body, 0x18);
-                const unsigned unit = (ext >> 14) & 0x3u;
-                const quint64 val = ext & 0x3fffu;
-                if (unit == 0) romBytes = val * 1024ULL * 1024ULL;
-                else if (unit == 1) romBytes = val * 1024ULL * 1024ULL * 1024ULL;
-            }
-        }
+        const quint64 romBytes = biosRomBytes(body);
         if (romBytes > 0) addPart(SystemDialogText::tr("%1 ROM").arg(formatIecBytes(romBytes)));
         if (body.size() >= 0x14 && (u8At(body, 0x13) & 0x08u))
             addPart(QStringLiteral("UEFI"));
         break;
     }
     case 1: { // System Information
-        const QString mfg = cleanStr(0x04);
-        const QString prod = cleanStr(0x05);
-        const QString ver = cleanStr(0x06);
-        const QString ser = cleanStr(0x07);
-        const QString sku = body.size() >= 0x1a ? cleanStr(0x19) : QString();
-        const QString fam = body.size() >= 0x1b ? cleanStr(0x1a) : QString();
+        const QString mfg = frame.stringAt(0x04);
+        const QString prod = frame.stringAt(0x05);
+        const QString ver = frame.stringAt(0x06);
+        const QString ser = frame.stringAt(0x07);
+        const QString sku = body.size() >= 0x1a ? frame.stringAt(0x19) : QString();
+        const QString fam = body.size() >= 0x1b ? frame.stringAt(0x1a) : QString();
         if (!mfg.isEmpty()) addPart(mfg);
         if (!prod.isEmpty()) addPart(prod);
         if (!ver.isEmpty()) addPart(ver);
@@ -399,34 +350,34 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         break;
     }
     case 2: { // Baseboard Information
-        const QString mfg = cleanStr(0x04);
-        const QString prod = cleanStr(0x05);
-        const QString ver = cleanStr(0x06);
-        const QString ser = cleanStr(0x07);
+        const QString mfg = frame.stringAt(0x04);
+        const QString prod = frame.stringAt(0x05);
+        const QString ver = frame.stringAt(0x06);
+        const QString ser = frame.stringAt(0x07);
         if (!mfg.isEmpty()) addPart(mfg);
         if (!prod.isEmpty()) addPart(prod);
         if (!ver.isEmpty()) addPart(SystemDialogText::tr("Rev %1").arg(ver));
         addSerial(ser);
-        addSensitiveValue(cleanStr(0x08)); // Asset tag
+        addSensitiveValue(frame.stringAt(0x08)); // Asset tag
         break;
     }
     case 3: { // Chassis
-        const QString mfg = cleanStr(0x04);
-        const QString ch = smbiosChassisName(u8At(body, 0x05));
-        const QString ser = cleanStr(0x07);
+        const QString mfg = frame.stringAt(0x04);
+        const QString ch = decodeChassisType(u8At(body, 0x05));
+        const QString ser = frame.stringAt(0x07);
         if (!mfg.isEmpty()) addPart(mfg);
         if (!ch.isEmpty()) addPart(ch);
         addSerial(ser);
-        addSensitiveValue(cleanStr(0x08)); // Asset tag
+        addSensitiveValue(frame.stringAt(0x08)); // Asset tag
         break;
     }
     case 4: { // Processor
-        addSensitiveValue(cleanStr(0x20)); // Serial
-        addSensitiveValue(cleanStr(0x21)); // Asset tag
-        addSensitiveValue(cleanStr(0x22)); // Part number
-        const QString ver = cleanStr(0x10);
-        const QString sock = cleanStr(0x04);
-        const QString sockType = body.size() >= 0x33 ? cleanStr(0x32) : QString();
+        addSensitiveValue(frame.stringAt(0x20)); // Serial
+        addSensitiveValue(frame.stringAt(0x21)); // Asset tag
+        addSensitiveValue(frame.stringAt(0x22)); // Part number
+        const QString ver = frame.stringAt(0x10);
+        const QString sock = frame.stringAt(0x04);
+        const QString sockType = body.size() >= 0x33 ? frame.stringAt(0x32) : QString();
         if (!ver.isEmpty()) addPart(ver);
         if (!sockType.isEmpty() && !sock.isEmpty() && sockType != sock)
             addPart(SystemDialogText::tr("Socket %1 (%2)").arg(sockType, sock));
@@ -451,7 +402,7 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         break;
     }
     case 7: { // Cache
-        const QString desig = cleanStr(0x04);
+        const QString desig = frame.stringAt(0x04);
         if (!desig.isEmpty()) addPart(desig);
         if (body.size() >= 0x0b) {
             const quint16 cfg = u16At(body, 0x05);
@@ -472,8 +423,8 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         break;
     }
     case 8: { // Port Connector
-        const QString intRef = cleanStr(0x04);
-        const QString extRef = cleanStr(0x06);
+        const QString intRef = frame.stringAt(0x04);
+        const QString extRef = frame.stringAt(0x06);
         const QString intConn = smbiosPortConnectorName(u8At(body, 0x05));
         const QString extConn = smbiosPortConnectorName(u8At(body, 0x07));
         const QString portType = smbiosPortTypeName(u8At(body, 0x08));
@@ -490,7 +441,7 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         break;
     }
     case 9: { // System Slot
-        const QString desig = cleanStr(0x04);
+        const QString desig = frame.stringAt(0x04);
         const QString usage = smbiosSlotUsageName(u8At(body, 0x07));
         if (!desig.isEmpty()) addPart(desig);
         if (!usage.isEmpty()) addPart(usage);
@@ -504,7 +455,7 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         const int count = (body.size() - 4) / 2;
         for (int idx = 0; idx < count; ++idx) {
             const quint8 dt = u8At(body, 4 + idx * 2);
-            const QString desc = cleanStr(5 + idx * 2);
+            const QString desc = frame.stringAt(5 + idx * 2);
             const QString typeLabel = smbiosOnboardTypeName(dt);
             const QString state = (dt & 0x80u) ? SystemDialogText::tr("Enabled") : SystemDialogText::tr("Disabled");
             addPart(desc.isEmpty()
@@ -517,15 +468,15 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
     }
     case 13: { // BIOS Language
         const quint8 count = u8At(body, 0x04);
-        const QString current = body.size() >= 0x16 ? cleanStr(0x15) : QString();
+        const QString current = body.size() >= 0x16 ? frame.stringAt(0x15) : QString();
         if (!current.isEmpty()) addPart(SystemDialogText::tr("Active: %1").arg(current));
         if (count > 0) addPart(SystemDialogText::tr("%1 installed").arg(count));
-        const QStringList all = nonEmptyStrings();
+        const auto &all = frame.strings;
         if (!all.isEmpty()) details = all.join(QStringLiteral(", "));
         break;
     }
     case 14: { // Group Associations
-        const QString groupName = cleanStr(0x04);
+        const QString groupName = frame.stringAt(0x04);
         const int items = (body.size() >= 5) ? (body.size() - 5) / 3 : 0;
         if (!groupName.isEmpty()) addPart(groupName);
         if (items > 0) addPart(items == 1 ? SystemDialogText::tr("1 item") : SystemDialogText::tr("%1 items").arg(items));
@@ -546,8 +497,8 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         break;
     }
     case 17: { // Memory Device
-        const QString loc = cleanStr(0x10);
-        const QString bank = cleanStr(0x11);
+        const QString loc = frame.stringAt(0x10);
+        const QString bank = frame.stringAt(0x11);
         if (!loc.isEmpty() && !bank.isEmpty())
             addPart(QStringLiteral("%1 (%2)").arg(loc, bank));
         else if (!loc.isEmpty())
@@ -570,11 +521,11 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         } else if (sizeWord == 0) {
             addPart(SystemDialogText::tr("Empty slot"));
         }
-        const QString mfg = cleanStr(0x17);
+        const QString mfg = frame.stringAt(0x17);
         if (!mfg.isEmpty()) rec.summarySegments.append({{}, mfg, true});
-        addSensitiveValue(cleanStr(0x18)); // Serial
-        addSensitiveValue(cleanStr(0x19)); // Asset tag
-        addSensitiveValue(cleanStr(0x1a)); // Part number
+        addSensitiveValue(frame.stringAt(0x18)); // Serial
+        addSensitiveValue(frame.stringAt(0x19)); // Asset tag
+        addSensitiveValue(frame.stringAt(0x1a)); // Part number
         const quint16 cfgSpd = body.size() >= 0x22 ? u16At(body, 0x20) : 0;
         const quint16 spd = u16At(body, 0x15);
         const quint16 shownSpd = cfgSpd > 0 && cfgSpd != 0xffff ? cfgSpd : (spd > 0 && spd != 0xffff ? spd : 0);
@@ -605,16 +556,16 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         break;
     }
     case 22: { // Portable Battery
-        const QString loc = cleanStr(0x04);
-        const QString name = cleanStr(0x08);
-        const QString mfg = cleanStr(0x05);
-        if (body.size() > 0x07) addSensitiveValue(cleanStr(0x07));
+        const QString loc = frame.stringAt(0x04);
+        const QString name = frame.stringAt(0x08);
+        const QString mfg = frame.stringAt(0x05);
+        if (body.size() > 0x07) addSensitiveValue(frame.stringAt(0x07));
         if (!loc.isEmpty()) addPart(loc);
         if (!name.isEmpty()) addPart(name);
         if (!mfg.isEmpty()) addPart(mfg);
         QString chem = smbiosBatteryChemistry(u8At(body, 0x09));
         if (chem.isEmpty() && body.size() >= 0x15)
-            chem = cleanStr(0x14);
+            chem = frame.stringAt(0x14);
         if (!chem.isEmpty()) addPart(chem);
         const quint16 cap = u16At(body, 0x0a);
         const quint8 mult = (body.size() >= 0x16 && u8At(body, 0x15) > 0) ? u8At(body, 0x15) : 1;
@@ -633,7 +584,7 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         break;
     }
     case 41: { // Onboard Device Extended
-        const QString ref = cleanStr(0x04);
+        const QString ref = frame.stringAt(0x04);
         const quint8 dt = u8At(body, 0x05);
         const QString typeLabel = smbiosOnboardTypeName(dt);
         const QString state = (dt & 0x80u) ? SystemDialogText::tr("Enabled") : SystemDialogText::tr("Disabled");
@@ -655,7 +606,7 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
             }
             vendor = vendor.trimmed();
             if (!vendor.isEmpty()) addPart(vendor);
-            const QString desc = cleanStr(0x12);
+            const QString desc = frame.stringAt(0x12);
             if (!desc.isEmpty()) addPart(desc);
             const quint8 maj = u8At(body, 0x08);
             const quint8 min = u8At(body, 0x09);
@@ -682,10 +633,10 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         break;
     }
     case 45: { // Firmware Inventory
-        const QString name = cleanStr(0x04);
-        const QString ver = cleanStr(0x05);
-        const QString date = cleanStr(0x09);
-        const QString mfg = cleanStr(0x0a);
+        const QString name = frame.stringAt(0x04);
+        const QString ver = frame.stringAt(0x05);
+        const QString date = frame.stringAt(0x09);
+        const QString mfg = frame.stringAt(0x0a);
         const QString state = body.size() >= 0x17 ? smbiosFirmwareState(u8At(body, 0x16)) : QString();
         if (!name.isEmpty()) addPart(name);
         if (!ver.isEmpty()) addPart(ver);
@@ -695,15 +646,15 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         break;
     }
     case 39: // System Power Supply
-        addSensitiveValue(cleanStr(0x08)); // Serial
-        addSensitiveValue(cleanStr(0x09)); // Asset tag
+        addSensitiveValue(frame.stringAt(0x08)); // Serial
+        addSensitiveValue(frame.stringAt(0x09)); // Asset tag
         [[fallthrough]];
     case 11: // OEM Strings
     case 12: // System Configuration Options
     default: {
         // Opaque firmware strings can contain arbitrary identifiers.
-        for (const QString &s : nonEmptyStrings())
-            rec.summarySegments.append({{}, s, true});
+        for (const QString &s : frame.strings)
+            if (!s.isEmpty()) rec.summarySegments.append({{}, s, true});
         if (!rec.summarySegments.isEmpty())
             rec.multilineSummary = true;
         break;
@@ -715,6 +666,120 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
     rec.summary = formatSmbiosSummary(rec, false);
 }
 } // namespace
+
+namespace SystemInternal {
+SmbiosFrame readSmbiosFrame(const QByteArray &raw, qsizetype offset)
+{
+    if (offset < 0 || offset > raw.size() - 4) return {};
+    const auto length = static_cast<quint8>(raw.at(offset + 1));
+    if (length < 4 || length > raw.size() - offset - 2) return {};
+    const qsizetype start = offset + length;
+    const qsizetype end = raw.indexOf(QByteArrayLiteral("\0\0"), start);
+    if (end < 0 || (end > start && raw.at(start) == '\0')) return {};
+
+    SmbiosFrame frame;
+    frame.body = raw.mid(offset, length);
+    frame.nextOffset = end + 2;
+    for (qsizetype pos = start; pos < end;) {
+        const qsizetype nul = raw.indexOf('\0', pos);
+        // Keep empty trimmed entries in place for one-based firmware indices.
+        frame.strings.append(QString::fromLatin1(raw.constData() + pos, nul - pos).trimmed());
+        pos = nul + 1;
+    }
+    return frame;
+}
+
+bool SmbiosFrame::is(quint8 type, int minimumLength) const
+{
+    return !body.isEmpty() && body.size() >= minimumLength && byte(0) == type;
+}
+
+quint8 SmbiosFrame::byte(int offset) const { return u8At(body, offset); }
+quint16 SmbiosFrame::word(int offset) const { return u16At(body, offset); }
+
+QString SmbiosFrame::stringAt(int offset) const
+{
+    const int index = u8At(body, offset);
+    if (!index || index > strings.size()) return {};
+    const auto &value = strings.at(index - 1);
+    return isDmiPlaceholder(value) ? QString() : value;
+}
+} // namespace SystemInternal
+
+bool isDmiPlaceholder(const QString &text)
+{
+    const QString lower = text.trimmed().toLower();
+    if (lower.isEmpty()) return true;
+    static const QStringList placeholders {
+        QStringLiteral("default string"),
+        QStringLiteral("to be filled by o.e.m."),
+        QStringLiteral("not specified"),
+        QStringLiteral("not available"),
+        QStringLiteral("not provided"),
+        QStringLiteral("not applicable"),
+        QStringLiteral("none"),
+        QStringLiteral("unknown"),
+        QStringLiteral("n/a"),
+        QStringLiteral("o.e.m."),
+        QStringLiteral("system version"),
+        QStringLiteral("system product name"),
+        QStringLiteral("system manufacturer"),
+        QStringLiteral("base board version"),
+        QStringLiteral("type1productconfigid")
+    };
+    return placeholders.contains(lower);
+}
+
+QString decodeChassisType(int code)
+{
+    // DMTF SMBIOS Type 3 Chassis Types (Table 17).
+    if (code < 0 || code > 0xff) return {};
+    switch (code & 0x7f) { // Bit 7 indicates a chassis lock.
+    case 3: return SystemDialogText::tr("Desktop");
+    case 4: return SystemDialogText::tr("Low Profile Desktop");
+    case 5: return SystemDialogText::tr("Pizza Box");
+    case 6: return SystemDialogText::tr("Mini Tower");
+    case 7: return SystemDialogText::tr("Tower");
+    case 8: return SystemDialogText::tr("Portable");
+    case 9: return SystemDialogText::tr("Laptop");
+    case 10: return SystemDialogText::tr("Notebook");
+    case 11: return SystemDialogText::tr("Handheld");
+    case 12: return SystemDialogText::tr("Docking Station");
+    case 13: return SystemDialogText::tr("All-in-One");
+    case 14: return SystemDialogText::tr("Sub Notebook");
+    case 15: return SystemDialogText::tr("Space-saving");
+    case 16: return SystemDialogText::tr("Lunch Box");
+    case 17: return SystemDialogText::tr("Main Server Chassis");
+    case 18: return SystemDialogText::tr("Expansion Chassis");
+    case 19: return SystemDialogText::tr("SubChassis");
+    case 20: return SystemDialogText::tr("Bus Expansion Chassis");
+    case 21: return SystemDialogText::tr("Peripheral Chassis");
+    case 22: return SystemDialogText::tr("RAID Chassis");
+    case 23: return SystemDialogText::tr("Rack Mount Chassis");
+    case 24: return SystemDialogText::tr("Sealed-case PC");
+    case 25: return SystemDialogText::tr("Multi-system Chassis");
+    case 26: return SystemDialogText::tr("Compact PCI");
+    case 27: return SystemDialogText::tr("Advanced TCA");
+    case 28: return SystemDialogText::tr("Blade");
+    case 29: return SystemDialogText::tr("Blade Enclosure");
+    case 30: return SystemDialogText::tr("Tablet");
+    case 31: return SystemDialogText::tr("Convertible");
+    case 32: return SystemDialogText::tr("Detachable");
+    case 33: return SystemDialogText::tr("IoT Gateway");
+    case 34: return SystemDialogText::tr("Embedded PC");
+    case 35: return SystemDialogText::tr("Mini PC");
+    case 36: return SystemDialogText::tr("Stick PC");
+    default: return {};
+    }
+}
+
+bool parseBiosSmbiosRomBytes(const QByteArray &raw, qulonglong &romBytes)
+{
+    const auto bytes = biosRomBytes(SystemInternal::readSmbiosFrame(raw).body);
+    if (!bytes) return false;
+    romBytes = bytes;
+    return true;
+}
 
 QString formatSmbiosSummary(const SmbiosRecord &record, bool redact)
 {
@@ -763,47 +828,17 @@ QVector<SmbiosRecord> parseSmbiosTable(const QByteArray &dmiBytes)
         return records;
 
     qsizetype pos = 0;
-    while (pos + 4 <= dmiBytes.size() && records.size() < kMaxSmbiosRecords) {
-        const quint8 type = static_cast<quint8>(static_cast<unsigned char>(dmiBytes.at(pos)));
-        const quint8 length = static_cast<quint8>(static_cast<unsigned char>(dmiBytes.at(pos + 1)));
-        const quint16 handle = static_cast<quint16>(
-            static_cast<unsigned char>(dmiBytes.at(pos + 2))
-            | (static_cast<quint16>(static_cast<unsigned char>(dmiBytes.at(pos + 3))) << 8));
-        if (length < 4 || pos + length > dmiBytes.size())
-            break;
-
-        const QByteArray body = dmiBytes.mid(pos, length);
-        qsizetype cursor = pos + length;
-        QStringList strings;
-        if (cursor + 2 <= dmiBytes.size() && dmiBytes.at(cursor) == '\0' && dmiBytes.at(cursor + 1) == '\0') {
-            cursor += 2;
-        } else {
-            bool terminated = false;
-            while (cursor < dmiBytes.size()) {
-                if (dmiBytes.at(cursor) == '\0') {
-                    ++cursor;
-                    terminated = true;
-                    break;
-                }
-                const qsizetype nul = dmiBytes.indexOf('\0', cursor);
-                if (nul < 0)
-                    break;
-                strings.append(QString::fromLatin1(dmiBytes.constData() + cursor, static_cast<int>(nul - cursor)));
-                cursor = nul + 1;
-            }
-            if (!terminated)
-                break;
-        }
-        pos = cursor;
-        if (type == 127) // End-of-Table sentinel
-            break;
-
+    while (pos < dmiBytes.size() && records.size() < kMaxSmbiosRecords) {
+        const auto frame = SystemInternal::readSmbiosFrame(dmiBytes, pos);
+        if (frame.body.isEmpty()) break;
+        pos = frame.nextOffset;
         SmbiosRecord rec;
-        rec.type = type;
-        rec.handle = handle;
-        rec.formattedLength = length;
-        rec.typeName = smbiosTypeName(type);
-        decodeRecord(rec, body, strings);
+        rec.type = frame.byte(0);
+        if (rec.type == 127) break; // End-of-table sentinel
+        rec.handle = frame.word(2);
+        rec.formattedLength = frame.byte(1);
+        rec.typeName = smbiosTypeName(rec.type);
+        decodeRecord(rec, frame);
         records.append(std::move(rec));
     }
 

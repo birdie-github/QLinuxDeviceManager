@@ -174,8 +174,6 @@ FirmwareMemoryInformation parseMemoryDevices(const QHash<QString, QString> &prop
             || key == "DATA_WIDTH" || key == "TOTAL_WIDTH" || key == "RANK"
             || key == "CONFIGURED_VOLTAGE" || key == "MINIMUM_VOLTAGE" || key == "MAXIMUM_VOLTAGE";
     };
-    const QStringList placeholders = {"unknown", "not specified", "not provided", "none",
-        "to be filled by o.e.m.", "default string"};
     for (const char *suffix : memoryArraySuffixes) {
         const QString key = QLatin1String(suffix);
         const QString raw = properties.value(QStringLiteral("MEMORY_ARRAY_") + key);
@@ -187,18 +185,18 @@ FirmwareMemoryInformation parseMemoryDevices(const QHash<QString, QString> &prop
         const QString text = raw.trimmed();
         Attribute value;
         if (key == "MAX_CAPACITY") {
-            if (!text.isEmpty() && !placeholders.contains(text.toLower())) {
+            if (!isDmiPlaceholder(text)) {
                 qulonglong amount = 0;
                 if (!unsignedDecimal(text, amount)) value = systemFailure(EINVAL);
                 else if (amount) value = available(text);
             }
         } else if (key == "ERROR_CORRECTION") {
             // "None" is a meaningful SMBIOS Type 16 declaration, distinct from "Unknown".
-            if (!text.isEmpty() && text.compare(QLatin1String("unknown"), Qt::CaseInsensitive) != 0
-                && text.compare(QLatin1String("other"), Qt::CaseInsensitive) != 0) {
+            if (text.compare(QLatin1String("none"), Qt::CaseInsensitive) == 0
+                || (!isDmiPlaceholder(text) && text.compare(QLatin1String("other"), Qt::CaseInsensitive) != 0)) {
                 value = available(text);
             }
-        } else if (!text.isEmpty() && !placeholders.contains(text.toLower())) {
+        } else if (!isDmiPlaceholder(text)) {
             value = available(text);
         }
         result.array.insert(key, value);
@@ -220,7 +218,7 @@ FirmwareMemoryInformation parseMemoryDevices(const QHash<QString, QString> &prop
             bytes += static_cast<int>(byteSize);
             const QString text = raw.trimmed();
             Attribute value;
-            if (!text.isEmpty() && !placeholders.contains(text.toLower())) {
+            if (!isDmiPlaceholder(text)) {
                 value = available(text);
                 qulonglong amount = 0;
                 if (key == "PRESENT") {

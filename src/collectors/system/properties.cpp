@@ -59,48 +59,6 @@ QString parseBracketedToken(const QString &text, QStringList *allTokens)
     return selection.active;
 }
 
-QString decodeChassisType(int code)
-{
-    // DMTF SMBIOS Type 3 Chassis Types (Table 17).
-    switch (code) {
-    case 3: return QStringLiteral("Desktop");
-    case 4: return QStringLiteral("Low Profile Desktop");
-    case 5: return QStringLiteral("Pizza Box");
-    case 6: return QStringLiteral("Mini Tower");
-    case 7: return QStringLiteral("Tower");
-    case 8: return QStringLiteral("Portable");
-    case 9: return QStringLiteral("Laptop");
-    case 10: return QStringLiteral("Notebook");
-    case 11: return QStringLiteral("Handheld");
-    case 12: return QStringLiteral("Docking Station");
-    case 13: return QStringLiteral("All-in-One");
-    case 14: return QStringLiteral("Sub Notebook");
-    case 15: return QStringLiteral("Space-saving");
-    case 16: return QStringLiteral("Lunch Box");
-    case 17: return QStringLiteral("Main Server Chassis");
-    case 18: return QStringLiteral("Expansion Chassis");
-    case 19: return QStringLiteral("SubChassis");
-    case 20: return QStringLiteral("Bus Expansion Chassis");
-    case 21: return QStringLiteral("Peripheral Chassis");
-    case 22: return QStringLiteral("RAID Chassis");
-    case 23: return QStringLiteral("Rack Mount Chassis");
-    case 24: return QStringLiteral("Sealed-case PC");
-    case 25: return QStringLiteral("Multi-system Chassis");
-    case 26: return QStringLiteral("Compact PCI");
-    case 27: return QStringLiteral("Advanced TCA");
-    case 28: return QStringLiteral("Blade");
-    case 29: return QStringLiteral("Blade Enclosure");
-    case 30: return QStringLiteral("Tablet");
-    case 31: return QStringLiteral("Convertible");
-    case 32: return QStringLiteral("Detachable");
-    case 33: return QStringLiteral("IoT Gateway");
-    case 34: return QStringLiteral("Embedded PC");
-    case 35: return QStringLiteral("Mini PC");
-    case 36: return QStringLiteral("Stick PC");
-    default: return {};
-    }
-}
-
 Attribute parseOsName(const QString &text)
 {
     using namespace SystemInternal;

@@ -546,25 +546,17 @@ CpuVulnerability parseCpuVulnerability(const QString &id, const QString &text)
 
 bool parseCpuSmbiosSocket(const QByteArray &raw, CpuSmbiosSocket &socket)
 {
-    const auto byte = [&](qsizetype index) { return static_cast<unsigned char>(raw.at(index)); };
-    if (raw.size() < 0x1c || byte(0) != 4) return false;
-    const int length = byte(1);
-    if (length < 0x1a || length + 2 > raw.size()) return false;
-    const auto end = raw.indexOf(QByteArray(2, '\0'), length);
-    if (end < 0) return false;
-    // Skip unpopulated sockets (SMBIOS Type 4 offset 0x18 bit 6 = CPU Socket Populated).
-    if ((byte(0x18) & 0x40u) == 0) return false;
-    const auto strings = raw.mid(length, end - length).split('\0');
-    const int idx = byte(0x04);
-    if (idx > 0 && idx <= strings.size())
-        socket.designation = QString::fromLatin1(strings.at(idx - 1).left(128)).simplified();
-    const unsigned voltageByte = byte(0x11);
+    const auto frame = SystemInternal::readSmbiosFrame(raw);
+    if (!frame.is(4, 0x1a) || !(frame.byte(0x18) & 0x40u)) return false; // Unpopulated socket
+    socket = {};
+    socket.designation = frame.stringAt(0x04).left(128).simplified();
+    const unsigned voltageByte = frame.byte(0x11);
     if (voltageByte & 0x80u) {
         const unsigned tenths = voltageByte & 0x7fu;
         if (tenths > 0) socket.voltage = static_cast<double>(tenths) / 10.0;
     }
-    socket.externalClockMhz = static_cast<int>(byte(0x12) | (byte(0x13) << 8));
-    socket.maxSpeedMhz = static_cast<int>(byte(0x14) | (byte(0x15) << 8));
+    socket.externalClockMhz = frame.word(0x12);
+    socket.maxSpeedMhz = frame.word(0x14);
     return !socket.designation.isEmpty() || socket.externalClockMhz > 0
         || socket.maxSpeedMhz > 0 || socket.voltage > 0.0;
 }

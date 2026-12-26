@@ -33,6 +33,9 @@ struct SmbiosTable {
 };
 
 // Pure DMTF SMBIOS (DSP0134) parsers — bounded, no shell or external libraries.
+bool isDmiPlaceholder(const QString &text);
+QString decodeChassisType(int code);
+bool parseBiosSmbiosRomBytes(const QByteArray &raw, qulonglong &romBytes);
 QString parseSmbiosEntryPointVersion(const QByteArray &entryPoint);
 QVector<SmbiosRecord> parseSmbiosTable(const QByteArray &dmiBytes);
 QString formatSmbiosSummary(const SmbiosRecord &record, bool redact = false);
