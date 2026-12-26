@@ -1,4 +1,5 @@
 #pragma once
 #define QLDM_NAME "@APP_NAME@"
+#define QLDM_DESKTOP_ID "@APP_DESKTOP_ID@"
 #define QLDM_VERSION "@APP_VERSION@"
 #define QLDM_REPOSITORY "@APP_REPOSITORY@"

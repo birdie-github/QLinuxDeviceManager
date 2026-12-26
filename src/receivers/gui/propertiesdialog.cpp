@@ -7,7 +7,6 @@
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QLabel>
-#include <QPair>
 #include <QPushButton>
 #include <QShortcut>
 #include <QTabWidget>

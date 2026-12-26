@@ -13,7 +13,6 @@
 #include <QStringList>
 #include <QThread>
 #include <QVector>
-#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <linux/ethtool.h>

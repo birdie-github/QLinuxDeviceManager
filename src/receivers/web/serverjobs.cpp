@@ -2,6 +2,7 @@
 #include "receivers/reportexport.h"
 #include <QCoreApplication>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QMutexLocker>
 #include <utility>
 

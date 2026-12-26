@@ -7,13 +7,12 @@ endif()
 target_sources(${report_target} PRIVATE ${ICON_FILE_SOURCES})
 
 # Match the desktop entry's Icon key and Qt desktop file identity.
-set(APP_DESKTOP_ID io.github.birdie-github.QLinuxDeviceManager)
 foreach(icon_size IN LISTS APP_ICON_SIZES)
-    install(FILES resources/external/icons/${icon_size}x${icon_size}/QLinuxDeviceManager.png
+    install(FILES resources/external/icons/${icon_size}x${icon_size}/${APP_NAME}.png
         DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${icon_size}x${icon_size}/apps
         RENAME ${APP_DESKTOP_ID}.png)
 endforeach()
-install(FILES resources/external/icons/QLinuxDeviceManager.svg
+install(FILES resources/external/icons/${APP_NAME}.svg
     DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
     RENAME ${APP_DESKTOP_ID}.svg)
 

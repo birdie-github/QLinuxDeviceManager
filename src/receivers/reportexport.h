@@ -4,7 +4,6 @@
 #include "treesnapshot.h"
 #include <QByteArray>
 #include <QString>
-#include <QStringList>
 
 struct ReportExportOptions {
     bool includeSystem = true;

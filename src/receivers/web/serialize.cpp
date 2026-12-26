@@ -1,11 +1,11 @@
 #include "serialize.h"
 #include "reports/iconcredits.h"
 #include "reports/system/standalone.h"
-#include "reports/valueformat.h"
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocale>
+#include <QStringList>
 #include <QUuid>
 #include <utility>
 

@@ -6,6 +6,7 @@
 #include "receivers/iconroles.h"
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QJsonObject>
 #include <QSysInfo>
 #include <utility>
 

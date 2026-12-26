@@ -4,8 +4,6 @@
 #include "icontheme.h"
 #include "core/naturalsort.h"
 #include "reports/devices/resourceformat.h"
-#include <QApplication>
-#include <QIcon>
 #include <QStyle>
 #include <QStringList>
 #include <algorithm>

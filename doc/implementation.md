@@ -754,6 +754,10 @@ actual rendering, adapter selection and link activation require hardware tests.
 
 ## Build and installation
 
+CMake uses the application name and bundle namespace in `project.json` for
+the desktop ID. The GUI and installed icons use that same ID. Frontend builds
+install the manifest alongside `acpi-pnp.ids`. Test-only builds install neither.
+
 `project.json` declares the minimum Qt version and C++ standard in `platform`.
 CMake reads both values from the manifest, uses the Qt minimum for required and
 optional Qt components, and derives `QT_ENABLE_STRICT_MODE_UP_TO` from that version

@@ -1,4 +1,5 @@
 #include "server.h"
+#include <QJsonObject>
 #include <QMutexLocker>
 #include <algorithm>
 #include <utility>

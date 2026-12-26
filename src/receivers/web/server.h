@@ -9,7 +9,6 @@
 #include <QByteArray>
 #include <QElapsedTimer>
 #include <QHash>
-#include <QJsonObject>
 #include <QMutex>
 #include <QObject>
 #include <QPointer>

@@ -66,10 +66,10 @@ int main(int argc, char **argv)
     QCoreApplication::setOrganizationName(QLDM_NAME);
     QCoreApplication::setApplicationName(QLDM_NAME);
     QCoreApplication::setApplicationVersion(QLDM_VERSION);
-    app.setDesktopFileName(QStringLiteral("io.github.birdie-github.QLinuxDeviceManager"));
+    app.setDesktopFileName(QStringLiteral(QLDM_DESKTOP_ID));
     QIcon applicationIcon;
     for (const int size : {16, 32, 48, 64, 128, 256, 512})
-        applicationIcon.addFile(QStringLiteral(":/icons/%1x%1/QLinuxDeviceManager.png").arg(size));
+        applicationIcon.addFile(QStringLiteral(":/icons/%1x%1/" QLDM_NAME ".png").arg(size));
     app.setWindowIcon(applicationIcon);
     QTranslator qtTranslator;
     if (qtTranslator.load(QLocale(), "qtbase", "_", QLibraryInfo::path(QLibraryInfo::TranslationsPath)))

@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.19)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/project.json" PROJECT_METADATA)
 string(JSON APP_NAME GET "${PROJECT_METADATA}" identity name)
+string(JSON APP_BUNDLE_NAMESPACE GET "${PROJECT_METADATA}" identity bundle_namespace)
+set(APP_DESKTOP_ID "${APP_BUNDLE_NAMESPACE}.${APP_NAME}")
 string(JSON APP_VERSION GET "${PROJECT_METADATA}" release version)
 string(JSON APP_REPOSITORY GET "${PROJECT_METADATA}" project repository)
 string(JSON APP_MINIMUM_QT GET "${PROJECT_METADATA}" platform minimum_qt)
@@ -18,7 +20,7 @@ project(${APP_NAME} VERSION ${APP_VERSION} LANGUAGES CXX)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS project.json)
 configure_file(resources/embedded/projectmetadata.h.in generated/projectmetadata.h @ONLY)
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    message(FATAL_ERROR "QLinuxDeviceManager supports Linux only")
+    message(FATAL_ERROR "${APP_NAME} supports Linux only")
 endif()
 set(CMAKE_CXX_STANDARD ${APP_CXX_STANDARD})
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -120,12 +122,15 @@ target_compile_definitions(qldm-core PRIVATE
     QLDM_INSTALLED_DATA_DIR="${QLDM_DATA_DIR}")
 if(GUI OR TUI OR WEB)
     configure_file("${ACPI_NAME_FILE}" "${CMAKE_CURRENT_BINARY_DIR}/acpi-pnp.ids" COPYONLY)
-    install(FILES "${ACPI_NAME_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME})
+    install(FILES project.json "${ACPI_NAME_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME})
 endif()
 target_link_libraries(qldm-core PUBLIC Qt6::Core PRIVATE Qt6::Network PkgConfig::UDEV Threads::Threads)
 if(KMOD AND TARGET PkgConfig::KMOD)
     target_link_libraries(qldm-core PRIVATE PkgConfig::KMOD)
     target_compile_definitions(qldm-core PRIVATE QLDM_HAVE_KMOD)
+    message(STATUS "Module description naming: enabled (libkmod)")
+elseif(NOT KMOD)
+    message(STATUS "Module description naming: disabled")
 endif()
 
 # Shared with standalone fixtures even when the GUI is disabled.
@@ -217,6 +222,7 @@ if(WEB)
             ${WEB_SERVER_SOURCES}
             src/receivers/web/cli.h src/receivers/web/cli.cpp)
         target_compile_definitions(qlinuxdevicemanager PRIVATE QLDM_HAVE_WEB)
+        target_link_libraries(qlinuxdevicemanager PRIVATE Qt6::Network)
         add_custom_command(TARGET qlinuxdevicemanager POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E rm -f
                 "$<TARGET_FILE_DIR:qlinuxdevicemanager>/qlinuxdevicemanager-web"
@@ -241,13 +247,12 @@ if(WEB)
         target_compile_options(qlinuxdevicemanager-web PRIVATE -Wall -Wextra -Wpedantic)
         install(TARGETS qlinuxdevicemanager-web RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     endif()
-    install(FILES packaging/io.github.birdie-github.QLinuxDeviceManager.Web.desktop
+    install(FILES packaging/${APP_DESKTOP_ID}.Web.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 endif()
 if(GUI OR WEB)
     include(cmake/ReportAssets.cmake)
 endif()
-install(FILES project.json DESTINATION ${CMAKE_INSTALL_DATADIR}/QLinuxDeviceManager)
 
 # Some static FINAL CUT installations omit transitive dependencies from finalcut.pc.
 # Keep these configurable: GPM and the terminal-capability provider vary by build.

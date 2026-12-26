@@ -2,7 +2,6 @@
 #include "serialize.h"
 #include <QCoreApplication>
 #include <QFile>
-#include <QJsonObject>
 #include <QResource>
 
 static void initWebAssetsResource()

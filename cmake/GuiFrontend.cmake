@@ -58,7 +58,7 @@ endif()
 set(APP_ICON_FILES)
 foreach(icon_size IN LISTS APP_ICON_SIZES)
     list(APPEND APP_ICON_FILES
-        resources/external/icons/${icon_size}x${icon_size}/QLinuxDeviceManager.png)
+        resources/external/icons/${icon_size}x${icon_size}/${APP_NAME}.png)
 endforeach()
 qt_add_resources(qlinuxdevicemanager app_icons
     PREFIX "/icons"
@@ -68,16 +68,9 @@ qt_add_resources(qlinuxdevicemanager app_icons
 target_include_directories(qlinuxdevicemanager PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/generated"
     ${DISPLAY_X11_INCLUDE_DIRS} ${DISPLAY_WAYLAND_INCLUDE_DIRS})
-target_link_libraries(qlinuxdevicemanager PRIVATE Qt6::Widgets Qt6::Network)
-if(KMOD AND TARGET PkgConfig::KMOD)
-    target_link_libraries(qlinuxdevicemanager PRIVATE PkgConfig::KMOD)
-    target_compile_definitions(qlinuxdevicemanager PRIVATE QLDM_HAVE_KMOD)
-    message(STATUS "Module description naming: enabled (libkmod)")
-elseif(NOT KMOD)
-    message(STATUS "Module description naming: disabled")
-endif()
+target_link_libraries(qlinuxdevicemanager PRIVATE Qt6::Widgets)
 include(cmake/GpuLinkTest.cmake)
 target_compile_options(qlinuxdevicemanager PRIVATE -Wall -Wextra -Wpedantic)
 install(TARGETS qlinuxdevicemanager RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES packaging/io.github.birdie-github.QLinuxDeviceManager.desktop
+install(FILES packaging/${APP_DESKTOP_ID}.desktop
     DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
