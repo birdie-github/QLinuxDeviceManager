@@ -72,7 +72,7 @@ void PcieController::testGpuLink()
     test_.time.clear();
     test_.rate.clear();
     test_.fps.clear();
-    auto *process = startGpuLinkTest(device_, this, test_.shaderOnly);
+    auto *process = prepareGpuLinkTest(device_, this, test_.shaderOnly);
     if (!process) {
         test_.text = tr("Another GPU test is already running.");
         rebuild();
@@ -80,7 +80,6 @@ void PcieController::testGpuLink()
     }
     gpuTest_ = process;
     test_.text = tr("Testing…");
-    rebuild();
     auto output = std::make_shared<QByteArray>();
     auto failed = std::make_shared<bool>(false);
     connect(process, &QProcess::readyReadStandardOutput, this, [this, process, output, failed] {
@@ -147,4 +146,8 @@ void PcieController::testGpuLink()
         rebuild();
         process->kill();
     });
+
+    // FailedToStart can be delivered before start() returns.
+    process->start();
+    if (gpuTest_ == process) rebuild();
 }

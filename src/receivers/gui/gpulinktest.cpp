@@ -15,7 +15,7 @@ bool gpuLinkTestBuilt()
 #endif
 }
 
-QProcess *startGpuLinkTest(const Device &device, QObject *owner, bool shaderOnly)
+QProcess *prepareGpuLinkTest(const Device &device, QObject *owner, bool shaderOnly)
 {
     static QPointer<QProcess> active;
     if (active && active->state() != QProcess::NotRunning) return nullptr;
@@ -35,7 +35,6 @@ QProcess *startGpuLinkTest(const Device &device, QObject *owner, bool shaderOnly
         // calls here: Qt forbids ordinary Qt work between fork and exec.
         if (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() != parentPid) _exit(127);
     });
-    process->start();
     return process;
 }
 
