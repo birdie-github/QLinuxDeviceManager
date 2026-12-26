@@ -739,6 +739,18 @@ keep their own budgets. Separate requests repeat acquisition. Never cache
 failures or share observations across credentials or scans. Aliases do not
 repeat GPU, camera, network, desktop, audio or Bluetooth queries.
 
+### System bus reads
+
+Use `SystemBusQuery::call` from `collectors/devices/systembusquery.h` inside
+the relevant optional D-Bus feature guard. It reads one output argument on
+the worker thread, disables service activation and interactive authorization,
+and checks for interruption every 50 ms. Interruption takes precedence over
+timeout. The local deadline also bounds the event loop if no reply arrives.
+Callers validate the argument type, choose how to report an absent service
+and retain their own total budgets. Wireless allows 500 ms per call within
+2 seconds, BlueZ 1 second per call, UDisks2 enumeration 2.5 seconds and
+cached drive health a separate 2.5 seconds shared across drives.
+
 ### Collection purposes
 
 Pass an explicit value from collectors/devices/collectionpurpose.h to the worker API in

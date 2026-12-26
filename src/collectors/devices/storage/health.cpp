@@ -3,13 +3,9 @@
 #ifdef QLDM_HAVE_UDISKS2
 #include <QCoreApplication>
 #include <QDBusArgument>
-#include <QDBusConnection>
-#include <QDBusError>
-#include <QDBusMessage>
-#include <QDBusPendingCallWatcher>
+#include "collectors/devices/systembusquery.h"
 #include <QDBusReply>
 #include <QElapsedTimer>
-#include <QEventLoop>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -19,7 +15,6 @@
 #include <QSet>
 #include <QStandardPaths>
 #include <QThread>
-#include <QTimer>
 #include <QVariant>
 #include <cerrno>
 #include <limits>
@@ -47,49 +42,8 @@ QDBusMessage healthReply(const QString &path, const QString &iface, QElapsedTime
     // Unavailable + ETIMEDOUT on HealthQueryStatus means no request was sent.
     if (remaining <= 0)
         return fail({ReadState::Unavailable, {}, ETIMEDOUT});
-    auto message =
-        QDBusMessage::createMethodCall("org.freedesktop.UDisks2", path, iface, "SmartGetAttributes");
-    message.setAutoStartService(false);
-    message.setInteractiveAuthorizationAllowed(false);
-    message << QVariant::fromValue(QVariantMap());
-    QDBusPendingCallWatcher watcher(
-        QDBusConnection::systemBus().asyncCall(message, static_cast<int>(remaining)));
-    QEventLoop loop;
-    QTimer cancellation;
-    cancellation.setInterval(50);
-    QObject::connect(&watcher, &QDBusPendingCallWatcher::finished, &loop, &QEventLoop::quit);
-    QObject::connect(&cancellation, &QTimer::timeout, &loop, [&] {
-        if (QThread::currentThread()->isInterruptionRequested() || budget.elapsed() >= healthQueryBudgetMs)
-            loop.quit();
-    });
-    cancellation.start();
-    if (!watcher.isFinished())
-        loop.exec();
-    if (QThread::currentThread()->isInterruptionRequested())
-        return fail(failure(ECANCELED));
-    if (!watcher.isFinished())
-        return fail(failure(ETIMEDOUT));
-    const QDBusMessage reply = watcher.reply();
-    if (reply.type() == QDBusMessage::ErrorMessage) {
-        const QDBusError error(reply);
-        const ReadState readState =
-            error.type() == QDBusError::AccessDenied ? ReadState::PermissionDenied
-            : error.type() == QDBusError::UnknownMethod || error.type() == QDBusError::UnknownInterface
-                ? ReadState::Unsupported
-            : error.type() == QDBusError::ServiceUnknown || error.type() == QDBusError::UnknownObject
-                ? ReadState::Unavailable
-                : ReadState::Error;
-        return fail({readState,
-                     {},
-                     error.type() == QDBusError::NoReply || error.type() == QDBusError::Timeout ||
-                             error.type() == QDBusError::TimedOut
-                         ? ETIMEDOUT
-                         : EIO});
-    }
-    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().size() != 1)
-        return fail(failure(EINVAL));
-    state = available(QString());
-    return reply;
+    return SystemBusQuery::call("org.freedesktop.UDisks2", path, iface, "SmartGetAttributes",
+                                {QVariant::fromValue(QVariantMap())}, static_cast<int>(remaining), state);
 }
 
 // Cache-only method: UDisks2 returns its stored log, without SmartUpdate or tests.

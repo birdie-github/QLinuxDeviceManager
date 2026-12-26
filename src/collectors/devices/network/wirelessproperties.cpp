@@ -4,7 +4,6 @@
 #include "genericnetlink.h"
 #include <QCoreApplication>
 #include <QElapsedTimer>
-#include <QThread>
 #include <QFileInfo>
 #include <QStringList>
 #include <QMap>
@@ -15,13 +14,8 @@
 #include <net/if.h>
 #ifdef QLDM_HAVE_WIRELESS_DBUS
 #include <QDBusArgument>
-#include <QDBusConnection>
-#include <QDBusError>
-#include <QDBusMessage>
+#include "collectors/devices/systembusquery.h"
 #include <QDBusObjectPath>
-#include <QDBusPendingCallWatcher>
-#include <QEventLoop>
-#include <QTimer>
 #endif
 
 namespace {
@@ -279,42 +273,16 @@ void collectWiphyAndReg(Query &query, __u16 id, __u32 wiphyIndex, WirelessHardwa
 #ifdef QLDM_HAVE_WIRELESS_DBUS
 // All calls are read-only, on the system bus. Never retrieve connection secrets,
 // request a scan or activate services. GetSettings excludes secrets.
-class BusQuery {
+class WirelessQuery {
 public:
-    BusQuery() { timer_.start(); }
+    WirelessQuery() { timer_.start(); }
     QDBusMessage call(const QString &service, const QString &path, const QString &interface,
                       const QString &method, const QList<QVariant> &arguments)
     {
-        error = {};
-        const int remaining = 2000 - static_cast<int>(timer_.elapsed());
-        if (remaining <= 0 || QThread::currentThread()->isInterruptionRequested()) {
-            error = failure(remaining <= 0 ? ETIMEDOUT : ECANCELED);
-            return {};
-        }
-        QDBusMessage message = QDBusMessage::createMethodCall(service, path, interface, method);
-        message.setAutoStartService(false);
-        message.setArguments(arguments);
-        QDBusPendingCallWatcher watcher(QDBusConnection::systemBus().asyncCall(message, qMin(remaining, 500)));
-        QEventLoop loop;
-        QTimer timeout, cancellation;
-        timeout.setSingleShot(true);
-        QObject::connect(&watcher, &QDBusPendingCallWatcher::finished, &loop, &QEventLoop::quit);
-        QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
-        QObject::connect(&cancellation, &QTimer::timeout, &loop, [&] {
-            if (QThread::currentThread()->isInterruptionRequested()) loop.quit();
-        });
-        timeout.start(qMin(remaining, 500));
-        cancellation.start(50);
-        if (!watcher.isFinished()) loop.exec();
-        if (!watcher.isFinished()) { error = failure(ETIMEDOUT); return {}; }
-        const QDBusMessage reply = watcher.reply();
-        if (reply.type() != QDBusMessage::ReplyMessage) {
-            const QDBusError problem(reply);
-            error = failure(problem.type() == QDBusError::AccessDenied ? EACCES
-                : problem.type() == QDBusError::ServiceUnknown ? EOPNOTSUPP : EIO);
-            return {};
-        }
-        return reply;
+        const auto remaining = 2000 - timer_.elapsed();
+        return SystemBusQuery::call(service, path, interface, method, arguments,
+                                    static_cast<int>(qBound<qint64>(0, remaining, 500)), error,
+                                    ReadState::Unsupported);
     }
     QVariantMap properties(const QString &service, const QString &path, const QString &interface)
     {
@@ -415,7 +383,7 @@ WirelessProperties collectWirelessProperties(const QString &name, unsigned int i
         collectWirelessRfkill(phyDir, result.hardware);
     QByteArray peer;
 #ifdef QLDM_HAVE_WIRELESS_DBUS
-    BusQuery bus;
+    WirelessQuery bus;
     const QString nm = QStringLiteral("org.freedesktop.NetworkManager");
     const QString wireless = nm + ".Device.Wireless";
     const auto deviceReply = bus.call(nm, "/org/freedesktop/NetworkManager", nm, "GetDeviceByIpIface", {name});

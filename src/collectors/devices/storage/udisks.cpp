@@ -1,17 +1,12 @@
 #include "internal.h"
 
 #ifdef QLDM_HAVE_UDISKS2
-#include <QDBusConnection>
-#include <QDBusError>
-#include <QDBusMessage>
+#include "collectors/devices/systembusquery.h"
 #include <QDBusMetaType>
-#include <QDBusPendingCallWatcher>
-#include <QDBusPendingReply>
+#include <QDBusReply>
 #include <QElapsedTimer>
-#include <QEventLoop>
 #include <QFileInfo>
 #include <QThread>
-#include <QTimer>
 #include <QVariant>
 #include <algorithm>
 #include <cerrno>
@@ -29,46 +24,17 @@ StorageObjects serviceSnapshot(StorageProperties &result)
         return 0;
     }();
     Q_UNUSED(registered);
-    const auto bus = QDBusConnection::systemBus();
     const QString source = QStringLiteral("org.freedesktop.UDisks2: ObjectManager.GetManagedObjects");
-    if (!bus.isConnected()) {
-        field(result.notes, "service", QT_TRANSLATE_NOOP("Storage", "UDisks2 metadata"), failure(ENOTCONN),
-              source);
+    Attribute state;
+    const auto message = SystemBusQuery::call("org.freedesktop.UDisks2", "/org/freedesktop/UDisks2",
+        "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", {}, 2500, state);
+    if (state.state != ReadState::Available) {
+        field(result.notes, "service", QT_TRANSLATE_NOOP("Storage", "UDisks2 metadata"), state, source);
         return {};
     }
-    auto message = QDBusMessage::createMethodCall("org.freedesktop.UDisks2", "/org/freedesktop/UDisks2",
-                                                  "org.freedesktop.DBus.ObjectManager", "GetManagedObjects");
-    message.setAutoStartService(false); // Read the existing cache; do not start a storage daemon.
-    QDBusPendingCallWatcher watcher(bus.asyncCall(message, 2500));
-    QEventLoop loop; // Runs only in the existing bounded property worker.
-    QTimer cancellation;
-    cancellation.setInterval(50);
-    QObject::connect(&watcher, &QDBusPendingCallWatcher::finished, &loop, &QEventLoop::quit);
-    QObject::connect(&cancellation, &QTimer::timeout, &loop, [&loop] {
-        if (QThread::currentThread()->isInterruptionRequested())
-            loop.quit();
-    });
-    cancellation.start();
-    if (!watcher.isFinished())
-        loop.exec();
-    if (QThread::currentThread()->isInterruptionRequested())
-        return {};
-    QDBusPendingReply<StorageObjects> reply = watcher;
-    if (reply.isError()) {
-        const QDBusError error = reply.error();
-        const ReadState state =
-            error.type() == QDBusError::AccessDenied ? ReadState::PermissionDenied
-            : error.type() == QDBusError::ServiceUnknown || error.type() == QDBusError::UnknownObject
-                ? ReadState::Unavailable
-                : ReadState::Error;
-        field(result.notes, "service", QT_TRANSLATE_NOOP("Storage", "UDisks2 metadata"),
-              {state,
-               {},
-               error.type() == QDBusError::NoReply || error.type() == QDBusError::Timeout ||
-                       error.type() == QDBusError::TimedOut
-                   ? ETIMEDOUT
-                   : EIO},
-              source);
+    const QDBusReply<StorageObjects> reply(message);
+    if (!reply.isValid()) {
+        field(result.notes, "service", QT_TRANSLATE_NOOP("Storage", "UDisks2 metadata"), failure(EPROTO), source);
         return {};
     }
     StorageObjects objects = reply.value();

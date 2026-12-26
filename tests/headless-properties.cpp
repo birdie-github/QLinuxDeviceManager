@@ -7,6 +7,11 @@
 #include <QFile>
 #include <QTemporaryDir>
 #include <cstdio>
+#ifdef QT_DBUS_LIB
+#include "collectors/devices/systembusquery.h"
+#include <QDBusError>
+#include <cerrno>
+#endif
 
 #if defined(QT_WIDGETS_LIB) || defined(QT_GUI_LIB) || defined(QLDM_QUERY_HELPERS) || defined(QLDM_DESKTOP_SESSION)
 #error The headless fixture must work without a GUI or private child commands
@@ -29,6 +34,31 @@ int main(int argc, char **argv)
             ++failures;
         }
     };
+
+#ifdef QT_DBUS_LIB
+    // Exercise completion races and bus errors without contacting any daemon.
+    using SystemBusQuery::replyStatus;
+    const auto missing = ReadState::Unavailable;
+    check(replyStatus({}, true, missing).error == ECANCELED
+              && replyStatus({}, false, missing).error == ETIMEDOUT,
+          "Interrupted waits must be distinct from local deadlines");
+    for (auto code : {QDBusError::NoReply, QDBusError::Timeout, QDBusError::TimedOut}) {
+        const auto reply = QDBusMessage::createError(code, "timeout");
+        check(replyStatus(reply, false, missing).error == ETIMEDOUT
+                  && replyStatus(reply, true, missing).error == ECANCELED,
+              "Cancellation takes precedence over a simultaneous bus timeout");
+    }
+    const auto absent = QDBusMessage::createError(QDBusError::ServiceUnknown, "offline");
+    check(replyStatus(absent, false, missing).state == ReadState::Unavailable
+              && replyStatus(absent, false, ReadState::Unsupported).state == ReadState::Unsupported,
+          "Missing services retain the collector's fallback");
+    const auto denied = QDBusMessage::createError(QDBusError::AccessDenied, "denied");
+    check(replyStatus(denied, false, missing).state == ReadState::PermissionDenied,
+          "Bus permission failures remain distinct");
+    Attribute expired;
+    SystemBusQuery::call("org.example.Fixture", "/", "org.example.Fixture", "Read", {}, 0, expired);
+    check(expired.error == ETIMEDOUT, "An exhausted budget must skip the call");
+#endif
 
     Device device;
     device.path = root.filePath("removed");

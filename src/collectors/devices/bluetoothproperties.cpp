@@ -24,15 +24,10 @@
 #include <unistd.h>
 #ifdef QLDM_HAVE_BLUEZ
 #include <QDBusArgument>
-#include <QDBusConnection>
-#include <QDBusError>
-#include <QDBusMessage>
+#include "collectors/devices/systembusquery.h"
 #include <QDBusMetaType>
 #include <QDBusObjectPath>
 #include <QDBusVariant>
-#include <QDBusPendingCallWatcher>
-#include <QEventLoop>
-#include <QTimer>
 using BluezInterfaces = QMap<QString, QVariantMap>;
 using BluezObjects = QMap<QDBusObjectPath, BluezInterfaces>;
 Q_DECLARE_METATYPE(BluezInterfaces)
@@ -133,38 +128,6 @@ void managementInfo(quint16 index, BluetoothProperties &result)
     result.managementState = failure(ETIMEDOUT);
 }
 #ifdef QLDM_HAVE_BLUEZ
-QDBusMessage busCall(const QString &service, const QString &path, const QString &interface,
-                     const QString &method, const QList<QVariant> &arguments, Attribute &state)
-{
-    QDBusMessage message = QDBusMessage::createMethodCall(service, path, interface, method);
-    message.setAutoStartService(false);
-    message.setArguments(arguments);
-    QDBusPendingCallWatcher watcher(QDBusConnection::systemBus().asyncCall(message, 1000));
-    QEventLoop loop;
-    QTimer timeout, cancellation;
-    timeout.setSingleShot(true);
-    QObject::connect(&watcher, &QDBusPendingCallWatcher::finished, &loop, &QEventLoop::quit);
-    QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
-    QObject::connect(&cancellation, &QTimer::timeout, &loop, [&] {
-        if (QThread::currentThread()->isInterruptionRequested()) loop.quit();
-    });
-    timeout.start(1000);
-    cancellation.start(50);
-    if (!watcher.isFinished()) loop.exec();
-    if (!watcher.isFinished()) { state = failure(ETIMEDOUT); return {}; }
-    const QDBusMessage reply = watcher.reply();
-    if (reply.type() != QDBusMessage::ReplyMessage) {
-        const QDBusError error(reply);
-        state = failure(error.type() == QDBusError::AccessDenied ? EACCES
-            : error.type() == QDBusError::NoReply || error.type() == QDBusError::Timeout
-                || error.type() == QDBusError::TimedOut ? ETIMEDOUT
-            : error.type() == QDBusError::ServiceUnknown || error.name() == "org.freedesktop.DBus.Error.NameHasNoOwner"
-                ? EOPNOTSUPP : EIO);
-        return {};
-    }
-    state = available("1");
-    return reply;
-}
 void bluezInfo(BluetoothProperties &result)
 {
     static const bool registered = [] {
@@ -174,12 +137,12 @@ void bluezInfo(BluetoothProperties &result)
     }();
     Q_UNUSED(registered)
     // Pin calls to one bluetoothd instance; never activate a stopped daemon.
-    const auto owner = busCall("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
-                              "GetNameOwner", {QStringLiteral("org.bluez")}, result.bluezState);
-    if (owner.arguments().size() != 1 || result.bluezState.state != ReadState::Available) return;
-    const auto reply = busCall(owner.arguments().front().toString(), "/", "org.freedesktop.DBus.ObjectManager",
-                               "GetManagedObjects", {}, result.bluezState);
-    if (reply.arguments().size() != 1 || result.bluezState.state != ReadState::Available) return;
+    const auto owner = SystemBusQuery::call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+        "GetNameOwner", {QStringLiteral("org.bluez")}, 1000, result.bluezState, ReadState::Unsupported);
+    if (result.bluezState.state != ReadState::Available) return;
+    const auto reply = SystemBusQuery::call(owner.arguments().front().toString(), "/", "org.freedesktop.DBus.ObjectManager",
+        "GetManagedObjects", {}, 1000, result.bluezState, ReadState::Unsupported);
+    if (result.bluezState.state != ReadState::Available) return;
     if (reply.signature() != "a{oa{sa{sv}}}") { result.bluezState = failure(EPROTO); return; }
     const BluezObjects objects = qdbus_cast<BluezObjects>(reply.arguments().front());
     if (objects.size() > 4096) { result.bluezState = failure(EOVERFLOW); return; }
