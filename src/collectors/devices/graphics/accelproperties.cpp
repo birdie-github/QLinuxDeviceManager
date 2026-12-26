@@ -1,7 +1,5 @@
 #include "accelproperties.h"
 #include "collectors/devices/devicematch.h"
-#include "core/directoryscan.h"
-#include "core/naturalsort.h"
 #include "core/propertyreadhelpers.h"
 
 #include <QByteArray>
@@ -318,25 +316,7 @@ AccelProperties collectAccelProperties(int fd, const Device &device)
         }
     } else {
         readSysfsHostAttributes(result, fd, device.path);
-        const QString accelDirPath = device.path + QStringLiteral("/accel");
-        auto accelDir = PropertyRead::openDirectoryAt(fd, "accel");
-        if (accelDir.fd >= 0) {
-            const DirectoryNames entries = boundedDirectoryNames(accelDirPath, 16);
-            if (!entries.error) {
-                QStringList names;
-                for (const QString &name : entries.names) {
-                    if (DrmNodeInfo::acceptsName(name, DrmNodeInfo::Kind::Compute)) names.append(name);
-                }
-                naturalSort(names);
-                for (const QString &name : names) {
-                    const QByteArray encoded = QFile::encodeName(name);
-                    auto nodeDir = PropertyRead::openDirectoryAt(accelDir.fd, encoded.constData());
-                    if (nodeDir.fd >= 0)
-                        result.nodes.append(DrmNodeInfo::read(
-                            nodeDir.fd, name, accelDirPath + QLatin1Char('/') + name, DrmNodeInfo::Kind::Compute));
-                }
-            }
-        }
+        result.nodes = DrmNodeInfo::collectChildren(fd, device.path, DrmNodeInfo::Kind::Compute);
     }
 
     if (!QThread::currentThread()->isInterruptionRequested())

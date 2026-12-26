@@ -110,6 +110,22 @@ int main(int argc, char **argv)
             check(writeTextFile(event, "MAJOR=226\nDEVNAME=dri/custom\n")
                       && readNode("card0", DrmNodeInfo::Kind::Graphics).devNode == "/dev/dri/custom",
                   "Relative DEVNAME takes precedence over the fallback");
+
+            QDir parent(temp.path());
+            for (const auto *path : {"drm/card10", "drm/card2", "drm/card2-HDMI-A-1", "drm/renderD128",
+                                     "drm/accel0", "accel/card0", "accel/accel10", "accel/accel2"})
+                check(parent.mkpath(QString::fromLatin1(path)), "Create synthetic node directory");
+            const auto graphics = DrmNodeInfo::collectChildren(nodeFd, temp.path(), Kind::Graphics);
+            check(graphics.size() == 3 && graphics[0].name == "card2" && graphics[1].name == "card10"
+                      && graphics[2].sysPath == temp.path() + "/drm/renderD128",
+                  "Graphics scan orders cards naturally and excludes connectors and compute nodes");
+            const auto compute = DrmNodeInfo::collectChildren(nodeFd, temp.path(), Kind::Compute);
+            check(compute.size() == 2 && compute[0].name == "accel2" && compute[1].name == "accel10",
+                  "Compute scan orders accelerators naturally and excludes graphics nodes");
+            for (int i = 0; i < 14; ++i)
+                check(parent.mkpath(QStringLiteral("accel/other%1").arg(i)), "Create extra directory");
+            check(DrmNodeInfo::collectChildren(nodeFd, temp.path(), Kind::Compute).isEmpty(),
+                  "Over-limit directories reject the whole scan before filtering");
             close(nodeFd);
         }
 

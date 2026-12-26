@@ -131,8 +131,10 @@ optional.read({{"control"}}, "power");
 - collectors/system/systemproperties.h · `parseBracketedToken(raw, &tokens)` keeps the
   first marked token and removes duplicates from the output list.
   SysfsSelection retains duplicates even with Marker::First. Its parseTokens overload accepts an already split list for callers with their own whitespace rules.
-- collectors/devices/graphics/drmnode.h · `DrmNodeInfo::read(fd, name, path, kind)` reads dev and
-  uevent. First filter with `DrmNodeInfo::acceptsName(name, kind)`. The returned
+- collectors/devices/graphics/drmnode.h · `DrmNodeInfo::collectChildren(parentFd, parentPath, kind)`
+  scans drm (32 entries) or accel (16 entries), filters numbered nodes and
+  returns them in natural order. For an already open node, use
+  `DrmNodeInfo::read(fd, name, path, kind)` to read dev and uevent. The returned
   node path can be a fallback. In core/propertyreadhelpers.h use
   `auto expected = PropertyRead::deviceNumber(node.devNumber);` for trimmed
   ASCII major:minor. Require a result, then compare `st.st_rdev == *expected`

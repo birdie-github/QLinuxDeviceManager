@@ -1,8 +1,6 @@
 #include "core/helperprocess.h"
 #include "gpuproperties.h"
 #include "collectors/devices/devicematch.h"
-#include "core/directoryscan.h"
-#include "core/naturalsort.h"
 #include "core/sysfsname.h"
 #include "core/propertyreadhelpers.h"
 
@@ -645,41 +643,23 @@ GpuProperties collectGpuProperties(int fd, const Device &device)
         return result;
     result.applicable = true;
 
-    // Collect direct DRM cardN / renderDN nodes from sysfs.
-    const QString drmDirPath = device.path + QStringLiteral("/drm");
-    auto drmDir = PropertyRead::openDirectoryAt(fd, "drm");
-    QString renderNode;
-    QString renderDevNum;
-    if (drmDir.fd >= 0) {
-        const DirectoryNames entries = boundedDirectoryNames(drmDirPath, 32);
-        if (!entries.error) {
-            QStringList names;
-            for (const QString &name : entries.names) {
-                if (DrmNodeInfo::acceptsName(name, DrmNodeInfo::Kind::Graphics)) names.append(name);
-            }
-            naturalSort(names);
-            for (const QString &name : names) {
-                const QByteArray encoded = QFile::encodeName(name);
-                auto nodeDir = PropertyRead::openDirectoryAt(drmDir.fd, encoded.constData());
-                if (nodeDir.fd < 0) continue;
-                auto node = DrmNodeInfo::read(nodeDir.fd, name, drmDirPath + QLatin1Char('/') + name,
-                                              DrmNodeInfo::Kind::Graphics);
-                if (name.startsWith(QLatin1String("renderD")) && renderNode.isEmpty()) {
-                    renderNode = node.devNode;
-                    renderDevNum = node.devNumber;
-                }
-                result.drmNodes.append(std::move(node));
-            }
-        }
-    }
+    result.drmNodes = DrmNodeInfo::collectChildren(fd, device.path, DrmNodeInfo::Kind::Graphics);
     if (!result.drmNodes.isEmpty())
-        result.sources.insert(QStringLiteral("drm"), drmDirPath);
+        result.sources.insert(QStringLiteral("drm"), device.path + QStringLiteral("/drm"));
 
 #ifndef QLDM_QUERY_HELPERS
     // The embedding executable may have no private command dispatcher.
     result.helperState.state = ReadState::Unsupported;
     return result;
 #endif
+    QString renderNode;
+    QString renderDevNum;
+    for (const auto &node : result.drmNodes) {
+        if (!node.name.startsWith(QLatin1String("renderD"))) continue;
+        renderNode = node.devNode;
+        renderDevNum = node.devNumber;
+        break;
+    }
     const HelperReply reply = runGpuHelper(device.sysname, renderNode, renderDevNum);
     if (reply.error) {
         result.helperState = failure(reply.error);
