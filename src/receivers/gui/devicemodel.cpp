@@ -1,4 +1,3 @@
-#include "collectors/inventory/inventory.h"
 #include "collectors/inventory/inventorytree.h"
 #include "devicemodel.h"
 #include "icontheme.h"

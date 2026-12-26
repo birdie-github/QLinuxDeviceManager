@@ -12,7 +12,6 @@
 #include <QSet>
 #include <QStringList>
 #include <QThread>
-#include <QVector>
 #include <cerrno>
 #include <cstring>
 #include <linux/ethtool.h>
@@ -21,7 +20,6 @@
 #include <net/if.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
-#include <unistd.h>
 
 namespace {
 struct PropertiesDialogText { Q_DECLARE_TR_FUNCTIONS(PropertiesDialog) };
