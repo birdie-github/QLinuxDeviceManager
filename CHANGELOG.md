@@ -1,3 +1,20 @@
+### v3.0.0-rc0
+
+#### Browse your hardware in a web browser
+
+- **New local web interface.** Run `qlinuxdevicemanager --web` to browse the device tree, open property tabs, refresh the list and download reports. The optional web interface is read-only and accepts connections only from the same computer.
+- **Detailed offline reports.** In **File → Export…**, choose **HTML** and enable **Include detailed device properties**. You can now send someone a single file they can open, search and explore without installing QLinuxDeviceManager or connecting to the internet. Switch to **Document** to read the whole report or **Print all** to print it.
+- **Choose what to share.** Search for the devices you want, then select **Export filtered device tree** to include just the matching devices and their parent branches. You can follow the progress of a detailed export and cancel it at any time.
+- **More useful redacted reports.** Device names, models, drivers and firmware versions stay visible while the app masks private fields such as serial numbers and network addresses. Redaction is on by default for exports and off for the live browser. Review custom device names before sharing.
+
+#### Desktop improvements
+
+- **Compare devices without closing Properties.** Use **Previous** and **Next** or `Alt+Left` and `Alt+Right` to move through the device list. If you've filtered the list, navigation follows the results.
+- **Copy one tab or the whole report.** Both Properties and System Information now offer **Copy Tab** and **Copy All**. You can also maximize either window to read wide tables.
+- **Easier searches.** A new toolbar button shows or hides the search bar. Deep search keeps collapsed branches closed as results arrive.
+- **Clearer driver details.** The Driver tab groups information about the running driver, the installed module and its firmware files. This makes it easier to spot a version mismatch after an update.
+- **GPU test on more systems.** You can now run the graphics test even when Linux can't report the PCIe link speed, including on integrated GPUs. The result shows the average frame rate for the test scene.
+
 ### v2.9.9 beta (20 December 2026)
 
 - **New hardware tabs and device categories:**
