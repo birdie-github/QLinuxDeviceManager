@@ -806,7 +806,8 @@ The test-only build needs the normal Linux compiler, CMake, pkg-config,
 Qt Core and Network, libudev and libv4l2. It needs no Widgets, FINAL CUT,
 PulseAudio, XCB or Wayland development packages. Optional features include
 libkmod (KMOD), libdisplay-info (DISPLAY_INFO), libefivardecode when detected,
-and Qt DBus for system BlueZ (BLUETOOTH) and UDisks2 (UDISKS2). All monitor
+and Qt DBus for BlueZ (BLUETOOTH), UDisks2 (UDISKS2) and wireless metadata
+(WIRELESS_DBUS). All monitor
 consumers use the same version gates. TUI-only tests keep native fallback.
 Network readers use Linux interfaces directly. Native storage survives
 missing D-Bus. Existing explicit Properties reads can still consult cached
@@ -831,8 +832,8 @@ DRM tree and a missing device path, without querying live devices or services.
   `ctest --test-dir build --output-on-failure` for a build directory named
   `build`. AppImage CI disables tests and cannot check fixture-only paths.
   Check terminal-only and combined builds in separate directories.
-- Check optional features independently, especially BlueZ and UDisks2.
-  UDisks2 also gates NetworkManager enrichment. Check integrated GPU actions,
+- Check optional features independently, including wireless D-Bus with both
+  BlueZ and UDisks2 disabled. Check integrated GPU actions,
   discrete PCIe sampling and builds with and without Vulkan and EFI decoding.
 - Refresh a filtered tree, replace a USB device and check deep search.
   Verify overlapping device tabs, failed reads, drive selection and volume
@@ -1060,10 +1061,10 @@ sudo cmake --install build --prefix /usr/local
 Use `-DENABLE_DONATION_BUTTON=OFF` to exclude the donation button, acknowledgment,
 and related Options preference (enabled by default).
 
-Use `-DKMOD=OFF` to omit libkmod. The GUI and device-search fixture use
-`QLDM_HAVE_DBUS` for both UDisks2 and NetworkManager. Consequently,
-`-DUDISKS2=OFF` selects native storage and also disables NetworkManager
-wireless enrichment. BlueZ has its own switch and compile definition.
+Use `-DKMOD=OFF` to omit libkmod. The three optional Qt D-Bus backends are independent.
+`-DUDISKS2=OFF` selects native storage. `-DWIRELESS_DBUS=OFF` omits NetworkManager
+and wpa_supplicant metadata while retaining native wireless queries. Disable
+all three backends to skip Qt D-Bus discovery for device properties.
 Use `-DAUDIO=OFF` to omit optional libpulse audio session queries. With the option
 on (default), libpulse >= 5.0 is detected automatically; missing development files
 leave the Audio tab available with an explanatory status. CMake reports whether

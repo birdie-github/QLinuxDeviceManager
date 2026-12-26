@@ -12,7 +12,7 @@
 struct udev;
 struct udev_device;
 
-#ifdef QLDM_HAVE_DBUS
+#ifdef QLDM_HAVE_UDISKS2
 #include <QDBusObjectPath>
 #include <QElapsedTimer>
 #include <QVariantMap>
@@ -25,7 +25,7 @@ Q_DECLARE_METATYPE(StorageObjects)
 
 // Worker-local, single export only. Never retain across requests.
 struct StorageObservations {
-#ifdef QLDM_HAVE_DBUS
+#ifdef QLDM_HAVE_UDISKS2
     StorageObjects objects;
     QMap<QString, QString> identities;
     QElapsedTimer age;
@@ -36,7 +36,7 @@ namespace StorageInternal {
 inline constexpr int recordLimit = 4096;
 inline constexpr int relatedLimit = 256;
 inline constexpr int textLimit = 4096;
-#ifdef QLDM_HAVE_DBUS
+#ifdef QLDM_HAVE_UDISKS2
 inline constexpr int healthQueryBudgetMs = 2500;
 #endif
 using Format = StorageField::Format;
@@ -73,7 +73,7 @@ Attribute collectMountPoints(StorageProperties &result, QMap<QString, QStringLis
 StorageEntity collectNativeEntity(udev *context, const QString &path, const Attribute &mounts,
                                   const QMap<QString, QStringList> &mountPoints, CollectionPurpose purpose);
 
-#ifdef QLDM_HAVE_DBUS
+#ifdef QLDM_HAVE_UDISKS2
 // UDisks2 service mapping (udisks.cpp)
 QString objectPath(const QVariant &value);
 void serviceField(StorageEntity &entity, const QVariantMap &properties, const QString &interface,

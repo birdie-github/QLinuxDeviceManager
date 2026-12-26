@@ -715,7 +715,8 @@ Check fixture source lists even when a feature is disabled in the GUI build.
 Use a GUI build with BUILD_TESTING=ON and run `ctest --test-dir build --output-on-failure`.
 The device-search test covers tab registration and storage projection. Its
 synthetic service maps also require UDISKS2 and Qt DBus. Repeat with UDISKS2
-disabled to check the native path. Verify Qt 6 lupdate contexts as well as
+disabled to check the native path. Keep QLDM_HAVE_UDISKS2, QLDM_HAVE_BLUEZ
+and QLDM_HAVE_WIRELESS_DBUS independent. Verify Qt 6 lupdate contexts as well as
 source text when moving labels between files.
 
 ## 14. Working paths to follow

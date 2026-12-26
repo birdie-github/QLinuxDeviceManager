@@ -19,7 +19,7 @@
 #include "reports/devices/resourceformat.h"
 #include "reports/devices/propertytext.h"
 #include "reports/devices/storagepresentation.h"
-#ifdef QLDM_HAVE_DBUS
+#ifdef QLDM_HAVE_UDISKS2
 #include "collectors/devices/storage/internal.h"
 #endif
 #include "reports/devices/commonpages.h"
@@ -981,7 +981,7 @@ int main(int argc, char **argv)
         return std::get<DeviceReport::Field>(section.items.at(index));
     };
     // Storage presentation stays independent of widgets and live services.
-#ifdef QLDM_HAVE_DBUS
+#ifdef QLDM_HAVE_UDISKS2
     {
         using Format = StorageField::Format;
         const auto read = [](Format format, const QVariant &value) {

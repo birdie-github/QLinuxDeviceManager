@@ -14,7 +14,7 @@
 #include <cstring>
 #include <linux/nl80211.h>
 #include <net/if.h>
-#ifdef QLDM_HAVE_DBUS
+#ifdef QLDM_HAVE_WIRELESS_DBUS
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusError>
@@ -277,7 +277,7 @@ void collectWiphyAndReg(Query &query, __u16 id, __u32 wiphyIndex, WirelessHardwa
         }
     }
 }
-#ifdef QLDM_HAVE_DBUS
+#ifdef QLDM_HAVE_WIRELESS_DBUS
 // All calls are read-only, on the system bus. Never retrieve connection secrets,
 // request a scan or activate services. GetSettings excludes secrets.
 class BusQuery {
@@ -417,7 +417,7 @@ WirelessProperties collectWirelessProperties(const QString &name, unsigned int i
     if (phyDir.startsWith(QLatin1String("/sys/devices/")))
         collectWirelessRfkill(phyDir, result.hardware);
     QByteArray peer;
-#ifdef QLDM_HAVE_DBUS
+#ifdef QLDM_HAVE_WIRELESS_DBUS
     BusQuery bus;
     const QString nm = QStringLiteral("org.freedesktop.NetworkManager");
     const QString wireless = nm + ".Device.Wireless";
@@ -504,7 +504,7 @@ WirelessProperties collectWirelessProperties(const QString &name, unsigned int i
         }
     } else if (bus.error.state != ReadState::Available) put(result, "security", bus.error, supplicant);
 #else
-    put(result, "security", {ReadState::Unsupported, {}, 0}, "QtDBus support not built");
+    put(result, "security", {ReadState::Unsupported, {}, 0}, "Wireless D-Bus support not built");
 #endif
     Query linkQuery; // Separate bounded kernel budget after optional daemon queries.
     if (native && mode == NL80211_IFTYPE_STATION && peer.size() == 6) {
@@ -533,7 +533,7 @@ WirelessProperties collectWirelessProperties(const QString &name, unsigned int i
             if ((beforeValue == nullptr) != (afterValue == nullptr) || (beforeValue && *beforeValue != *afterValue)) changed = true;
         }
     }
-#ifdef QLDM_HAVE_DBUS
+#ifdef QLDM_HAVE_WIRELESS_DBUS
     if (!devicePath.isEmpty()) {
         const QVariantMap after = bus.properties(nm, devicePath, wireless);
         if (after.isEmpty()) {

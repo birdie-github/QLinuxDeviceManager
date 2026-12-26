@@ -1,6 +1,6 @@
 #include "internal.h"
 
-#ifdef QLDM_HAVE_DBUS
+#ifdef QLDM_HAVE_UDISKS2
 #include <QDBusConnection>
 #include <QDBusError>
 #include <QDBusMessage>

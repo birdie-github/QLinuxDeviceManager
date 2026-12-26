@@ -208,7 +208,8 @@ and permissions allow them. Rates are PHY snapshots, not measured throughput;
 hotspot rates are per client, so no single hotspot link speed is shown. An adapter
 maximum speed is not inferred from its marketing generation or AP advertisements.
 
-Optional QtDBus support uses NetworkManager for the active SSID/BSSID and fallback
+Optional wireless QtDBus support (`-DWIRELESS_DBUS=OFF` to disable) is independent
+of UDisks2 and BlueZ. It uses NetworkManager for the active SSID/BSSID and fallback
 link rate/signal quality. The system wpa_supplicant service supplies negotiated
 client authentication when accessible; AP security advertisements are not treated
 as the selected authentication. Hotspot security uses the active NetworkManager

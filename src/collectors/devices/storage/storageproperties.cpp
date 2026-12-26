@@ -102,7 +102,7 @@ StorageProperties collectStorageProperties(const Device &device, CollectionPurpo
                 link(result, device.path, path,
                      QT_TRANSLATE_NOOP("Storage", "Controller namespace / partition"), "sysfs ancestry");
     }
-#ifdef QLDM_HAVE_DBUS
+#ifdef QLDM_HAVE_UDISKS2
     if (purpose != CollectionPurpose::DeepSearch && !QThread::currentThread()->isInterruptionRequested())
         addService(result, identities, device.path, purpose, observations);
 #else
