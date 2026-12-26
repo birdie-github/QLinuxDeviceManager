@@ -162,9 +162,15 @@ function startBrowser(provider) {
         if (showAllText) showAllText.textContent = labels.showAll || 'Show all devices';
     }
 
+    function setExpanded({toggle, box}, open) {
+        if (!toggle) return; // Fixed computer root.
+        toggle.setAttribute('aria-expanded', String(open));
+        box.hidden = !open;
+    }
+
     function filterTree() {
         const query = $('filter').value.trim().toLocaleLowerCase();
-        if (query && !savedExpansion) savedExpansion = groups.map(item => item.group?.open);
+        if (query && !savedExpansion) savedExpansion = groups.map(item => !item.box.hidden);
         const matches = new Set();
         for (const item of groups) {
             item.match = item.parent?.match || item.name.toLocaleLowerCase().includes(query);
@@ -182,8 +188,8 @@ function startBrowser(provider) {
             group.hidden = !!query && !visible && (!label.href || label.hidden);
             if (visible && parent) parent.visible = true;
             if (visible) label.hidden = false;
-            if (query) group.open = visible;
-            else if (savedExpansion) group.open = savedExpansion[i];
+            if (query) setExpanded(groups[i], visible);
+            else if (savedExpansion) setExpanded(groups[i], savedExpansion[i]);
         }
         if (!query) savedExpansion = null;
         $('empty').hidden = matches.size !== 0;
@@ -220,16 +226,23 @@ function startBrowser(provider) {
             if (branch) {
                 // Keep the computer in the filter ancestry without a disclosure control.
                 const fixed = !parent && (node.kind === 'computer' || node.id === 'pc');
-                const group = fixed ? null : el('details');
-                const box = el('div');
+                const group = fixed ? null : el('div', undefined, 'branch');
+                const box = el('div', undefined, 'children');
+                const toggle = fixed ? null : el('button', undefined, 'disclosure');
+                const item = {group, box, toggle, name:node.name, parent, label};
                 if (group) {
-                    const summary = el('summary');
-                    summary.append(label);
-                    group.open = !!node.open;
-                    group.append(summary, box);
+                    const row = el('div', undefined, 'branch-row');
+                    toggle.type = 'button';
+                    toggle.setAttribute('aria-label', node.name);
+                    toggle.onclick = () => setExpanded(item, box.hidden);
+                    setExpanded(item, !!node.open);
+                    row.append(toggle);
+                    // Only non-navigable categories use the label as part of the button.
+                    if (node.id) row.append(label);
+                    else toggle.append(label);
+                    group.append(row, box);
                     container.append(group);
                 } else container.append(label, box);
-                const item = {group, box, name:node.name, parent, label};
                 groups.push(item);
                 stack.push(item);
             } else container.append(label);
@@ -585,7 +598,7 @@ function startBrowser(provider) {
     $('filter').oninput = filterTree;
     for (const [id, open] of [['expand', true], ['collapse', false]]) {
         $(id).onclick = () => {
-            for (const {group} of groups) if (group) group.open = open;
+            for (const item of groups) setExpanded(item, open);
         };
     }
 
@@ -630,12 +643,12 @@ function startBrowser(provider) {
             printState = {query: $('filter').value};
             $('filter').value = '';
             filterTree();
-            printState.closed = groups.map(item => item.group).filter(group => group && !group.open);
-            for (const group of printState.closed) group.open = true;
+            printState.closed = groups.filter(item => item.box.hidden);
+            for (const item of printState.closed) setExpanded(item, true);
         });
         window.addEventListener('afterprint', () => {
             if (!printState) return;
-            for (const group of printState.closed) group.open = false;
+            for (const item of printState.closed) setExpanded(item, false);
             $('filter').value = printState.query;
             printState = null;
             filterTree();
@@ -812,7 +825,7 @@ function startBrowser(provider) {
             } else label.removeAttribute('aria-current');
         }
         if (previous !== selected && !current.label.hidden && !current.label.getClientRects().length) {
-            for (let item = current.parent; item?.group; item = item.parent) item.group.open = true;
+            for (let item = current.parent; item?.group; item = item.parent) setExpanded(item, true);
             current.label.scrollIntoView({block:'nearest'});
         }
         if (reading) {

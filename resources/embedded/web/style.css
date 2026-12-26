@@ -12,15 +12,15 @@
 * { box-sizing:border-box }
 [hidden] { display:none!important }
 body { margin:0; color:var(--ink); background:var(--bg); overflow-wrap:anywhere }
-header, strong, nav, .tools, .identity, .tabs, .node, summary { display:flex; align-items:center; gap:.5rem }
+header, strong, nav, .tools, .identity, .tabs, .node, .branch-row, .disclosure { display:flex; align-items:center; gap:.5rem }
 header { background:#152e44; color:white; padding:.7rem 1.25rem; flex-wrap:wrap }
 strong { margin-right:auto; font-size:1.08rem }
 svg { width:1.15rem; height:1.15rem; fill:none; stroke:currentColor; stroke-width:1.7; flex:none }
 strong svg { color:#62e4cd; width:1.6rem; height:1.6rem }
 button, input { font:inherit; font-size:.875rem; border-radius:.35rem; color:inherit }
-button, summary { cursor:pointer }
+button { cursor:pointer }
 button { background:transparent; border:1px solid var(--line); padding:.36rem .7rem }
-button:hover, summary:hover, .node:hover { background:var(--bg) }
+button:hover, .node:hover { background:var(--bg) }
 header button { border-color:#587085 }
 header button:hover { background:#29475e }
 header nav { gap:0; background:#0b2033; border-radius:.4rem; padding:3px }
@@ -40,13 +40,17 @@ input { border:1px solid var(--line); padding:.55rem .75rem; background:var(--bg
 #count { margin-right:auto; font-size:.8rem; color:var(--muted) }
 #tree, #detail, .scroll { overflow:auto }
 #tree { padding:.5rem; font-size:.89rem; scrollbar-gutter:stable }
-summary, .node { padding:.32rem .4rem; border-radius:.3rem; line-height:1.35 }
-summary::-webkit-details-marker { display:none }
-summary { font-weight:550; list-style:none }
-summary::before { content:'›'; width:.75rem; text-align:center; font-size:1rem }
-details[open]>summary::before { transform:rotate(90deg) }
-details { margin-left:.45rem }
-#tree>div, details>div { margin-left:.75rem; padding-left:.35rem; border-left:1px solid var(--line) }
+.node { padding:.32rem .4rem; border-radius:.3rem; line-height:1.35 }
+.branch { margin-left:.45rem }
+.children { margin-left:.75rem; padding-left:.35rem; border-left:1px solid var(--line) }
+.branch-row { gap:0; font-weight:550 }
+.branch-row .node { padding-left:.15rem; font-weight:inherit }
+.branch-row > a { flex:1; min-width:0 }
+.disclosure { border:0; padding:0; gap:0; font:inherit; text-align:start; min-width:24px; min-height:28px }
+.disclosure::before { content:''; width:.36rem; height:.36rem; flex:none; margin:0 .55rem;
+  border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(-45deg) }
+.disclosure[aria-expanded=true]::before { transform:rotate(45deg) }
+.disclosure:only-child { width:100% }
 .node { text-decoration:none; color:inherit; padding-left:1.65rem }
 #tree>.node { padding-left:.6rem; font-weight:550 }
 #tree svg { color:var(--muted) }
@@ -122,8 +126,6 @@ footer { padding:.4rem 1rem; border-top:1px solid var(--line); background:var(--
 }
 .node img { width:1.15rem; height:1.15rem }
 .identity img { width:2.5rem; height:2.5rem }
-summary .node { padding:0; font-weight:inherit }
-summary { padding-left:.15rem }
 dd small { display:block }
 .mono,.preformatted { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace }
 .preformatted { white-space:pre; overflow-x:auto }
