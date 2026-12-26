@@ -816,19 +816,9 @@ QVector<SmbiosRecord> parseSmbiosTable(const QByteArray &dmiBytes)
 SmbiosTable collectSmbiosTable()
 {
     SmbiosTable table;
-    QString dmiPath = QStringLiteral("/sys/firmware/dmi/tables/DMI");
-    QString entryPath = QStringLiteral("/sys/firmware/dmi/tables/smbios_entry_point");
-    // Optional local override: if a DMI file sits next to the binary, load it for offline inspection.
-    if (QCoreApplication::instance()) {
-        const QString localDmi = QCoreApplication::applicationDirPath() + QStringLiteral("/DMI");
-        if (QFile::exists(localDmi)) {
-            dmiPath = localDmi;
-            entryPath = QCoreApplication::applicationDirPath() + QStringLiteral("/smbios_entry_point");
-        }
-    }
-    table.source = dmiPath;
+    table.source = QStringLiteral("/sys/firmware/dmi/tables/DMI");
 
-    QFile dmiFile(dmiPath);
+    QFile dmiFile(table.source);
     errno = 0;
     if (!dmiFile.open(QIODevice::ReadOnly)) {
         const int err = errno ? errno : EIO;
@@ -849,7 +839,7 @@ SmbiosTable collectSmbiosTable()
         return table;
     }
 
-    QFile entryFile(entryPath);
+    QFile entryFile(QStringLiteral("/sys/firmware/dmi/tables/smbios_entry_point"));
     if (entryFile.open(QIODevice::ReadOnly))
         table.version = parseSmbiosEntryPointVersion(entryFile.read(64));
 
