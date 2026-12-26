@@ -6,6 +6,15 @@
 namespace WebReport {
 namespace {
 
+// Host and Origin can independently omit the default HTTP port.
+QByteArray httpAuthority(const QByteArray &authority)
+{
+    QByteArray host = authority.toLower();
+    if (host == "127.0.0.1" || host == "localhost")
+        host += ":80";
+    return host;
+}
+
 bool isHeaderNameChar(unsigned char c)
 {
     if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))
@@ -190,8 +199,8 @@ bool validateLoopbackHost(const QByteArray &hostHeader, quint16 port)
     const QByteArray portBytes = QByteArray::number(port);
     const QByteArray ipHost = QByteArrayLiteral("127.0.0.1:") + portBytes;
     const QByteArray localHost = QByteArrayLiteral("localhost:") + portBytes;
-    const QByteArray lowered = hostHeader.toLower();
-    return lowered == ipHost || lowered == localHost;
+    const QByteArray host = httpAuthority(hostHeader);
+    return host == ipHost || host == localHost;
 }
 
 bool validateOrigin(const QByteArray &originHeader, const QByteArray &hostHeader, bool required,
@@ -209,7 +218,9 @@ bool validateOrigin(const QByteArray &originHeader, const QByteArray &hostHeader
     }
     if (hostHeader.isEmpty())
         return false;
-    return originHeader.toLower() == QByteArrayLiteral("http://") + hostHeader.toLower();
+    const QByteArray scheme = QByteArrayLiteral("http://");
+    return originHeader.left(scheme.size()).toLower() == scheme
+        && httpAuthority(originHeader.mid(scheme.size())) == httpAuthority(hostHeader);
 }
 
 bool validateFetchSite(const QByteArray &fetchSiteHeader, bool navigation)

@@ -968,7 +968,8 @@ buffer. Queued responses have 60 seconds to drain.
   for `/api/*` and JS assets, `X-QLDM-CSRF` + `X-QLDM-Request: 1` on all
   state/action `POST` routes, exact loopback `Host` (`127.0.0.1:<port>` or
   `localhost:<port>`, preventing DNS rebinding), and same-origin `Origin` /
-  `Sec-Fetch-Site` checks. Every response sets `Cache-Control: no-store`,
+  `Sec-Fetch-Site` checks. On HTTP port 80, either header may omit `:80`.
+  Every response sets `Cache-Control: no-store`,
   `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`,
   `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-origin`
   and strict CSP (`default-src 'none'; script-src 'self'; style-src 'self';

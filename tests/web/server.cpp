@@ -194,9 +194,25 @@ int main(int argc, char **argv)
               == HttpParseStatus::BadRequest, "Reject bare newline before trimming header");
         check(validateLoopbackHost("127.0.0.1:12345", 12345), "IPv4 loopback host accepted");
         check(validateLoopbackHost("localhost:12345", 12345), "localhost host accepted");
+        check(validateLoopbackHost("127.0.0.1", 80) && validateLoopbackHost("LOCALHOST", 80)
+              && validateLoopbackHost("localhost:80", 80) && validateLoopbackHost("127.0.0.1:80", 80),
+              "Default HTTP port may be implicit or explicit");
+        check(!validateLoopbackHost("localhost", 12345) && !validateLoopbackHost("127.0.0.1", 0)
+              && !validateLoopbackHost("localhost:", 80) && !validateLoopbackHost("evil.example", 80)
+              && !validateLoopbackHost("localhost:80:80", 80),
+              "Only exact loopback hosts on port 80 may omit the port");
         check(!validateLoopbackHost("evil.example:12345", 12345), "DNS rebinding host rejected");
         check(!validateLoopbackHost("127.0.0.1:9999", 12345), "Wrong port rejected");
         check(validateOrigin("http://127.0.0.1:12345", "127.0.0.1:12345", true), "Same-origin accepted");
+        check(validateOrigin("http://localhost", "LOCALHOST:80", true)
+              && validateOrigin("http://127.0.0.1:80", "127.0.0.1", true),
+              "Origin and Host may independently omit port 80");
+        check(!validateOrigin("http://localhost", "127.0.0.1:80", true)
+              && !validateOrigin("http://localhost", "localhost:8080", true)
+              && !validateOrigin("http://localhost:8080", "localhost", true)
+              && !validateOrigin("https://localhost", "localhost:80", true)
+              && !validateOrigin("http://localhost:80:80", "localhost:80", true),
+              "Default port handling preserves scheme, hostname and port checks");
         check(!validateOrigin("https://evil.example", "127.0.0.1:12345", true), "Cross-origin rejected");
         check(!validateOrigin("", "127.0.0.1:12345", true), "Missing required Origin without Sec-Fetch-Site rejected");
         check(validateOrigin("null", "127.0.0.1:12345", false, "none", true), "Opaque Origin: null allowed on top-level nav");
