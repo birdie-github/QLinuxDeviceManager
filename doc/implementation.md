@@ -320,7 +320,7 @@ waiting for an X11 server or a stalled XCB call during application shutdown.
 Resolution is the current physical mode before rotation/scaling. Refresh rate is
 the nominal mode rate, not a measured or instantaneous variable-refresh rate.
 X11 desktop color depth is the screen's root pixel depth, not panel/link depth;
-Wayland output protocols do not expose it, so it remains unavailable. Output scale
+Wayland output protocols do not expose it, so Display omits that row. Output scale
 is the X11 RandR transform (framebuffer pixels per output pixel, excluding desktop
 DPI) or the Wayland rotated mode/logical-size ratio. The latter is marked derived
 because logical dimensions may be rounded. Without logical-size information,
@@ -350,8 +350,12 @@ display's settings. Older Wayland compositors need xdg-output
 v2 for names; otherwise wl_output v4 names are used. X11 queries cover the default
 X screen. Missing libraries or protocol support leave the hardware view usable.
 Disconnected connectors show **Configuration: Disconnected**, based on a fresh
-DRM status read. Connected
-outputs without a mode retain **No active mode**. Zero rotation is shown as
+DRM status read. Inactive X11 outputs retain **No active mode**.
+When desktop queries are disabled or no session is detected, Display gives one
+explanation alongside any monitor data and kernel modes. Failed queries retain
+the backend when known and the failure reason. For active or exposed outputs,
+Display shows reported settings and individual read errors, omitting empty
+mode and orientation groups. Zero rotation is shown as
 **0°**; nonzero angles retain their counterclockwise direction.
 Use **Reload properties** to refresh the monitor and desktop configuration snapshot.
 

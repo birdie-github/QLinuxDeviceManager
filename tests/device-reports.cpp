@@ -60,6 +60,53 @@ int main(int argc, char **argv)
         if (!ok) { std::fprintf(stderr, "%s\n", message); ++failures; }
     };
     {
+        DeviceProperties snapshot;
+        auto &session = snapshot.display;
+        const auto report = [&] { return DeviceReport::display(snapshot); };
+        const auto missing = report();
+        check(missing.sections.size() == 1 && missing.sections.front().items.size() == 1
+              && missing.text().contains("No desktop session detected"), "Missing desktop has one explanation");
+
+        snapshot.monitor.applicable = true;
+        snapshot.monitor.values["modes"] = {ReadState::Available, "1024x768"};
+        session.status.state = ReadState::Unsupported;
+        const auto headless = report();
+        check(headless.text().contains("1024x768") && headless.text().contains("not included in this build")
+              && headless.sections.back().items.size() == 1, "Headless Display retains kernel modes");
+        snapshot.monitor.applicable = false;
+
+        session.status = {ReadState::Available, "disconnected"};
+        const auto disconnected = report();
+        check(disconnected.sections.size() == 1 && disconnected.text().contains("Disconnected"),
+              "Disconnected connector has no desktop settings");
+        session.backend = "X11 / RandR";
+        session.output = "DP-1";
+        session.values["depth"] = {ReadState::Available, "24"};
+        session.status = {ReadState::Error, {}, ETIMEDOUT};
+        const auto failed = report();
+        check(failed.sections.size() == 1 && failed.text().contains("X11 / RandR")
+              && failed.text().contains("Query timed out") && !failed.text().contains("DP-1"),
+              "Failed query retains backend and diagnostic without tentative output");
+        session.status = {ReadState::Available, "inactive"};
+        const auto inactive = report();
+        check(inactive.sections.size() == 1 && inactive.text().contains("DP-1")
+              && inactive.text().contains("No active mode"), "Inactive output omits screen depth");
+
+        session.backend = "Wayland";
+        session.status = {ReadState::Available, "exposed"};
+        session.values["depth"] = {ReadState::Unsupported, {}};
+        session.values["rotation"] = {ReadState::Available, "0"};
+        const auto orientation = report();
+        check(orientation.sections.size() == 2 && orientation.sections.back().items.size() == 1
+              && orientation.text().contains("Rotation: 0°"), "Orientation can stand alone without an active mode group");
+        session.values["resolution"] = {ReadState::Available, "1920x1080"};
+        session.values["scale"] = {ReadState::PermissionDenied, {}, EACCES};
+        const auto partial = report();
+        check(partial.sections.size() == 3 && partial.sections[1].items.size() == 1
+              && partial.text().contains("1920×1080") && partial.text().contains("Permission denied"),
+              "Partial desktop settings omit unsupported fields and keep read errors");
+    }
+    {
         // An absent device still has searchable inventory text. Reuse its path
         // to exercise both cache keys independently of real hardware.
         SearchRecord item;

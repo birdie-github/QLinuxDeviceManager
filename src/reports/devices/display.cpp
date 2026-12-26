@@ -6,6 +6,8 @@
 #include <QLocale>
 #include <cerrno>
 #include <cmath>
+#include <initializer_list>
+#include <utility>
 
 namespace {
 QString formatLuminance(double cdm2)
@@ -57,7 +59,7 @@ Document display(const DeviceProperties &snapshot)
 {
     Document doc;
     doc.hint = DeviceText::tr("Monitor information is reported by this connector’s cached EDID and kernel mode list; "
-        "it does not guarantee capabilities. Active settings are shown separately below. Resolution and refresh rate describe the configured physical mode. "
+        "it does not guarantee capabilities. Active settings are shown separately when available. Resolution and refresh rate describe the configured physical mode. "
         "Desktop color depth is not the panel or link depth. Scale excludes Qt application scaling. "
         "Wayland scale derived from logical size may include rounding; integer scale is a fallback. "
         "Reload properties to refresh. Unmatched or ambiguous connector names remain unavailable.");
@@ -425,16 +427,34 @@ Document display(const DeviceProperties &snapshot)
         reportedModes->reportField(DeviceText::tr("Scope"), DeviceText::tr("Cached mode names; refresh rates are not exposed here. "
             "The list may include driver additions or restrictions and does not guarantee monitor capabilities."), monitor.sources.value("modes"));
     }
+    if (data.status.state == ReadState::NotApplicable) return doc;
+    auto *session = doc.reportGroup(DeviceText::tr("Desktop session"));
     if (data.status.state == ReadState::Available && data.status.value == "disconnected") {
-        auto *session = doc.reportGroup(DeviceText::tr("Desktop session"));
         session->reportField(DeviceText::tr("Configuration"), DeviceText::tr("Disconnected"), data.sources.value("configuration"));
         return doc;
     }
-    const auto raw = [&](const QString &key) {
-        return data.status.state == ReadState::Available ? data.values.value(key) : Attribute {data.status.state, {}, data.status.error};
-    };
-    const auto formatted = [&](const QString &key) {
-        const Attribute value = raw(key);
+    if (!data.backend.isEmpty()) session->reportField(DeviceText::tr("Backend"), data.backend);
+    if (data.status.state != ReadState::Available) {
+        QString reason = propertyReadValue(data.status);
+        if (data.status.state == ReadState::Unsupported && data.backend.isEmpty())
+            reason = DeviceText::tr("Desktop session queries are not included in this build.");
+        else if (data.status.state == ReadState::Unavailable)
+            reason = data.backend.isEmpty() ? DeviceText::tr("No desktop session detected.")
+                                            : DeviceText::tr("Desktop configuration unavailable for this connector.");
+        session->reportField(DeviceText::tr("Configuration"), reason, data.sources.value("configuration",
+            DeviceText::tr("Read-only session query. Unavailable can mean missing runtime libraries, "
+                "an output not exposed by this session, or a protocol without usable output names.")));
+        return doc;
+    }
+    if (!data.output.isEmpty())
+        session->reportField(DeviceText::tr("Output"), data.output, data.sources.value("output", devicePath));
+    const bool inactive = data.status.value == "inactive";
+    session->reportField(DeviceText::tr("Configuration"),
+        inactive ? DeviceText::tr("No active mode") : DeviceText::tr("Reported by desktop server"),
+        data.sources.value("configuration"));
+    if (inactive) return doc;
+
+    const auto formatted = [&](const QString &key, const Attribute &value) {
         if (value.state != ReadState::Available) return propertyReadValue(value);
         if (key == "resolution") return QString(value.value).replace('x', QChar(0x00d7));
         if (key == "depth") return DeviceText::tr("%1 bits per pixel").arg(value.value);
@@ -456,22 +476,27 @@ Document display(const DeviceProperties &snapshot)
         }
         return value.value;
     };
-    auto *session = doc.reportGroup(DeviceText::tr("Desktop session"));
-    session->reportField(DeviceText::tr("Backend"), data.backend.isEmpty() ? DeviceText::tr("Unavailable") : data.backend);
-    session->reportField(DeviceText::tr("Output"), data.output.isEmpty() ? DeviceText::tr("Unavailable") : data.output,
-        data.sources.value("output", devicePath));
-    session->reportField(DeviceText::tr("Configuration"), data.status.state == ReadState::Available
-        ? (data.status.value == "inactive" ? DeviceText::tr("No active mode") : DeviceText::tr("Reported by desktop server"))
-        : propertyReadValue(data.status), data.sources.value("configuration", DeviceText::tr("Read-only session query. Unavailable can mean missing runtime libraries, "
-            "an output not exposed by this session, or a protocol without usable output names.")));
-    auto *mode = doc.reportGroup(DeviceText::tr("Active display mode"));
-    mode->reportField(DeviceText::tr("Resolution"), formatted("resolution"), data.sources.value("resolution"));
-    mode->reportField(DeviceText::tr("Desktop color depth"), formatted("depth"), data.sources.value("depth"));
-    mode->reportField(DeviceText::tr("Refresh rate"), formatted("refresh"), data.sources.value("refresh"));
-    auto *transform = doc.reportGroup(DeviceText::tr("Orientation and scale"));
-    transform->reportField(DeviceText::tr("Rotation"), formatted("rotation"), data.sources.value("rotation"));
-    transform->reportField(DeviceText::tr("Reflection"), formatted("reflection"), data.sources.value("reflection"));
-    transform->reportField(DeviceText::tr("Output scale"), formatted("scale"), data.sources.value("scale"));
+    const auto settings = [&](const QString &title, std::initializer_list<std::pair<QString, QString>> fields) {
+        Section *group = nullptr;
+        for (const auto &[key, caption] : fields) {
+            const Attribute value = data.values.value(key);
+            if (value.state == ReadState::Unavailable || value.state == ReadState::Unsupported
+                || value.state == ReadState::NotApplicable || (value.state == ReadState::Available && value.value.isEmpty()))
+                continue;
+            if (!group) group = doc.reportGroup(title);
+            group->reportField(caption, formatted(key, value), data.sources.value(key));
+        }
+    };
+    settings(DeviceText::tr("Active display mode"), {
+        {"resolution", DeviceText::tr("Resolution")},
+        {"depth", DeviceText::tr("Desktop color depth")},
+        {"refresh", DeviceText::tr("Refresh rate")}
+    });
+    settings(DeviceText::tr("Orientation and scale"), {
+        {"rotation", DeviceText::tr("Rotation")},
+        {"reflection", DeviceText::tr("Reflection")},
+        {"scale", DeviceText::tr("Output scale")}
+    });
     return doc;
 }
 }
