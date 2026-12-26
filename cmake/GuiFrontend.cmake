@@ -15,11 +15,16 @@ set(DEVICE_MODEL_SOURCES
     src/receivers/gui/devicemodel.h src/receivers/gui/devicemodel.cpp
     src/receivers/gui/icontheme.h src/receivers/gui/icontheme.cpp)
 
+set(REPORT_WIDGET_SOURCES
+    src/receivers/gui/reporttable.h src/receivers/gui/reporttable.cpp
+    src/receivers/gui/documentpage.h src/receivers/gui/documentpage.cpp
+    src/receivers/gui/reportwidgets.h src/receivers/gui/reportwidgets.cpp)
+
 add_executable(qlinuxdevicemanager
+    ${REPORT_WIDGET_SOURCES}
     ${DEVICE_SEARCH_SOURCES}
     src/collectors/devices/display/displayx11.cpp src/collectors/devices/display/displaywayland.cpp
     src/main.cpp
-    src/receivers/gui/reporttable.h src/receivers/gui/reporttable.cpp
     src/collectors/inventory/enumerator.h src/collectors/inventory/enumerator.cpp
     src/collectors/inventory/hotplugstate.h src/collectors/inventory/hotplugstate.cpp
     src/receivers/gui/deviceroles.h
@@ -33,10 +38,8 @@ add_executable(qlinuxdevicemanager
     src/reports/devices/pcielinktext.h
     src/receivers/gui/gpulinktest.h src/receivers/gui/gpulinktest.cpp
     src/receivers/gui/propertiesdialog.h src/receivers/gui/propertiesdialog.cpp
-    src/receivers/gui/documentpage.h src/receivers/gui/documentpage.cpp
     src/receivers/gui/reportdialog.h src/receivers/gui/reportdialog.cpp
     src/reports/devices/events.h src/reports/devices/events.cpp
-    src/receivers/gui/reportwidgets.h src/receivers/gui/reportwidgets.cpp
     src/receivers/gui/pciecontroller.h src/receivers/gui/pciecontroller.cpp
     src/receivers/gui/systemdialog.h src/receivers/gui/systemdialog.cpp)
 target_device_host(qlinuxdevicemanager)

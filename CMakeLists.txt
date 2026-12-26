@@ -364,6 +364,10 @@ if(BUILD_TESTING)
     target_link_libraries(device-resources-test PRIVATE qldm-core)
     add_test(NAME device-resources COMMAND device-resources-test)
     if(GUI)
+        add_executable(report-widgets-test tests/report-widgets.cpp ${REPORT_WIDGET_SOURCES})
+        target_link_libraries(report-widgets-test PRIVATE qldm-core Qt6::Widgets)
+        add_test(NAME report-widgets COMMAND report-widgets-test -platform offscreen)
+
         add_executable(device-search-test tests/device-search.cpp
             ${DEVICE_SEARCH_SOURCES}
             ${DEVICE_MODEL_SOURCES})

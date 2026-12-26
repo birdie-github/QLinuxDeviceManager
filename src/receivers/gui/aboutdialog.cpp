@@ -1,4 +1,5 @@
 #include "aboutdialog.h"
+#include "reportwidgets.h"
 #include "reports/iconcredits.h"
 #include "projectmetadata.h"
 #ifdef QLDM_ENABLE_DONATION_BUTTON
@@ -74,5 +75,8 @@ void showAboutDialog(QWidget *parent, QAction *donationAction)
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     footer->addWidget(buttons);
     layout->addLayout(footer);
+    const int width = qMax(dialog.minimumSizeHint().width(),
+                           screenScaledSize(parent, 0.35, 0.5, {480, 360}, {680, 640}).width());
+    dialog.resize(width, layout->hasHeightForWidth() ? layout->totalHeightForWidth(width) : dialog.sizeHint().height());
     dialog.exec();
 }

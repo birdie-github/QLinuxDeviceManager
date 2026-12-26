@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QCheckBox>
+#include <QEvent>
 #include <QFontDatabase>
 #include <QComboBox>
 #include <QDialog>
@@ -27,6 +28,21 @@
 
 namespace {
 using namespace DeviceReport;
+
+void addChoice(QComboBox *combo, const QString &title, const QString &id, const QString &hint = {})
+{
+    combo->addItem(title, id);
+    const QString text = hint.isEmpty() || hint == title ? title : title + '\n' + hint;
+    combo->setItemData(combo->count() - 1, propertyToolTip(text), Qt::ToolTipRole);
+}
+
+void setChoice(QComboBox *combo, int index)
+{
+    combo->setCurrentIndex(index);
+    const auto update = [combo] { combo->setToolTip(combo->currentData(Qt::ToolTipRole).toString()); };
+    QObject::connect(combo, &QComboBox::currentIndexChanged, combo, update);
+    update();
+}
 
 void populateTable(ReportTable *view, const Table &table)
 {
@@ -87,6 +103,63 @@ void emptyLayout(QVBoxLayout *layout)
     }
 }
 
+// The page scrolls horizontally as a unit. A table can widen the grid, but
+// wrapped prose should still fit the viewport at the initial scroll position.
+class WrappedLabelItem final : public QObject, public QWidgetItem {
+public:
+    explicit WrappedLabelItem(QLabel *label) : QWidgetItem(label) {}
+
+    int heightForWidth(int width) const override
+    {
+        return QWidgetItem::heightForWidth(qMin(width, limit_));
+    }
+
+    void setGeometry(const QRect &rect) override
+    {
+        auto *parent = widget()->parentWidget();
+        if (!scroll_) {
+            for (auto *p = parent; p; p = p->parentWidget()) {
+                scroll_ = qobject_cast<QScrollArea *>(p);
+                if (scroll_) {
+                    scroll_->viewport()->installEventFilter(this);
+                    break;
+                }
+            }
+        }
+        QRect bounds = rect;
+        if (scroll_ && scroll_->widget()) {
+            const auto *content = scroll_->widget();
+            const bool rtl = parent->isRightToLeft();
+            const int left = parent->mapTo(content, rect.topLeft()).x();
+            const int leading = rtl ? content->width() - left - rect.width() : left;
+            const int available = scroll_->viewport()->width() - leading;
+            const int limit = rect.width() > available ? qMax(minimumSize().width(), available) : QWIDGETSIZE_MAX;
+            if (limit_ != limit) {
+                limit_ = limit;
+                // Invalidate cached height-for-width after this layout pass.
+                QTimer::singleShot(0, this, [this] { widget()->updateGeometry(); });
+            }
+            if (rect.width() > limit_) {
+                bounds.setWidth(limit_);
+                if (rtl) bounds.moveRight(rect.right());
+            }
+        }
+        QWidgetItem::setGeometry(bounds);
+    }
+
+protected:
+    bool eventFilter(QObject *, QEvent *event) override
+    {
+        // The viewport may change size while the table keeps the page width fixed.
+        if (event->type() == QEvent::Resize) widget()->updateGeometry();
+        return false;
+    }
+
+private:
+    QPointer<QScrollArea> scroll_;
+    int limit_ = QWIDGETSIZE_MAX;
+};
+
 struct Grid {
     DocumentPage *owner;
     QGridLayout *layout;
@@ -98,7 +171,15 @@ struct Grid {
         layout->setColumnStretch(1, 1);
     }
 
-    void span(QWidget *widget) { layout->addWidget(widget, row++, 0, 1, 2); }
+    void add(QWidget *widget, int column, int span)
+    {
+        if (auto *label = qobject_cast<QLabel *>(widget); label && label->wordWrap())
+            layout->addItem(new WrappedLabelItem(label), row++, column, 1, span);
+        else
+            layout->addWidget(widget, row++, column, 1, span);
+    }
+
+    void span(QWidget *widget) { add(widget, 0, 2); }
 
     void pair(const QString &caption, QWidget *widget, const QString &hint = {}, const Action &action = {})
     {
@@ -129,7 +210,7 @@ struct Grid {
         }
         captionWidth = qMax(captionWidth, heading->sizeHint().width());
         layout->addWidget(heading, row, 0, Qt::AlignLeading | Qt::AlignTop);
-        layout->addWidget(widget, row++, 1);
+        add(widget, 1, 1);
     }
 
     void render(const Content &content)
@@ -177,8 +258,8 @@ struct Grid {
         auto *combo = new QComboBox(parent);
         combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         combo->setMinimumContentsLength(24);
-        for (const auto &record : section.records) combo->addItem(record.title, record.id);
-        combo->setCurrentIndex(qMax(0, combo->findData(previous)));
+        for (const auto &record : section.records) addChoice(combo, record.title, record.id);
+        setChoice(combo, qMax(0, combo->findData(previous)));
         pair(section.selectorLabel, combo);
         auto *body = new QVBoxLayout;
         layout->addLayout(body, row++, 0, 1, 2);
@@ -357,11 +438,8 @@ void DocumentPage::display(DeviceReport::Document document)
         layout->addWidget(label);
         layout->addWidget(combo, 1);
         widgets_.layout->insertWidget(1, selector_);
-        for (const auto &entry : doc.entries) {
-            combo->addItem(entry.title, entry.id);
-            combo->setItemData(combo->count() - 1, propertyToolTip(entry.hint), Qt::ToolTipRole);
-        }
-        combo->setCurrentIndex(initial);
+        for (const auto &entry : doc.entries) addChoice(combo, entry.title, entry.id, entry.hint);
+        setChoice(combo, initial);
         connect(combo, &QComboBox::currentIndexChanged, this, &DocumentPage::select);
         select(combo->currentIndex());
     }
@@ -563,7 +641,7 @@ void DocumentPage::refreshPicker()
                     separator = false;
                 }
                 const auto label = unavailable ? QCoreApplication::translate("PropertiesDialog", "%1 (%2)").arg(value.label, value.status) : value.label;
-                picker_->addItem(label, value.id);
+                addChoice(picker_, label, value.id);
                 picker_->setItemData(picker_->count() - 1, i, Qt::UserRole + 1);
             }
         }
@@ -584,6 +662,7 @@ void DocumentPage::showValue()
 {
     int index = 0;
     if (picker_) {
+        picker_->setToolTip(picker_->currentData(Qt::ToolTipRole).toString());
         const auto selected = picker_->currentData(Qt::UserRole + 1);
         index = selected.isValid() ? selected.toInt() : -1;
     }
