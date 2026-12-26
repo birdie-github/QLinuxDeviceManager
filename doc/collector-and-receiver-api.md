@@ -259,7 +259,7 @@ choices visible at the two call sites. Rendering and copying remain automatic.
    Numeric aliases, raw IRQ mode, error numbers and paths are search terms.
    Adding a field to a tab does not make it searchable.
 5. For publication use receivers/reportexport.h · `buildReportHtml(data, options)`
-   and `buildReportText(data, options)`. Only TXT uses `ReportSection` and
+   and `buildReportText(data, options)`. Text overviews use `ReportSection` and
    `buildSystemSections` in receivers/compact.cpp. Keep fields and tables
    under their disclosed group headings and preserve continuation lines in
    every table column. HTML uses the shared
@@ -268,7 +268,7 @@ choices visible at the two call sites. Rendering and copying remain automatic.
    redacting. Check both privacy settings in tests/report-export.cpp.
 6. Put a new adapter beside its consumer. Link qldm-core for document
    operations. Full device acquisition uses target_device_properties.
-   The GUI and report-export fixture use `REPORT_EXPORT_SOURCES` for TXT and
+   The GUI and report-export fixture use `REPORT_EXPORT_SOURCES` for text formats and
    `WEB_PACKAGE_SOURCES` for HTML. Keep the latter independent of device readers.
    Only `WEB_REPORT_SOURCES` adds device.cpp and collect.cpp for device pages.
    Keep it independent of Widgets, reuse shared disclosure
@@ -340,14 +340,18 @@ literal less-than sign as a JSON Unicode escape before insertion.
   can have an ID, and only when system information is present. No `devices` map
   or device reads are needed. Render the overview as a printable document.
   Both HTML modes require JavaScript, use the same embedded assets and omit
-  live controls. Use TXT for script-free output.
-- [WebReport::collectStandaloneHtml](../src/receivers/web/package.h) streams
+  live controls. Use plain text, Markdown or BBCode for script-free output.
+- [WebReport::collectStandaloneReport](../src/receivers/web/package.h) streams
   one bounded `Collection::run` session through `WebReport::Serializer`,
   releasing each raw `SystemProperties` and `DeviceProperties` snapshot as soon
-  as its disclosed JSON chunk is encoded and escaped (`escapeEmbeddedJson`,
-  bounded to `maxStandalonePayloadBytes`, 128 MiB). On `Collection::Status::Complete`
-  only, append the final `failed` and `deviceTotal` counts alongside the devices
-  map. Count unique devices, excluding system information and aliases. Both
+  as its disclosed v1 objects are rendered. HTML encodes and escapes them
+  (`escapeEmbeddedJson`). [TextWriter](../src/receivers/text/writer.cpp) consumes
+  the same inventory and pages directly for plain text, Markdown and BBCode.
+  Keep ordered blocks, entries, rows, values and read failures in sync with the
+  browser. Use the disclosed inventory for names and alias IDs. Never use
+  local copy text. Bound staged output to `maxStandalonePayloadBytes` (128 MiB).
+  On `Collection::Status::Complete` only, append the final `failed` and
+  `deviceTotal` counts to HTML or a partial-failure notice to text when needed. Count unique devices, excluding system information and aliases. Both
   offline modes use `captureMetadata` and omit search terms when redacted.
   WebReport::deviceId and deviceIndex map zero-based indices to canonical
   one-based IDs (d1, d2, …) within the selection limit. The live API rejects padded aliases.
@@ -358,7 +362,7 @@ literal less-than sign as a JSON Unicode escape before insertion.
   `browser.js`, `offline.js`) into one standalone UTF-8 HTML document usable over `file://`
   without modules or external fetches. Single-device requests, mismatched tree
   visuals, cancellation and collection failures discard staged bytes and return
-  an empty HTML buffer.
+  an empty payload in all formats.
 - `ExportDialog` serializes detailed collection with `MainWindow`'s
   `PropertiesReader` (avoiding concurrent helper-process tracking), captures
   owned tree visuals and device identities on the GUI thread, interrupts and
@@ -738,7 +742,9 @@ EAGAIN. Only pass an exit-code
 pointer when the caller interprets nonzero statuses, as smartctl does.
 The browser omits progress names if either the session or the export is redacted.
 GUI and web downloads share `ReportExportOptions` for initial choices, validation,
-normalization and filenames. Normalize before dispatch, leaving the user's
+normalization and filenames. Use `reportFormats` and `ExportLabels::formatLabel`
+for the GUI selector and the live dialog’s `formats` list. Details require a
+tree in all formats. Icons require an HTML tree. Normalize before dispatch, leaving the user's
 checkbox preferences intact. `ExportLabels` supplies translated captions and
 help in the ExportDialog context. Only live inventories add `exportDialog`
 with these strings and `defaults`. Qt and JavaScript own their layouts and
@@ -933,5 +939,5 @@ separate projection when it enforces a different cost or disclosure policy.
 - Compare acquisition costs, bounds, stale results and cancellation by caller.
 - Check raw units, ranges, unknown tokens, permissions and source attribution.
 - Compare tab IDs, order, selection, tooltips, actions and both copy modes.
-- Check search invalidation and HTML/TXT privacy with synthetic secrets.
+- Check search invalidation and export privacy in all formats with synthetic secrets.
 - Update fixtures and this guide when contracts change.

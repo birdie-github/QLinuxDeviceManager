@@ -818,7 +818,7 @@ and dialog code in [GuiFrontend.cmake](../cmake/GuiFrontend.cmake).
 The root build copies and installs the ACPI database for all three frontends.
 [ReportAssets.cmake](../cmake/ReportAssets.cmake) installs Bluetooth and PCIe
 data, themes, desktop icons and translation catalogs once for GUI or WEB.
-The root `REPORT_EXPORT_SOURCES` and `WEB_PACKAGE_SOURCES` lists supply TXT
+The root `REPORT_EXPORT_SOURCES` and `WEB_PACKAGE_SOURCES` lists supply text
 and HTML overview support to the GUI, web server and export fixture.
 The full `WEB_REPORT_SOURCES` adds the collection session and device page
 adapters. The lightweight export fixture needs only qldm-core.
@@ -877,7 +877,7 @@ DRM tree and a missing device path, without querying live devices or services.
 - Refresh a filtered tree, replace a USB device and check deep search.
   Verify overlapping device tabs, failed reads, drive selection and volume
   aliases. Compare CPU and RAM tooltips with Copy Tab and Copy All.
-- Export full and filtered trees as TXT and HTML (with and without details) with
+- Export full and filtered trees in all four formats (with and without details) with
   redaction on and off, with and without embedded icons, and System-only /
   Tree-only scopes. Check private fields and the filter query, verify the overview
   shows no device links or missing property pages, and open both HTML modes
@@ -890,20 +890,21 @@ DRM tree and a missing device path, without querying live devices or services.
   `--require-auth` unlock flow) and optionally over SSH loopback forwarding
   (`--no-open --port 8080`). Verify on-demand device loading, **Redact private
   info** and **Show all devices** live toggles, **Document** / **Print all**
-  progress and cancellation, **Export…** downloads (`.txt`, HTML with and without
+  progress and cancellation, **Export…** downloads (plain text, Markdown, BBCode and HTML with and without
   device details, cancellation and redaction default), **Refresh** stale
   handling, and clean `Ctrl+C` (`SIGINT`) shutdown.
 
 ### Detailed standalone HTML export limits and sizing
 
-Detailed HTML packaging runs `Collection::run` with
+Detailed export in every format runs `Collection::run` with
 `CollectionPurpose::DetailedExport` (skipping `smartctl`, live Events, raw/decoded
 EFI values and active GPU/PCIe tests) inside a background worker serialized with
 `PropertiesReader`. Each device observation is projected through shared disclosure
-and compact JSON encoding (`escapeEmbeddedJson`) and released before the next
-device is read. Bounds are inherited from collection sessions (up to 65,536 tree
+into the same v1 page objects. HTML encodes and escapes them with
+`escapeEmbeddedJson`. Text formats render the objects directly. Each observation
+is released before the next device is read. Bounds are inherited from collection sessions (up to 65,536 tree
 rows, 8,192 distinct devices and a five-minute cooperative deadline) plus a
-128 MiB cap on the staged JSON bundle.
+128 MiB cap on the staged JSON bundle or UTF-8 text output.
 
 Estimated resource profile (live hardware measurements remain pending maintainer
 testing):
@@ -975,7 +976,7 @@ buffer. Queued responses have 60 seconds to drain.
   an older worker result cannot replace the new selection. The browser clears
   the previous tree, detail and print views while waiting. Redacted progress
   omits device names and paths. Offline
-  Detailed HTML export remains redacted by default and omits live-only controls.
+  Detailed export remains redacted by default and omits live-only controls.
 - When launched as a normal desktop user (and `$DISPLAY` or `$WAYLAND_DISPLAY`
   is set, without `--no-open`), the server automatically opens
   `http://127.0.0.1:<port>/` via `xdg-open`. The Web desktop entry opens a
@@ -1019,8 +1020,9 @@ buffer. Queued responses have 60 seconds to drain.
   16 MiB). **Document** and **Print all** start an explicit cancellable bulk
   `Collection::run` job (`POST /api/scope`) with live progress polling and
   partial-failure reporting. **Export…** (`POST /api/export`) mirrors the GUI
-  export dialog. Send `format` as `text` or `html`. Only HTML with a tree and
-  `detailed: true` starts `collectStandaloneHtml` with progress and cancellation.
+  export dialog. Send `format` as `text`, `markdown`, `bbcode` or `html`.
+  Any format with a tree and `detailed: true` starts `collectStandaloneReport`
+  with progress and cancellation. Only HTML can include icons.
   Other exports reuse the current snapshot synchronously. Download once via
   `GET /api/export/<job>/file`. Unclaimed downloads expire five minutes after
   completion. Logout or replacement of the authenticated session cancels queued

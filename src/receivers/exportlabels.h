@@ -1,5 +1,6 @@
 #pragma once
 
+#include "reportexport.h"
 #include <QCoreApplication>
 #include <unistd.h>
 
@@ -17,8 +18,17 @@ public:
     const QString privacy = tr("Privacy");
     const QString redact = tr("Redact private information");
     const QString format = tr("Format");
-    const QString text = tr("Plain text (.txt)");
-    const QString html = tr("HTML (.html)");
+    static QString formatLabel(const ReportFormatInfo &item, bool fileFilter = false)
+    {
+        QString name;
+        switch (item.format) {
+        case ReportFormat::Text: name = tr("Plain text"); break;
+        case ReportFormat::Markdown: name = tr("Markdown"); break;
+        case ReportFormat::BBCode: name = tr("BBCode"); break;
+        case ReportFormat::Html: name = tr("HTML"); break;
+        }
+        return name + (fileFilter ? " (*." : " (.") + item.extension + ')';
+    }
     const QString htmlHint = tr("Self-contained offline report. Requires JavaScript.");
     const QString details = tr("Include detailed device properties");
     const QString detailsHint = tr("Reads each selected device and adds its property tabs. This takes longer and produces a larger file.");

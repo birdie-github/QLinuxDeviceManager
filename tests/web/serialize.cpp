@@ -1,5 +1,6 @@
 #include "core/fileread.h"
 #include "receivers/web/package.h"
+#include "receivers/text/writer.h"
 #include "receivers/web/serialize.h"
 #include "reports/devices/builders.h"
 #include "reports/devices/usb.h"
@@ -268,6 +269,15 @@ int main(int argc, char **argv)
     if (json.contains("local-secret") || json.contains("private-secret")
         || !json.contains("Диск Ω") || QJsonDocument::fromJson(json).object() != bundle) return 6;
 
+    for (auto format : {ReportFormat::Text, ReportFormat::Markdown, ReportFormat::BBCode}) {
+        ReportInternal::TextWriter output(format);
+        if (!output.begin(inventory, writer.system(system)) || !output.device(response)) return 60;
+        const auto text = output.finish();
+        if (!text.contains("Диск Ω") || !text.contains("Type: NVMe") || !text.contains("SSD")
+            || !text.contains("Details:") || !text.contains("Unavailable")
+            || text.contains("local-secret") || text.contains("private-secret")) return 61;
+    }
+
     // Exercise HTML JSON escaping and standalone packaging with adversarial strings
     // including mixed-case closing script tags, comments, and template markers.
     const QByteArray adversarial = QByteArrayLiteral(
@@ -349,14 +359,13 @@ int main(int argc, char **argv)
     board.sensitiveValues = {QStringLiteral("SERIAL-43579")};
     cached.dmi.records.append(board);
     int progressSteps = 0;
-    const auto treeOnly = WebReport::collectStandaloneHtml(
-        exportReq, visuals, true,
+    const auto treeOnly = WebReport::collectStandaloneReport(ReportFormat::Html, exportReq, visuals, true,
         [&](int, int, const Device *) { ++progressSteps; return true; }, {}, collectDeviceProperties, cached);
     if (treeOnly.collection.status != Collection::Status::Complete
         || treeOnly.collection.total != 2 || treeOnly.collection.failed != 1
-        || progressSteps != 2 || treeOnly.html.isEmpty())
+        || progressSteps != 2 || treeOnly.payload.isEmpty())
         return 11;
-    const QByteArray treeJson = extractSnapshotJson(treeOnly.html);
+    const QByteArray treeJson = extractSnapshotJson(treeOnly.payload);
     const QJsonObject treeDoc = QJsonDocument::fromJson(treeJson).object();
     const QJsonObject treeInv = treeDoc.value(QStringLiteral("inventory")).toObject();
     const QJsonObject treeDevices = treeDoc.value(QStringLiteral("devices")).toObject();
@@ -375,10 +384,25 @@ int main(int argc, char **argv)
         || treeJson.contains("local-efi-secret") || treeJson.contains("my-host"))
         return 12;
 
+    for (auto format : {ReportFormat::Text, ReportFormat::Markdown, ReportFormat::BBCode}) {
+        int steps = 0;
+        const auto detailed = WebReport::collectStandaloneReport(format, exportReq, visuals, true,
+            [&](int, int, const Device *) { ++steps; return true; }, {}, collectDeviceProperties, cached);
+        const auto &text = detailed.payload;
+        if (detailed.collection.status != Collection::Status::Complete || steps != 2
+            || !text.contains("1 of 2 devices") || !text.contains("General") || !text.contains("Driver")
+            || !text.contains("Alias [redacted]") || !text.contains(visuals.capturedAt.toUtf8())
+            || text.contains("SERIAL-43579") || text.contains("private-filter")
+            || text.contains("local-efi-secret") || text.contains("my-host")) return 62;
+        const auto stopped = WebReport::collectStandaloneReport(format, exportReq, visuals, false,
+            [](int step, int, const Device *) { return step == 0; });
+        if (stopped.collection.status != Collection::Status::Cancelled || !stopped.payload.isEmpty()) return 63;
+    }
+
     // Unredacted export preserves device names (with '<' safely escaped) while
     // still excluding raw EFI contents.
-    const auto unredacted = WebReport::collectStandaloneHtml(exportReq, visuals, false);
-    const QByteArray unredactedJson = extractSnapshotJson(unredacted.html);
+    const auto unredacted = WebReport::collectStandaloneReport(ReportFormat::Html, exportReq, visuals, false);
+    const QByteArray unredactedJson = extractSnapshotJson(unredacted.payload);
     if (unredacted.collection.status != Collection::Status::Complete
         || unredactedJson.isEmpty() || unredactedJson.contains('<')
         || !unredactedJson.contains("Alias SERIAL-43579")
@@ -389,21 +413,20 @@ int main(int argc, char **argv)
         return 12;
 
     // Cancellation discards staged output and returns empty HTML.
-    const auto cancelled = WebReport::collectStandaloneHtml(
-        exportReq, visuals, true, {}, [] { return true; });
-    if (cancelled.collection.status != Collection::Status::Cancelled || !cancelled.html.isEmpty())
+    const auto cancelled = WebReport::collectStandaloneReport(ReportFormat::Html, exportReq, visuals, true, {}, [] { return true; });
+    if (cancelled.collection.status != Collection::Status::Cancelled || !cancelled.payload.isEmpty())
         return 13;
 
     // Single-device request and mismatched visuals are rejected before collection.
     Collection::Request badReq = exportReq;
     badReq.single = 0;
-    const auto rejectedSingle = WebReport::collectStandaloneHtml(badReq, visuals, true);
-    if (rejectedSingle.collection.status != Collection::Status::InvalidSelection || !rejectedSingle.html.isEmpty())
+    const auto rejectedSingle = WebReport::collectStandaloneReport(ReportFormat::Html, badReq, visuals, true);
+    if (rejectedSingle.collection.status != Collection::Status::InvalidSelection || !rejectedSingle.payload.isEmpty())
         return 14;
     TreeExportSnapshot badVisuals = visuals;
     badVisuals.rows[0].label = QStringLiteral("Mismatch");
-    const auto rejectedVisuals = WebReport::collectStandaloneHtml(exportReq, badVisuals, true);
-    if (rejectedVisuals.collection.status != Collection::Status::InvalidSelection || !rejectedVisuals.html.isEmpty())
+    const auto rejectedVisuals = WebReport::collectStandaloneReport(ReportFormat::Html, exportReq, badVisuals, true);
+    if (rejectedVisuals.collection.status != Collection::Status::InvalidSelection || !rejectedVisuals.payload.isEmpty())
         return 15;
 
     // System-only selection (empty tree) produces valid system-scoped inventory metadata

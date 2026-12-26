@@ -129,6 +129,7 @@ private:
     struct ExportRequest {
         Collection::Selection selection;
         TreeExportSnapshot visuals;
+        ReportFormat format;
         bool redact;
         Progress progress;
         Snapshot snapshot;

@@ -6,6 +6,7 @@
 #include <QAbstractProxyModel>
 #include <QCheckBox>
 #include <QCloseEvent>
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDialogButtonBox>
@@ -17,7 +18,6 @@
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
-#include <QRadioButton>
 #include <QSaveFile>
 #include <QTreeView>
 #include <QVBoxLayout>
@@ -27,7 +27,7 @@
 namespace {
 void setOptionHelp(QWidget *widget, const QString &text)
 {
-    widget->setToolTip(QStringLiteral("<p>%1</p>").arg(text.toHtmlEscaped()));
+    widget->setToolTip(text.isEmpty() ? QString() : QStringLiteral("<p>%1</p>").arg(text.toHtmlEscaped()));
     widget->setAccessibleDescription(text);
 }
 
@@ -61,12 +61,13 @@ bool treeContainsDevice(const QTreeView &tree, bool applyFilter)
 } // namespace
 
 void DetailedExportWorker::setRequest(quint64 requestId, Collection::Request request,
-                                      TreeExportSnapshot visuals, bool redact,
+                                      TreeExportSnapshot visuals, ReportFormat format, bool redact,
                                       std::atomic<bool> *cancelFlag, const SystemProperties &redactionContext)
 {
     requestId_ = requestId;
     request_ = std::move(request);
     visuals_ = std::move(visuals);
+    format_ = format;
     redact_ = redact;
     redactionContext_ = redactionContext;
     cancelFlag_ = cancelFlag;
@@ -93,7 +94,7 @@ void DetailedExportWorker::run()
         return isInterruptionRequested()
             || (cancelFlag_ && cancelFlag_->load(std::memory_order_relaxed));
     };
-    result_ = WebReport::collectStandaloneHtml(request_, visuals_, redact_, onProgress, isCancelled,
+    result_ = WebReport::collectStandaloneReport(format_, request_, visuals_, redact_, onProgress, isCancelled,
                                                 collectDeviceProperties, redactionContext_);
 }
 
@@ -148,23 +149,20 @@ ExportDialog::ExportDialog(ExportHost host, QWidget *parent)
     // 3. Format
     auto *formatBox = new QGroupBox(labels_.format, this);
     auto *formatLayout = new QVBoxLayout(formatBox);
-    textRadio_ = new QRadioButton(labels_.text, formatBox);
-    htmlRadio_ = new QRadioButton(labels_.html, formatBox);
-    (defaults.html ? htmlRadio_ : textRadio_)->setChecked(true);
-    formatLayout->addWidget(textRadio_);
-    formatLayout->addWidget(htmlRadio_);
-    setOptionHelp(htmlRadio_, labels_.htmlHint);
-
-    auto *htmlOptions = new QVBoxLayout;
-    htmlOptions->setContentsMargins(22, 0, 0, 0);
+    formatCombo_ = new QComboBox(formatBox);
+    formatCombo_->setAccessibleName(labels_.format);
+    for (const auto &item : reportFormats) {
+        formatCombo_->addItem(labels_.formatLabel(item), static_cast<int>(item.format));
+        if (item.format == defaults.format) formatCombo_->setCurrentIndex(formatCombo_->count() - 1);
+    }
+    formatLayout->addWidget(formatCombo_);
     detailsCheck_ = new QCheckBox(labels_.details, formatBox);
     detailsCheck_->setChecked(defaults.detailed);
     setOptionHelp(detailsCheck_, labels_.detailsHint);
-    htmlOptions->addWidget(detailsCheck_);
+    formatLayout->addWidget(detailsCheck_);
     iconsCheck_ = new QCheckBox(labels_.icons, formatBox);
     iconsCheck_->setChecked(defaults.includeIcons);
-    htmlOptions->addWidget(iconsCheck_);
-    formatLayout->addLayout(htmlOptions);
+    formatLayout->addWidget(iconsCheck_);
     root->addWidget(formatBox);
 
     statusLabel_ = new QLabel(this);
@@ -185,7 +183,7 @@ ExportDialog::ExportDialog(ExportHost host, QWidget *parent)
 
     connect(systemCheck_, &QCheckBox::toggled, this, &ExportDialog::updateButtons);
     connect(treeCheck_, &QCheckBox::toggled, this, &ExportDialog::updateButtons);
-    connect(htmlRadio_, &QRadioButton::toggled, this, &ExportDialog::updateButtons);
+    connect(formatCombo_, &QComboBox::currentIndexChanged, this, &ExportDialog::updateButtons);
     connect(detailsCheck_, &QCheckBox::toggled, this, &ExportDialog::updateButtons);
     connect(cancelButton_, &QPushButton::clicked, this, &ExportDialog::reject);
     connect(saveButton_, &QPushButton::clicked, this, &ExportDialog::startExport);
@@ -233,7 +231,7 @@ ReportExportOptions ExportDialog::options() const
     opts.includeSystem = systemCheck_->isChecked();
     opts.includeTree = treeCheck_->isChecked();
     opts.redactPrivate = redactCheck_->isChecked();
-    opts.html = htmlRadio_->isChecked();
+    opts.format = static_cast<ReportFormat>(formatCombo_->currentData().toInt());
     opts.detailed = detailsCheck_->isChecked();
     opts.includeIcons = iconsCheck_->isChecked();
     opts.filtered = filterCheck_ && filterCheck_->isChecked();
@@ -311,7 +309,8 @@ void ExportDialog::updateButtons()
 {
     const bool busy = isBusy();
     const auto opts = options();
-    detailsCheck_->setEnabled(!busy && opts.htmlTree());
+    setOptionHelp(formatCombo_, opts.format == ReportFormat::Html ? labels_.htmlHint : QString());
+    detailsCheck_->setEnabled(!busy && opts.includeTree);
     iconsCheck_->setEnabled(!busy && opts.htmlTree());
     saveButton_->setEnabled(!busy && opts.valid());
     if (filterCheck_)
@@ -325,8 +324,7 @@ void ExportDialog::setControlsEnabled(bool enabled)
     systemCheck_->setEnabled(enabled);
     treeCheck_->setEnabled(enabled);
     redactCheck_->setEnabled(enabled);
-    textRadio_->setEnabled(enabled);
-    htmlRadio_->setEnabled(enabled);
+    formatCombo_->setEnabled(enabled);
     if (enabled) {
         updateButtons();
     } else {
@@ -338,9 +336,12 @@ void ExportDialog::setControlsEnabled(bool enabled)
     }
 }
 
-QString ExportDialog::chooseSavePath(const QString &baseName, const QString &ext,
-                                     const QString &filter)
+QString ExportDialog::chooseSavePath()
 {
+    const auto &item = pendingOptions_.info();
+    const QString ext = QString::fromLatin1(item.extension);
+    const QString filter = labels_.formatLabel(item, true);
+    const QString baseName = pendingOptions_.baseName();
     QFileDialog dialog(this, windowTitle());
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.setOption(QFileDialog::DontConfirmOverwrite, false);
@@ -411,12 +412,11 @@ void ExportDialog::startDetailedExport()
         QMessageBox::information(
             this, windowTitle(),
             tr("The selected device tree contains no devices to export.\n"
-               "Include System Information or adjust the device filter to create a detailed HTML report."));
+               "Include System Information or adjust the device filter to create a detailed report."));
         return;
     }
 
-    const QString baseName = pendingOptions_.baseName();
-    const QString path = chooseSavePath(baseName, QStringLiteral("html"), tr("HTML (*.html)"));
+    const QString path = chooseSavePath();
     if (path.isEmpty())
         return;
 
@@ -509,7 +509,7 @@ void ExportDialog::launchDetailedWorker(quint64 requestId)
         progressBar_->setRange(0, 0);
     }
     detailedWorker_.setRequest(requestId, std::move(request), pendingTree_,
-                               pendingOptions_.redactPrivate, &detailedCancelFlag_, systemSnapshot_);
+                               pendingOptions_.format, pendingOptions_.redactPrivate, &detailedCancelFlag_, systemSnapshot_);
     detailedWorker_.start();
 }
 
@@ -606,7 +606,7 @@ void ExportDialog::onDetailedFinished()
         setControlsEnabled(true);
         return;
     }
-    if (result.collection.status != Collection::Status::Complete || result.html.isEmpty()) {
+    if (result.collection.status != Collection::Status::Complete || result.payload.isEmpty()) {
         statusLabel_->hide();
         setControlsEnabled(true);
         const QString reason = WebReport::collectionFailureMessage(
@@ -616,7 +616,7 @@ void ExportDialog::onDetailedFinished()
     }
 
     QSaveFile file(pendingPath_);
-    if (!file.open(QIODevice::WriteOnly) || file.write(result.html) != result.html.size() || !file.commit()) {
+    if (!file.open(QIODevice::WriteOnly) || file.write(result.payload) != result.payload.size() || !file.commit()) {
         statusLabel_->hide();
         setControlsEnabled(true);
         QMessageBox::warning(this, windowTitle(),
@@ -628,7 +628,7 @@ void ExportDialog::onDetailedFinished()
         const int deviceTotal = static_cast<int>(pendingSelection_.devices().size());
         QMessageBox::information(
             this, windowTitle(),
-            tr("Saved detailed HTML report to %1.\n\n"
+            tr("Saved detailed report to %1.\n\n"
                "%2 of %3 devices could not be read (removed, replaced, or inaccessible) "
                "and are marked unavailable in the report.")
                 .arg(QFileInfo(pendingPath_).fileName())
@@ -667,11 +667,7 @@ void ExportDialog::onSystemCollected()
 void ExportDialog::finishOverviewSave()
 {
     const auto &opts = pendingOptions_;
-    const QString ext = opts.html ? QStringLiteral("html") : QStringLiteral("txt");
-    const QString filter = opts.html ? tr("HTML (*.html)") : tr("Plain text (*.txt)");
-    const QString baseName = opts.baseName();
-
-    const QString path = chooseSavePath(baseName, ext, filter);
+    const QString path = chooseSavePath();
     if (path.isEmpty())
         return;
 
@@ -681,7 +677,7 @@ void ExportDialog::finishOverviewSave()
     if (opts.includeSystem || opts.redactPrivate) data.system = systemSnapshot_;
     if (opts.includeTree) data.tree = pendingTree_;
 
-    const QByteArray output = opts.html ? buildReportHtml(data, opts) : buildReportText(data, opts);
+    const QByteArray output = buildReportOverview(data, opts);
     if (output.isEmpty()) {
         QMessageBox::warning(this, windowTitle(), tr("Could not generate export report."));
         return;

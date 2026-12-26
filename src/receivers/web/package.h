@@ -1,14 +1,14 @@
 #pragma once
 
 #include "collectors/collectionsession.h"
-#include "receivers/treesnapshot.h"
+#include "receivers/reportexport.h"
 #include <QByteArray>
 #include <QStringView>
 #include <functional>
 
 namespace WebReport {
 
-inline constexpr qsizetype maxStandalonePayloadBytes = 128 * 1024 * 1024;
+using ReportInternal::maxStandalonePayloadBytes;
 
 // Escapes every literal '<' as "\u003c" so UTF-8 JSON cannot terminate an
 // enclosing HTML <script type="application/json"> element or open comments.
@@ -28,16 +28,17 @@ QString collectionFailureMessage(Collection::Status status, CollectionPurpose pu
 
 struct StandaloneExportResult {
     Collection::Result collection;
-    QByteArray html;
+    QByteArray payload;
 };
 
 // Runs one bounded detailed collection session, projects each observation
 // through shared disclosure and the v1 browser JSON contract, releases raw
-// snapshots immediately, and packages one standalone HTML document on Complete.
+// snapshots immediately, and publishes the selected format on Complete.
 // Visuals must match request.selection (or be empty when no tree visuals apply).
 // A cached system snapshot supplies known secrets for tree-only redaction.
 // It never causes an extra collection or adds a system page.
-StandaloneExportResult collectStandaloneHtml(
+StandaloneExportResult collectStandaloneReport(
+    ReportFormat format,
     const Collection::Request &request,
     const TreeExportSnapshot &visuals,
     bool redact,

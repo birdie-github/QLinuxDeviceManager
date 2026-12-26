@@ -16,7 +16,7 @@ class QCloseEvent;
 class QLabel;
 class QProgressBar;
 class QPushButton;
-class QRadioButton;
+class QComboBox;
 class QTreeView;
 
 struct ExportHost {
@@ -38,7 +38,7 @@ class DetailedExportWorker final : public QThread {
 public:
     explicit DetailedExportWorker(QObject *parent = nullptr) : QThread(parent) {}
     void setRequest(quint64 requestId, Collection::Request request, TreeExportSnapshot visuals,
-                    bool redact, std::atomic<bool> *cancelFlag, const SystemProperties &redactionContext);
+                    ReportFormat format, bool redact, std::atomic<bool> *cancelFlag, const SystemProperties &redactionContext);
     quint64 requestId() const { return requestId_; }
     WebReport::StandaloneExportResult takeResult();
 signals:
@@ -50,6 +50,7 @@ private:
     Collection::Request request_;
     TreeExportSnapshot visuals_;
     SystemProperties redactionContext_;
+    ReportFormat format_ = ReportFormat::Text;
     bool redact_ = true;
     std::atomic<bool> *cancelFlag_ = nullptr;
     WebReport::StandaloneExportResult result_;
@@ -70,7 +71,7 @@ private:
     bool isBusy() const;
     ReportExportOptions options() const;
     TreeExportSnapshot captureTree(Collection::Selection *selection = nullptr) const;
-    QString chooseSavePath(const QString &baseName, const QString &ext, const QString &filter);
+    QString chooseSavePath();
     void updateButtons();
     void setControlsEnabled(bool enabled);
     void startExport();
@@ -91,8 +92,7 @@ private:
     QCheckBox *treeCheck_ = nullptr;
     QCheckBox *filterCheck_ = nullptr;
     QCheckBox *redactCheck_ = nullptr;
-    QRadioButton *textRadio_ = nullptr;
-    QRadioButton *htmlRadio_ = nullptr;
+    QComboBox *formatCombo_ = nullptr;
     QCheckBox *detailsCheck_ = nullptr;
     QCheckBox *iconsCheck_ = nullptr;
     QLabel *statusLabel_ = nullptr;

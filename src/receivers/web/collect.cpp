@@ -1,5 +1,6 @@
 #include "package.h"
 #include "serialize.h"
+#include "receivers/text/writer.h"
 #include <QCoreApplication>
 #include <QDateTime>
 #include <optional>
@@ -16,7 +17,8 @@ bool appendBounded(QByteArray &buffer, const QByteArray &chunk)
 
 } // namespace
 
-StandaloneExportResult collectStandaloneHtml(
+StandaloneExportResult collectStandaloneReport(
+    ReportFormat format,
     const Collection::Request &request,
     const TreeExportSnapshot &visuals,
     bool redact,
@@ -45,10 +47,12 @@ StandaloneExportResult collectStandaloneHtml(
                 return failEarly(Collection::Status::InvalidSelection);
         }
     }
-    if (!standaloneAssetsAvailable())
+    const bool html = format == ReportFormat::Html;
+    if (html && !standaloneAssetsAvailable())
         return failEarly(Collection::Status::OutputFailed);
 
     std::optional<Serializer> serializer;
+    ReportInternal::TextWriter text(format);
     QByteArray json;
     bool hasDevice = false;
 
@@ -60,13 +64,13 @@ StandaloneExportResult collectStandaloneHtml(
         const auto stamp = visuals.capturedAt.isEmpty()
             ? result.collection.started.toString(Qt::ISODate) : visuals.capturedAt;
         inv.insert("metadata", serializer->captureMetadata(visuals, QCoreApplication::applicationVersion(), stamp));
+        const auto sys = includeSystem ? serializer->system(systemSnapshot) : QJsonObject{};
+        if (includeSystem && sys.isEmpty()) return false;
+        if (!html) return text.begin(inv, sys);
         if (!appendBounded(json, QByteArrayLiteral("{\"inventory\":"))
             || !appendBounded(json, escapeEmbeddedJson(Serializer::encode(inv))))
             return false;
         if (includeSystem) {
-            const QJsonObject sys = serializer->system(systemSnapshot);
-            if (sys.isEmpty())
-                return false;
             if (!appendBounded(json, QByteArrayLiteral(",\"system\":"))
                 || !appendBounded(json, escapeEmbeddedJson(Serializer::encode(sys))))
                 return false;
@@ -75,7 +79,7 @@ StandaloneExportResult collectStandaloneHtml(
     };
 
     if (!request.selection.includeSystem && !beginBundle(redactionContext, false))
-        return failEarly(Collection::Status::InvalidSelection);
+        return failEarly(Collection::Status::OutputFailed);
 
     Collection::Callbacks callbacks;
     callbacks.progress = progress;
@@ -94,6 +98,7 @@ StandaloneExportResult collectStandaloneHtml(
         const QString id = deviceId(index);
         if (response.value(QStringLiteral("id")) != id)
             return false;
+        if (!html) return text.device(response);
         QByteArray prefix;
         if (hasDevice)
             prefix.append(',');
@@ -114,17 +119,23 @@ StandaloneExportResult collectStandaloneHtml(
     }
     // Counts are final only after the last device. Keep streaming the payload
     // and exclude aliases and the optional system read from the denominator.
+    const int deviceTotal = static_cast<int>(request.selection.devices().size());
+    if (!html) {
+        result.payload = text.finish(result.collection.failed, deviceTotal);
+        if (result.payload.isEmpty()) result.collection.status = Collection::Status::OutputFailed;
+        return result;
+    }
     const QByteArray summary = QByteArrayLiteral("},\"failed\":") + QByteArray::number(result.collection.failed)
-        + QByteArrayLiteral(",\"deviceTotal\":") + QByteArray::number(static_cast<int>(request.selection.devices().size())) + '}';
+        + QByteArrayLiteral(",\"deviceTotal\":") + QByteArray::number(deviceTotal) + '}';
     if (!serializer || !appendBounded(json, summary)) {
         json.clear();
         result.collection.status = Collection::Status::OutputFailed;
         return result;
     }
-    result.html = packageStandaloneHtml(json);
+    result.payload = packageStandaloneHtml(json);
     json.clear();
     json.squeeze();
-    if (result.html.isEmpty())
+    if (result.payload.isEmpty())
         result.collection.status = Collection::Status::OutputFailed;
     return result;
 }

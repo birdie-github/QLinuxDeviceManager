@@ -415,7 +415,7 @@ int main(int argc, char **argv)
         liveInvObj = QJsonDocument::fromJson(invReply.body).object();
         const auto dialog = liveInvObj.take("exportDialog").toObject();
         const auto defaults = dialog.value("defaults").toObject();
-        check(!dialog.value("exportDetailsHint").toString().isEmpty()
+        check(dialog.value("formats").toArray().size() == 4 && !dialog.value("exportDetailsHint").toString().isEmpty()
                   && defaults.value("format").toString() == QLatin1String("text")
                   && defaults.value("includeSystem").toBool() && defaults.value("includeTree").toBool()
                   && defaults.value("redact").toBool() && defaults.value("includeIcons").toBool()
@@ -649,7 +649,7 @@ int main(int argc, char **argv)
             return sendRawRequest(port, buildRequest("POST", "/api/export", port,
                 {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
                  {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
-                "{\"revision\":\"" + revExp.toLatin1() + "\",\"detailed\":true}"));
+                "{\"revision\":\"" + revExp.toLatin1() + "\"}"));
         };
         const auto txtStart = startText();
         const QJsonObject txtObj = QJsonDocument::fromJson(txtStart.body).object();
@@ -714,44 +714,54 @@ int main(int argc, char **argv)
                   && deviceReads.load() == readsBeforeOverview,
               "HTML overview tree-only export downloads self-contained HTML");
 
-        // Asynchronous Detailed HTML export (unredacted, tree only) — must still exclude raw EFI / Value and live.js.
-        const auto detStart = sendRawRequest(port, buildRequest("POST", "/api/export", port,
-            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
-             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
-            "{\"revision\":\"" + revExp.toLatin1()
-            + "\",\"format\":\"html\",\"detailed\":true,\"includeSystem\":false,\"includeTree\":true,\"redact\":false}"));
-        const QJsonObject detObj = QJsonDocument::fromJson(detStart.body).object();
-        const QString detJob = detObj.value(QStringLiteral("job")).toString();
-        check(detStart.ok && detStart.status == 202
-                  && detObj.value(QStringLiteral("filename")).toString() == QLatin1String("device-report.html")
-                  && !detJob.isEmpty(),
-              "Detailed HTML export starts async job (202 Accepted)");
-        QJsonObject detFinal;
-        QElapsedTimer detTimer;
-        detTimer.start();
-        while (detTimer.elapsed() < 5000) {
-            const auto poll = sendRawRequest(port, buildRequest("GET", "/api/export/" + detJob.toLatin1(), port,
+        // All formats use the same asynchronous collection and exclude local EFI.
+        for (const auto &item : reportFormats) {
+            const QString filename = QStringLiteral("device-report.") + item.extension;
+            const auto detStart = sendRawRequest(port, buildRequest("POST", "/api/export", port,
+                {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+                 {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+                "{\"revision\":\"" + revExp.toLatin1()
+                + "\",\"format\":\"" + QByteArray(item.id) + "\",\"detailed\":true,\"includeSystem\":false,\"includeTree\":true,\"redact\":false}"));
+            const QJsonObject detObj = QJsonDocument::fromJson(detStart.body).object();
+            const QString detJob = detObj.value(QStringLiteral("job")).toString();
+            check(detStart.ok && detStart.status == 202
+                      && detObj.value(QStringLiteral("filename")).toString() == filename
+                      && !detJob.isEmpty(),
+                  "Detailed export starts async job (202 Accepted)");
+            QJsonObject detFinal;
+            QElapsedTimer detTimer;
+            detTimer.start();
+            while (detTimer.elapsed() < 5000) {
+                const auto poll = sendRawRequest(port, buildRequest("GET", "/api/export/" + detJob.toLatin1(), port,
+                    {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+                check(poll.ok && poll.status == 200, "GET /api/export/<job> succeeds");
+                detFinal = QJsonDocument::fromJson(poll.body).object();
+                if (detFinal.value(QStringLiteral("status")).toString() != QLatin1String("running"))
+                    break;
+                QThread::msleep(20);
+            }
+            check(detFinal.value(QStringLiteral("status")).toString() == QLatin1String("complete")
+                      && detFinal.value(QStringLiteral("failed")).toInt() == 1
+                      && detFinal.value(QStringLiteral("deviceTotal")).toInt() == 2,
+                  "Detailed export completes with explicit partial failure count");
+            const auto detFile = sendRawRequest(port, buildRequest("GET", "/api/export/" + detJob.toLatin1() + "/file", port,
                 {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
-            check(poll.ok && poll.status == 200, "GET /api/export/<job> succeeds");
-            detFinal = QJsonDocument::fromJson(poll.body).object();
-            if (detFinal.value(QStringLiteral("status")).toString() != QLatin1String("running"))
-                break;
-            QThread::msleep(20);
+            check(detFile.ok && detFile.status == 200
+                      && detFile.headers.value("content-disposition").contains(filename.toLatin1())
+                      && detFile.headers.value("content-type") == item.contentType
+                      && !detFile.body.contains("local-efi-secret"),
+                  "Detailed download has the selected format and excludes raw EFI");
+            if (item.format == ReportFormat::Html)
+                check(detFile.body.startsWith("<!doctype html>")
+                          && detFile.body.contains("<script id=\"snapshot\" type=\"application/json\">")
+                          && !detFile.body.contains("createLiveProvider")
+                          && !detFile.body.contains("\"title\":\"Value\""),
+                      "Detailed HTML is standalone without live.js or EFI Value tab");
+            else
+                check(detFile.body.contains("General") && detFile.body.contains("1 of 2 devices")
+                          && !detFile.body.contains("Synthetic Linux"),
+                      "Detailed text includes device pages and failures without a system overview");
         }
-        check(detFinal.value(QStringLiteral("status")).toString() == QLatin1String("complete")
-                  && detFinal.value(QStringLiteral("failed")).toInt() == 1
-                  && detFinal.value(QStringLiteral("deviceTotal")).toInt() == 2,
-              "Detailed HTML export completes with explicit partial failure count");
-        const auto detFile = sendRawRequest(port, buildRequest("GET", "/api/export/" + detJob.toLatin1() + "/file", port,
-            {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
-        check(detFile.ok && detFile.status == 200
-                  && detFile.headers.value("content-disposition").contains("device-report.html")
-                  && detFile.body.startsWith("<!doctype html>")
-                  && detFile.body.contains("<script id=\"snapshot\" type=\"application/json\">")
-                  && !detFile.body.contains("createLiveProvider")
-                  && !detFile.body.contains("local-efi-secret")
-                  && !detFile.body.contains("\"title\":\"Value\""),
-              "Detailed HTML download is standalone offline HTML without live.js, raw EFI, or EFI Value tab");
 
         // Detailed HTML cancellation.
         slowDelayMs.store(150, std::memory_order_relaxed);

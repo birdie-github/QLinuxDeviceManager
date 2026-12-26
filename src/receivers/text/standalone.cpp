@@ -1,4 +1,5 @@
 #include "receivers/compact.h"
+#include "writer.h"
 
 namespace ReportInternal {
 
@@ -76,7 +77,7 @@ QByteArray buildReportText(const ReportExportData &data, const ReportExportOptio
             ? ExportText::tr("%1 — System Information").arg(appLabel)
             : ExportText::tr("%1 — Device Tree (%2)").arg(appLabel, view);
 
-    lines.append(reportTitle);
+    TextWriter writer(options.format);
     const QString stamp = !data.capturedAt.isEmpty() ? data.capturedAt : data.tree.capturedAt;
     if (!stamp.isEmpty())
         lines.append(ExportText::tr("Captured: %1").arg(stamp));
@@ -88,14 +89,11 @@ QByteArray buildReportText(const ReportExportData &data, const ReportExportOptio
                          : ExportText::tr("Filter:   %1").arg(treeExportLine(data.tree.query)));
     }
 
+    if (!writer.section(1, reportTitle, lines.join('\n'))) return {};
     if (options.includeSystem) {
         const QVector<ReportSection> sections = buildSystemSections(data.system, options.redactPrivate, redactor);
         for (const ReportSection &sec : sections) {
-            lines.append(QString());
-            lines.append(QString(72, QLatin1Char('=')));
-            lines.append(sec.title);
-            lines.append(QString(72, QLatin1Char('=')));
-
+            lines.clear();
             for (const auto &group : sec.groups) {
                 if (!group.title.isEmpty() && group.title != sec.title) {
                     lines.append(QString());
@@ -115,22 +113,19 @@ QByteArray buildReportText(const ReportExportData &data, const ReportExportOptio
                 for (const ReportTableBlock &tbl : group.tables)
                     lines.append(formatTextTable(tbl));
             }
+            if (!writer.section(2, sec.title, lines.join('\n'))) return {};
         }
     }
 
     if (options.includeTree) {
-        lines.append(QString());
-        lines.append(QString(72, QLatin1Char('=')));
-        lines.append(data.tree.view.isEmpty()
-                         ? ExportText::tr("Device Tree")
-                         : ExportText::tr("Device Tree — %1").arg(view));
-        lines.append(QString(72, QLatin1Char('=')));
+        QString tree;
+        const auto title = data.tree.view.isEmpty() ? ExportText::tr("Device Tree")
+            : ExportText::tr("Device Tree — %1").arg(view);
         for (const TreeExportRow &row : data.tree.rows) {
-            lines.append(QString(row.depth * 2, QLatin1Char(' '))
-                         + treeRowLabel(row, options.redactPrivate, redactor));
+            if (!writer.appendTreeLine(tree, row.depth, treeRowLabel(row, options.redactPrivate, redactor)))
+                return {};
         }
+        if (!writer.section(2, title, tree)) return {};
     }
-
-    lines.append(QString());
-    return lines.join(QLatin1Char('\n')).toUtf8();
+    return writer.finish();
 }

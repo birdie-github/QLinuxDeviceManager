@@ -384,15 +384,14 @@ function startBrowser(provider) {
 
                 const fmtField = el('fieldset');
                 fmtField.append(el('legend', ui.exportFormat));
-                const textOpt = makeOption(ui.exportText, 'text');
-                const htmlOpt = makeOption(ui.exportHtml, 'html');
+                const formats = ui.formats.map(({label, id}) => makeOption(label, id));
+                const selectedFormat = () => formats.find(opt => opt.input.checked).input.value;
                 const htmlHint = el('p', ui.exportHtmlHint, 'export-hint');
                 const detailedOpt = makeOption(ui.exportDetails);
-                detailedOpt.wrap.className = 'export-opt export-sub';
                 const detailedHint = el('p', ui.exportDetailsHint, 'export-hint');
                 const iconsOpt = makeOption(ui.exportIcons);
                 iconsOpt.wrap.className = 'export-opt export-sub';
-                fmtField.append(textOpt.wrap, htmlOpt.wrap, htmlHint, detailedOpt.wrap, detailedHint, iconsOpt.wrap);
+                fmtField.append(...formats.map(opt => opt.wrap), htmlHint, iconsOpt.wrap, detailedOpt.wrap, detailedHint);
 
                 const statusEl = el('p', '', 'export-status');
                 statusEl.setAttribute('role', 'status');
@@ -411,8 +410,8 @@ function startBrowser(provider) {
                 exportDialog.append(heading, incField, privField, fmtField, statusEl, progressEl, actions);
                 document.body.append(exportDialog);
 
-                const htmlTree = () => htmlOpt.input.checked && treeOpt.input.checked;
-                const withDetails = () => htmlTree() && detailedOpt.input.checked;
+                const htmlTree = () => selectedFormat() === 'html' && treeOpt.input.checked;
+                const withDetails = () => treeOpt.input.checked && detailedOpt.input.checked;
 
                 const syncState = () => {
                     const any = sysOpt.input.checked || treeOpt.input.checked;
@@ -424,9 +423,10 @@ function startBrowser(provider) {
                         filterOpt.span.textContent = ui.exportFilter.replace('%1', () => shown);
                         filterOpt.wrap.title = activeQuery.length > 48 ? activeQuery : '';
                     }
-                    for (const opt of [sysOpt, treeOpt, redOpt, textOpt, htmlOpt])
+                    for (const opt of [sysOpt, treeOpt, redOpt, ...formats])
                         opt.input.disabled = exportBusy;
-                    detailedOpt.input.disabled = exportBusy || !htmlTree();
+                    htmlHint.hidden = selectedFormat() !== 'html';
+                    detailedOpt.input.disabled = exportBusy || !treeOpt.input.checked;
                     filterOpt.input.disabled = exportBusy || !treeOpt.input.checked;
                     iconsOpt.input.disabled = exportBusy || !htmlTree();
                     downloadBtn.disabled = exportBusy || !any;
@@ -441,7 +441,7 @@ function startBrowser(provider) {
                         : ui.exportCompactPrivacy;
                 };
 
-                for (const opt of [sysOpt, treeOpt, filterOpt, textOpt, htmlOpt, detailedOpt])
+                for (const opt of [sysOpt, treeOpt, filterOpt, ...formats, detailedOpt])
                     opt.input.onchange = syncState;
 
                 const closeDialog = () => {
@@ -482,7 +482,7 @@ function startBrowser(provider) {
                         const useQuery = (treeOpt.input.checked && !filterOpt.wrap.hidden && filterOpt.input.checked) ? activeQuery : '';
                         const outcome = await provider.exportReport(
                             {
-                                format: htmlOpt.input.checked ? 'html' : 'text',
+                                format: selectedFormat(),
                                 detailed: withDetails(),
                                 includeSystem: sysOpt.input.checked,
                                 includeTree: treeOpt.input.checked,
@@ -560,8 +560,7 @@ function startBrowser(provider) {
                     treeOpt.input.checked = defaults.includeTree;
                     filterOpt.input.checked = defaults.filtered;
                     redOpt.input.checked = defaults.redact;
-                    textOpt.input.checked = defaults.format === 'text';
-                    htmlOpt.input.checked = defaults.format === 'html';
+                    for (const opt of formats) opt.input.checked = opt.input.value === defaults.format;
                     detailedOpt.input.checked = defaults.detailed;
                     iconsOpt.input.checked = defaults.includeIcons;
                     statusEl.className = 'export-status';

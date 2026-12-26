@@ -40,16 +40,17 @@ int main(int argc, char **argv)
         }
     };
 
-    for (bool html : {false, true}) {
+    for (const auto &item : reportFormats) {
+        const bool html = item.format == ReportFormat::Html;
         for (bool tree : {false, true}) {
             ReportExportOptions opts;
-            opts.html = html;
+            opts.format = item.format;
             opts.includeTree = tree;
             opts.detailed = opts.filtered = true;
             opts.normalize();
-            check(opts.valid() && opts.filtered == tree && opts.detailed == (html && tree)
+            check(opts.valid() && opts.filtered == tree && opts.detailed == tree
                       && opts.includeIcons == (html && tree) && opts.redactPrivate,
-                  "Only HTML trees support details and icons, only trees support filtering");
+                  "All trees support details and filtering, icons require HTML");
             opts.includeSystem = false;
             check(opts.valid() == tree, "A report requires at least one section");
         }
@@ -370,7 +371,7 @@ int main(int argc, char **argv)
         };
 
         // 3a. Redacted HTML report.
-        ReportExportOptions htmlRedacted {true, true, true, true};
+        ReportExportOptions htmlRedacted {true, true, true, ReportFormat::Html};
         const QByteArray htmlOut = buildReportHtml(data, htmlRedacted);
         const auto bundle = snapshot(htmlOut);
         const auto inventory = bundle.value("inventory").toObject();
@@ -414,7 +415,7 @@ int main(int argc, char **argv)
         check(!htmlOut.contains("<link ") && !htmlOut.contains("<script src="), "HTML is self-contained offline");
 
         // 3b. Unredacted plain text report.
-        ReportExportOptions txtFull {true, true, false, false};
+        ReportExportOptions txtFull {true, true, false, ReportFormat::Text};
         const QByteArray txtOut = buildReportText(data, txtFull);
         check(txtOut.contains("\n[Kernel and boot]\n"), "Text preserves system group headings");
         check(txtOut.contains("Slot alice-workstation") && txtOut.contains("PCIe Gen 4 x16")
@@ -424,8 +425,8 @@ int main(int argc, char **argv)
                   && txtOut.contains("Fedora Secure Boot CA") && txtOut.contains("Alice Personal Key") && txtOut.contains("enx001122334455"),
               "Unredacted text preserves hostname, serial, private MOK, and interface name");
 
-        const auto txtHidden = buildReportText(data, {true, true, true, false});
-        const auto htmlFull = buildReportHtml(data, {true, true, false, true});
+        const auto txtHidden = buildReportText(data, {true, true, true, ReportFormat::Text});
+        const auto htmlFull = buildReportHtml(data, {true, true, false, ReportFormat::Html});
         check(!txtHidden.contains("alice-workstation") && !txtHidden.contains("5CD60468Z6")
                   && !txtHidden.contains("Fedora Secure Boot CA") && !txtHidden.contains("Alice Personal Key") && !txtHidden.contains("enx001122334455"),
               "Redacted text removes the same synthetic secrets as HTML");
@@ -449,7 +450,7 @@ int main(int argc, char **argv)
         data.system.dmi.status = {ReadState::PermissionDenied, {}, 13};
         data.system.dmi.records.clear();
         const QByteArray nonRootHtml = buildReportHtml(data, htmlRedacted);
-        const QByteArray nonRootTxt = buildReportText(data, {true, true, true, false});
+        const QByteArray nonRootTxt = buildReportText(data, {true, true, true, ReportFormat::Text});
         check(!nonRootHtml.contains("\"title\":\"DMI\"") && !nonRootTxt.contains("=== DMI"),
               "Unreadable DMI section is omitted cleanly from non-root exports");
     }
@@ -466,15 +467,15 @@ int main(int argc, char **argv)
             {QStringLiteral("Bluetooth Adapter (alice-workstation)"), 1, false, false, -1, false},
         };
 
-        const QByteArray txtRedacted = buildReportText(treeOnly, {false, true, true, false});
-        const QByteArray htmlRedacted = buildReportHtml(treeOnly, {false, true, true, true});
+        const QByteArray txtRedacted = buildReportText(treeOnly, {false, true, true, ReportFormat::Text});
+        const QByteArray htmlRedacted = buildReportHtml(treeOnly, {false, true, true, ReportFormat::Html});
         check(!txtRedacted.contains("alice-workstation") && txtRedacted.contains("\nThis computer\n"),
               "Tree-only redacted text replaces computer node with This computer and scrubs hostname");
         check(!htmlRedacted.contains("alice-workstation")
                   && htmlRedacted.contains("\"name\":\"This computer\""),
               "Tree-only redacted HTML replaces computer node with This computer and scrubs hostname");
 
-        const QByteArray txtUnredacted = buildReportText(treeOnly, {false, true, false, false});
+        const QByteArray txtUnredacted = buildReportText(treeOnly, {false, true, false, ReportFormat::Text});
         check(txtUnredacted.contains("alice-workstation"),
               "Tree-only unredacted text preserves hostname");
 
@@ -482,8 +483,8 @@ int main(int argc, char **argv)
         cached.system.values["hostname"] = ok("atlas.example.org");
         cached.tree.rows[0].label = "This computer";
         cached.tree.rows[1].label = "This computer uses Atlas";
-        for (const auto &output : {buildReportText(cached, {false, true, true, false}),
-                                   buildReportHtml(cached, {false, true, true, true})})
+        for (const auto &output : {buildReportText(cached, {false, true, true, ReportFormat::Text}),
+                                   buildReportHtml(cached, {false, true, true, ReportFormat::Html})})
             check(output.contains("This computer uses [redacted]") && !output.contains("Atlas"),
                   "Tree-only reports use cached short hostnames and ignore the computer fallback");
 
@@ -492,8 +493,8 @@ int main(int argc, char **argv)
             {QStringLiteral("pc"), 0, true, true, -1, true},
             {QStringLiteral("Intel Wi-Fi 7"), 1, false, false, -1, false},
         };
-        const QByteArray shortTxt = buildReportText(shortHost, {false, true, true, false});
-        const QByteArray shortHtml = buildReportHtml(shortHost, {false, true, true, true});
+        const QByteArray shortTxt = buildReportText(shortHost, {false, true, true, ReportFormat::Text});
+        const QByteArray shortHtml = buildReportHtml(shortHost, {false, true, true, ReportFormat::Html});
         check(shortTxt.contains("\nThis computer\n") && !shortTxt.contains("\npc\n"),
               "Short (<3 char) hostname on computer node is replaced in redacted text");
         check(shortHtml.contains("\"name\":\"This computer\"")
@@ -514,15 +515,15 @@ int main(int argc, char **argv)
             {QStringLiteral("NVMe SSD"), 1, false, false, -1, false},
         };
 
-        const QByteArray txtRedacted = buildReportText(filtered, {false, true, true, false});
-        const QByteArray htmlRedacted = buildReportHtml(filtered, {false, true, true, true});
+        const QByteArray txtRedacted = buildReportText(filtered, {false, true, true, ReportFormat::Text});
+        const QByteArray htmlRedacted = buildReportHtml(filtered, {false, true, true, ReportFormat::Html});
         check(!txtRedacted.contains("5CD604") && txtRedacted.contains("Filter:   Filtered device tree"),
               "Redacted plain text omits search query and notes filtered device tree");
         check(!htmlRedacted.contains("5CD604") && htmlRedacted.contains("Filtered inventory"),
               "Redacted HTML omits search query and notes filtered device tree");
 
-        const QByteArray txtFull = buildReportText(filtered, {false, true, false, false});
-        const QByteArray htmlFull = buildReportHtml(filtered, {false, true, false, true});
+        const QByteArray txtFull = buildReportText(filtered, {false, true, false, ReportFormat::Text});
+        const QByteArray htmlFull = buildReportHtml(filtered, {false, true, false, ReportFormat::Html});
         check(txtFull.contains("Filter:   5CD604"),
               "Unredacted plain text preserves search query");
         check(htmlFull.contains("Search filter: 5CD604"),
@@ -547,8 +548,8 @@ int main(int argc, char **argv)
         board.sensitiveValues = {QStringLiteral("A1")};
         localized.system.dmi.records = {board};
 
-        const QByteArray txt = buildReportText(localized, {true, false, true, false});
-        const QByteArray html = buildReportHtml(localized, {true, false, true, true});
+        const QByteArray txt = buildReportText(localized, {true, false, true, ReportFormat::Text});
+        const QByteArray html = buildReportHtml(localized, {true, false, true, ReportFormat::Html});
         check(txt.contains("Seriennummer [redacted]") && !txt.contains("Seriennummer A1"),
               "Localized short SMBIOS serial redacts structurally in plain text");
         check(html.contains("Seriennummer [redacted]") && !html.contains("Seriennummer A1"),
@@ -568,8 +569,8 @@ int main(int argc, char **argv)
             {QString::fromUtf8("Камера ♡"), 1, false, false, -1, false},
         }};
 
-        const ReportExportOptions txtOpts {false, true, false, false};
-        const ReportExportOptions htmlOpts {false, true, false, true};
+        const ReportExportOptions txtOpts {false, true, false, ReportFormat::Text};
+        const ReportExportOptions htmlOpts {false, true, false, ReportFormat::Html};
 
         const QByteArray plain = buildReportText(treeData, txtOpts);
         check(plain.contains("Host & computer\n  Controller\n    Disk with tabs\n"),
@@ -577,6 +578,14 @@ int main(int argc, char **argv)
         check(plain.contains(QString::fromUtf8("Камера ♡").toUtf8()),
               "Plain text preserves UTF-8 labels");
 
+        auto markup = treeData;
+        markup.tree.rows.last().label = "[/CoDe][url]test[/url]";
+        const auto md = buildReportText(markup, {false, true, false, ReportFormat::Markdown});
+        const auto bb = buildReportText(markup, {false, true, false, ReportFormat::BBCode});
+        check(md.startsWith("# ") && md.contains("\n    Host & computer\n      Controller")
+              && md.contains("\n      <script>"), "Markdown overview keeps hardware strings in indented code");
+        check(bb.startsWith("[b]") && bb.contains("[code]") && !bb.contains("[/CoDe]")
+              && bb.contains("[/code]"), "BBCode overview protects code block boundaries");
         const QByteArray html = buildReportHtml(treeData, htmlOpts);
         const auto bundle = snapshot(html);
         const auto inventory = bundle.value("inventory").toObject();

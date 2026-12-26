@@ -28,7 +28,7 @@ QString collectionFailureMessage(Collection::Status status, CollectionPurpose pu
     }
     if (purpose == CollectionPurpose::Scope)
         return QCoreApplication::translate("HardwareBrowser", "Scope collection failed or exceeded the response memory limit.");
-    return QCoreApplication::translate("ExportDialog", "Could not package the detailed HTML report.");
+    return QCoreApplication::translate("ExportDialog", "Could not package the detailed report.");
 }
 
 namespace {

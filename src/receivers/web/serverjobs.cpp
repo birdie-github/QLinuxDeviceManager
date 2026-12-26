@@ -158,12 +158,10 @@ void WebServer::handleJobStart(QTcpSocket *socket, const HttpRequest &req)
     }
 
     ReportExportOptions opts;
-    const auto format = body.value("format").toString(opts.html ? QStringLiteral("html") : QStringLiteral("text"));
-    if (format != QLatin1String("text") && format != QLatin1String("html")) {
+    if (body.contains("format") && !opts.setFormat(body.value("format").toString())) {
         sendResponse(socket, plainResponse(400, "Bad Request", "Invalid export format\n"));
         return;
     }
-    opts.html = format == QLatin1String("html");
     opts.includeSystem = body.value("includeSystem").toBool(opts.includeSystem);
     opts.includeTree = body.value("includeTree").toBool(opts.includeTree);
     opts.detailed = body.value("detailed").toBool(opts.detailed);
@@ -201,8 +199,8 @@ void WebServer::handleJobStart(QTcpSocket *socket, const HttpRequest &req)
 
     ExportJobState job{
         newJob(static_cast<int>(exportSel.devices().size()), opts.detailed && opts.includeSystem, opts.redactPrivate),
-        opts.baseName() + (opts.html ? QStringLiteral(".html") : QStringLiteral(".txt")),
-        opts.html ? QByteArrayLiteral("text/html; charset=utf-8") : QByteArrayLiteral("text/plain; charset=utf-8")
+        opts.baseName() + '.' + opts.info().extension,
+        QByteArray(opts.info().contentType)
     };
 
     if (!opts.detailed) {
@@ -212,7 +210,7 @@ void WebServer::handleJobStart(QTcpSocket *socket, const HttpRequest &req)
         if (opts.includeSystem || opts.redactPrivate) data.system = snapshot_->system;
         if (opts.includeTree) data.tree = exportVis;
 
-        QByteArray payload = opts.html ? buildReportHtml(data, opts) : buildReportText(data, opts);
+        QByteArray payload = buildReportOverview(data, opts);
         if (payload.isEmpty()) {
             sendResponse(socket, jsonResponse(500, "Internal Server Error",
                 Serializer::encode(QJsonObject{{"status", QStringLiteral("failed")},
@@ -223,7 +221,7 @@ void WebServer::handleJobStart(QTcpSocket *socket, const HttpRequest &req)
         job.status = QStringLiteral("complete");
         job.payload = std::move(payload);
     } else {
-        pendingBulk_ = ExportRequest{std::move(exportSel), std::move(exportVis), opts.redactPrivate,
+        pendingBulk_ = ExportRequest{std::move(exportSel), std::move(exportVis), opts.format, opts.redactPrivate,
                                      job.progress, snapshot_};
     }
     exportExpiry_.stop();
@@ -358,7 +356,7 @@ void WebServer::onWorkerFinished()
     } else {
         const auto &work = std::get<ExportRequest>(*request);
         auto &report = std::get<StandaloneExportResult>(*result);
-        if (exportJob_.finish(work.progress, report.collection, std::move(report.html))) {
+        if (exportJob_.finish(work.progress, report.collection, std::move(report.payload))) {
             if (!exportJob_.payload.isEmpty())
                 exportExpiry_.start();
             else if (exportJob_.status == QLatin1String("failed"))

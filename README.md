@@ -103,7 +103,7 @@ around CLI tools. QLinuxDeviceManager stands out with:
   or enable **Deep search** to match hardware IDs, generic properties, assigned
   resources and native storage metadata.
 - **Privacy-redacted offline reports (`File → Export…`):** Export System
-  Information, the Device Tree or both as plain text or a self-contained HTML
+  Information, the Device Tree or both as plain text, Markdown, BBCode or a self-contained HTML
   report (with Table of Contents, automatic light/dark mode and collapsible
   branches), masking hostnames, serial numbers, UUIDs, MAC addresses and
   MOK certificate owners and issuers by default. Review the output before sharing.
@@ -111,7 +111,7 @@ around CLI tools. QLinuxDeviceManager stands out with:
   desktop-only hardware viewers or privileged admin daemons, QLinuxDeviceManager
   includes an optional, strictly read-only, zero-daemon loopback HTTP browser
   (`127.0.0.1`) with on-demand device loading, live privacy redaction, interactive
-  HTML/TXT exports and mandatory access-code authentication under `root`. Built
+  HTML, plain text, Markdown and BBCode exports and mandatory access-code authentication under `root`. Built
   standalone (`-DGUI=OFF -DTUI=OFF -DWEB=ON`), it needs no X11, Wayland or Qt
   Widgets — ideal for inspecting headless servers over SSH port forwarding (for
   distro packages and source builds; see [Web UI and terminal frontends](#web-ui-and-terminal-frontends)).
@@ -207,15 +207,19 @@ not guarantee anonymity. Custom names and hardware-provided strings may
 contain personal information, and a distinctive hardware configuration can
 identify a machine. **Review the file before sharing it.**
 
-- **Plain text** (`.txt`, default) saves an overview without reading device properties.
+- **Plain text** (`.txt`, default), **Markdown** (`.md`) and **BBCode** (`.bbcode`)
+  save an overview by default. Markdown and BBCode use headings and preformatted
+  blocks to preserve tree indentation, multiline values and aligned tables.
 - **HTML** (`.html`) saves a printable overview with a table of contents and a
   searchable, expandable tree. It uses the captured inventory without reading
   individual device properties. Open the file directly in a browser with
   JavaScript enabled. All scripts, styles and icons are embedded.
 
-For **HTML** with **Device Tree** selected, enable **Include detailed device
+With **Device Tree** selected in any format, enable **Include detailed device
 properties** to collect passive device tabs in the background with progress
-and cancellation. The resulting hardware browser includes **Document** and
+and cancellation. Text formats list each distinct device once after the tree.
+Match the IDs (`d1`, `d2`, …) to tree entries, including aliases. Detailed HTML
+includes **Document** and
 **Print all** for the entire exported selection. Removed or inaccessible devices
 are marked unavailable. Events, raw and decoded UEFI values, smartctl queries
 and active GPU/PCIe tests are excluded. Clear **Embed device tree icons** to

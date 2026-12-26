@@ -6,6 +6,7 @@
 #include "receivers/iconroles.h"
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QSysInfo>
 #include <utility>
@@ -19,8 +20,11 @@ QJsonObject exportDialog()
 {
     const ExportLabels labels;
     const ReportExportOptions opts;
+    QJsonArray formats;
+    for (const auto &item : reportFormats)
+        formats.append(QJsonObject{{"id", QString::fromLatin1(item.id)}, {"label", labels.formatLabel(item)}});
     const QJsonObject defaults{
-        {"format", opts.html ? QStringLiteral("html") : QStringLiteral("text")},
+        {"format", QString::fromLatin1(opts.info().id)},
         {"includeSystem", opts.includeSystem}, {"includeTree", opts.includeTree},
         {"redact", opts.redactPrivate}, {"detailed", opts.detailed},
         {"includeIcons", opts.includeIcons}, {"filtered", opts.filtered}
@@ -37,8 +41,7 @@ QJsonObject exportDialog()
             {"exportPrivacy", labels.privacy},
             {"exportRedact", labels.redact},
             {"exportFormat", labels.format},
-            {"exportText", labels.text},
-            {"exportHtml", labels.html},
+            {"formats", formats},
             {"exportHtmlHint", labels.htmlHint},
             {"exportDetails", labels.details},
             {"exportDetailsHint", labels.detailsHint},

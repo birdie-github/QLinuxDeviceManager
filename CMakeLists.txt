@@ -196,7 +196,8 @@ if(GUI OR WEB OR BUILD_TESTING)
         src/receivers/treesnapshot.h src/receivers/reportexport.h src/receivers/exportlabels.h
         src/receivers/compact.h
         src/receivers/compact.cpp
-        src/receivers/text/standalone.cpp)
+        src/receivers/text/standalone.cpp
+        src/receivers/text/writer.h src/receivers/text/writer.cpp)
 endif()
 
 # A test-only or web-only configuration exercises the full stack without GUI/TUI toolkits.
@@ -306,7 +307,7 @@ if(BUILD_TESTING)
         # Compile once for the headless fixtures, always without hardware child dispatch or PulseAudio.
         add_library(qldm-fixture-properties OBJECT)
         target_device_properties(qldm-fixture-properties PUBLIC)
-        add_executable(web-report-test tests/web/serialize.cpp ${WEB_REPORT_SOURCES})
+        add_executable(web-report-test tests/web/serialize.cpp ${REPORT_EXPORT_SOURCES} ${WEB_REPORT_SOURCES})
         target_link_libraries(web-report-test PRIVATE qldm-fixture-properties)
         add_test(NAME web-report COMMAND web-report-test)
         add_executable(web-server-test tests/web/server.cpp ${ICON_FILE_SOURCES}
