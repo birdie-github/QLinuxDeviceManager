@@ -667,7 +667,12 @@ Properties work to avoid competing for the same devices.
 Use one static `HelperProcess` from `core/helperprocess.h` per helper family.
 Its `run` call borrows a terminated argument vector with an absolute executable
 path and optionally a duplicated camera directory descriptor above stderr.
-A concurrent or still-reaping request returns EAGAIN. Only pass an exit-code
+Each helper leads its own process group. Its output must be complete when
+the direct child exits. Descendants holding stdout open can be killed at
+that point. On cancellation, timeout or read failure the runner kills the
+group and allows up to 30 ms of additional time for reaping before handing
+off to a background waiter. A concurrent or still-reaping request returns
+EAGAIN. Only pass an exit-code
 pointer when the caller interprets nonzero statuses, as smartctl does.
 The browser omits progress names if either the session or the export is redacted.
 GUI and web downloads share `ReportExportOptions` for initial choices, validation,
