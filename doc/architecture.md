@@ -606,8 +606,9 @@ validation should be reported separately for each change.
 
 ## Specialized property collectors and events
 
-The properties worker also collects network, Ethernet, display/monitor, PCIe,
-battery, USB, camera and storage snapshots. These use explicit applicability
+The properties worker also collects hardware resources, PCIe, storage, network
+(including Ethernet and Wi-Fi), USB, power supply, camera, monitor and desktop
+display, Bluetooth, audio, input, NPU and GPU data. These collectors use applicability
 checks and preserve unsupported, permission-denied, removed and malformed states.
 Deep search retains basic network discovery including the permanent address
 lookup. It skips detailed Ethernet and Wi-Fi queries, desktop-session queries,

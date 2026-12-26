@@ -263,7 +263,7 @@ Alt+G/D/T, Escape and mouse Close. Tab must reach Close; Shift+Tab must traverse
 controls in reverse. Main-window Tab behavior must remain unchanged.
 
 While Properties is open, the bottom bar shows F7 Previous and F8 Next, matching
-the keyboard bindings. Clicking either hint also switches pages. The browser's
+the keyboard bindings. Clicking either hint switches pages within the same device. The browser's
 status keys and message return when the dialog closes; browser accelerators are
 removed from the bar while Properties is active. `propertiesstatus.cpp` owns this
 scoped change, reusing the existing bar rather than replacing its widget.

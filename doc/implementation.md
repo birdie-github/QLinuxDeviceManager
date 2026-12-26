@@ -21,8 +21,15 @@ Related reference: [architecture and refresh semantics](architecture.md).
 - [Live device events](#live-device-events)
 - [UEFI firmware variables](#uefi-firmware-variables)
 - [Linux AppImage packaging](#linux-appimage-packaging)
+- [GPU shader and PCIe link tests](#gpu-shader-and-pcie-link-tests)
 - [Build and installation](#build-and-installation)
+  - [Full device properties](#full-device-properties)
+  - [Regression checks after moving sources](#regression-checks-after-moving-sources)
+  - [Detailed standalone HTML export limits and sizing](#detailed-standalone-html-export-limits-and-sizing)
+  - [Local HTTP hardware browser](#local-http-hardware-browser)
+  - [Desktop build requirements](#desktop-build-requirements)
 - [Permissions and settings](#permissions-and-settings)
+- [Processor core groups and cache sharing](#processor-core-groups-and-cache-sharing)
 
 ## Application behavior
 
@@ -759,8 +766,9 @@ though frame rate is uncapped. Readback memory is invalidated after its fence an
 transfer-to-host barrier before copying into an owned QImage. CPU preview copies
 never reference memory that the GPU may overwrite.
 
-Build support is enabled automatically when Vulkan development headers,
-`glslangValidator`, and Qt's Vulkan instance support are available. The shader is
+CMake enables the GPU link test when it finds `glslangValidator` and Vulkan
+headers declaring Vulkan 1.1 and `VK_EXT_pci_bus_info`. The test child loads
+Vulkan directly, so Qt does not need Vulkan support. The shader is
 compiled to embedded SPIR-V at build time; no runtime compiler is required. Use
 `-DGPU_LINK_TEST=OFF` to omit it. CMake reports whether support was enabled; normal
 hardware viewing works without it. Run the viewer without sudo for this test.
@@ -1043,9 +1051,10 @@ collectors and receivers directories.
   `UEFI variable decoding: enabled`. Use `-DEVD=OFF` to skip detection and
   build without the decoder even when it is installed.
 - Optional Qt Linguist tools **6.8 or newer** to build translation catalogs.
-- Optional Vulkan development headers and `glslangValidator`, with Vulkan-enabled
-  Qt, for the GPU link test. Runtime needs a Vulkan 1.1 driver exposing PCI identity
-  (offscreen rendering does not require Vulkan presentation).
+- The optional [GPU link test](#gpu-shader-and-pcie-link-tests) needs Vulkan
+  headers and `glslangValidator` at build time. At runtime it requires a Vulkan
+  1.1 loader and a driver exposing `VK_EXT_pci_bus_info` for adapter selection.
+  Offscreen rendering does not require Vulkan presentation.
 
 Fedora packages:
 

@@ -1,4 +1,6 @@
-# ACPI/PNP device names
+# Device names and terminology
+
+## ACPI/PNP device names
 
 `acpi-pnp.ids` is an external UTF-8 text database derived from ACPICA's
 `source/common/ahids.c`. Its header records the exact upstream revision, source
@@ -82,3 +84,19 @@ The `update-translations` maintenance target extracts captions from the shipped
 database as well as C++ sources. Only that target and database import require
 Python; building and running the application do not. User-added captions display
 as supplied unless the installed translation already contains a matching entry.
+
+## Bluetooth services and PCIe terms
+
+The GUI and web builds also ship two UTF-8 lookup tables. Each loader caches
+the first valid, nonempty file it finds in the application data paths. Restart
+after editing. Each file is limited to 64 KiB. Blank lines and comments
+starting with `#` are ignored. Duplicate keys or malformed rows invalidate
+the entire file.
+
+- `bluetooth-services.ids` maps four hexadecimal digits to a service name
+  separated by a tab. Keys are case-insensitive. Names can contain up to
+  256 characters. Unknown and vendor-specific UUIDs remain visible in full.
+- `pcie-terms.tsv` uses three tab-separated fields per row. The key identifies
+  a PCIe term or kernel token (up to 64 characters), the label supplies its
+  display name (up to 128 characters), and the description supplies help text
+  (up to 512 characters). Use `-` as the label to retain the original token.

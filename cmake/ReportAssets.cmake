@@ -4,7 +4,7 @@ if(GUI)
 else()
     set(report_target qlinuxdevicemanager-web)
 endif()
-target_sources(${report_target} PRIVATE ${ICON_FILE_SOURCES})
+target_sources(${report_target} PRIVATE ${ICON_FILE_SOURCES} src/receivers/translations.h)
 
 # Match the desktop entry's Icon key and Qt desktop file identity.
 foreach(icon_size IN LISTS APP_ICON_SIZES)

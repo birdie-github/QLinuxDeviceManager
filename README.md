@@ -310,7 +310,8 @@ sources, collection limits, detailed interpretation rules, dependencies and
 source installation instructions.
 
 Under `src/`, `collectors/` reads hardware facts, `reports/` turns them into
-documents, and `receivers/` contains the GUI, TUI, search and export code.
+documents, and `receivers/` contains the GUI, TUI, web server, search
+and export code.
 They share the primitives in `core/`. For code changes, see the
 [source layout](doc/architecture.md#source-organization) and
 [collector and receiver guide](doc/collector-and-receiver-api.md).

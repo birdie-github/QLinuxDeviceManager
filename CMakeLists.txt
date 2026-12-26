@@ -205,7 +205,8 @@ if(GUI OR WEB OR (BUILD_TESTING AND NOT TUI))
     set(WEB_REPORT_SOURCES
         ${WEB_PACKAGE_SOURCES}
         src/receivers/web/device.cpp src/receivers/web/collect.cpp)
-    set(ICON_FILE_SOURCES src/receivers/iconfiles.h src/receivers/iconfiles.cpp)
+    set(ICON_FILE_SOURCES src/receivers/iconroles.h
+        src/receivers/iconfiles.h src/receivers/iconfiles.cpp)
     set(WEB_SERVER_SOURCES
         src/receivers/web/runtimeport.h src/receivers/web/runtimeport.cpp
         src/receivers/web/http.h src/receivers/web/http.cpp
