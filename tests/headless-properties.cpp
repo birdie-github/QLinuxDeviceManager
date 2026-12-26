@@ -84,6 +84,27 @@ int main(int argc, char **argv)
         check(found == !redact, "General location privacy");
     }
 
+    {
+        DeviceProperties adapter;
+        auto &bt = adapter.bluetooth;
+        bt.bluezState.state = ReadState::Available;
+        // Vendor UUIDs use a predictable fallback without an installed service registry.
+        const QString local = "12345678-1234-1234-1234-123456789abc";
+        const QString remote = "abcdef01-1234-1234-1234-123456789abc";
+        bt.values["UUIDs"] = {ReadState::Available, local};
+        BluetoothDeviceProperties peer;
+        peer.values["UUIDs"] = {ReadState::Available, remote};
+        bt.devices.append(peer);
+        const auto page = DeviceReport::bluetooth(adapter);
+        const auto full = ReportInternal::disclosed(page, false).text();
+        const auto safe = ReportInternal::disclosed(page, true).text();
+        check(full.count("Unknown service") == 2 && full.contains(local) && full.contains(remote),
+              "Unredacted Bluetooth services lost names or UUIDs");
+        check(safe.contains("Unknown service\t[redacted]") && safe.contains("[redacted]\t[redacted]")
+                  && safe.count("Unknown service") == 1 && !safe.contains(local) && !safe.contains(remote),
+              "Redacted Bluetooth reports should retain only controller service names");
+    }
+
     Device camera;
     camera.path = root.path();
     camera.subsystem = QStringLiteral("video4linux");

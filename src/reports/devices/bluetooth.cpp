@@ -15,15 +15,18 @@ Document bluetooth(const DeviceProperties &snapshot)
     const auto &bt = snapshot.bluetooth;
     const auto &devicePath = snapshot.device.path;
     doc.copyPreamble = {DeviceText::tr("Bluetooth — read-only snapshot"), devicePath};
-    const auto services = [](Content &content, const Attribute &value, const QString &source, const QString &title = {}) {
+    enum class ServiceOwner { Controller, Peer };
+    const auto services = [](Content &content, ServiceOwner owner, const Attribute &value,
+                             const QString &source, const QString &title = {}) {
         if (value.state != ReadState::Available || value.value.isEmpty()) {
             content.field(title, bluetoothPropertyText("UUIDs", value), source, source);
             return;
         }
         Table table({DeviceText::tr("Service"), DeviceText::tr("UUID")});
         table.title = title;
-        table.reportTitle = DeviceText::tr("Service");
+        table.reportTitle = DeviceText::tr("Services");
         table.privateColumns = {1};
+        if (owner == ServiceOwner::Peer) table.privateColumns.prepend(0);
         table.selectRows = true;
         for (const QString &uuid : value.value.split('\n', Qt::SkipEmptyParts)) {
             const QString name = bluetoothServiceName(uuid);
@@ -57,7 +60,7 @@ Document bluetooth(const DeviceProperties &snapshot)
     field(controller, DeviceText::tr("Supported roles"), "Roles");
     controller->field({}, DeviceText::tr("The Core version does not guarantee every optional feature in that specification."));
     auto *localServices = doc.reportGroup(DeviceText::tr("Local Services"));
-    services(*localServices, bt.values.value("UUIDs"), bt.sources.value("UUIDs"), {});
+    services(*localServices, ServiceOwner::Controller, bt.values.value("UUIDs"), bt.sources.value("UUIDs"));
     auto *radio = doc.reportGroup(DeviceText::tr("Radio state"));
     for (const auto &entry : QVector<QPair<QString, QString>> {
              {"Powered", DeviceText::tr("Powered")}, {"Discoverable", DeviceText::tr("Discoverable")}, {"Pairable", DeviceText::tr("Pairable")},
@@ -111,7 +114,7 @@ Document bluetooth(const DeviceProperties &snapshot)
             for (const auto &entry : remoteFields) {
                 const Attribute value = remote.values.value(entry.first);
                 const QString source = remote.path + " : org.bluez.Device1." + entry.first;
-                if (entry.first == "UUIDs") services(record.body, value, source, entry.second);
+                if (entry.first == "UUIDs") services(record.body, ServiceOwner::Peer, value, source, entry.second);
                 else record.body.privateField(entry.second, bluetoothPropertyText(entry.first, value),
                     source + (value.state == ReadState::Available ? "\n" + value.value : QString()), source);
             }
