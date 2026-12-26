@@ -239,24 +239,29 @@ function startBrowser(provider) {
 
     function setLiveControlsBusy(busy) {
         if (refreshButton) refreshButton.disabled = busy;
-        if (exportButton) exportButton.disabled = busy;
+        // A failed update discards the old revision. Only Refresh and options
+        // can acquire a new one without relying on stale device IDs.
+        const unavailable = busy || !nodes.size;
+        for (const id of ['browse', 'read', 'print']) $(id).disabled = unavailable;
+        if (exportButton) exportButton.disabled = unavailable;
         if (redactInput) redactInput.disabled = busy;
         if (showAllInput) showAllInput.disabled = busy;
     }
 
     let changingInventory = false;
+    const inventoryUnavailable = () => changingInventory || (refreshButton && !nodes.size);
     async function applyLiveInventory(loadNext) {
         changingInventory = true;
-        // Remove the previous revision immediately, including hidden print data.
-        for (const id of ['tree', 'detail', 'report']) $(id).replaceChildren();
-        nodes.clear();
-        links = [];
-        groups = [];
-        reportBuilt = false;
-        if (activeAbort) activeAbort();
-        ++sequence;
-        setLiveControlsBusy(true);
         try {
+            // Remove the previous revision immediately, including hidden print data.
+            for (const id of ['tree', 'detail', 'report']) $(id).replaceChildren();
+            nodes.clear();
+            links = [];
+            groups = [];
+            reportBuilt = false;
+            if (activeAbort) activeAbort();
+            ++sequence;
+            setLiveControlsBusy(true);
             const nextInventory = await loadNext();
             provider.inventory = nextInventory;
             store = reports(provider);
@@ -268,10 +273,17 @@ function startBrowser(provider) {
             applyLabels();
             buildTree();
             changingInventory = false;
-            await route();
+            if (nodes.size) await route();
+            else showError(labels.empty);
         } catch {
+            if (changingInventory) {
+                nodes.clear();
+                if (redactInput) redactInput.checked = !!inventory.redacted;
+                if (showAllInput) showAllInput.checked = !!inventory.showAll;
+            }
             showError(labels.stale || labels.missing);
         } finally {
+            changingInventory = false;
             setLiveControlsBusy(false);
         }
     }
@@ -777,7 +789,7 @@ function startBrowser(provider) {
     }
 
     async function route() {
-        if (changingInventory) return;
+        if (inventoryUnavailable()) return;
         const ticket = ++sequence;
         if (activeAbort) { activeAbort(); activeAbort = null; }
         const [mode, id, position] = location.hash.slice(1).split('/');
@@ -829,7 +841,7 @@ function startBrowser(provider) {
     $('browse').onclick = () => navigate(false, selected, index);
     $('read').onclick = () => navigate(true, selected, index);
     $('print').onclick = async () => {
-        if (changingInventory) return;
+        if (inventoryUnavailable()) return;
         const ticket = ++sequence;
         const container = reading ? $('report') : $('detail');
         if (await collectAll(ticket, container)) {
@@ -841,7 +853,7 @@ function startBrowser(provider) {
         }
     };
     window.addEventListener('beforeprint', () => {
-        if (changingInventory) return;
+        if (inventoryUnavailable()) return;
         // Native print is synchronous. Offline loads resolve in this call.
         for (const id of nodes.keys()) {
             if (!ready(id) && load(id).then) {
@@ -852,6 +864,7 @@ function startBrowser(provider) {
         fillReport();
     });
     window.addEventListener('afterprint', () => {
+        if (inventoryUnavailable()) return;
         if (!reading) {
             reportBuilt = false;
             $('report').replaceChildren();
