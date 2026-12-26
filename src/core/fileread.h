@@ -36,6 +36,7 @@ inline QString inodeIdentity(const struct stat &info)
 // A supplied truncation flag opts into retaining a prefix on overflow.
 [[nodiscard]] int readBounded(int fd, qsizetype limit, QByteArray &bytes, bool *truncated = nullptr);
 [[nodiscard]] int readBoundedAt(int parent, const char *name, qsizetype limit, QByteArray &bytes);
+[[nodiscard]] int readBoundedFile(const QString &path, qsizetype limit, QByteArray &bytes);
 
 // Optional local lookup tables. Reject non-regular files and oversized data.
 bool readRegistryFile(const QString &path, qint64 limit, QByteArray &bytes);

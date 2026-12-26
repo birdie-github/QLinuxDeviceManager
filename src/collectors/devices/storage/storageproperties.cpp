@@ -1,6 +1,5 @@
 #include "internal.h"
 
-#include <QFile>
 #include <QMap>
 #include <QSet>
 #include <QStringList>
@@ -12,16 +11,7 @@
 namespace StorageInternal {
 Attribute textFile(const QString &path, int limit)
 {
-    QFile file(path);
-    errno = 0;
-    if (!file.open(QIODevice::ReadOnly))
-        return failure(errno ? errno : EIO);
-    const QByteArray bytes = file.read(limit + 1);
-    if (file.error() != QFileDevice::NoError)
-        return failure(EIO);
-    if (bytes.size() > limit)
-        return failure(EOVERFLOW);
-    return available(QString::fromUtf8(bytes).trimmed());
+    return PropertyRead::readTextFile(path, limit);
 }
 
 void field(QVector<StorageField> &fields, const QString &id, const char *label, const Attribute &value,

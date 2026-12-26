@@ -53,6 +53,13 @@ int readBoundedAt(int parent, const char *name, qsizetype limit, QByteArray &byt
     return readBounded(file.fd, limit, bytes);
 }
 
+int readBoundedFile(const QString &path, qsizetype limit, QByteArray &bytes)
+{
+    if (path.contains(QChar::Null)) return EINVAL;
+    const QByteArray name = QFile::encodeName(path);
+    return readBoundedAt(AT_FDCWD, name.constData(), limit, bytes);
+}
+
 bool readRegistryFile(const QString &path, qint64 limit, QByteArray &bytes)
 {
     if (limit < 0 || limit == std::numeric_limits<qint64>::max()) return false;

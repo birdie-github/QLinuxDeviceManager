@@ -20,6 +20,11 @@ int main(int argc, char **argv)
     check(runGpuQueryHelper({}, {}, {}, getpid()) == 1,
           "Reject a mismatched launcher before querying hardware");
 
+    for (const char *path : {"/dev/null", "/dev/dri/card0", "/dev/dri/../null",
+                             "/dev/dri/renderD", "/dev/dri/renderD128/extra"})
+        check(runGpuQueryHelper({}, QString::fromLatin1(path), {}, getppid()) == 1,
+              "Reject non-render paths before loading drivers");
+
     // 1. Vulkan API version, device type, MSAA, and byte formatting.
     const quint32 vk14305 = (1u << 22) | (4u << 12) | 305u;
     check(formatVulkanApiVersion(vk14305) == QStringLiteral("1.4.305"),

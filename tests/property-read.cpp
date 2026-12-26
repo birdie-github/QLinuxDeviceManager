@@ -43,6 +43,16 @@ int main(int argc, char **argv)
         || !writeFile("power/control", "auto") || symlinkat("power/control", fd, "alias")
         || symlinkat("power", fd, "linked")) return 1;
 
+    check(readBoundedFile(root.filePath("fifo"), 64, preserved) == EINVAL
+          && readBoundedFile(root.filePath("alias"), 64, preserved) == ELOOP
+          && readBoundedFile(root.filePath("missing"), 64, preserved) == ENOENT
+          && readBoundedFile(root.filePath("type") + QChar(QChar::Null) + QStringLiteral("suffix"), 64, preserved) == EINVAL
+          && readBoundedFile(root.filePath("large"), 4096, preserved) == EOVERFLOW
+          && preserved == "prefix", "Path reads reject unsafe or oversized inputs without partial data");
+    check(readTextFile(root.filePath("linked/control"), 4).value == "auto"
+          && readTextFile(root.filePath("type"), 6).value == "USB",
+          "Allow intermediate sysfs links and trim bounded text");
+
     const auto empty = readText(fd, "empty");
     check(empty.state == ReadState::Available && empty.value.isEmpty(), "empty success");
     const auto missing = readText(fd, "missing");

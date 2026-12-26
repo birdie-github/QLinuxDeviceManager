@@ -1,12 +1,11 @@
 #include "bluetoothproperties.h"
 #include "devicematch.h"
 #include "core/fileread.h"
+#include "core/directoryscan.h"
 #include "core/propertyreadhelpers.h"
 #include "core/naturalsort.h"
 #include <QCoreApplication>
-#include <QDir>
 #include <QElapsedTimer>
-#include <QFile>
 #include <QFileInfo>
 #include <QLibrary>
 #include <QRegularExpression>
@@ -54,8 +53,7 @@ using PropertyRead::put;
 Attribute readText(const QString &path)
 {
     QByteArray bytes;
-    const auto name = QFile::encodeName(path);
-    const int error = PropertyRead::readBoundedAt(AT_FDCWD, name.constData(), 256, bytes);
+    const int error = PropertyRead::readBoundedFile(path, 256, bytes);
     return error ? failure(error) : available(QString::fromUtf8(bytes).trimmed());
 }
 QString address(const QByteArray &bytes)
@@ -341,10 +339,11 @@ BluetoothProperties collectBluetoothProperties(const Device &device)
         }
         ancestor = QFileInfo(ancestor).path();
     }
-    const auto kills = QDir(device.path).entryList({"rfkill*"}, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
-    if (kills.size() == 1 && readText(device.path + '/' + kills.front() + "/type").value == "bluetooth") {
+    const auto kills = boundedDirectoryNames(device.path, 64, {"rfkill*"});
+    if (!kills.error && kills.names.size() == 1
+        && readText(device.path + '/' + kills.names.front() + "/type").value == "bluetooth") {
         for (const QString &key : {QStringLiteral("soft"), QStringLiteral("hard")}) {
-            const QString path = device.path + '/' + kills.front() + '/' + key;
+            const QString path = device.path + '/' + kills.names.front() + '/' + key;
             Attribute value = readText(path);
             if (value.state == ReadState::Available && value.value != "0" && value.value != "1") value = failure(EPROTO);
             put(result, key == "soft" ? "SoftBlocked" : "HardBlocked", value, path);

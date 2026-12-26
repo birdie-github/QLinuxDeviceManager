@@ -2,6 +2,7 @@
 #include "displaybackend.h"
 #include "displayidentity.h"
 #include "core/directoryscan.h"
+#include "core/propertyreadhelpers.h"
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -46,18 +47,8 @@ struct KernelEdids {
 };
 Attribute readFile(const QString &path, int limit, QByteArray &bytes)
 {
-    if (QThread::currentThread()->isInterruptionRequested()) return error(ECANCELED);
-    QFile file(path);
-    errno = 0;
-    if (!file.open(QIODevice::ReadOnly)) {
-        const int code = errno ? errno : EIO;
-        return {code == EACCES || code == EPERM ? ReadState::PermissionDenied
-            : code == ENOENT ? ReadState::Unavailable : ReadState::Error, {}, code};
-    }
-    bytes = file.read(limit + 1);
-    if (file.error() != QFileDevice::NoError) return error(EIO);
-    if (bytes.size() > limit) return error(EOVERFLOW);
-    return available(QString());
+    const int code = PropertyRead::readBoundedFile(path, limit, bytes);
+    return code ? PropertyRead::systemFailure(code) : available(QString());
 }
 KernelEdids kernelEdids()
 {

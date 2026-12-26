@@ -1,11 +1,10 @@
 #include "wirelessproperties.h"
+#include "core/directoryscan.h"
 #include "core/propertyreadhelpers.h"
 #include "genericnetlink.h"
 #include <QCoreApplication>
-#include <QDir>
 #include <QElapsedTimer>
 #include <QThread>
-#include <QFile>
 #include <QFileInfo>
 #include <QStringList>
 #include <QMap>
@@ -343,13 +342,11 @@ void collectWirelessRfkill(const QString &phyDir, WirelessHardwareInfo &hw)
     if (phyDir.isEmpty())
         return;
     const auto readSmall = [](const QString &filePath) -> QString {
-        QFile file(filePath);
-        if (!file.open(QIODevice::ReadOnly)) return {};
-        return QString::fromUtf8(file.read(64)).trimmed();
+        return PropertyRead::readTextFile(filePath, 64).value;
     };
-    const QStringList entries = QDir(phyDir).entryList(
-        {QStringLiteral("rfkill*")}, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
-    for (const QString &entry : entries) {
+    const auto entries = boundedDirectoryNames(phyDir, 64, {"rfkill*"});
+    if (entries.error) return;
+    for (const QString &entry : entries.names) {
         const QString rfkillPath = phyDir + QLatin1Char('/') + entry;
         if (readSmall(rfkillPath + QStringLiteral("/type")) != QLatin1String("wlan"))
             continue;

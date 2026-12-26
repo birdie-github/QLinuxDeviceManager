@@ -13,6 +13,7 @@ Attribute failure(int error);
 Attribute systemFailure(int error);
 inline Attribute available(const QString &value) { return {ReadState::Available, value, 0}; }
 Attribute readText(int directory, const char *name);
+Attribute readTextFile(const QString &path, qsizetype limit);
 Attribute linkName(int directory, const char *name);
 Attribute linkTarget(int directory, const char *name);
 

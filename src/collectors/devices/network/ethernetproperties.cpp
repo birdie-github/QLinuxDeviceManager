@@ -1,11 +1,10 @@
 #include "ethernetproperties.h"
+#include "core/directoryscan.h"
 #include "core/propertyreadhelpers.h"
 #include "genericnetlink.h"
 #include "core/naturalsort.h"
 #include <QByteArray>
 #include <QCoreApplication>
-#include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QLocale>
 #include <QMap>
@@ -388,9 +387,7 @@ void applyLinkAvailability(EthernetProperties &result)
 
 QString readSmallSysfs(const QString &filePath)
 {
-    QFile file(filePath);
-    if (!file.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(file.read(256)).trimmed();
+    return PropertyRead::readTextFile(filePath, 256).value;
 }
 
 QString readEepromAscii(const QByteArray &buf, int offset, int length)
@@ -545,10 +542,10 @@ void collectEthernetPtpInfo(const QString &netPath, EthernetProperties &result)
     if (ptpRoot.isEmpty())
         return;
     static const QRegularExpression ptpRe(QStringLiteral("^ptp[0-9]+$"));
-    QStringList entries = QDir(ptpRoot).entryList(
-        {QStringLiteral("ptp*")}, QDir::Dirs | QDir::NoDotAndDotDot);
+    const auto entries = boundedDirectoryNames(ptpRoot, 64, {"ptp*"});
+    if (entries.error) return;
     QStringList validEntries;
-    for (const QString &e : entries) {
+    for (const QString &e : entries.names) {
         if (ptpRe.match(e).hasMatch())
             validEntries.append(e);
     }

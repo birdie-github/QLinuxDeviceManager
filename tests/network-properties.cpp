@@ -63,8 +63,14 @@ int main(int argc, char **argv)
         writeTextFile(phy + QStringLiteral("/rfkill0/soft"), "1\n");
         writeTextFile(phy + QStringLiteral("/rfkill0/hard"), "1\n");
         writeTextFile(phy + QStringLiteral("/rfkill1/type"), "wlan\n");
-        writeTextFile(phy + QStringLiteral("/rfkill1/soft"), "0\n");
         writeTextFile(phy + QStringLiteral("/rfkill1/hard"), "0\n");
+
+        const QByteArray tooLong = QByteArray("0") + QByteArray(64, ' ');
+        check(writeTextFile(phy + "/rfkill1/soft", tooLong.constData()), "Write oversized rfkill flag");
+        WirelessHardwareInfo invalid;
+        collectWirelessRfkill(phy, invalid);
+        check(!invalid.rfkillPresent, "Do not interpret a truncated rfkill flag as unblocked");
+        check(writeTextFile(phy + "/rfkill1/soft", "0\n"), "Restore rfkill flag");
 
         WirelessHardwareInfo hw;
         collectWirelessRfkill(phy, hw);
@@ -106,6 +112,11 @@ int main(int argc, char **argv)
               "Natural-sorted PTP clock attributes collected");
         check(formatEthernetPtpSummary(eth) == QStringLiteral("ptp2 (igc) · Hardware timestamping · PPS"),
               "PTP hardware clock summary formatted cleanly");
+        for (int i = 100; i < 163; ++i)
+            check(QDir(net).mkpath(QStringLiteral("device/ptp/ptp%1").arg(i)), "Create extra clock directory");
+        EthernetProperties overflow;
+        collectEthernetPtpInfo(net, overflow);
+        check(!overflow.ptpPresent, "Do not select a clock from an oversized directory listing");
     }
 
     // 3. Ethernet SFP+ (SFF-8472) EEPROM parsing & formatting.

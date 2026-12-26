@@ -3,6 +3,7 @@
 #include "collectors/devices/devicematch.h"
 #include "core/directoryscan.h"
 #include "core/naturalsort.h"
+#include "core/sysfsname.h"
 #include "core/propertyreadhelpers.h"
 
 #include <QByteArray>
@@ -520,10 +521,12 @@ QJsonObject queryVaapi(const QString &renderNode, const QString &renderDevNum)
         return out;
     }
     const QByteArray encoded = QFile::encodeName(renderNode);
-    Descriptor drmFd(open(encoded.constData(), O_RDWR | O_CLOEXEC));
-    if (drmFd.fd < 0) drmFd.fd = open(encoded.constData(), O_RDONLY | O_CLOEXEC);
+    constexpr int flags = O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW;
+    Descriptor drmFd(open(encoded.constData(), O_RDWR | flags));
+    if (drmFd.fd < 0) drmFd.fd = open(encoded.constData(), O_RDONLY | flags);
     if (drmFd.fd < 0) {
-        out[QStringLiteral("status")] = (errno == EACCES || errno == EPERM)
+        const int error = errno;
+        out[QStringLiteral("status")] = (error == EACCES || error == EPERM)
             ? QStringLiteral("permission_denied") : QStringLiteral("open_failed");
         return out;
     }
@@ -616,6 +619,7 @@ int runGpuQueryHelper(const QString &pciBdf, const QString &renderNode, const QS
 {
     // A subreaper may already have adopted us before the death signal was armed.
     if (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() != parentPid) return 1;
+    if (!renderNode.isEmpty() && !isNumberedSysfsName(renderNode, {"/dev/dri/renderD"})) return 1;
 
     QJsonObject root;
     root[QStringLiteral("vulkan")] = queryVulkan(pciBdf);

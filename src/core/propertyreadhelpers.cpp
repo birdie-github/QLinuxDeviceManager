@@ -37,6 +37,12 @@ Attribute readText(int directory, const char *name)
     if (error) return failure(error);
     return available(QString::fromUtf8(bytes).trimmed());
 }
+Attribute readTextFile(const QString &path, qsizetype limit)
+{
+    QByteArray bytes;
+    const int error = readBoundedFile(path, limit, bytes);
+    return error ? failure(error) : available(QString::fromUtf8(bytes).trimmed());
+}
 QString readTextValue(int directory, const char *name)
 {
     const Attribute attr = readText(directory, name);

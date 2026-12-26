@@ -262,7 +262,7 @@ void queryAccelDeviceNode(AccelProperties &result, const Device &device)
     }
 
     const QByteArray encoded = QFile::encodeName(primary.devNode);
-    Descriptor nodeFd(open(encoded.constData(), O_RDONLY | O_CLOEXEC | O_NONBLOCK));
+    Descriptor nodeFd(open(encoded.constData(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW));
     if (nodeFd.fd < 0) {
         result.ioctl.status = failure(errno);
         return;
