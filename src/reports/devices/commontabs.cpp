@@ -28,11 +28,10 @@ CommonReports commonReports(const DeviceProperties &snapshot, bool removed)
         if (DeviceMatch::efi(snapshot.device)) continue;
         if (entry.id == "category" || entry.id == "bus" || entry.id == "status"
             || entry.id == "driver/name" || entry.id == "devtype" || entry.id == "sysfs/class"
-            || entry.id == "sysfs/vendor" || entry.id == "sysfs/device" || entry.id == "sysfs/revision")
+            || entry.id == "sysfs/vendor" || entry.id == "sysfs/device" || entry.id == "sysfs/revision"
+            || entry.id == "sysname" || entry.id == "raw_name" || entry.id == "path"
+            || entry.id == "parent" || entry.id == "driver/path" || entry.id == "name")
             details.values.last().disclosure = Disclosure::Include;
-        else if (entry.id == "sysname" || entry.id == "raw_name" || entry.id == "path"
-                 || entry.id == "parent" || entry.id == "driver/path" || entry.id == "name")
-            details.values.last().disclosure = Disclosure::Private;
     }
     return pages;
 }

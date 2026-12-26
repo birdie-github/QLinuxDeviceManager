@@ -474,16 +474,17 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
     };
 
     // 1. Identification
+    using DeviceReport::Disclosure;
     QVector<StorageDisplayField> idFields;
-    idFields.append({StorageText::tr("Device"), name(entity), entity.id});
+    idFields.append({StorageText::tr("Device"), name(entity), entity.id, {}, Disclosure::Private});
 
     const auto model = collectFact(entity,
         {"model", "hardware/model", "mmc/name", "ID_MODEL", "org.freedesktop.UDisks2.Drive/Model"});
     const auto vendor = collectFact(entity,
         {"hardware/vendor", "ID_VENDOR", "org.freedesktop.UDisks2.Drive/Vendor"});
     if (vendor.values.size() > 1) {
-        if (model.found) idFields.append({StorageText::tr("Model"), model.text, model.sources.join('\n')});
-        idFields.append({StorageText::tr("Vendor"), vendor.text, vendor.sources.join('\n')});
+        if (model.found) idFields.append({StorageText::tr("Model"), model.text, model.sources.join('\n'), {}, Disclosure::Include});
+        idFields.append({StorageText::tr("Vendor"), vendor.text, vendor.sources.join('\n'), {}, Disclosure::Include});
     } else if (model.found || vendor.found) {
         QString combined = model.found ? model.text : vendor.text;
         if (!vendor.values.isEmpty()) {
@@ -493,7 +494,7 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
         }
         QStringList sources = model.sources;
         for (const QString &source : vendor.sources) if (!sources.contains(source)) sources.append(source);
-        idFields.append({StorageText::tr("Model"), combined, sources.join('\n')});
+        idFields.append({StorageText::tr("Model"), combined, sources.join('\n'), {}, Disclosure::Include});
     }
 
     QStringList revParts, mmcRevSources;
@@ -502,11 +503,11 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
         {"mmc/hwrev", QT_TRANSLATE_NOOP("Storage", "HW %1")},
     });
     if (!revParts.isEmpty()) {
-        idFields.append({StorageText::tr("Firmware / Hardware rev"), revParts.join(QStringLiteral(" · ")), mmcRevSources.join('\n')});
+        idFields.append({StorageText::tr("Firmware / Hardware rev"), revParts.join(QStringLiteral(" · ")), mmcRevSources.join('\n'), {}, Disclosure::Include});
     } else {
         fact(idFields, entity, "Firmware revision",
              {"firmware_rev", "hardware/firmware_rev", "hardware/rev", "ID_REVISION", "org.freedesktop.UDisks2.Drive/Revision"},
-             DeviceReport::Disclosure::Private);
+             DeviceReport::Disclosure::Include);
     }
     fact(idFields, entity, "Serial number",
          {"serial", "hardware/serial", "mmc/serial", "ID_SERIAL_SHORT", "org.freedesktop.UDisks2.Drive/Serial"},
@@ -521,7 +522,7 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
         {"mmc/date", QT_TRANSLATE_NOOP("Storage", "Manufactured %1")},
     });
     if (!cardParts.isEmpty())
-        idFields.append({StorageText::tr("Card metadata"), cardParts.join(QStringLiteral(" · ")), cardSources.join('\n')});
+        idFields.append({StorageText::tr("Card metadata"), cardParts.join(QStringLiteral(" · ")), cardSources.join('\n'), {}, Disclosure::Include});
 
     // Identifiers (NSID, WWN / EUI-64 / NGUID / WWID, Subsystem NQN)
     QStringList idParts, idTip, idSources;
@@ -547,9 +548,8 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
     if (!subsysNqn.isEmpty()) idTip.prepend(StorageText::tr("Subsystem NQN: %1").arg(subsysNqn));
     if (!idParts.isEmpty() || !subsysNqn.isEmpty()) {
         const QString displayId = !idParts.isEmpty() ? idParts.join(QStringLiteral(" · ")) : subsysNqn;
-        idFields.append({StorageText::tr("Identifiers"), displayId, idSources.join('\n'), idTip.join('\n')});
+        idFields.append({StorageText::tr("Identifiers"), displayId, idSources.join('\n'), idTip.join('\n'), Disclosure::Private});
     }
-    for (auto &field : idFields) field.disclosure = DeviceReport::Disclosure::Private;
     appendGroup(StorageText::tr("Identification"), idFields);
 
     // 2. Interface and media

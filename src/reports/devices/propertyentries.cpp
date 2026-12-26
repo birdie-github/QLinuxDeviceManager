@@ -102,7 +102,7 @@ QVector<PropertyEntry> commonPropertyEntries(const CommonProperties &snapshot, b
         ? Text::tr("No driver bound") : propertyReadValue(binding);
     entries.append({"driver/name", Text::tr("Driver"), driverName,
                     efi ? QString() : d.path + "/driver", false, Group::Binding, binding.state, binding.error});
-    QStringList identifiers;
+    QStringList identifiers, uniqueIds;
     // Keep the raw modalias in advanced Details. Only expose decoded ACPI IDs here.
     if (d.subsystem == "acpi" || d.subsystem == "platform" || d.subsystem == "i2c") {
         const Attribute alias = snapshot.values.value("udev/MODALIAS",
@@ -118,17 +118,25 @@ QVector<PropertyEntry> commonPropertyEntries(const CommonProperties &snapshot, b
                              QStringLiteral("ID_VENDOR_ID"), QStringLiteral("ID_MODEL_ID"), QStringLiteral("ID_SERIAL_SHORT")}) {
         const Attribute a = snapshot.values.value("udev/" + key,
             d.properties.contains(key) ? Attribute{ReadState::Available, d.properties.value(key), 0} : Attribute());
-        if (a.state == ReadState::Available && !a.value.isEmpty()) identifiers.append(key + ": " + a.value);
+        if (a.state == ReadState::Available && !a.value.isEmpty()) {
+            auto &target = key == "ID_SERIAL_SHORT" ? uniqueIds : identifiers;
+            target.append(key + ": " + a.value);
+        }
     }
     for (const QString &key : {QStringLiteral("vendor"), QStringLiteral("device"), QStringLiteral("idVendor"),
                              QStringLiteral("idProduct"), QStringLiteral("serial"), QStringLiteral("hid"), QStringLiteral("uid")}) {
         const Attribute a = raw("sysfs/" + key);
-        if (a.state != ReadState::Unavailable && !(a.state == ReadState::Available && a.value.isEmpty()))
-            identifiers.append(key + ": " + propertyReadValue(a));
+        if (a.state != ReadState::Unavailable && !(a.state == ReadState::Available && a.value.isEmpty())) {
+            auto &target = (key == "serial" || key == "uid") ? uniqueIds : identifiers;
+            target.append(key + ": " + propertyReadValue(a));
+        }
     }
     general("identifiers", Text::tr("Hardware identifiers"), efi ? propertyReadValue(notApplicable)
         : identifiers.isEmpty() ? Text::tr("Unavailable") : identifiers.join('\n'), Text::tr("Selected udev and direct sysfs identifiers"),
         efi ? ReadState::NotApplicable : identifiers.isEmpty() ? ReadState::Unavailable : ReadState::Available);
+    if (!efi && !uniqueIds.isEmpty())
+        general("unique_ids", Text::tr("Unique identifiers"), uniqueIds.join('\n'),
+                Text::tr("Selected udev and direct sysfs identifiers"));
     const Attribute fallback = efi || (binding.state == ReadState::Available && binding.value.isEmpty())
         ? notApplicable : Attribute();
     const auto field = [&](Group group, const QString &id, const QString &label) {

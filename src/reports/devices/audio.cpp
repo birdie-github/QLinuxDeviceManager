@@ -24,15 +24,15 @@ Document audio(const DeviceProperties &snapshot)
         return state == 1 ? AudioPageText::tr("Unavailable") : state == 2 ? AudioPageText::tr("Available") : AudioPageText::tr("Unknown");
     };
     const auto table = [&](const QString &title, const QString &caption, const QStringList &headers,
-                           const QVector<QStringList> &rows, const QStringList &hints) {
+                           const QVector<QStringList> &rows, const QStringList &hints,
+                           const QVector<qsizetype> &privateColumns = {}) {
         if (rows.isEmpty()) {
             doc.privateGroup(title, caption)->reportField({}, AudioPageText::tr("No endpoints reported for the active profile"));
             return;
         }
         Table endpoints(headers);
         endpoints.reportTitle = caption;
-        for (qsizetype column = 0; column < headers.size(); ++column)
-            endpoints.privateColumns.append(column);
+        endpoints.privateColumns = privateColumns;
         for (qsizetype row = 0; row < rows.size(); ++row) {
             const QString hint = hints.value(row);
             const QString text = hint.isEmpty() ? QString() : rows.at(row).join('\t') + '\n' + hint;
@@ -53,7 +53,7 @@ Document audio(const DeviceProperties &snapshot)
         const QString title = label.isEmpty()
             ? AudioPageText::tr("HDA codec — %1").arg(codec.node)
             : AudioPageText::tr("HDA codec — %1 (%2)").arg(label, codec.node);
-        auto *hardware = doc.privateGroup(title, AudioPageText::tr("HDA codec"));
+        auto *hardware = doc.reportGroup(title);
 
         QStringList idParts;
         QStringList idSources;
@@ -70,8 +70,8 @@ Document audio(const DeviceProperties &snapshot)
             idSources.append(codec.path + QStringLiteral("/revision_id"));
         }
         if (!idParts.isEmpty())
-            hardware->privateField(AudioPageText::tr("Identifiers"), idParts.join(QStringLiteral(" · ")), idSources.join(QLatin1Char('\n')));
-        hardware->privateField(AudioPageText::tr("Hardware path"), codec.path);
+            hardware->reportField(AudioPageText::tr("Identifiers"), idParts.join(QStringLiteral(" · ")), idSources.join(QLatin1Char('\n')));
+        hardware->reportField(AudioPageText::tr("Hardware path"), codec.path);
 
         if (!codec.pcmRates.isEmpty() || !codec.pcmBits.isEmpty() || !codec.pcmFormats.isEmpty()) {
             QStringList pcmParts;
@@ -119,10 +119,10 @@ Document audio(const DeviceProperties &snapshot)
         if (!alsa.driver.isEmpty()) cardParts.append(alsa.driver);
         if (!alsa.longName.isEmpty() && alsa.longName != alsa.driver) cardParts.append(alsa.longName);
         if (!cardParts.isEmpty())
-            alsaGroup->privateField(AudioPageText::tr("Card"), cardParts.join(QStringLiteral(" · ")),
+            alsaGroup->reportField(AudioPageText::tr("Card"), cardParts.join(QStringLiteral(" · ")),
                          QStringLiteral("/proc/asound/cards\n") + alsa.sysPath);
         else
-            alsaGroup->privateField(AudioPageText::tr("Hardware path"), alsa.sysPath, alsa.procPath);
+            alsaGroup->reportField(AudioPageText::tr("Hardware path"), alsa.sysPath, alsa.procPath);
 
         if (!alsa.usbStreams.isEmpty()) {
             QStringList lines;
@@ -183,7 +183,7 @@ Document audio(const DeviceProperties &snapshot)
     session->reportField(AudioPageText::tr("Query status"), status, data.diagnostic);
     if (!data.diagnostic.isEmpty()) session->privateField(AudioPageText::tr("Server message"), data.diagnostic);
     if (!data.server.isEmpty()) {
-        session->privateField(AudioPageText::tr("Server"), data.server, "libpulse: pa_server_info.server_name");
+        session->reportField(AudioPageText::tr("Server"), data.server, "libpulse: pa_server_info.server_name");
         session->reportField(AudioPageText::tr("Server-reported version"), value(data.version), "libpulse: pa_server_info.server_version");
     }
     if (data.applicable && data.status.state != ReadState::Available && data.status.state != ReadState::Unsupported) {
@@ -198,10 +198,10 @@ Document audio(const DeviceProperties &snapshot)
         auto *identity = doc.privateGroup(AudioPageText::tr("Associated card — %1").arg(cardName),
                                           AudioPageText::tr("Associated card"));
         identity->privateField(AudioPageText::tr("Card identifier"), value(card.name), "libpulse: pa_card_info.name");
-        identity->privateField(AudioPageText::tr("Hardware path"), card.path, "libpulse: sysfs.path, canonical local sysfs association");
-        identity->privateField(AudioPageText::tr("Driver"), value(card.driver), "libpulse: alsa.driver_name");
-        identity->privateField(AudioPageText::tr("Mixer / codec"), value(card.mixer), "libpulse: alsa.mixer_name");
-        identity->privateField(AudioPageText::tr("Active profile"), value(card.activeProfile), "libpulse: pa_card_info.active_profile2");
+        identity->reportField(AudioPageText::tr("Hardware path"), card.path, "libpulse: sysfs.path, canonical local sysfs association");
+        identity->reportField(AudioPageText::tr("Driver"), value(card.driver), "libpulse: alsa.driver_name");
+        identity->reportField(AudioPageText::tr("Mixer / codec"), value(card.mixer), "libpulse: alsa.mixer_name");
+        identity->reportField(AudioPageText::tr("Active profile"), value(card.activeProfile), "libpulse: pa_card_info.active_profile2");
         identity->field(AudioPageText::tr("Scope"), AudioPageText::tr("All endpoints of this associated card. Output monitor sources are omitted."));
         QVector<QStringList> profiles, ports;
         QStringList profileHints, portHints;
@@ -243,7 +243,7 @@ Document audio(const DeviceProperties &snapshot)
             table((input ? AudioPageText::tr("Recording — %1") : AudioPageText::tr("Playback — %1")).arg(cardName),
                 input ? AudioPageText::tr("Recording") : AudioPageText::tr("Playback"),
                 {AudioPageText::tr("Endpoint"), AudioPageText::tr("State"), AudioPageText::tr("Default"), AudioPageText::tr("Selected port"), AudioPageText::tr("Configured format"),
-                 AudioPageText::tr("Channel layout"), AudioPageText::tr("Muted"), AudioPageText::tr("Reported resolution")}, endpoints, hints);
+                 AudioPageText::tr("Channel layout"), AudioPageText::tr("Muted"), AudioPageText::tr("Reported resolution")}, endpoints, hints, {0});
         }
     }
     return doc;

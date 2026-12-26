@@ -138,11 +138,8 @@ QJsonObject Serializer::envelope(const QString &id) const
 
 QString Serializer::inventoryLabel(const Collection::Row &row) const
 {
-    // Resource rows link to their owner but display only formatted allocations.
-    const auto policy = row.device >= 0 && row.kind != Collection::Kind::Resource
-        ? Disclosure::Private : Disclosure::Include;
     return ReportInternal::disclosedLabel(row.label, row.kind == Collection::Kind::Computer,
-                                         policy, redact_, redactor_, row.device + 1);
+                                         redact_, redactor_);
 }
 
 QString Serializer::captureMetadata(const TreeExportSnapshot &tree, const QString &appVersion,
@@ -263,7 +260,7 @@ QJsonObject Serializer::system(const SystemProperties &snapshot) const
     if (!selection_.valid() || !selection_.includeSystem) return {};
     auto out = envelope(QStringLiteral("pc"));
     QJsonArray pages;
-    DeviceReport::System::forEachStandalonePage(snapshot, redact_, isPublicMokCertificate,
+    DeviceReport::System::forEachStandalonePage(snapshot, redact_,
         [&](const QString &, const QString &title, const DeviceReport::Document &doc, DeviceReport::System::EmptyPage empty) {
             const auto item = page(title, doc);
             if (empty == DeviceReport::System::EmptyPage::Keep || !item.value("items").toArray().isEmpty())

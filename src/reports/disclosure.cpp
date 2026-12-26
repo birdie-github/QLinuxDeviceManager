@@ -12,14 +12,11 @@ QString disclosedText(const QString &text, Disclosure policy, bool redact, const
     return policy == Disclosure::Private ? QStringLiteral("[redacted]") : redactor.redact(text, versionToken);
 }
 
-QString disclosedLabel(const QString &label, bool computer, Disclosure policy,
-                       bool redact, const ReportRedactor &redactor, int ordinal)
+QString disclosedLabel(const QString &label, bool computer, bool redact, const ReportRedactor &redactor)
 {
-    if (policy == Disclosure::Local) return {};
-    if (redact && computer) return QCoreApplication::translate("ExportDialog", "This computer");
-    if (redact && policy == Disclosure::Private && ordinal > 0)
-        return QCoreApplication::translate("ExportDialog", "Device %1").arg(ordinal);
-    return disclosedText(label, policy, redact, redactor);
+    if (!redact) return label;
+    if (computer) return QCoreApplication::translate("ExportDialog", "This computer");
+    return redactor.redact(label);
 }
 
 namespace {

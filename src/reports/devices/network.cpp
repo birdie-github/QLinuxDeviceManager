@@ -449,7 +449,7 @@ Document network(const DeviceProperties &snapshot)
                     if (ethernet.moduleEepromPermissionDenied)
                         modTip.append(DeviceText::tr("Module EEPROM contents require elevated permissions to read."));
                     QStringList modSources {modTip.join(QLatin1Char('\n')) + QLatin1Char('\n'), ethernet.moduleSource};
-                    capForm->privateField(DeviceText::tr("Transceiver module"), formatEthernetModuleSummary(ethernet),
+                    capForm->reportField(DeviceText::tr("Transceiver module"), formatEthernetModuleSummary(ethernet),
                           combineSources(modSources));
                 }
             }

@@ -473,7 +473,7 @@ void appendThunderboltSections(DeviceReport::Document &doc, const ThunderboltInf
             sources.prepend(PropertiesDialogText::tr("Unique ID: %1").arg(tb.uniqueId));
             sources.append(source(QStringLiteral("unique_id")));
         }
-        main->privateField(PropertiesDialogText::tr("Firmware"), PropertiesDialogText::tr("NVM %1").arg(tb.nvmVersion), combineSources(sources));
+        main->reportField(PropertiesDialogText::tr("Firmware"), PropertiesDialogText::tr("NVM %1").arg(tb.nvmVersion), combineSources(sources));
     } else if (!tb.uniqueId.isEmpty()) {
         main->privateField(PropertiesDialogText::tr("Unique ID"), tb.uniqueId, source(QStringLiteral("unique_id")));
     }
@@ -560,7 +560,7 @@ DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPro
             addrSources.append(source("devpath"));
         }
         if (!addrParts.isEmpty())
-            connection->privateField(PropertiesDialogText::tr("Bus address"), addrParts.join(QStringLiteral(" · ")), combineSources(addrSources));
+            connection->reportField(PropertiesDialogText::tr("Bus address"), addrParts.join(QStringLiteral(" · ")), combineSources(addrSources));
     }
     {
         QString verText = propertyReadValue(version);
@@ -765,13 +765,11 @@ DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPro
     // 4. Interfaces (compact 3-row box per interface)
     if (data.interfaceState.state != ReadState::Available || data.interfaces.isEmpty()) {
         auto *interfaces = doc.reportGroup(PropertiesDialogText::tr("Interfaces"));
-        interfaces->privateField(PropertiesDialogText::tr("Interfaces"), data.interfaceState.state == ReadState::Available
+        interfaces->reportField(PropertiesDialogText::tr("Interfaces"), data.interfaceState.state == ReadState::Available
             ? PropertiesDialogText::tr("None observed") : propertyReadValue(data.interfaceState), devicePath);
     }
-    int ordinal = 0;
     for (const UsbInterfaceProperties &interface : data.interfaces) {
-        const QString title = PropertiesDialogText::tr("Interface %1");
-        auto *form = doc.privateGroup(title.arg(interface.name), title.arg(++ordinal));
+        auto *form = doc.reportGroup(PropertiesDialogText::tr("Interface %1").arg(interface.name));
         if (interface.values.contains("state")) {
             form->reportField(PropertiesDialogText::tr("Status"), propertyReadValue(interface.values.value("state")), interface.path);
             continue;
@@ -805,10 +803,10 @@ DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPro
             detSources.append(interface.path + QStringLiteral("/interface"));
         }
         if (!detParts.isEmpty())
-            form->privateField(PropertiesDialogText::tr("Details"), detParts.join(QStringLiteral(" · ")), combineSources(detSources));
+            form->reportField(PropertiesDialogText::tr("Details"), detParts.join(QStringLiteral(" · ")), combineSources(detSources));
 
         const Attribute driver = interface.values.value(QStringLiteral("driver"));
-        form->privateField(PropertiesDialogText::tr("Bound driver"), driver.state == ReadState::Available && driver.value.isEmpty()
+        form->reportField(PropertiesDialogText::tr("Bound driver"), driver.state == ReadState::Available && driver.value.isEmpty()
             ? PropertiesDialogText::tr("Unbound") : propertyReadValue(driver), interface.path + QStringLiteral("/driver"));
     }
     return doc;

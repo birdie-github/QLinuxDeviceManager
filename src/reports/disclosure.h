@@ -4,7 +4,6 @@
 #include <QRegularExpression>
 #include <QStringView>
 
-bool isPublicMokCertificate(const MokCertificate &cert);
 QString redactPrivateText(const QString &text, const QStringList &extraSecrets = {});
 
 namespace ReportInternal {
@@ -20,10 +19,8 @@ private:
     QVector<QRegularExpression> secretPatterns_;
 };
 
-// Pass the same document-local number for every alias of a private device.
-// Compact tree labels retain their existing pattern-based filtering.
-QString disclosedLabel(const QString &label, bool computer, DeviceReport::Disclosure policy,
-                       bool redact, const ReportRedactor &redactor, int ordinal = 0);
+// All tree views publish scrubbed labels and substitute the computer name.
+QString disclosedLabel(const QString &label, bool computer, bool redact, const ReportRedactor &redactor);
 
 // Rebuild from approved display data. Never mutate a local dialog document.
 DeviceReport::Document disclosed(const DeviceReport::Document &source,

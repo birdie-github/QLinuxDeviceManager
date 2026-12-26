@@ -413,7 +413,7 @@ int main(int argc, char **argv)
                   && !invReply.body.contains("alice-secret-host"),
               "Inventory follows v1 contract and applies default redaction");
 
-        // Use the live ordinal even when the download itself is unredacted.
+        // Use the scrubbed live label even when the download itself is unredacted.
         QString displayed;
         for (const auto &entry : liveInvObj.value("rows").toArray()) {
             const auto row = entry.toObject();
@@ -432,9 +432,9 @@ int main(int argc, char **argv)
         const auto job = QJsonDocument::fromJson(start.body).object().value("job").toString().toLatin1();
         const auto file = sendRawRequest(port, buildRequest("GET", "/api/export/" + job + "/file", port,
             {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
-        check(!displayed.isEmpty() && file.status == 200 && file.body.contains("Synthetic Firmware Entry")
+        check(displayed.contains("Synthetic Firmware Entry [redacted]") && file.status == 200 && file.body.contains("Synthetic Firmware Entry")
                   && !file.body.contains("Removed Firmware Entry"),
-              "Redacted live filter selects only the displayed ordinal for an unredacted download");
+              "Redacted live filter selects only the displayed label for an unredacted download");
         const auto groupOnly = filtered(categoryLabel(QStringLiteral("efi")), QStringLiteral("html"));
         check(groupOnly.status == 200 && QJsonDocument::fromJson(groupOnly.body).object().value("error").toString() == QLatin1String("empty")
                   && deviceReads.load() == 0,
@@ -442,7 +442,7 @@ int main(int argc, char **argv)
         const auto hidden = filtered(liveDevice.name, QStringLiteral("html"));
         check(hidden.status == 200 && QJsonDocument::fromJson(hidden.body).object().value("error").toString() == QLatin1String("empty")
                   && deviceReads.load() == 0,
-              "Hidden device names cannot trigger filtered detailed collection");
+              "Hidden hostname fragments cannot trigger filtered detailed collection");
 
         const auto sysReply = sendRawRequest(port, buildRequest("GET", "/api/system?revision=" + rev1.toLatin1(), port,
             {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));

@@ -20,15 +20,9 @@ void appendGroup(Document &doc, const QVector<PropertyEntry> &entries, PropertyG
         const auto caption = group == PropertyGroup::General ? entry.qualifiedLabel() : entry.label;
         const auto fieldHint = entry.explanation.isEmpty() ? entry.source : combineSources({entry.explanation, entry.source});
         auto &field = section.field(caption, entry.value, fieldHint);
-        if (entry.id == "category" || entry.id == "bus" || entry.id == "status"
-            || entry.id == "driver/name" || entry.id == "driver/bus" || entry.id == "module/name"
-            || entry.id == "module/type" || entry.id == "module/runtime_version"
-            || entry.id == "module/version" || entry.id == "module/license")
-            field.disclosure = Disclosure::Include;
-        else if (entry.id == "name" || entry.id == "manufacturer" || entry.id == "identifiers"
-                 || entry.id == "location" || entry.id == "module/filename" || entry.id == "module/description"
-                 || entry.id == "module/author" || entry.id == "module/firmware" || entry.id == "sysfs/firmware_rev")
-            field.disclosure = Disclosure::Private;
+        field.disclosure = entry.id == "unique_ids" ? Disclosure::Private : Disclosure::Include;
+        if (entry.id == "module/version" || entry.id == "module/runtime_version" || entry.id == "sysfs/firmware_rev")
+            field.versionToken = entry.value;
         // Suppress wholly missing groups, never diagnostics or literal status-like values.
         if (entry.state != ReadState::Unavailable) useful = true;
     }

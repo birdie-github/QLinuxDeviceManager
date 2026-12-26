@@ -496,14 +496,14 @@ private:
         const bool modelErr = !isOmissibleOptional(model) && model.state != ReadState::Available;
 
         if (hasMfgVal && hasModelVal) {
-            identity.privateField(Text::tr("Manufacturer / Model"),
+            identity.reportField(Text::tr("Manufacturer / Model"),
                          QStringLiteral("%1 · %2").arg(mfg.value.trimmed(), model.value.trimmed()),
                          combineSources({source(P::manufacturer), source(P::model)}));
         } else {
             if (hasMfgVal || mfgErr)
-                identity.privateField(Text::tr("Manufacturer"), readValue(mfg).trimmed(), source(P::manufacturer));
+                identity.reportField(Text::tr("Manufacturer"), readValue(mfg).trimmed(), source(P::manufacturer));
             if (hasModelVal || modelErr)
-                identity.privateField(Text::tr("Model"), readValue(model).trimmed(), source(P::model));
+                identity.reportField(Text::tr("Model"), readValue(model).trimmed(), source(P::model));
         }
 
         if (battery_) {

@@ -42,9 +42,9 @@ Document accel(const DeviceProperties &snapshot)
                                  : DeviceText::tr("%1 (%2)").arg(node.devNode, node.devNumber));
             nodeSources.append(node.sysPath);
         }
-        overview->privateField(DeviceText::tr("Device node"), nodeTexts.join(QStringLiteral(", ")), combineSources(nodeSources));
+        overview->reportField(DeviceText::tr("Device node"), nodeTexts.join(QStringLiteral(", ")), combineSources(nodeSources));
     } else {
-        overview->privateField(DeviceText::tr("Device node"), DeviceText::tr("Not created (no accel minor bound)"), device.path);
+        overview->reportField(DeviceText::tr("Device node"), DeviceText::tr("Not created (no accel minor bound)"), device.path);
     }
 
     // 2. Driver + version + scheduling mode
@@ -65,7 +65,7 @@ Document accel(const DeviceProperties &snapshot)
             else
                 driverParts.append(DeviceText::tr("Scheduling: %1").arg(schedMode));
         }
-        overview->privateField(DeviceText::tr("Driver"), driverParts.join(QStringLiteral(" · ")),
+        overview->reportField(DeviceText::tr("Driver"), driverParts.join(QStringLiteral(" · ")),
               combineSources({data.sources.value(QStringLiteral("ioctl")),
                               data.sources.value(QStringLiteral("sched_mode")),
                               device.path + QStringLiteral("/driver")}));
@@ -76,7 +76,7 @@ Document accel(const DeviceProperties &snapshot)
         ? data.ioctl.firmwareVersion
         : readString(data.sysfs, QStringLiteral("fw_version"));
     if (!amdFw.isEmpty()) {
-        overview->privateField(DeviceText::tr("Firmware"), amdFw,
+        overview->reportField(DeviceText::tr("Firmware"), amdFw,
               combineSources({data.sources.value(QStringLiteral("ioctl")),
                               data.sources.value(QStringLiteral("fw_version"))}));
     } else if (!data.ioctl.fwApiVersion.isEmpty() || data.ioctl.hasPlatformType) {
@@ -88,7 +88,7 @@ Document accel(const DeviceProperties &snapshot)
                                ? DeviceText::tr("Silicon")
                                : DeviceText::tr("Platform %1").arg(data.ioctl.platformType));
         }
-        overview->privateField(DeviceText::tr("Firmware"), fwParts.join(QStringLiteral(" · ")),
+        overview->reportField(DeviceText::tr("Firmware"), fwParts.join(QStringLiteral(" · ")),
               data.sources.value(QStringLiteral("ioctl")));
     }
 
@@ -134,7 +134,7 @@ Document accel(const DeviceProperties &snapshot)
                 text = DeviceText::tr("Group %1").arg(iommuGroup);
             else
                 text = iommuDev;
-            overview->privateField(DeviceText::tr("IOMMU"), text,
+            overview->reportField(DeviceText::tr("IOMMU"), text,
                   combineSources({data.sources.value(QStringLiteral("iommu_group")),
                                   data.sources.value(QStringLiteral("iommu"))}));
         }
@@ -146,7 +146,7 @@ Document accel(const DeviceProperties &snapshot)
         const QString statusText = data.ioctl.status.state == ReadState::PermissionDenied
             ? DeviceText::tr("Permission denied opening %1 (showing sysfs metadata only)").arg(nodePath)
             : propertyReadValue(data.ioctl.status);
-        overview->privateField(DeviceText::tr("Device query"), statusText, nodePath);
+        overview->reportField(DeviceText::tr("Device query"), statusText, nodePath);
     }
 
     // --- Architecture and capabilities group ---

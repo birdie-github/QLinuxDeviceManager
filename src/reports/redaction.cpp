@@ -112,7 +112,7 @@ QString ReportRedactor::redact(const QString &text, QStringView versionToken) co
         .arg(QStringLiteral(R"((?:25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9]))")));
     static const QRegularExpression ipv6(QStringLiteral(
         R"((?<![\w:])(?=[\da-fA-F:]*::|(?:[\da-fA-F]{1,4}:){7})[\da-fA-F:]+(?:%[\w.-]+)?)"));
-    static const QRegularExpression path(QStringLiteral(R"((?<!\w)/(?:home|run|media|mnt|sys|dev|root|var|etc|boot|proc|lib|usr|tmp|opt|srv|snap)/[^\s]*)"));
+    static const QRegularExpression path(QStringLiteral(R"((?<!\w)/(?:home|run|media|mnt|dev/(?:disk|mapper)|root|var|tmp|opt|srv|snap)/[^\s]*)"));
     if (versionToken.isEmpty()) {
         out.replace(ipv4, QStringLiteral("[redacted]"));
     } else {
@@ -132,60 +132,6 @@ QString ReportRedactor::redact(const QString &text, QStringView versionToken) co
 }
 
 } // namespace ReportInternal
-
-bool isPublicMokCertificate(const MokCertificate &cert)
-{
-    static const QStringList kPublicVendors {
-        QStringLiteral("Microsoft"),
-        QStringLiteral("Fedora"),
-        QStringLiteral("Red Hat"),
-        QStringLiteral("Canonical"),
-        QStringLiteral("Ubuntu"),
-        QStringLiteral("Debian"),
-        QStringLiteral("SUSE"),
-        QStringLiteral("openSUSE"),
-        QStringLiteral("Arch Linux"),
-        QStringLiteral("CentOS"),
-        QStringLiteral("Rocky Linux"),
-        QStringLiteral("AlmaLinux"),
-        QStringLiteral("Oracle"),
-        QStringLiteral("Shim"),
-        QStringLiteral("UEFI CA"),
-        QStringLiteral("Secure Boot"),
-        QStringLiteral("Intel"),
-        QStringLiteral("AMD"),
-        QStringLiteral("NVIDIA"),
-        QStringLiteral("Hewlett-Packard"),
-        QStringLiteral("HP Inc"),
-        QStringLiteral("Dell"),
-        QStringLiteral("Lenovo"),
-        QStringLiteral("ASUSTeK"),
-        QStringLiteral("ASUS"),
-        QStringLiteral("Acer"),
-        QStringLiteral("Gigabyte"),
-        QStringLiteral("ASRock"),
-        QStringLiteral("Framework"),
-        QStringLiteral("System76"),
-        QStringLiteral("Valve"),
-        QStringLiteral("SteamOS"),
-        QStringLiteral("Linux Mint"),
-        QStringLiteral("Manjaro"),
-        QStringLiteral("Gentoo"),
-        QStringLiteral("NixOS"),
-        QStringLiteral("CachyOS"),
-        QStringLiteral("Nobara"),
-        QStringLiteral("Bazzite"),
-        QStringLiteral("VirtualBox"),
-        QStringLiteral("VMware"),
-    };
-    const QString combined = cert.subjectDisplay + QLatin1Char(' ') + cert.subject
-        + QLatin1Char(' ') + cert.issuerDisplay + QLatin1Char(' ') + cert.issuer;
-    for (const QString &vendor : kPublicVendors) {
-        if (combined.contains(vendor, Qt::CaseInsensitive))
-            return true;
-    }
-    return false;
-}
 
 QString redactPrivateText(const QString &text, const QStringList &extraSecrets)
 {

@@ -18,8 +18,7 @@ Document dmi(const SystemProperties &snapshot, bool redact = false);
 
 // Standalone reports retain every vulnerability and summarize certificates.
 // The caller controls which certificate identities can be disclosed.
-using CertificateFilter = bool (*)(const MokCertificate &);
-Table certificateSummary(const MokCertificates &certificates, CertificateFilter visible);
+Table certificateSummary(const MokCertificates &certificates);
 Table vulnerabilitySummary(const SystemProperties &snapshot);
 
 // The order comes from the shared SystemPage enumeration and systemPageTitles().

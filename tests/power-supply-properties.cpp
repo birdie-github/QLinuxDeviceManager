@@ -399,7 +399,12 @@ int main(int argc, char **argv)
             unusual.values.remove("charge_full_design");
             unusual.values["manufacturer"] = PropertyRead::failure(EACCES);
             unusual.values["model_name"] = available("Model X");
+            unusual.values["serial_number"] = available("battery-secret");
             const auto partial = DeviceReport::powerTab(unusual, d, QLocale::c()).document;
+            const auto safeBattery = ReportInternal::disclosed(partial);
+            check(findField(safeBattery, "Battery information", "Model") == "Model X"
+                      && findField(safeBattery, "Battery information", "Serial number") == "[redacted]",
+                  "Battery model remains available without exposing the serial");
             const auto *single = lookupField(partial, "Capacity", "Full / Design");
             check(single && single->value == "Full: Permission denied"
                       && single->source.startsWith(root + "/charge_full\n")

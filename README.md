@@ -103,8 +103,8 @@ around CLI tools. QLinuxDeviceManager stands out with:
 - **Privacy-redacted offline reports (`File → Export…`):** Export System
   Information, the Device Tree or both as plain text or a self-contained HTML
   report (with Table of Contents, automatic light/dark mode and collapsible
-  branches), masking hostnames, serial numbers, UUIDs, MAC addresses and private
-  MOK certificates by default. Review the output before sharing.
+  branches), masking hostnames, serial numbers, UUIDs, MAC addresses and
+  MOK certificate owners and issuers by default. Review the output before sharing.
 - **Desktop-agnostic, strictly read-only, with a shared-core TUI:** Works on
   X11 and Wayland without tying you to KDE or GNOME, never modifies settings or
   uploads data, and includes an optional FINAL CUT terminal frontend sharing the
@@ -182,10 +182,18 @@ branches.
 With a search active, the default export still includes the full tree for that
 view. Select **Export filtered device tree** to capture only the results available
 when you click **Save As…**. Wait for Deep search to finish for a complete match
-list. **Redact private information** is enabled by default. It hides search
-text and masks identifiers such as hostnames, serial numbers, UUIDs, MAC
-addresses and private MOK certificates. Overview tree labels can still show
-hardware models. Review the file before sharing it.
+list.
+
+**Redact private information** is enabled by default for exports. It hides
+search terms, hostnames, serial numbers, asset tags, UUIDs, network addresses,
+Wi-Fi network names, Bluetooth peer identities, filesystem labels, mount
+points and MOK certificate owners and issuers.
+
+All report formats retain device names, models, part numbers, kernel locations,
+drivers, firmware and diagnostic information where available. Redaction does
+not guarantee anonymity. Custom names and hardware-provided strings may
+contain personal information, and a distinctive hardware configuration can
+identify a machine. **Review the file before sharing it.**
 
 - **Plain text** (`.txt`, default) saves an overview without reading device properties.
 - **HTML** (`.html`) saves a printable overview with a table of contents and a

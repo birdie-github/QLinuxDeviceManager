@@ -172,18 +172,16 @@ static Document boardSummary(const SystemProperties &snapshot, bool collected)
     return doc;
 }
 
-Table certificateSummary(const MokCertificates &certificates, CertificateFilter visible)
+Table certificateSummary(const MokCertificates &certificates)
 {
     Table table({SystemText::tr("Owner"), SystemText::tr("Issuer"), SystemText::tr("Expires")});
     table.reportTitle = SystemText::tr("MOK certificates");
+    table.privateColumns = {0, 1};
     if (certificates.status.state != ReadState::Available) return table;
     const auto known = [](const QString &text) { return text.isEmpty() ? SystemText::tr("Unavailable") : text; };
     for (const auto &cert : certificates.certificates) {
-        const bool hide = visible && !visible(cert);
-        const QString owner = hide ? QStringLiteral("[redacted]")
-            : known(cert.subjectDisplay.isEmpty() ? cert.subject : cert.subjectDisplay);
-        const QString issuer = hide ? QStringLiteral("[redacted]")
-            : known(cert.issuerDisplay.isEmpty() ? cert.issuer : cert.issuerDisplay);
+        const QString owner = known(cert.subjectDisplay.isEmpty() ? cert.subject : cert.subjectDisplay);
+        const QString issuer = known(cert.issuerDisplay.isEmpty() ? cert.issuer : cert.issuerDisplay);
         table.rows.append(Row{{owner, issuer, known(cert.expires)}, {}, {}});
     }
     return table;

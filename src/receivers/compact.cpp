@@ -16,8 +16,7 @@ ReportRedactor compactRedactor(const ReportExportData &data, bool redact)
 
 QString treeRowLabel(const TreeExportRow &row, bool redact, const ReportRedactor &redactor)
 {
-    return treeExportLine(disclosedLabel(row.label, row.computer, DeviceReport::Disclosure::Include,
-                                         redact, redactor));
+    return treeExportLine(disclosedLabel(row.label, row.computer, redact, redactor));
 }
 
 void appendDisclosedContent(ReportSection &section, const DeviceReport::Document &document,
@@ -52,7 +51,7 @@ QVector<ReportSection> buildSystemSections(const SystemProperties &sys, bool red
                                            const ReportRedactor &redactor)
 {
     QVector<ReportSection> sections;
-    DeviceReport::System::forEachStandalonePage(sys, redact, isPublicMokCertificate,
+    DeviceReport::System::forEachStandalonePage(sys, redact,
         [&](const QString &, const QString &title, const DeviceReport::Document &document,
             DeviceReport::System::EmptyPage empty) {
             ReportSection section;

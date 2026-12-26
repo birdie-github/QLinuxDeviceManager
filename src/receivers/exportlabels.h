@@ -23,8 +23,8 @@ public:
     const QString details = tr("Include detailed device properties");
     const QString detailsHint = tr("Reads each selected device and adds its property tabs. This takes longer and produces a larger file.");
     const QString icons = tr("Embed device tree icons");
-    const QString detailedPrivacy = tr("Masks computer and device names, serials, UUIDs, network/Bluetooth identities, mounts, paths, and private MOK certificates. Raw UEFI values, Events, and active tests are never exported.");
-    const QString overviewPrivacy = tr("Masks hostname, serial numbers, UUIDs, MAC addresses, and private MOK certificates");
+    const QString overviewPrivacy = tr("Masks known identifiers and MOK owners and issuers. Device names and other hardware strings can contain personal information. Review before sharing.");
+    const QString detailedPrivacy = overviewPrivacy + QLatin1Char(' ') + tr("Also masks network identities, volume labels and mount points. Raw UEFI values, Events and active tests are excluded.");
     const QString cancelling = tr("Cancelling…");
     const QString cancelled = tr("Export cancelled.");
 };

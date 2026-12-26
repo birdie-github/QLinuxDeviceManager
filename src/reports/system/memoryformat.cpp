@@ -248,10 +248,7 @@ TableResult systemMemoryDeviceTable(const SystemProperties &snapshot)
     if (mixedTypes) table.headers.append(Text::tr("Type"));
     if (anyRated) table.headers.append(Text::tr("Rated"));
     if (anyWidthRank) table.headers.append(Text::tr("Width / Rank"));
-    if (anyModule) {
-        table.privateColumns.append(table.headers.size());
-        table.headers.append(Text::tr("Module"));
-    }
+    if (anyModule) table.headers.append(Text::tr("Module"));
 
     // Build initial locations and detect duplicates so every record stays distinct.
     QStringList locations;

@@ -70,7 +70,7 @@ Document input(const DeviceProperties &snapshot)
     const QString physText = data.phys.state == ReadState::Available
         ? (data.phys.value.isEmpty() ? DeviceText::tr("Not reported") : data.phys.value)
         : propertyReadValue(data.phys);
-    identity->privateField(DeviceText::tr("Physical path"), physText, data.sources.value(QStringLiteral("phys")));
+    identity->reportField(DeviceText::tr("Physical path"), physText, data.sources.value(QStringLiteral("phys")));
 
     if (data.uniq.state == ReadState::Available && !data.uniq.value.isEmpty()) {
         identity->privateField(DeviceText::tr("Unique ID"), data.uniq.value, data.sources.value(QStringLiteral("uniq")));
@@ -79,7 +79,7 @@ Document input(const DeviceProperties &snapshot)
     }
 
     if (!data.handlers.isEmpty()) {
-        identity->privateField(DeviceText::tr("Kernel handlers"), data.handlers.join(QStringLiteral(", ")),
+        identity->reportField(DeviceText::tr("Kernel handlers"), data.handlers.join(QStringLiteral(", ")),
               data.sources.value(QStringLiteral("handlers"), devicePath));
     }
 

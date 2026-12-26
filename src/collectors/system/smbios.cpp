@@ -367,7 +367,6 @@ void decodeRecord(SmbiosRecord &rec, const SystemInternal::SmbiosFrame &frame)
     case 4: { // Processor
         addSensitiveValue(frame.stringAt(0x20)); // Serial
         addSensitiveValue(frame.stringAt(0x21)); // Asset tag
-        addSensitiveValue(frame.stringAt(0x22)); // Part number
         const QString ver = frame.stringAt(0x10);
         const QString sock = frame.stringAt(0x04);
         const QString sockType = body.size() >= 0x33 ? frame.stringAt(0x32) : QString();
@@ -512,11 +511,9 @@ void decodeRecord(SmbiosRecord &rec, const SystemInternal::SmbiosFrame &frame)
         } else if (sizeWord == 0) {
             addPart(SystemDialogText::tr("Empty slot"));
         }
-        const QString mfg = frame.stringAt(0x17);
-        if (!mfg.isEmpty()) rec.summarySegments.append({{}, mfg, true});
+        addPart(frame.stringAt(0x17));
         addSensitiveValue(frame.stringAt(0x18)); // Serial
         addSensitiveValue(frame.stringAt(0x19)); // Asset tag
-        addSensitiveValue(frame.stringAt(0x1a)); // Part number
         const quint16 cfgSpd = body.size() >= 0x22 ? u16At(body, 0x20) : 0;
         const quint16 spd = u16At(body, 0x15);
         const quint16 shownSpd = cfgSpd > 0 && cfgSpd != 0xffff ? cfgSpd : (spd > 0 && spd != 0xffff ? spd : 0);

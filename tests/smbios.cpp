@@ -205,10 +205,10 @@ int main(int argc, char **argv)
                       && records[1].sensitiveValues.isEmpty(),
                   "Type 8 Serial Port is not misclassified as a serial number");
             check(records[2].sensitiveValues == QStringList {QStringLiteral("DIMMSER9988"),
-                      QStringLiteral("DIMM-ASSET"), QStringLiteral("DIMM-PART")}
+                      QStringLiteral("DIMM-ASSET")}
                       && formatSmbiosSummary(records[2]).contains(QStringLiteral("Crucial"))
-                      && formatSmbiosSummary(records[2], true) == QStringLiteral("DIMM_A1 · 16.5 GiB DDR5 · [redacted]"),
-                  "DIMM manufacturer is masked locally and identifiers are registered for reuse");
+                      && formatSmbiosSummary(records[2], true) == QStringLiteral("DIMM_A1 · 16.5 GiB DDR5 · Crucial"),
+                  "DIMM manufacturer and SKU are public, serial and asset tag remain private");
         }
     }
 
@@ -235,7 +235,7 @@ int main(int argc, char **argv)
             values.append(QStringLiteral("Part-C"));
         }
         const auto records = parseSmbiosTable(makeRecord(type, 1, payload, values));
-        check(records.size() == 1 && records[0].sensitiveValues == values,
+        check(records.size() == 1 && records[0].sensitiveValues == values.mid(0, 2),
               "Board, chassis and processor identifiers are registered");
     }
 

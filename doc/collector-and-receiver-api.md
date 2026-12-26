@@ -380,21 +380,29 @@ on this shared disclosure policy:
 
 | Surface and producer | Published content | Redacted when private | Cost and omissions |
 | --- | --- | --- | --- |
-| OS and motherboard (`system/standalone.h`) | OS, board, firmware, MOK certificate summary | Hostname, serials, UUIDs, personal MOKs (retains public MOK predicate) | Read once per scope; EFI access may be denied |
+| OS and motherboard (`system/standalone.h`) | OS, board, firmware, MOK certificate summary | Hostname, serials, UUIDs, all MOK owners and issuers | Read once per scope; EFI access may be denied |
 | Processor and Power & Clocks | CPU model, topology, caches, vulnerability table, populated power sections | IDs, paths, diagnostic strings | Bounded per-CPU reads; sources and actions omitted |
-| RAM and DMI (`system/ram.cpp`, `dmi.cpp`) | Socket table and available SMBIOS tables. TUI records stay local | Serial, asset tag, module manufacturer and part number, DMI vendor strings; preserves DMI segment filtering | Privileged DMI tables may be absent or large |
-| General and Driver (`devices/commontabs.cpp`) | Report bodies and status, including unbound devices | Names, locations, module filenames, authors and firmware | Identity recheck; optional `libkmod` |
-| Details and EFI Value | Selected stable property IDs, advanced flags and unavailable states | Paths, udev data, IDs, firmware | Arbitrary udev and raw EFI excluded; decoded `Value` is live-only when unredacted and never exported offline |
+| RAM and DMI (`system/ram.cpp`, `dmi.cpp`) | Socket table including manufacturer and part number, available SMBIOS tables | Serial, asset tag and opaque OEM data | Privileged DMI tables may be absent or large |
+| General and Driver (`devices/commontabs.cpp`) | Device names, kernel locations, hardware IDs, module metadata, firmware and status | Unique IDs and serials | Identity recheck; optional `libkmod` |
+| Details and EFI Value | Selected kernel names, paths, properties, advanced flags and unavailable states | Known secrets in displayed values | Arbitrary udev and raw EFI excluded; decoded `Value` is live-only when unredacted and never exported offline |
 | Resources (`devices/commonpages.cpp`) | Allocation types, settings, details and PnP state | None | Keep source paths and source-derived row keys local. Preserve kernel masking. |
-| Storage (`devices/storage.cpp`) | Overview groups, Summary volume rows/bodies, Selector drive entries | Labels, mounts, serials and UUIDs | Aliases read once; bounded UDisks2 cache; no `smartctl` or SMART updates |
+| Storage (`devices/storage.cpp`) | Overview groups, Summary volume rows/bodies, Selector drive entries | Selector titles, labels, mounts, serials, WWNs and UUIDs | Aliases read once; bounded UDisks2 cache; no `smartctl` or SMART updates |
 | Network and Bluetooth | Interfaces, link/radio facts, peer records and Bluetooth service names | SSID, IP, MAC, peer names and identifiers, Bluetooth service UUIDs | Bounded protocol/BlueZ queries; missing services explicit |
-| Display, GPU, PCIe and NPU | Connector records, adapter facts and passive link readings | Hardware IDs, firmware and node names | Helper/session failures explicit; benchmark/test controls omitted |
-| Audio, camera and input | Capabilities, formats, endpoints and input properties | Endpoint cells, paths and unique IDs | GUI and web hosts support optional Pulse and bounded V4L2 queries. Fixtures omit both |
-| Power and USB | Batteries, supplies, ports, interfaces and transport data | Serials, bus addresses and firmware | Volatile sysfs reads; partial observations preserved |
+| Display, GPU, PCIe and NPU | Connector records, adapter facts and passive link readings | Known secrets in displayed values | Helper/session failures explicit; benchmark/test controls omitted |
+| Audio, camera and input | Capabilities, formats, endpoints and input properties | Endpoint names, card identifiers, server messages and input unique IDs | GUI and web hosts support optional Pulse and bounded V4L2 queries. Fixtures omit both |
+| Power and USB | Batteries, supplies, ports, interfaces and transport data | Serials and Thunderbolt unique IDs | Volatile sysfs reads; partial observations preserved |
 | Events and actions | Excluded across all exported and web views | Never published | Scope footer notes exclusion; tooltips, copy overrides and raw source paths stay local |
 
-Keep addresses and identifiers structurally private. Publish static failure
-reasons and empty states separately from identifiers. The IPv4 fallback masks
+Classify fields by purpose. Within an approved report, publish hardware facts
+and mark private fields and columns explicitly. Keep model identifiers such
+as PCI VID:DID separate from serials and per-device IDs. Never rely on the
+text scrubber to recognize a serial number. Keep arbitrary raw attributes,
+tooltips and acquisition sources local. Publish static failure reasons and
+empty states separately from identifiers.
+
+The scrubber also masks known secrets, network addresses, UUIDs, common
+personal paths and persistent disk aliases. Kernel paths, ordinary device
+nodes and module paths remain useful diagnostics. The IPv4 fallback masks
 valid dotted quads in free text. Set Field::versionToken only from a dedicated
 version source such as Vulkan conformance, BIOS version or kernel release.
 It exempts that exact token from IPv4 matching only. Known secrets, other
@@ -415,7 +423,7 @@ addresses, private fields and source paths retain their normal protections.
   supplies an explicit list of IDs, headings, documents and empty-page
   policies. Consume synchronously. The producer adds certificate and CPU
   vulnerability summaries, checks DMI availability and formats sensitive
-  DMI segments before publication. Pass the public certificate predicate.
+  DMI segments before publication. The certificate table marks owner and issuer columns private.
   Empty power pages are omitted after filtering.
 - [ReportInternal::disclosed](../src/reports/disclosure.h) rebuilds a
   document from approved content. Use the returned value once, before
@@ -436,16 +444,13 @@ addresses, private fields and source paths retain their normal protections.
   standalone rows, values, summary headers, notices and empty text explicitly.
   Review each child separately. The projection generates IDs local to each
   document. Scope them by page in receivers.
-- Pass an opaque positive device number to disclosedLabel with Private for
-  detailed device aliases. Reuse the number for the same device. Resource
-  rows share the owner's navigation ID but use Include for the formatted
-  allocation label. Keep owner names and paths out of that label.
-  Fixed group labels may use Include. Omit raw filter queries when redacted.
-  Compact labels retain their existing pattern-based scrubbing and root
-  substitution. Tree-only exports use any already captured system snapshot
+- All tree views use disclosedLabel for root substitution and the same
+  pattern-based filtering of device, group and resource labels. Resource
+  rows share their owner's navigation ID. Omit raw filter queries when
+  redacted. Tree-only exports use any already captured system snapshot
   for redaction without collecting or publishing a system page. Register full
   and short DNS hostnames, excluding generic computer labels and tokens under
-  three characters. Arbitrary free-form names can still identify hardware.
+  three characters. Custom names and hardware strings can contain personal data.
   Review exports before sharing. Do not serialize raw device or collection
   structures, EFI contents, decoded EFI Value data, Events or test controls.
 - GUI DocumentPage owns selection and action signals. Keep PCIe sampling,

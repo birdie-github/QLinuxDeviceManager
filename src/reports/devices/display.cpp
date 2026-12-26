@@ -87,7 +87,7 @@ Document display(const DeviceProperties &snapshot)
         const Attribute edidVersion = monitor.values.value("version");
         if (edidVersion.state == ReadState::Available && monitor.descriptor.state != ReadState::Unsupported)
             descriptorStatus += DeviceText::tr(" (EDID %1)").arg(edidVersion.value);
-        identity->privateField(DeviceText::tr("Descriptor"), descriptorStatus,
+        identity->reportField(DeviceText::tr("Descriptor"), descriptorStatus,
               combineSources({monitor.sources.value("descriptor"), monitor.sources.value("version")}));
 
         const auto addConnectorState = [&](Section *target) {
@@ -126,7 +126,7 @@ Document display(const DeviceProperties &snapshot)
                 makeText = DeviceText::tr("%1 (%2)").arg(make.value, makeCode.value);
             else if (make.state != ReadState::Available && makeCode.state == ReadState::Available)
                 makeText = makeCode.value;
-            identity->privateField(DeviceText::tr("Manufacturer"), makeText,
+            identity->reportField(DeviceText::tr("Manufacturer"), makeText,
                   combineSources({monitor.sources.value("manufacturer"), monitor.sources.value("manufacturer_code")}));
 
             const Attribute model = monitor.values.value("model");
@@ -137,7 +137,7 @@ Document display(const DeviceProperties &snapshot)
                 modelText = DeviceText::tr("%1 (%2)").arg(model.value, product.value);
             else if (model.state != ReadState::Available && product.state == ReadState::Available)
                 modelText = product.value;
-            identity->privateField(DeviceText::tr("Model"), modelText,
+            identity->reportField(DeviceText::tr("Model"), modelText,
                   combineSources({monitor.sources.value("model"), monitor.sources.value("product")}));
 
             hardwareField(identity, DeviceText::tr("Serial number"), "serial");
@@ -458,7 +458,7 @@ Document display(const DeviceProperties &snapshot)
     };
     auto *session = doc.reportGroup(DeviceText::tr("Desktop session"));
     session->reportField(DeviceText::tr("Backend"), data.backend.isEmpty() ? DeviceText::tr("Unavailable") : data.backend);
-    session->privateField(DeviceText::tr("Output"), data.output.isEmpty() ? DeviceText::tr("Unavailable") : data.output,
+    session->reportField(DeviceText::tr("Output"), data.output.isEmpty() ? DeviceText::tr("Unavailable") : data.output,
         data.sources.value("output", devicePath));
     session->reportField(DeviceText::tr("Configuration"), data.status.state == ReadState::Available
         ? (data.status.value == "inactive" ? DeviceText::tr("No active mode") : DeviceText::tr("Reported by desktop server"))

@@ -38,10 +38,10 @@ Document camera(const DeviceProperties &snapshot)
 
     if (report.contains(QStringLiteral("card"))) {
         const QString card = report.value(QStringLiteral("card")).toString().trimmed();
-        identity->privateField(DeviceText::tr("Device name"), card.isEmpty() ? DeviceText::tr("Unavailable") : card, querySource);
+        identity->reportField(DeviceText::tr("Device name"), card.isEmpty() ? DeviceText::tr("Unavailable") : card, querySource);
     }
 
-    identity->privateField(DeviceText::tr("Device node"), data.node.isEmpty() ? DeviceText::tr("Unavailable") : data.node,
+    identity->reportField(DeviceText::tr("Device node"), data.node.isEmpty() ? DeviceText::tr("Unavailable") : data.node,
           devicePath + QStringLiteral(" / udev devnode; verified sysfs dev and /sys/dev/char binding"));
 
     if (report.contains(QStringLiteral("driver")) || report.contains(QStringLiteral("bus"))) {
@@ -53,7 +53,7 @@ Document camera(const DeviceProperties &snapshot)
             drvParts.append(ver.isEmpty() ? drv : QStringLiteral("%1 %2").arg(drv, ver));
         if (!bus.isEmpty())
             drvParts.append(bus);
-        identity->privateField(DeviceText::tr("Driver / Bus"),
+        identity->reportField(DeviceText::tr("Driver / Bus"),
               drvParts.isEmpty() ? DeviceText::tr("Unavailable") : drvParts.join(QStringLiteral(" · ")), querySource);
     }
 

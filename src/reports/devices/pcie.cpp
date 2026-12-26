@@ -273,7 +273,7 @@ Document pcieReport(const Device &device, const PcieProperties &pcie, const Link
             slotParts.append(DeviceText::tr("%1 W power limit").arg(watts));
             appendTermNote(slotNotes, QStringLiteral("term/SlotPowerLimit"));
         }
-        connection->privateField(DeviceText::tr("Slot"), slotParts.join(QStringLiteral(" · ")), formatRichTooltip(slotNotes, {cfg.source}));
+        connection->reportField(DeviceText::tr("Slot"), slotParts.join(QStringLiteral(" · ")), formatRichTooltip(slotNotes, {cfg.source}));
     }
 
     const bool internal = isIntegrated(cfg);
@@ -527,7 +527,7 @@ Document pcieReport(const Device &device, const PcieProperties &pcie, const Link
     if (!topologyParts.isEmpty() || !featureParts.isEmpty() || !aerParts.isEmpty()) {
         auto *systemGroup = doc.reportGroup(DeviceText::tr("System and addressing"));
         if (!topologyParts.isEmpty())
-            systemGroup->privateField(DeviceText::tr("DMA and topology"), topologyParts.join(QStringLiteral(" · ")),
+            systemGroup->reportField(DeviceText::tr("DMA and topology"), topologyParts.join(QStringLiteral(" · ")),
                   formatRichTooltip(topologyNotes, topologySources));
         if (!featureParts.isEmpty())
             systemGroup->reportField(DeviceText::tr("Features"), featureParts.join(QStringLiteral(" · ")),

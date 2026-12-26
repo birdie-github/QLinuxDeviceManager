@@ -50,6 +50,12 @@ int main(int argc, char **argv)
           "GPU child should be unsupported");
     check(snapshot.gpu.drmNodes.size() == 1 && snapshot.gpu.drmNodes.first().name == "card7",
           "Passive DRM evidence lost");
+    snapshot.device.path = "/sys/devices/pci0000:00/0000:00:02.0";
+    snapshot.values["udev/PCI_ID"] = {ReadState::Available, "8086:1234"};
+    snapshot.values["udev/ID_SERIAL_SHORT"] = {ReadState::Available, "private-udev"};
+    snapshot.values["sysfs/serial"] = {ReadState::Available, "private-sysfs"};
+    snapshot.values["sysfs/uid"] = {ReadState::Available, "private-uid"};
+    snapshot.values["module/version"] = {ReadState::Available, "1.2.3.4"};
     const auto common = DeviceReport::commonReports(snapshot, false);
     check(!common.general.sections.empty() && !common.driver.sections.empty()
               && common.details.mode == DeviceReport::Document::Mode::Values && !common.details.values.isEmpty(),
@@ -78,10 +84,14 @@ int main(int argc, char **argv)
                 const auto *field = std::get_if<DeviceReport::Field>(&item);
                 if (!field) continue;
                 check(field->source.isEmpty() && field->copySource.isEmpty(), "Local provenance escaped");
-                if (field->value == device.path) found = true;
+                if (field->value == snapshot.device.path) found = true;
             }
         }
-        check(found == !redact, "General location privacy");
+        check(found && general.text().contains("8086:1234"), "Kernel path and hardware IDs remain visible");
+        for (const auto *secret : {"private-udev", "private-sysfs", "private-uid"})
+            check(general.text().contains(QLatin1String(secret)) == !redact, "Unique IDs follow redaction");
+        check(ReportInternal::disclosed(common.driver, redact).text().contains("1.2.3.4"),
+              "Module version survives IPv4 scrubbing");
     }
 
     {

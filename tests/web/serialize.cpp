@@ -64,7 +64,7 @@ int main(int argc, char **argv)
     DeviceProperties snapshot;
     snapshot.state = ReadState::Available;
     auto &device = snapshot.device;
-    device.path = "/sys/local-secret";
+    device.path = "/sys/devices/pci0000:00";
     device.incarnation = "local-secret";
     device.name = "Duplicate";
     device.subsystem = "pci";
@@ -88,8 +88,11 @@ int main(int argc, char **argv)
         sample.gpu.applicable = true;
         sample.gpu.helperState = available;
         sample.gpu.report["vulkan"] = QJsonObject{{"status", "ok"}, {"conformance", "1.4.1.2"},
+                                                  {"device_name", "Fixture GPU"}, {"driver_name", "Fixture Driver"},
                                                   {"api_version", (1 << 22) | (4 << 12) | 303}};
-        if (!publish(gpu(sample)).contains("1.4.303 · Conformance 1.4.1.2")) return 45;
+        const auto graphics = publish(gpu(sample));
+        if (!graphics.contains("1.4.303 · Conformance 1.4.1.2") || !graphics.contains("Fixture GPU")
+            || !graphics.contains("Fixture Driver")) return 45;
         sample.gpu.report["vulkan"] = QJsonObject{{"status", "no_match"}};
         if (!publish(gpu(sample)).contains("No Vulkan driver matched")) return 46;
 
@@ -114,6 +117,18 @@ int main(int argc, char **argv)
         sample.audio.alsaCards.append(card);
         const auto sound = publish(audio(sample));
         if (!sound.contains("S24_LE") || !sound.contains("No audio server card") || sound.contains("secret-card")) return 49;
+
+        AudioCard sessionCard;
+        sessionCard.name = "secret-pulse-card";
+        AudioEndpoint endpoint;
+        endpoint.name = "secret-endpoint";
+        endpoint.format = "float32le";
+        endpoint.channels = 2;
+        endpoint.rate = 48000;
+        sessionCard.endpoints.append(endpoint);
+        sample.audio.cards.append(sessionCard);
+        const auto playback = publish(audio(sample));
+        if (!playback.contains("float32le") || playback.contains("secret-")) return 55;
 
         auto &tb = sample.usb.thunderbolt;
         tb.state = available;
@@ -142,6 +157,12 @@ int main(int argc, char **argv)
         const auto add = [&](const QString &key, const QString &value) {
             volume.fields.append(StorageField{key, "Fixture", {ReadState::Available, value}, "secret-source"});
         };
+        sample.device.path = volume.id;
+        add("model", "Fixture SSD");
+        add("firmware_rev", "FW123");
+        add("dev", "8:0");
+        add("serial", "secret-drive");
+        add("wwid", "secret-wwid");
         add("capacity", "4096");
         add("ID_FS_TYPE", "ext4");
         add("ID_FS_USAGE", "filesystem");
@@ -154,6 +175,8 @@ int main(int argc, char **argv)
         sample.storage.entities.append(volume);
         QVector<Tab> storageTabs;
         appendStorageTabs(storageTabs, sample);
+        const auto drive = publish(storageTabs.at(0).document);
+        if (!drive.contains("Fixture SSD") || !drive.contains("FW123") || drive.contains("secret-")) return 56;
         const auto volumes = publish(storageTabs.at(1).document);
         if (!volumes.contains("\"Block capacity\",\"4096\"") || !volumes.contains("\"Filesystem / content type\",\"ext4\"")
             || !volumes.contains("\"Partition number\",\"7\"") || !volumes.contains("\"Partition table type\",\"gpt\"")
@@ -161,7 +184,7 @@ int main(int argc, char **argv)
     }
     const auto inventory = writer.inventory();
     const auto tree = inventory.value("rows").toArray();
-    if (tree.size() != 5 || tree.at(2).toObject().value("name").toString() != "Device 1"
+    if (tree.size() != 5 || tree.at(2).toObject().value("name").toString() != "Duplicate"
         || tree.at(3).toObject().value("name").toString() != "IRQ: 42 — MSI-X"
         || tree.at(2).toObject().value("id") != tree.at(3).toObject().value("id")
         || tree.at(2).toObject().value("id") == tree.at(4).toObject().value("id")) return 7;

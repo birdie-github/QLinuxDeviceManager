@@ -8,7 +8,7 @@ enum class EmptyPage { Keep, Omit };
 // potentially large DMI table. The receiver still enforces field disclosure.
 template<class Consumer>
 void forEachStandalonePage(const SystemProperties &sys, bool redact,
-                           bool (&publicCertificate)(const MokCertificate &), Consumer consume,
+                           Consumer consume,
                            MemoryLayout memoryLayout = MemoryLayout::Table)
 {
     const auto titles = systemPageTitles();
@@ -17,7 +17,7 @@ void forEachStandalonePage(const SystemProperties &sys, bool redact,
     consume(QStringLiteral("sec-os"), title(SystemPage::OperatingSystem), operatingSystem(sys), EmptyPage::Keep);
     {
         auto board = motherboard(sys);
-        board.group({})->table(certificateSummary(sys.mok, redact ? &publicCertificate : nullptr));
+        board.group({})->table(certificateSummary(sys.mok));
         consume(QStringLiteral("sec-motherboard"), title(SystemPage::Motherboard), board, EmptyPage::Keep);
     }
     {

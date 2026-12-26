@@ -209,8 +209,8 @@ int main(int argc, char **argv)
                       && details.values.first().id != "LOCAL" && details.values.first().source.isEmpty()
                       && details.values.first().text == (redact ? "[redacted]" : "opaque-version"),
                   "Advanced values preserve flags without leaking raw EFI, IDs or sources");
-            const auto alias = ReportInternal::disclosedLabel("peer", false, Disclosure::Private, redact, secrets, 7);
-            check(alias == (redact ? "Device 7" : "peer"), "Private aliases use local numbering");
+            const auto label = ReportInternal::disclosedLabel("Adapter SECRET", false, redact, secrets);
+            check(label == (redact ? "Adapter [redacted]" : "Adapter SECRET"), "Tree labels retain models and scrub secrets");
         }
         check(doc.sections.front().title == "LOCAL" && doc.sections.front().items.size() == 4,
               "Projection leaves the local report intact");
@@ -228,18 +228,9 @@ int main(int argc, char **argv)
                   && !text.contains("mnt"), "Address and path patterns");
     }
 
-    // 1. Public vs private MOK certificate classification.
-    {
-        MokCertificate pub;
-        pub.subjectDisplay = QStringLiteral("Fedora Secure Boot CA");
-        pub.issuerDisplay = QStringLiteral("Fedora Secure Boot CA");
-        check(isPublicMokCertificate(pub), "Public Fedora MOK certificate recognized");
-
-        MokCertificate priv;
-        priv.subjectDisplay = QStringLiteral("Jane Doe DKMS Signing Key");
-        priv.issuerDisplay = QStringLiteral("Jane Doe <jane@example.org>");
-        check(!isPublicMokCertificate(priv), "Personal user MOK certificate treated as private");
-    }
+    check(redactPrivateText("/sys/devices/pci0000:00 /dev/video0 /usr/lib/modules/kernel.ko /dev/disk/by-id/serial /dev/mapper/personal")
+              == "/sys/devices/pci0000:00 /dev/video0 /usr/lib/modules/kernel.ko [redacted] [redacted]",
+          "Keep kernel locations and device nodes while masking persistent aliases");
 
     // 2. Private pattern redaction (MAC, enx, UUID, known secrets, preserving PCI BDF & timestamps).
     {
@@ -387,7 +378,8 @@ int main(int argc, char **argv)
         check(htmlOut.contains("Serial [redacted]"), "Redacted HTML marks stripped DMI serial cleanly");
         check(htmlOut.contains("Serial Port") && htmlOut.contains("Port Connector"),
               "Redacted HTML preserves Type 8 Serial Port and does not treat Port as a secret");
-        check(htmlOut.contains("Fedora Secure Boot CA"), "Redacted HTML preserves public Fedora MOK cert");
+        check(!htmlOut.contains("Fedora Secure Boot CA") && htmlOut.contains("2035-01-01"),
+              "MOK owner and issuer are private even with vendor names, expiration remains visible");
         check(!htmlOut.contains("Alice Personal Key") && !htmlOut.contains("alice@example.org"),
               "Redacted HTML omits private MOK owner and issuer");
         check(htmlOut.contains("enxXXXXXXXXXXXX"), "Redacted HTML masks USB NIC MAC name");
@@ -417,13 +409,13 @@ int main(int argc, char **argv)
                   && txtOut.contains("0000:03:00.0"), "Unredacted text preserves expansion slot data");
         check(txtOut.contains("QLinuxDeviceManager 2.0.0"), "Plain text includes application version");
         check(txtOut.contains("alice-workstation") && txtOut.contains("5CD60468Z6")
-                  && txtOut.contains("Alice Personal Key") && txtOut.contains("enx001122334455"),
+                  && txtOut.contains("Fedora Secure Boot CA") && txtOut.contains("Alice Personal Key") && txtOut.contains("enx001122334455"),
               "Unredacted text preserves hostname, serial, private MOK, and interface name");
 
         const auto txtHidden = buildReportText(data, {true, true, true, false});
         const auto htmlFull = buildReportHtml(data, {true, true, false, true});
         check(!txtHidden.contains("alice-workstation") && !txtHidden.contains("5CD60468Z6")
-                  && !txtHidden.contains("Alice Personal Key") && !txtHidden.contains("enx001122334455"),
+                  && !txtHidden.contains("Fedora Secure Boot CA") && !txtHidden.contains("Alice Personal Key") && !txtHidden.contains("enx001122334455"),
               "Redacted text removes the same synthetic secrets as HTML");
         check(htmlFull.contains("alice-workstation") && htmlFull.contains("5CD60468Z6")
                   && htmlFull.contains("Alice Personal Key") && htmlFull.contains("enx001122334455"),

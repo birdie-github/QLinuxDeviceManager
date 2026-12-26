@@ -53,7 +53,7 @@ Document gpu(const DeviceProperties &snapshot)
     if (vkOk) {
         const QString devName = vk.value(QStringLiteral("device_name")).toString();
         const QString devType = formatVulkanDeviceType(vk.value(QStringLiteral("device_type")).toInt());
-        adapter->privateField(DeviceText::tr("Device"),
+        adapter->reportField(DeviceText::tr("Device"),
               devName.isEmpty() ? devType : QStringLiteral("%1 · %2").arg(devName, devType),
               vkSource);
 
@@ -74,7 +74,7 @@ Document gpu(const DeviceProperties &snapshot)
         } else if (!drvInfo.isEmpty()) {
             drvText = drvInfo;
         }
-        if (!drvText.isEmpty()) adapter->privateField(DeviceText::tr("Driver"), drvText, vkSource);
+        if (!drvText.isEmpty()) adapter->reportField(DeviceText::tr("Driver"), drvText, vkSource);
     } else if (data.helperState.state == ReadState::Available) {
         QString reason = DeviceText::tr("Unavailable");
         if (vkStatus == QLatin1String("no_library")) reason = DeviceText::tr("Vulkan loader (libvulkan.so.1) not installed");
@@ -87,7 +87,7 @@ Document gpu(const DeviceProperties &snapshot)
     if (!data.drmNodes.isEmpty()) {
         QStringList nodes;
         for (const GpuDrmNode &node : data.drmNodes) nodes.append(node.devNode);
-        adapter->privateField(DeviceText::tr("DRM nodes"), nodes.join(QStringLiteral(", ")),
+        adapter->reportField(DeviceText::tr("DRM nodes"), nodes.join(QStringLiteral(", ")),
               data.sources.value(QStringLiteral("drm"), devicePath));
     }
 
@@ -182,7 +182,7 @@ Document gpu(const DeviceProperties &snapshot)
             if (!vaVer.isEmpty()) drvParts.append(QStringLiteral("VA-API %1").arg(vaVer));
             if (!vaVendor.isEmpty()) drvParts.append(vaVendor);
             if (!drvParts.isEmpty())
-                vaGroup->privateField(DeviceText::tr("Driver"), drvParts.join(QStringLiteral(" · ")), vaSource);
+                vaGroup->reportField(DeviceText::tr("Driver"), drvParts.join(QStringLiteral(" · ")), vaSource);
 
             const QStringList dec = stringList(va, QStringLiteral("decode"));
             const QStringList enc = stringList(va, QStringLiteral("encode"));
