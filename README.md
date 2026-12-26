@@ -2,7 +2,9 @@
 
 **QLinuxDeviceManager is a lightweight graphical device manager for Linux,
 inspired by Windows Device Manager.** Browse your hardware, inspect kernel drivers,
-check device properties and view system information in one desktop application.
+check device properties and view system information in one desktop application —
+or, in builds with `-DWEB=ON` or `-DTUI=ON`, through a **GUI-less local Web UI**
+(ideal for browsers and headless servers over SSH) or a **terminal TUI**.
 
 It works on **X11 and Wayland**, requires no particular desktop environment, and
 runs as a normal user. Hardware information stays on your computer; the application
@@ -105,6 +107,14 @@ around CLI tools. QLinuxDeviceManager stands out with:
   report (with Table of Contents, automatic light/dark mode and collapsible
   branches), masking hostnames, serial numbers, UUIDs, MAC addresses and
   MOK certificate owners and issuers by default. Review the output before sharing.
+- **GUI-less local Web UI & headless server mode (`-DWEB=ON`):** Unlike
+  desktop-only hardware viewers or privileged admin daemons, QLinuxDeviceManager
+  includes an optional, strictly read-only, zero-daemon loopback HTTP browser
+  (`127.0.0.1`) with on-demand device loading, live privacy redaction, interactive
+  HTML/TXT exports and mandatory access-code authentication under `root`. Built
+  standalone (`-DGUI=OFF -DTUI=OFF -DWEB=ON`), it needs no X11, Wayland or Qt
+  Widgets — ideal for inspecting headless servers over SSH port forwarding (for
+  distro packages and source builds; see [Web UI and terminal frontends](#web-ui-and-terminal-frontends)).
 - **Desktop-agnostic, strictly read-only, with a shared-core TUI:** Works on
   X11 and Wayland without tying you to KDE or GNOME, never modifies settings or
   uploads data, and includes an optional FINAL CUT terminal frontend sharing the
@@ -275,6 +285,51 @@ volume or mute state. Deep search does not query the audio server. Native PipeWi
 sessions without the PulseAudio compatibility service are not queried in this
 version. Audio server support is optional at build time.
 
+## Web UI and terminal frontends
+
+Alongside the desktop Qt GUI (shipped in the AppImage), distro packagers and
+source builds can enable two additional frontends sharing the same hardware
+discovery and reporting core:
+
+### Local HTTP hardware browser (Web UI, `-DWEB=ON`)
+
+An opt-in, strictly read-only loopback HTTP hardware browser can be enabled
+with `-DWEB=ON`:
+
+- **Combined GUI + Web (`-DGUI=ON -DWEB=ON`):** lives inside the single
+  `qlinuxdevicemanager` binary — invoke `qlinuxdevicemanager --web` or the
+  installed `qlinuxdevicemanager-web` symlink.
+- **Standalone headless server (`-DGUI=OFF -DTUI=OFF -DWEB=ON`):** builds a
+  standalone `qlinuxdevicemanager-web` binary with no Qt Widgets, X11 or Wayland
+  dependencies — suited for headless servers inspected over SSH port forwarding
+  (e.g., `--no-open --port 8080`).
+
+Both builds support GPU and camera query helpers and optional `libpulse` session
+information (`-DAUDIO=OFF` disables it). The server provides the same two-pane
+hardware browser interface as the interactive HTML export on `127.0.0.1` only,
+loads device details on demand without walking all devices at startup, and
+includes live **Redact private info** and **Show all devices** toggles,
+**Document** / **Print all** views, and an **Export…** dialog matching the
+desktop GUI (with downloads defaulting to redaction).
+
+The server enforces loopback `Host`/`Origin`/`Sec-Fetch-Site`/CSRF protections.
+Per-launch access-code authentication is optional for normal users
+(`--require-auth`, recommended on shared multi-user hosts) and mandatory when
+running as `root` (cannot be disabled). The live view starts unredacted;
+changing privacy settings clears the current view and reloads the inventory, and
+a redacted export hides device names in progress messages even when the live
+view is unredacted. No daemon is installed and no elevation is requested. See
+[local HTTP hardware browser](doc/implementation.md#local-http-hardware-browser)
+for build, launch, authentication and shutdown instructions.
+
+### Terminal frontend (TUI, `-DTUI=ON`)
+
+A snapshot-only FINAL CUT proof of concept can be enabled with `-DTUI=ON`.
+For a terminal-only build, use `-DGUI=OFF -DTUI=ON`.
+It shares device discovery with the GUI and provides type/connection trees and
+General/Driver/Details properties, on-demand filtering, All Devices visibility,
+and System Information. See [TUI build and usage](doc/TUI.md).
+
 ## Understanding the results
 
 QLinuxDeviceManager is **read-only**: it does not install drivers, change device
@@ -339,36 +394,3 @@ with the directory name used as the theme name. See the
 [icon set guide and filename checklist](resources/external/icon-themes/README.md)
 for HiDPI sizes, optional device-specific icons, fallbacks and installation.
 Packagers can omit the separately licensed set with `-DICONS8_ICONS=OFF`.
-
-### Optional terminal frontend
-
-A snapshot-only FINAL CUT proof of concept can be enabled with `-DTUI=ON`.
-For a terminal-only build, use `-DGUI=OFF -DTUI=ON`.
-It shares device discovery with the GUI and provides type/connection trees and
-General/Driver/Details properties, on-demand filtering, All Devices visibility,
-and System Information. See [TUI build and usage](doc/TUI.md).
-
-### Optional local HTTP hardware browser
-
-An opt-in, strictly read-only loopback HTTP hardware browser can be enabled
-with `-DWEB=ON`. When built alongside the GUI (`-DGUI=ON -DWEB=ON`), it lives
-inside the single `qlinuxdevicemanager` binary — invoke `qlinuxdevicemanager --web`
-or the installed `qlinuxdevicemanager-web` symlink. For headless servers without desktop toolkits,
-`-DGUI=OFF -DTUI=OFF -DWEB=ON` builds a standalone `qlinuxdevicemanager-web`
-binary with no Qt Widgets, X11 or Wayland dependencies. Both builds support
-GPU and camera query helpers and optional libpulse session information
-(`-DAUDIO=OFF` disables it). The server provides the
-same hardware browser interface as HTML with device properties on `127.0.0.1` only,
-loads device details on demand without walking all devices at startup, provides
-live **Redact private info** and **Show all devices** checkboxes plus an
-**Export…** dialog matching the desktop GUI. Downloads default to redaction.
-The server enforces loopback
-`Host`/`Origin`/`Sec-Fetch-Site`/CSRF protections. Per-launch access-code
-authentication is optional for normal users (`--require-auth`, recommended on
-shared multi-user hosts) and mandatory when running as `root` (cannot be
-disabled). The live view starts unredacted. Changing privacy settings clears
-the current view and reloads the inventory. A redacted export hides device names
-in progress messages even when the live view is unredacted.
-No daemon is installed and no elevation is requested. See
-[local HTTP hardware browser](doc/implementation.md#local-http-hardware-browser)
-for build, launch, authentication and shutdown instructions.
