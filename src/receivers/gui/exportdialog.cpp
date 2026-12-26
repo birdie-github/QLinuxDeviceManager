@@ -62,12 +62,13 @@ bool treeContainsDevice(const QTreeView &tree, bool applyFilter)
 
 void DetailedExportWorker::setRequest(quint64 requestId, Collection::Request request,
                                       TreeExportSnapshot visuals, bool redact,
-                                      std::atomic<bool> *cancelFlag)
+                                      std::atomic<bool> *cancelFlag, const SystemProperties &redactionContext)
 {
     requestId_ = requestId;
     request_ = std::move(request);
     visuals_ = std::move(visuals);
     redact_ = redact;
+    redactionContext_ = redactionContext;
     cancelFlag_ = cancelFlag;
     result_ = {};
 }
@@ -92,7 +93,8 @@ void DetailedExportWorker::run()
         return isInterruptionRequested()
             || (cancelFlag_ && cancelFlag_->load(std::memory_order_relaxed));
     };
-    result_ = WebReport::collectStandaloneHtml(request_, visuals_, redact_, onProgress, isCancelled);
+    result_ = WebReport::collectStandaloneHtml(request_, visuals_, redact_, onProgress, isCancelled,
+                                                collectDeviceProperties, redactionContext_);
 }
 
 ExportDialog::ExportDialog(ExportHost host, QWidget *parent)
@@ -507,7 +509,7 @@ void ExportDialog::launchDetailedWorker(quint64 requestId)
         progressBar_->setRange(0, 0);
     }
     detailedWorker_.setRequest(requestId, std::move(request), pendingTree_,
-                               pendingOptions_.redactPrivate, &detailedCancelFlag_);
+                               pendingOptions_.redactPrivate, &detailedCancelFlag_, systemSnapshot_);
     detailedWorker_.start();
 }
 
@@ -675,7 +677,7 @@ void ExportDialog::finishOverviewSave()
     ReportExportData data;
     data.capturedAt = opts.includeTree ? pendingTree_.capturedAt : systemCapturedAt_;
     data.appVersion = QCoreApplication::applicationVersion();
-    if (opts.includeSystem) data.system = systemSnapshot_;
+    if (opts.includeSystem || opts.redactPrivate) data.system = systemSnapshot_;
     if (opts.includeTree) data.tree = pendingTree_;
 
     const QByteArray output = opts.html ? buildReportHtml(data, opts) : buildReportText(data, opts);

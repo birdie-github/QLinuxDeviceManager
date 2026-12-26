@@ -38,7 +38,7 @@ class DetailedExportWorker final : public QThread {
 public:
     explicit DetailedExportWorker(QObject *parent = nullptr) : QThread(parent) {}
     void setRequest(quint64 requestId, Collection::Request request, TreeExportSnapshot visuals,
-                    bool redact, std::atomic<bool> *cancelFlag);
+                    bool redact, std::atomic<bool> *cancelFlag, const SystemProperties &redactionContext);
     quint64 requestId() const { return requestId_; }
     WebReport::StandaloneExportResult takeResult();
 signals:
@@ -49,6 +49,7 @@ private:
     quint64 requestId_ = 0;
     Collection::Request request_;
     TreeExportSnapshot visuals_;
+    SystemProperties redactionContext_;
     bool redact_ = true;
     std::atomic<bool> *cancelFlag_ = nullptr;
     WebReport::StandaloneExportResult result_;

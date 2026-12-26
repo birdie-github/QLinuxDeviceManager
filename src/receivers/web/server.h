@@ -130,6 +130,7 @@ private:
         TreeExportSnapshot visuals;
         bool redact;
         Progress progress;
+        Snapshot snapshot;
     };
     struct RefreshResult { Snapshot snapshot; QString error; };
     struct DeviceResult { QByteArray json; bool available = false; };

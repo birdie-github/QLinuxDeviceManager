@@ -31,12 +31,15 @@ struct StandaloneExportResult {
 // through shared disclosure and the v1 browser JSON contract, releases raw
 // snapshots immediately, and packages one standalone HTML document on Complete.
 // Visuals must match request.selection (or be empty when no tree visuals apply).
+// A cached system snapshot supplies known secrets for tree-only redaction.
+// It never causes an extra collection or adds a system page.
 StandaloneExportResult collectStandaloneHtml(
     const Collection::Request &request,
     const TreeExportSnapshot &visuals,
     bool redact,
     const std::function<bool(int, int, const Device *)> &progress = {},
     const std::function<bool()> &cancelled = {},
-    const Collection::Reader &read = collectDeviceProperties);
+    const Collection::Reader &read = collectDeviceProperties,
+    const SystemProperties &redactionContext = {});
 
 } // namespace WebReport

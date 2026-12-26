@@ -423,7 +423,10 @@ on this shared disclosure policy:
   allocation label. Keep owner names and paths out of that label.
   Fixed group labels may use Include. Omit raw filter queries when redacted.
   Compact labels retain their existing pattern-based scrubbing and root
-  substitution. Arbitrary free-form names can still identify hardware.
+  substitution. Tree-only exports use any already captured system snapshot
+  for redaction without collecting or publishing a system page. Register full
+  and short DNS hostnames, excluding generic computer labels and tokens under
+  three characters. Arbitrary free-form names can still identify hardware.
   Review exports before sharing. Do not serialize raw device or collection
   structures, EFI contents, decoded EFI Value data, Events or test controls.
 - GUI DocumentPage owns selection and action signals. Keep PCIe sampling,

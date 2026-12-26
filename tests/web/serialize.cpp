@@ -172,7 +172,7 @@ int main(int argc, char **argv)
     if (!liveSel.append(Kind::Computer, QStringLiteral("my-host"), 0)
         || !liveSel.append(Kind::Group, QStringLiteral("Firmware"), 1)
         || !liveSel.append(Kind::Device, liveDevice.name, 2, &liveDevice)
-        || !liveSel.append(Kind::Resource, QStringLiteral("Alias"), 3, &liveDevice)
+        || !liveSel.append(Kind::Resource, QStringLiteral("Alias SERIAL-43579"), 3, &liveDevice)
         || !liveSel.append(Kind::Device, absentDevice.name, 2, &absentDevice))
         return 11;
 
@@ -186,15 +186,19 @@ int main(int argc, char **argv)
         {QStringLiteral("my-host"), 0, true, true, 0, true},
         {QStringLiteral("Firmware"), 1, true, true, -1, false},
         {liveDevice.name, 2, false, false, 0, false},
-        {QStringLiteral("Alias"), 3, false, false, -1, false},
+        {QStringLiteral("Alias SERIAL-43579"), 3, false, false, -1, false},
         {absentDevice.name, 2, false, false, -1, false},
     };
     Collection::Request exportReq;
     exportReq.selection = liveSel;
+    SystemProperties cached;
+    SmbiosRecord board;
+    board.sensitiveValues = {QStringLiteral("SERIAL-43579")};
+    cached.dmi.records.append(board);
     int progressSteps = 0;
     const auto treeOnly = WebReport::collectStandaloneHtml(
         exportReq, visuals, true,
-        [&](int, int, const Device *) { ++progressSteps; return true; });
+        [&](int, int, const Device *) { ++progressSteps; return true; }, {}, collectDeviceProperties, cached);
     if (treeOnly.collection.status != Collection::Status::Complete
         || treeOnly.collection.total != 2 || treeOnly.collection.failed != 1
         || progressSteps != 2 || treeOnly.html.isEmpty())
@@ -210,6 +214,7 @@ int main(int argc, char **argv)
         || treeDevices.size() != 2
         || treeDevices.value(QStringLiteral("d1")).toObject().value(QStringLiteral("pages")).toArray().isEmpty()
         || treeDevices.value(QStringLiteral("d2")).toObject().value(QStringLiteral("error")).toString() != QStringLiteral("missing")
+        || treeJson.contains("SERIAL-43579") || !treeJson.contains("Alias [redacted]")
         || treeJson.contains("local-efi-secret") || treeJson.contains("my-host"))
         return 12;
 
@@ -219,6 +224,7 @@ int main(int argc, char **argv)
     const QByteArray unredactedJson = extractSnapshotJson(unredacted.html);
     if (unredacted.collection.status != Collection::Status::Complete
         || unredactedJson.isEmpty() || unredactedJson.contains('<')
+        || !unredactedJson.contains("Alias SERIAL-43579")
         || !unredactedJson.contains("my-host")
         || !unredactedJson.contains("\\u003c/ScRiPt>")
         || unredactedJson.contains("local-efi-secret"))

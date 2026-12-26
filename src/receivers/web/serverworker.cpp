@@ -158,7 +158,7 @@ StandaloneExportResult WebServer::Worker::execute(const ExportRequest &work)
     // Offline packaging always excludes local EFI values, even for unredacted downloads.
     return collectStandaloneHtml(req, work.visuals, work.redact,
         [&](int step, int total, const Device *device) { return work.progress->update(step, total, device); },
-        [&] { return isInterruptionRequested() || work.progress->cancelled.load(); }, reader_);
+        [&] { return isInterruptionRequested() || work.progress->cancelled.load(); }, reader_, work.snapshot->system);
 }
 
 } // namespace WebReport

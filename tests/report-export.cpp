@@ -236,6 +236,20 @@ int main(int argc, char **argv)
         check(redacted.contains(QStringLiteral("Time 04:25:00")), "Clock timestamp preserved");
     }
 
+    {
+        const ReportInternal::ReportRedactor hosts(SystemProperties{},
+            {"atlas.example.org", "This computer", "192.0.2.1", "pc.example.org"});
+        check(hosts.redact("ATLAS.example.org atlas atlas2 This computer 192 pc")
+                  == "[redacted] [redacted] atlas2 This computer 192 pc",
+              "Mask full and short hostnames without matching prefixes, placeholders or short tokens");
+        check(hosts.redact("wwx012345abcdef ibx012345ABCDEF ibx12 wwx012345abcdef0")
+                  == "wwxXXXXXXXXXXXX ibxXXXXXXXXXXXX ibx12 wwx012345abcdef0",
+              "Mask only complete MAC-shaped interface names");
+        check(hosts.redact("/tmp/name /opt/name /srv/name /snap/name /optional/name")
+                  == "[redacted] [redacted] [redacted] [redacted] /optional/name",
+              "Mask additional absolute path roots without matching longer directory names");
+    }
+
     // 3. Full report (System Information + Device Tree + DMI) with redaction ON vs OFF.
     {
         ReportExportData data;
@@ -442,6 +456,15 @@ int main(int argc, char **argv)
         const QByteArray txtUnredacted = buildReportText(treeOnly, {false, true, false, false});
         check(txtUnredacted.contains("alice-workstation"),
               "Tree-only unredacted text preserves hostname");
+
+        ReportExportData cached = treeOnly;
+        cached.system.values["hostname"] = ok("atlas.example.org");
+        cached.tree.rows[0].label = "This computer";
+        cached.tree.rows[1].label = "This computer uses Atlas";
+        for (const auto &output : {buildReportText(cached, {false, true, true, false}),
+                                   buildReportHtml(cached, {false, true, true, true})})
+            check(output.contains("This computer uses [redacted]") && !output.contains("Atlas"),
+                  "Tree-only reports use cached short hostnames and ignore the computer fallback");
 
         ReportExportData shortHost = treeOnly;
         shortHost.tree.rows = {

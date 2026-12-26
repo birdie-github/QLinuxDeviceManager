@@ -195,7 +195,7 @@ void WebServer::handleJobStart(QTcpSocket *socket, const HttpRequest &req)
         ReportExportData data;
         data.capturedAt = snapshot_->visuals.capturedAt;
         data.appVersion = QCoreApplication::applicationVersion();
-        if (opts.includeSystem) data.system = snapshot_->system;
+        if (opts.includeSystem || opts.redactPrivate) data.system = snapshot_->system;
         if (opts.includeTree) data.tree = exportVis;
 
         QByteArray payload = opts.html ? buildReportHtml(data, opts) : buildReportText(data, opts);
@@ -209,7 +209,8 @@ void WebServer::handleJobStart(QTcpSocket *socket, const HttpRequest &req)
         job.status = QStringLiteral("complete");
         job.payload = std::move(payload);
     } else {
-        pendingBulk_ = ExportRequest{std::move(exportSel), std::move(exportVis), opts.redactPrivate, job.progress};
+        pendingBulk_ = ExportRequest{std::move(exportSel), std::move(exportVis), opts.redactPrivate,
+                                     job.progress, snapshot_};
     }
     exportJob_ = std::move(job);
     if (opts.detailed)

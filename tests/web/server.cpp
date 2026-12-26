@@ -225,7 +225,7 @@ int main(int argc, char **argv)
     liveDevice.subsystem = QStringLiteral("efivarfs");
     liveDevice.category = QStringLiteral("efi");
     liveDevice.incarnation = PropertyRead::inodeIdentity(fileStat);
-    liveDevice.name = QStringLiteral("Synthetic Firmware Entry");
+    liveDevice.name = QStringLiteral("Synthetic Firmware Entry alice-secret-host");
 
     Device absentDevice = liveDevice;
     absentDevice.path = tempDir.filePath(QStringLiteral("absent-entry"));
@@ -670,6 +670,8 @@ int main(int argc, char **argv)
                   && compactFile.headers.value("content-disposition").contains("device-tree.html")
                   && compactFile.body.startsWith("<!doctype html>")
                   && compactFile.body.contains("\"overview\":true")
+                  && compactFile.body.contains("Synthetic Firmware Entry [redacted]")
+                  && !compactFile.body.contains("alice-secret-host") && !compactFile.body.contains("Synthetic Linux")
                   && deviceReads.load() == readsBeforeOverview,
               "HTML overview tree-only export downloads self-contained HTML");
 

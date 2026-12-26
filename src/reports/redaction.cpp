@@ -1,5 +1,6 @@
 #include "disclosure.h"
 
+#include <QCoreApplication>
 #include <algorithm>
 #include <utility>
 
@@ -28,10 +29,26 @@ QStringList collectKnownSecrets(const SystemProperties &sys, const QStringList &
         if (!isGenericSecretPlaceholder(v) && !raw.contains(v))
             raw.append(v);
     };
+    const auto addHost = [&](const QString &label) {
+        const QString host = label.trimmed();
+        if (host == "This computer" || host == QCoreApplication::translate("ExportDialog", "This computer")
+            || host == QCoreApplication::translate("DeviceModel", "This computer")) return;
+        addSecret(host);
+        // A device alias may use the short host name. Never derive tokens
+        // from dotted serials, IP addresses or free-form tree labels.
+        static const QRegularExpression fqdn(QStringLiteral(
+            R"(^([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+\.?$)"));
+        const auto match = fqdn.match(host);
+        if (match.hasMatch()) {
+            const auto name = match.captured(1);
+            if (std::any_of(name.cbegin(), name.cend(), [](QChar c) { return c.isLetter(); }))
+                addSecret(name);
+        }
+    };
     const Attribute hostname = sys.values.value(QStringLiteral("hostname"));
     if (hostname.state == ReadState::Available)
-        addSecret(hostname.value);
-    for (const auto &host : hosts) addSecret(host);
+        addHost(hostname.value);
+    for (const auto &host : hosts) addHost(host);
     for (const SmbiosRecord &rec : sys.dmi.records) {
         for (const QString &sensitive : rec.sensitiveValues)
             addSecret(sensitive);
@@ -80,9 +97,9 @@ QString ReportRedactor::redact(const QString &text) const
     out.replace(macColonRe, QStringLiteral("XX:XX:XX:XX:XX:XX"));
     out.replace(macHyphenRe, QStringLiteral("XX:XX:XX:XX:XX:XX"));
 
-    // 3. Systemd predictable MAC-derived USB interface names (enx<12hex>, wlx<12hex>).
-    static const QRegularExpression enxRe(QStringLiteral("\\b(enx|wlx)[0-9A-Fa-f]{12}\\b"));
-    out.replace(enxRe, QStringLiteral("\\1XXXXXXXXXXXX"));
+    // 3. Interface names carrying a full 12-digit hardware address.
+    static const QRegularExpression macNameRe(QStringLiteral("\\b(enx|wlx|wwx|ibx)[0-9A-Fa-f]{12}\\b"));
+    out.replace(macNameRe, QStringLiteral("\\1XXXXXXXXXXXX"));
 
     // 4. Standard UUIDs.
     static const QRegularExpression uuidRe(
@@ -92,7 +109,7 @@ QString ReportRedactor::redact(const QString &text) const
     static const QRegularExpression ipv4(QStringLiteral(R"(\b(?:\d{1,3}\.){3}\d{1,3}\b)"));
     static const QRegularExpression ipv6(QStringLiteral(
         R"((?<![\w:])(?=[\da-fA-F:]*::|(?:[\da-fA-F]{1,4}:){7})[\da-fA-F:]+(?:%[\w.-]+)?)"));
-    static const QRegularExpression path(QStringLiteral(R"((?<!\w)/(?:home|run|media|mnt|sys|dev|root|var|etc|boot|proc|lib|usr)/[^\s]*)"));
+    static const QRegularExpression path(QStringLiteral(R"((?<!\w)/(?:home|run|media|mnt|sys|dev|root|var|etc|boot|proc|lib|usr|tmp|opt|srv|snap)/[^\s]*)"));
     out.replace(ipv4, QStringLiteral("[redacted]"));
     out.replace(ipv6, QStringLiteral("[redacted]"));
     out.replace(path, QStringLiteral("[redacted]"));

@@ -31,7 +31,8 @@ StandaloneExportResult collectStandaloneHtml(
     bool redact,
     const std::function<bool(int, int, const Device *)> &progress,
     const std::function<bool()> &cancelled,
-    const Collection::Reader &read)
+    const Collection::Reader &read,
+    const SystemProperties &redactionContext)
 {
     StandaloneExportResult result;
     result.collection.started = QDateTime::currentDateTimeUtc();
@@ -79,7 +80,7 @@ StandaloneExportResult collectStandaloneHtml(
         return appendBounded(json, QByteArrayLiteral(",\"devices\":{"));
     };
 
-    if (!request.selection.includeSystem && !beginBundle(SystemProperties{}, false))
+    if (!request.selection.includeSystem && !beginBundle(redactionContext, false))
         return failEarly(Collection::Status::InvalidSelection);
 
     Collection::Callbacks callbacks;
