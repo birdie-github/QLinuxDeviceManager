@@ -15,6 +15,9 @@
 - **Clearer driver details.** The Driver tab groups information about the running driver, the installed module and its firmware files. This makes it easier to spot a version mismatch after an update.
 - **GPU test on more systems.** You can now run the graphics test even when Linux can't report the PCIe link speed, including on integrated GPUs. The result shows the average frame rate for the test scene.
 
+#### Over 200 bug fixes and two major refactorings
+- Including a new architecture that allows for the easy creation of collectors (hardware information sources) and receivers (aka frontends), along with the xisting GUI, TUI, offline web report, and web server options.
+
 ### v2.9.9 beta (20 December 2026)
 
 - **New hardware tabs and device categories:**
