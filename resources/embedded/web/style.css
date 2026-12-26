@@ -77,6 +77,8 @@ section>dl:first-child>div:first-child,section>.scroll:first-child th { border-t
 dt { color:var(--muted) }
 dd { margin:0; white-space:pre-wrap }
 p { padding:.75rem 1rem; color:var(--muted); white-space:pre-wrap }
+header .notice { padding:.25rem .5rem; font-size:.875rem }
+@media screen { .print-only { display:none } }
 .notice { color:var(--warn); border-left:3px solid; background:var(--paper) }
 table { width:100%; border-collapse:collapse; background:var(--paper); font-size:.86rem; font-variant-numeric:tabular-nums }
 th,td { text-align:left; border-top:1px solid var(--line); padding:.5rem 1rem; vertical-align:top; min-width:7rem }

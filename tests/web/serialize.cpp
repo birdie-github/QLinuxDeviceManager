@@ -180,6 +180,9 @@ int main(int argc, char **argv)
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9WQAAAAASUVORK5CYII=");
     TreeExportSnapshot visuals;
     visuals.view = QStringLiteral("Devices by type");
+    visuals.capturedAt = QStringLiteral("2026-12-26T12:00:00Z");
+    visuals.query = QStringLiteral("private-filter");
+    liveSel.filtered = true;
     visuals.icons = {tinyPng};
     visuals.icons8 = true;
     visuals.rows = {
@@ -208,6 +211,10 @@ int main(int argc, char **argv)
     const QJsonObject treeInv = treeDoc.value(QStringLiteral("inventory")).toObject();
     const QJsonObject treeDevices = treeDoc.value(QStringLiteral("devices")).toObject();
     if (treeJson.contains('<') || treeDoc.contains(QStringLiteral("system"))
+        || treeDoc.value("failed").toInt() != 1 || treeDoc.value("deviceTotal").toInt() != 2
+        || !treeInv.value("metadata").toString().contains(visuals.capturedAt)
+        || !treeInv.value("metadata").toString().contains(visuals.view)
+        || treeJson.contains("private-filter")
         || treeInv.value(QStringLiteral("system")).toBool(true)
         || treeInv.value(QStringLiteral("icons")).toArray().size() != 1
         || !treeInv.value(QStringLiteral("credit")).toString().contains(QStringLiteral("Icons8"))
@@ -226,6 +233,7 @@ int main(int argc, char **argv)
         || unredactedJson.isEmpty() || unredactedJson.contains('<')
         || !unredactedJson.contains("Alias SERIAL-43579")
         || !unredactedJson.contains("my-host")
+        || !unredactedJson.contains("private-filter")
         || !unredactedJson.contains("\\u003c/ScRiPt>")
         || unredactedJson.contains("local-efi-secret"))
         return 12;

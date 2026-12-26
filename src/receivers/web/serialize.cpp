@@ -130,6 +130,20 @@ QString Serializer::inventoryLabel(const Collection::Row &row) const
                                          policy, redact_, redactor_, row.device + 1);
 }
 
+QString Serializer::captureMetadata(const TreeExportSnapshot &tree, const QString &appVersion,
+                                    const QString &capturedAt) const
+{
+    QStringList metadata;
+    if (!appVersion.isEmpty()) metadata << QStringLiteral("QLinuxDeviceManager ") + appVersion;
+    const auto &stamp = capturedAt.isEmpty() ? tree.capturedAt : capturedAt;
+    if (!stamp.isEmpty()) metadata << stamp;
+    if (!tree.view.isEmpty())
+        metadata << (redact_ ? redactor_.redact(tree.view) : tree.view);
+    if (selection_.filtered && !redact_ && !tree.query.isEmpty())
+        metadata << Text::tr("Search filter: %1").arg(treeExportLine(tree.query));
+    return metadata.join(QStringLiteral(" · "));
+}
+
 QJsonObject Serializer::overview(const ReportExportData &data, const ReportExportOptions &options)
 {
     Collection::Selection scope;
@@ -140,16 +154,8 @@ QJsonObject Serializer::overview(const ReportExportData &data, const ReportExpor
     // Overview rows are presentation data only. Never create device IDs or probe hardware.
     Serializer serializer(scope, data.system, options.redactPrivate, false, &tree);
     auto inventory = serializer.inventory(tree, true);
-    QStringList metadata;
-    if (!data.appVersion.isEmpty()) metadata << QStringLiteral("QLinuxDeviceManager ") + data.appVersion;
-    const auto &stamp = data.capturedAt.isEmpty() ? tree.capturedAt : data.capturedAt;
-    if (!stamp.isEmpty()) metadata << stamp;
-    if (!tree.view.isEmpty())
-        metadata << (options.redactPrivate ? serializer.redactor_.redact(tree.view) : tree.view);
-    if (scope.filtered && !options.redactPrivate)
-        metadata << Text::tr("Search filter: %1").arg(treeExportLine(tree.query));
     inventory.insert("overview", true);
-    inventory.insert("metadata", metadata.join(QStringLiteral(" · ")));
+    inventory.insert("metadata", serializer.captureMetadata(tree, data.appVersion, data.capturedAt));
     inventory.insert("includeTree", options.includeTree);
     QJsonObject bundle{{"inventory", inventory}};
     if (options.includeSystem) bundle.insert("system", serializer.system(data.system));

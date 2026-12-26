@@ -144,6 +144,12 @@ function startBrowser(provider) {
     let showAllInput = null;
     let showAllText = null;
 
+    function partialNotice({failed, total, deviceTotal = total}) {
+        if (!(failed > 0 && deviceTotal > 0)) return '';
+        return (labels.partial || '%1 of %2 devices could not be read and are marked unavailable.')
+            .replace('%1', failed).replace('%2', deviceTotal);
+    }
+
     function applyLabels() {
         document.documentElement.lang = inventory.language || 'en';
         document.title = labels.title;
@@ -153,7 +159,7 @@ function startBrowser(provider) {
         $('filter').placeholder = labels.filter;
         for (const id of ['view','filter','tree'])
             $(id).setAttribute('aria-label', labels[id]);
-        $('scope').textContent = [inventory.scope, inventory.credit].filter(Boolean).join(' · ');
+        $('scope').textContent = [!inventory.overview && inventory.metadata, inventory.scope, inventory.credit].filter(Boolean).join(' · ');
         if (refreshButton) refreshButton.textContent = labels.refresh || 'Refresh';
         if (exportButton) exportButton.textContent = inventory.exportDialog.exportBtn;
         if (redactInput) redactInput.checked = !!inventory.redacted;
@@ -517,9 +523,8 @@ function startBrowser(provider) {
                         link.remove();
                         setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-                        if (outcome.failed > 0 && outcome.deviceTotal > 0) {
-                            const partialMsg = (labels.partial || '%1 of %2 devices could not be read and are marked unavailable.')
-                                .replace('%1', outcome.failed).replace('%2', outcome.deviceTotal);
+                        const partialMsg = partialNotice(outcome);
+                        if (partialMsg) {
                             statusEl.className = 'export-status notice';
                             statusEl.textContent = ui.exportSaved.replace('%2', () => partialMsg).replace('%1', () => link.download);
                             statusEl.hidden = false;
@@ -592,6 +597,8 @@ function startBrowser(provider) {
     }
 
     applyLabels();
+    const captureWarning = partialNotice(provider);
+    if (captureWarning) $('view').parentElement.append(el('span', captureWarning, 'notice'));
     buildTree();
     $('filter').oninput = filterTree;
     for (const [id, open] of [['expand', true], ['collapse', false]]) {
@@ -703,6 +710,8 @@ function startBrowser(provider) {
     function fillReport() {
         if (reportBuilt) return;
         $('report').replaceChildren();
+        // The header is hidden in print.
+        if (captureWarning) $('report').append(el('p', captureWarning, 'notice print-only'));
         if (lastPartialNotice) $('report').append(el('p', lastPartialNotice, 'notice'));
         const articles = [];
         for (const [id, node] of nodes) {
@@ -778,11 +787,7 @@ function startBrowser(provider) {
                 if (outcome.system) prime('pc', outcome.system);
                 for (const [id, reply] of Object.entries(outcome.devices || {}))
                     prime(id, reply);
-                if (outcome.failed > 0 && outcome.total > 0) {
-                    const deviceTotal = outcome.deviceTotal ?? outcome.total;
-                    lastPartialNotice = (labels.partial || '%1 of %2 devices could not be read and are marked unavailable.')
-                        .replace('%1', outcome.failed).replace('%2', deviceTotal);
-                }
+                lastPartialNotice = partialNotice(outcome);
                 return ticket === sequence;
             } catch {
                 if (activeAbort === abort) activeAbort = null;

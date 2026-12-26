@@ -1,5 +1,6 @@
 #include "package.h"
 #include "serialize.h"
+#include <QCoreApplication>
 #include <QDateTime>
 #include <optional>
 
@@ -63,9 +64,12 @@ StandaloneExportResult collectStandaloneHtml(
 
     const auto beginBundle = [&](const SystemProperties &systemSnapshot, bool includeSystem) -> bool {
         serializer.emplace(request.selection, systemSnapshot, redact);
-        const QJsonObject inv = serializer->inventory(visuals);
+        QJsonObject inv = serializer->inventory(visuals);
         if (inv.isEmpty())
             return false;
+        const auto stamp = visuals.capturedAt.isEmpty()
+            ? result.collection.started.toString(Qt::ISODate) : visuals.capturedAt;
+        inv.insert("metadata", serializer->captureMetadata(visuals, QCoreApplication::applicationVersion(), stamp));
         if (!appendBounded(json, QByteArrayLiteral("{\"inventory\":"))
             || !appendBounded(json, escapeEmbeddedJson(Serializer::encode(inv))))
             return false;
@@ -118,7 +122,11 @@ StandaloneExportResult collectStandaloneHtml(
         json.clear();
         return result;
     }
-    if (!serializer || !appendBounded(json, QByteArrayLiteral("}}"))) {
+    // Counts are final only after the last device. Keep streaming the payload
+    // and exclude aliases and the optional system read from the denominator.
+    const QByteArray summary = QByteArrayLiteral("},\"failed\":") + QByteArray::number(result.collection.failed)
+        + QByteArrayLiteral(",\"deviceTotal\":") + QByteArray::number(static_cast<int>(request.selection.devices().size())) + '}';
+    if (!serializer || !appendBounded(json, summary)) {
         json.clear();
         result.collection.status = Collection::Status::OutputFailed;
         return result;

@@ -5,6 +5,8 @@
 function embedded(snapshot) {
     return {
         inventory: snapshot.inventory,
+        failed: snapshot.failed,
+        deviceTotal: snapshot.deviceTotal,
         system: () => snapshot.system,
         device: id => snapshot.devices?.[id]
     };

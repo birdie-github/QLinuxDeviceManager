@@ -11,6 +11,8 @@ public:
     explicit Serializer(Collection::Selection selection, const SystemProperties &system,
                         bool redact = true, bool includeLocalEfi = false);
     static QJsonObject overview(const ReportExportData &data, const ReportExportOptions &options);
+    QString captureMetadata(const TreeExportSnapshot &tree, const QString &appVersion,
+                            const QString &capturedAt) const;
     QString inventoryLabel(const Collection::Row &row) const;
     QJsonObject inventory(const TreeExportSnapshot &visuals = {}) const;
     QJsonObject system(const SystemProperties &snapshot) const;

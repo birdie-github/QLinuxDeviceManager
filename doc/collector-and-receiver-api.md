@@ -334,7 +334,10 @@ literal less-than sign as a JSON Unicode escape before insertion.
   releasing each raw `SystemProperties` and `DeviceProperties` snapshot as soon
   as its disclosed JSON chunk is encoded and escaped (`escapeEmbeddedJson`,
   bounded to `maxStandalonePayloadBytes`, 128 MiB). On `Collection::Status::Complete`
-  only, `packageStandaloneHtml` splices the shared assets from
+  only, append the final `failed` and `deviceTotal` counts alongside the devices
+  map. Count unique devices, excluding system information and aliases. Both
+  offline modes use `captureMetadata` and omit search terms when redacted.
+  Then `packageStandaloneHtml` splices the shared assets from
   `resources/embedded/web_assets.qrc` (`index.html`, `style.css`, `provider.js`,
   `browser.js`) into one standalone UTF-8 HTML document usable over `file://`
   without modules or external fetches. Single-device requests, mismatched tree
