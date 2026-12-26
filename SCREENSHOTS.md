@@ -12,7 +12,7 @@ QLinuxDeviceManages, a Windows Device Manager alternative for Linux that also wo
 
 ## GPU Device Properties
 
-<img src="./screenshots/device-properties.webp" alt="GPU Device Properties, including capabilities, Vulkan support and support hardware video encoding/decoding via VA-API">
+<img src="./screenshots/gpu-device-properties.webp" alt="GPU Device Properties, including capabilities, Vulkan support and support hardware video encoding/decoding via VA-API">
 
 ## Monitor Information
 
