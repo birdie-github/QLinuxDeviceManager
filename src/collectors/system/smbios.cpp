@@ -2,7 +2,6 @@
 #include "internal.h"
 
 #include <QCoreApplication>
-#include <QFile>
 #include <QLocale>
 #include <QStringList>
 #include <algorithm>
@@ -823,30 +822,21 @@ SmbiosTable collectSmbiosTable()
     SmbiosTable table;
     table.source = QStringLiteral("/sys/firmware/dmi/tables/DMI");
 
-    QFile dmiFile(table.source);
-    errno = 0;
-    if (!dmiFile.open(QIODevice::ReadOnly)) {
-        const int err = errno ? errno : EIO;
-        ReadState state = ReadState::Error;
-        if (err == EACCES || err == EPERM) state = ReadState::PermissionDenied;
-        else if (err == ENOENT || err == ENOTDIR) state = ReadState::Unavailable;
-        table.status = {state, {}, err};
+    QByteArray bytes;
+    if (const int error = PropertyRead::readBoundedFile(table.source, kMaxDmiBytes, bytes)) {
+        table.status = PropertyRead::systemFailure(error);
+        if (error == ENOTDIR) table.status.state = ReadState::Unavailable;
         return table;
     }
 
-    const QByteArray bytes = dmiFile.read(kMaxDmiBytes + 1);
-    if (dmiFile.error() != QFileDevice::NoError) {
-        table.status = {ReadState::Error, {}, EIO};
+    QByteArray entry;
+    const int entryError = PropertyRead::readBoundedFile(
+        QStringLiteral("/sys/firmware/dmi/tables/smbios_entry_point"), 64, entry);
+    if (entryError == ECANCELED) {
+        table.status = PropertyRead::systemFailure(entryError);
         return table;
     }
-    if (bytes.size() > kMaxDmiBytes) {
-        table.status = {ReadState::Error, {}, EOVERFLOW};
-        return table;
-    }
-
-    QFile entryFile(QStringLiteral("/sys/firmware/dmi/tables/smbios_entry_point"));
-    if (entryFile.open(QIODevice::ReadOnly))
-        table.version = parseSmbiosEntryPointVersion(entryFile.read(64));
+    if (!entryError) table.version = parseSmbiosEntryPointVersion(entry);
 
     table.rawBytes = static_cast<int>(bytes.size());
     table.records = parseSmbiosTable(bytes);
