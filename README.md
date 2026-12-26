@@ -10,6 +10,8 @@ does not upload it.
 
 ![QLinuxDeviceManager showing the Linux hardware device tree](screenshots/main-window.webp)
 
+![GUI-less web server mode for QLinuxDeviceManager showing devices tree, system information and device properties in a web browser](screenshots/web-server-mode.webp)
+
 ![QLinuxDeviceManager running in terminal/console and showing the Linux hardware device tree](screenshots/main-window-tui.webp)
 
 [More screenshots](SCREENSHOTS.md) ·
