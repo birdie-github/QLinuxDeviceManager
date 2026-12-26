@@ -37,21 +37,6 @@ namespace {
 
 constexpr QByteArrayView kSessionCookieName = "qldm_session";
 
-QByteArray randomHex(int numBytes)
-{
-    QByteArray raw(numBytes, Qt::Uninitialized);
-    auto *gen = QRandomGenerator::system();
-    int offset = 0;
-    while (offset < numBytes) {
-        const quint32 word = gen->generate();
-        const int take = std::min(4, numBytes - offset);
-        for (int i = 0; i < take; ++i)
-            raw[offset + i] = static_cast<char>((word >> (i * 8)) & 0xffU);
-        offset += take;
-    }
-    return raw.toHex();
-}
-
 QByteArray readWebResource(const QString &path)
 {
     initServerWebAssetsResource();
@@ -80,16 +65,34 @@ bool parseDeviceId(const QString &id, int &indexOut)
     return true;
 }
 
-HttpResponse jsonResponse(int status, const QByteArray &reason, const QByteArray &body)
+} // namespace
+
+QByteArray WebServer::randomHex(int numBytes)
+{
+    QByteArray raw(numBytes, Qt::Uninitialized);
+    auto *gen = QRandomGenerator::system();
+    int offset = 0;
+    while (offset < numBytes) {
+        const quint32 word = gen->generate();
+        const int take = std::min(4, numBytes - offset);
+        for (int i = 0; i < take; ++i)
+            raw[offset + i] = static_cast<char>((word >> (i * 8)) & 0xffU);
+        offset += take;
+    }
+    return raw.toHex();
+}
+
+HttpResponse WebServer::jsonResponse(int status, const QByteArray &reason, const QByteArray &body)
 {
     return {status, reason, QByteArrayLiteral("application/json; charset=utf-8"), body, {}};
 }
 
-HttpResponse plainResponse(int status, const QByteArray &reason, const QByteArray &message)
+HttpResponse WebServer::plainResponse(int status, const QByteArray &reason, const QByteArray &message)
 {
     return {status, reason, QByteArrayLiteral("text/plain; charset=utf-8"), message, {}};
 }
 
+namespace {
 struct WebIconPack {
     QHash<QString, QByteArray> rolePngs;
     bool icons8 = false;
@@ -224,16 +227,18 @@ TreeExportSnapshot buildWebVisuals(const Collection::Selection &selection, const
     return visuals;
 }
 
-bool exportTree(const Collection::Selection &source, const TreeExportSnapshot &visuals,
-                const Serializer &live, const QString &query, bool icons,
-                Collection::Selection *selection, TreeExportSnapshot &out)
+} // namespace
+
+bool WebServer::WebSnapshot::exportTree(const QString &query, bool icons, Collection::Selection *selected,
+                                        TreeExportSnapshot &out) const
 {
+    const auto &source = selection;
     const auto &rows = source.rows();
     if (!source.valid() || rows.size() != visuals.rows.size())
         return false;
     if (query.isEmpty()) {
-        if (selection)
-            *selection = source;
+        if (selected)
+            *selected = source;
         out = visuals;
         if (!icons && !out.icons.isEmpty()) {
             out.icons.clear();
@@ -244,12 +249,12 @@ bool exportTree(const Collection::Selection &source, const TreeExportSnapshot &v
         return true;
     }
 
-    if (selection) {
-        selection->view = source.view;
-        selection->query = query;
-        selection->generation = source.generation;
-        selection->filtered = true;
-        selection->showAll = source.showAll;
+    if (selected) {
+        selected->view = source.view;
+        selected->query = query;
+        selected->generation = source.generation;
+        selected->filtered = true;
+        selected->showAll = source.showAll;
     }
     out.view = visuals.view;
     out.query = query;
@@ -266,7 +271,7 @@ bool exportTree(const Collection::Selection &source, const TreeExportSnapshot &v
         stack.resize(row.depth);
         parent[i] = stack.isEmpty() ? -1 : stack.last();
         keep[i] = (parent[i] >= 0 && keep[parent[i]])
-            || live.inventoryLabel(row).contains(query, Qt::CaseInsensitive);
+            || serializer->inventoryLabel(row).contains(query, Qt::CaseInsensitive);
         stack.append(i);
     }
     for (qsizetype i = rows.size() - 1; i >= 0; --i) {
@@ -281,7 +286,7 @@ bool exportTree(const Collection::Selection &source, const TreeExportSnapshot &v
         if (!keep[i])
             continue;
         const auto &row = rows.at(i);
-        if (selection && !selection->append(row.kind, row.label, row.depth,
+        if (selected && !selected->append(row.kind, row.label, row.depth,
                                            row.device < 0 ? nullptr : &source.devices().at(row.device)))
             return false;
         auto visual = visuals.rows.at(i);
@@ -302,8 +307,6 @@ bool exportTree(const Collection::Selection &source, const TreeExportSnapshot &v
     out.icons8 = visuals.icons8 && !out.icons.isEmpty();
     return true;
 }
-
-} // namespace
 
 Collection::Selection buildWebSelection(const Inventory &inventory, bool showAll, quint64 revision)
 {
@@ -384,229 +387,204 @@ Collection::Selection buildWebSelection(const Inventory &inventory, bool showAll
     return selection;
 }
 
+bool WebServer::JobProgress::update(int step, int count, const Device *device)
+{
+    if (cancelled.load() || QThread::currentThread()->isInterruptionRequested())
+        return false;
+    QMutexLocker lock(&mutex);
+    completed = step;
+    total = count;
+    current = device && !hideNames
+        ? treeExportLine(device->name.isEmpty() ? device->path : device->name) : QString();
+    return true;
+}
+
+WebServer::Worker::Worker(const WebServerConfig &config)
+    : config_(config), reader_(config.deviceReader ? config.deviceReader : Collection::Reader(collectDeviceProperties))
+{
+}
+
+void WebServer::Worker::submit(WorkRequest work)
+{
+    request.emplace(std::move(work));
+    start();
+}
+
 void WebServer::Worker::run()
 {
-    const auto isCancelled = [this] {
-        return isInterruptionRequested() || cancelFlag.load(std::memory_order_relaxed);
+    result.emplace(std::visit([this](const auto &work) -> WorkResult {
+        return execute(work);
+    }, std::as_const(*request)));
+}
+
+WebServer::RefreshResult WebServer::Worker::execute(const RefreshRequest &work)
+{
+    const auto cancelled = [this] { return isInterruptionRequested(); };
+    auto inventory = config_.inventoryLoader ? config_.inventoryLoader(cancelled) : collectInventory(cancelled);
+    if (cancelled())
+        return {{}, QStringLiteral("Cancelled")};
+    if (!inventory.error.isEmpty())
+        return {{}, inventory.error};
+
+    auto next = std::make_shared<WebSnapshot>();
+    next->generation = work.generation;
+    reconcile(inventory.devices, work.previous, next->generation);
+    next->system = config_.systemLoader ? config_.systemLoader() : collectSystemProperties();
+    if (cancelled())
+        return {{}, QStringLiteral("Cancelled")};
+    next->selection = buildWebSelection(inventory, work.showAll, next->generation + 1);
+    if (!next->selection.valid())
+        return {{}, QStringLiteral("Failed to build hardware selection")};
+    next->devices = std::move(inventory.devices);
+    next->serializer = std::make_unique<Serializer>(next->selection, next->system, work.redact, !work.redact);
+    next->visuals = buildWebVisuals(next->selection, loadWebIconPack(config_.iconTheme, config_.iconThemeDir),
+                                    QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+    const auto tree = next->serializer->inventory(next->visuals);
+    const auto system = next->serializer->system(next->system);
+    if (tree.isEmpty() || system.isEmpty())
+        return {{}, QStringLiteral("Failed to serialize hardware inventory")};
+    next->revision = tree.value(QStringLiteral("revision")).toString();
+    next->inventoryJson = Serializer::encode(tree);
+    next->systemJson = Serializer::encode(system);
+    return {std::move(next), {}};
+}
+
+WebServer::DeviceResult WebServer::Worker::execute(const DeviceRequest &work)
+{
+    DeviceResult output;
+    Collection::Request req;
+    req.selection = work.snapshot->selection;
+    req.single = work.index;
+    req.timeoutMs = std::min(config_.scopeTimeoutMs, 60000);
+    Collection::Callbacks cb;
+    cb.cancelled = [this] { return isInterruptionRequested(); };
+    cb.device = [&](int idx, const DeviceProperties &snapshot) {
+        const QJsonObject obj = work.snapshot->serializer->device(idx, snapshot);
+        if (obj.isEmpty())
+            return false;
+        output.json = Serializer::encode(obj);
+        output.available = (snapshot.state == ReadState::Available);
+        return true;
+    };
+    const auto res = Collection::run(req, cb, reader_);
+    if (res.status != Collection::Status::Complete)
+        return {};
+    return output;
+}
+
+WebServer::ScopeResult WebServer::Worker::execute(const ScopeRequest &work)
+{
+    ScopeResult output;
+    const auto &selection = work.snapshot->selection;
+    const auto &systemJson = work.snapshot->systemJson;
+    const auto maxPayloadBytes = config_.maxCacheBytes;
+    const auto isCancelled = [&] { return isInterruptionRequested() || work.progress->cancelled.load(); };
+    if (maxPayloadBytes <= 0) {
+        output.collection.status = Collection::Status::OutputFailed;
+        return output;
+    }
+    Collection::Request req;
+    req.selection = selection;
+    req.selection.includeSystem = false; // System JSON already collected for this revision.
+    req.timeoutMs = config_.scopeTimeoutMs;
+
+    QByteArray devicesJson;
+    devicesJson.append('{');
+    bool firstDevice = true;
+
+    Collection::Callbacks cb;
+    cb.cancelled = isCancelled;
+    cb.progress = [&](int step, int total, const Device *device) {
+        return work.progress->update(step, total, device);
+    };
+    cb.device = [&](int idx, const DeviceProperties &snapshot) {
+        if (isCancelled())
+            return false;
+        const QJsonObject obj = work.snapshot->serializer->device(idx, snapshot);
+        if (obj.isEmpty())
+            return false;
+        const QString id = obj.value(QStringLiteral("id")).toString();
+        const QByteArray encoded = Serializer::encode(obj);
+        if (encoded.size() + 32 > maxPayloadBytes - devicesJson.size())
+            return false;
+        if (!firstDevice)
+            devicesJson.append(',');
+        devicesJson.append('"');
+        devicesJson.append(id.toLatin1());
+        devicesJson.append("\":");
+        devicesJson.append(encoded);
+        firstDevice = false;
+        const bool available = snapshot.state == ReadState::Available;
+        if (available)
+            output.cache.insert(idx, encoded);
+        QMutexLocker lock(&work.progress->mutex);
+        ++work.progress->completed;
+        if (!available)
+            ++work.progress->failed;
+        return true;
     };
 
-    if (kind == WorkerKind::Refresh) {
-        refreshedInventory = owner_->config_.inventoryLoader
-            ? owner_->config_.inventoryLoader(isCancelled)
-            : collectInventory(isCancelled);
-        if (isCancelled()) {
-            refreshError = QStringLiteral("Cancelled");
-            return;
-        }
-        if (!refreshedInventory.error.isEmpty()) {
-            refreshError = refreshedInventory.error;
-            return;
-        }
-        nextGenerationCounter = generationCounter;
-        reconcile(refreshedInventory.devices, previousDevices, nextGenerationCounter);
-        refreshedSystem = owner_->config_.systemLoader
-            ? owner_->config_.systemLoader()
-            : collectSystemProperties();
-        if (isCancelled()) {
-            refreshError = QStringLiteral("Cancelled");
-            return;
-        }
-        refreshedSelection = buildWebSelection(refreshedInventory, showAll, nextGenerationCounter + 1);
-        if (!refreshedSelection.valid()) {
-            refreshError = QStringLiteral("Failed to build hardware selection");
-            return;
-        }
-        refreshedSerializer = std::make_unique<Serializer>(refreshedSelection, refreshedSystem, redact, !redact);
-        refreshedCapturedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
-        const WebIconPack iconPack = loadWebIconPack(iconTheme, iconThemeDir);
-        refreshedVisuals = buildWebVisuals(refreshedSelection, iconPack, refreshedCapturedAt);
-        const QJsonObject invObj = refreshedSerializer->inventory(refreshedVisuals);
-        const QJsonObject sysObj = refreshedSerializer->system(refreshedSystem);
-        if (invObj.isEmpty() || sysObj.isEmpty()) {
-            refreshError = QStringLiteral("Failed to serialize hardware inventory");
-            return;
-        }
-        refreshedRevision = invObj.value(QStringLiteral("revision")).toString();
-        refreshedInventoryJson = Serializer::encode(invObj);
-        refreshedSystemJson = Serializer::encode(sysObj);
-        return;
+    output.collection = Collection::run(req, cb, reader_);
+    if (output.collection.status != Collection::Status::Complete)
+        return output;
+    devicesJson.append('}');
+
+    QJsonObject header{
+        {"job", work.jobId},
+        {"revision", work.snapshot->revision},
+        {"status", QStringLiteral("complete")},
+        {"completed", output.collection.completed},
+        {"failed", output.collection.failed},
+        {"total", output.collection.total},
+        {"deviceTotal", static_cast<int>(selection.devices().size())},
+    };
+    QByteArray prefix = Serializer::encode(header);
+    if (prefix.isEmpty() || !prefix.endsWith('}')) {
+        output.collection.status = Collection::Status::OutputFailed;
+        return output;
     }
-
-    const Collection::Reader reader = owner_->config_.deviceReader
-        ? owner_->config_.deviceReader
-        : Collection::Reader(collectDeviceProperties);
-
-    if (kind == WorkerKind::SingleDevice) {
-        deviceJson.clear();
-        deviceAvailable = false;
-        if (!serializer || deviceIndex < 0 || deviceIndex >= selection.devices().size())
-            return;
-        Collection::Request req;
-        req.selection = selection;
-        req.single = deviceIndex;
-        req.timeoutMs = std::min(scopeTimeoutMs, 60000);
-        Collection::Callbacks cb;
-        cb.cancelled = isCancelled;
-        cb.device = [&](int idx, const DeviceProperties &snapshot) {
-            const QJsonObject obj = serializer->device(idx, snapshot);
-            if (obj.isEmpty())
-                return false;
-            deviceJson = Serializer::encode(obj);
-            deviceAvailable = (snapshot.state == ReadState::Available);
-            return true;
-        };
-        const auto res = Collection::run(req, cb, reader);
-        if (res.status != Collection::Status::Complete) {
-            deviceJson.clear();
-            deviceAvailable = false;
-        }
-        return;
+    prefix.chop(1);
+    // Account for the entire envelope, including the system summary.
+    const qsizetype overhead = systemJson.isEmpty() ? 12 : 22;
+    if (prefix.size() > maxPayloadBytes - overhead
+        || systemJson.size() > maxPayloadBytes - overhead - prefix.size()
+        || devicesJson.size() > maxPayloadBytes - overhead - prefix.size() - systemJson.size()) {
+        output.collection.status = Collection::Status::OutputFailed;
+        return output;
     }
-
-    if (kind == WorkerKind::FullScope) {
-        scopeCompleteJson.clear();
-        scopeDeviceCache.clear();
-        scopeResult = {};
-        if (!serializer || maxPayloadBytes <= 0) {
-            scopeResult.status = Collection::Status::OutputFailed;
-            return;
-        }
-        Collection::Request req;
-        req.selection = selection;
-        req.selection.includeSystem = false; // System JSON already collected for this revision.
-        req.timeoutMs = scopeTimeoutMs;
-
-        QByteArray devicesJson;
-        devicesJson.append('{');
-        bool firstDevice = true;
-        int doneCount = 0;
-        int failedCount = 0;
-
-        Collection::Callbacks cb;
-        cb.cancelled = isCancelled;
-        cb.progress = [&](int step, int total, const Device *dev) {
-            if (isCancelled())
-                return false;
-            const QString label = dev && !hideProgressNames
-                ? treeExportLine(dev->name.isEmpty() ? dev->path : dev->name) : QString();
-            QMutexLocker lock(&owner_->scopeMutex_);
-            if (owner_->scopeJob_ && owner_->scopeJob_->jobId == jobId
-                && owner_->scopeJob_->status == QLatin1String("running")) {
-                owner_->scopeJob_->completed = step;
-                owner_->scopeJob_->total = total;
-                owner_->scopeJob_->current = label;
-            }
-            return true;
-        };
-        cb.device = [&](int idx, const DeviceProperties &snapshot) {
-            if (isCancelled())
-                return false;
-            const QJsonObject obj = serializer->device(idx, snapshot);
-            if (obj.isEmpty())
-                return false;
-            const QString id = obj.value(QStringLiteral("id")).toString();
-            const QByteArray encoded = Serializer::encode(obj);
-            if (encoded.size() + 32 > maxPayloadBytes - devicesJson.size())
-                return false;
-            if (!firstDevice)
-                devicesJson.append(',');
-            devicesJson.append('"');
-            devicesJson.append(id.toLatin1());
-            devicesJson.append("\":");
-            devicesJson.append(encoded);
-            firstDevice = false;
-            ++doneCount;
-            if (snapshot.state == ReadState::Available)
-                scopeDeviceCache.insert(idx, encoded);
-            else
-                ++failedCount;
-            QMutexLocker lock(&owner_->scopeMutex_);
-            if (owner_->scopeJob_ && owner_->scopeJob_->jobId == jobId
-                && owner_->scopeJob_->status == QLatin1String("running")) {
-                owner_->scopeJob_->completed = doneCount;
-                owner_->scopeJob_->failed = failedCount;
-            }
-            return true;
-        };
-
-        scopeResult = Collection::run(req, cb, reader);
-        if (scopeResult.status != Collection::Status::Complete) {
-            devicesJson.clear();
-            scopeDeviceCache.clear();
-            return;
-        }
-        devicesJson.append('}');
-
-        QJsonObject header{
-            {"job", jobId},
-            {"revision", revision},
-            {"status", QStringLiteral("complete")},
-            {"completed", scopeResult.completed},
-            {"failed", scopeResult.failed},
-            {"total", scopeResult.total},
-            {"deviceTotal", static_cast<int>(selection.devices().size())},
-        };
-        QByteArray prefix = Serializer::encode(header);
-        if (prefix.isEmpty() || !prefix.endsWith('}')) {
-            scopeResult.status = Collection::Status::OutputFailed;
-            return;
-        }
-        prefix.chop(1);
-        // Account for the entire envelope, including the system summary.
-        const qsizetype overhead = systemJson.isEmpty() ? 12 : 22;
-        if (prefix.size() > maxPayloadBytes - overhead
-            || systemJson.size() > maxPayloadBytes - overhead - prefix.size()
-            || devicesJson.size() > maxPayloadBytes - overhead - prefix.size() - systemJson.size()) {
-            scopeResult.status = Collection::Status::OutputFailed;
-            return;
-        }
-        scopeCompleteJson.reserve(prefix.size() + systemJson.size() + devicesJson.size() + overhead);
-        scopeCompleteJson.append(prefix);
-        if (!systemJson.isEmpty()) {
-            scopeCompleteJson.append(",\"system\":");
-            scopeCompleteJson.append(systemJson);
-        }
-        scopeCompleteJson.append(",\"devices\":");
-        scopeCompleteJson.append(devicesJson);
-        scopeCompleteJson.append('}');
-        return;
+    output.json.reserve(prefix.size() + systemJson.size() + devicesJson.size() + overhead);
+    output.json.append(prefix);
+    if (!systemJson.isEmpty()) {
+        output.json.append(",\"system\":");
+        output.json.append(systemJson);
     }
+    output.json.append(",\"devices\":");
+    output.json.append(devicesJson);
+    output.json.append('}');
+    return output;
+}
 
-    if (kind == WorkerKind::ExportDetailed) {
-        exportResult = {};
-        Collection::Request req;
-        req.selection = selection;
-        req.timeoutMs = scopeTimeoutMs;
-        const auto onProgress = [&](int step, int total, const Device *dev) {
-            if (isCancelled())
-                return false;
-            const QString label = dev && !hideProgressNames
-                ? treeExportLine(dev->name.isEmpty() ? dev->path : dev->name) : QString();
-            QMutexLocker lock(&owner_->scopeMutex_);
-            if (owner_->exportJob_ && owner_->exportJob_->jobId == jobId
-                && owner_->exportJob_->status == QLatin1String("running")) {
-                owner_->exportJob_->completed = step;
-                owner_->exportJob_->total = total;
-                owner_->exportJob_->current = label;
-            }
-            return true;
-        };
-        // Offline standalone HTML exports always use default includeLocalEfi = false
-        // so raw UEFI variable values and Events are never written to exported files.
-        exportResult = collectStandaloneHtml(req, visuals, redact, onProgress, isCancelled, reader);
-    }
+StandaloneExportResult WebServer::Worker::execute(const ExportRequest &work)
+{
+    Collection::Request req;
+    req.selection = work.selection;
+    req.timeoutMs = config_.scopeTimeoutMs;
+    // Offline packaging always excludes local EFI values, even for unredacted downloads.
+    return collectStandaloneHtml(req, work.visuals, work.redact,
+        [&](int step, int total, const Device *device) { return work.progress->update(step, total, device); },
+        [&] { return isInterruptionRequested() || work.progress->cancelled.load(); }, reader_);
 }
 
 WebServer::WebServer(WebServerConfig config, QObject *parent)
-    : QObject(parent), config_(std::move(config)), server_(this), worker_(this)
+    : QObject(parent), config_(std::move(config)), server_(this), worker_(config_)
 {
     clock_.start();
     // Authentication is mandatory under root and cannot be disabled.
     requireAuth_ = config_.requireAuth || (geteuid() == 0);
     if (requireAuth_)
         accessCode_ = config_.accessCode.isEmpty() ? randomHex(16) : config_.accessCode;
-    connect(&server_, &QTcpServer::newConnection, this, &WebServer::onNewConnection);
     connect(&worker_, &QThread::finished, this, &WebServer::onWorkerFinished, Qt::QueuedConnection);
+    connect(&server_, &QTcpServer::newConnection, this, &WebServer::onNewConnection);
 }
 
 WebServer::~WebServer()
@@ -634,28 +612,13 @@ void WebServer::shutdown()
     if (server_.isListening())
         server_.close();
 
-    worker_.cancelFlag.store(true, std::memory_order_relaxed);
-    if (worker_.isRunning())
-        worker_.requestInterruption();
-
-    {
-        QMutexLocker lock(&scopeMutex_);
-        if (scopeJob_ && scopeJob_->status == QLatin1String("running"))
-            scopeJob_->status = QStringLiteral("cancelled");
-        if (exportJob_) {
-            if (exportJob_->status == QLatin1String("running"))
-                exportJob_->status = QStringLiteral("cancelled");
-            exportJob_->payload.clear();
-        }
-    }
-
+    worker_.requestInterruption();
+    scopeJob_.stop(QStringLiteral("cancelled"));
+    exportJob_.stop(QStringLiteral("cancelled"));
+    pendingBulk_.reset();
     refreshWaiters_.clear();
     deviceQueue_.clear();
     activeDeviceReply_ = {};
-    scopePending_ = false;
-    exportPending_ = false;
-    pendingExportSelection_ = {};
-    pendingExportVisuals_ = {};
     refreshPending_ = false;
 
     const auto sockets = activeSockets_.values();
@@ -668,8 +631,8 @@ void WebServer::shutdown()
         }
     }
 
-    if (worker_.isRunning())
-        worker_.wait();
+    worker_.wait();
+    worker_.result.reset();
 }
 
 quint16 WebServer::port() const
@@ -943,28 +906,16 @@ void WebServer::handleRequest(QTcpSocket *socket, const HttpRequest &req)
         handleRefresh(socket, req);
         return;
     }
-    if (req.path == QLatin1String("/api/scope")) {
-        handleScopeStart(socket, req);
+    if (req.path == QLatin1String("/api/scope") || req.path == QLatin1String("/api/export")) {
+        handleJobStart(socket, req);
         return;
     }
-    if (req.path.startsWith(QLatin1String("/api/scope/"))) {
-        if (req.path.endsWith(QLatin1String("/cancel")))
-            handleScopeCancel(socket, req);
-        else
-            handleScopePoll(socket, req);
-        return;
-    }
-    if (req.path == QLatin1String("/api/export")) {
-        handleExportStart(socket, req);
-        return;
-    }
-    if (req.path.startsWith(QLatin1String("/api/export/"))) {
-        if (req.path.endsWith(QLatin1String("/cancel")))
-            handleExportCancel(socket, req);
-        else if (req.path.endsWith(QLatin1String("/file")))
+    const bool scope = req.path.startsWith(QLatin1String("/api/scope/"));
+    if (scope || req.path.startsWith(QLatin1String("/api/export/"))) {
+        if (!scope && req.path.endsWith(QLatin1String("/file")))
             handleExportFile(socket, req);
         else
-            handleExportPoll(socket, req);
+            handleJob(socket, req, scope);
         return;
     }
 
@@ -1061,8 +1012,8 @@ void WebServer::handleInventory(QTcpSocket *socket, const HttpRequest &req)
         return;
     }
     const bool headOnly = (req.method == "HEAD");
-    if (hasSnapshot_ && !refreshPending_ && worker_.kind != WorkerKind::Refresh) {
-        sendResponse(socket, jsonResponse(200, "OK", inventoryJson_), headOnly);
+    if (snapshot_) {
+        sendResponse(socket, jsonResponse(200, "OK", snapshot_->inventoryJson), headOnly);
         return;
     }
     if (refreshWaiters_.size() >= config_.maxConnections) {
@@ -1070,7 +1021,7 @@ void WebServer::handleInventory(QTcpSocket *socket, const HttpRequest &req)
         return;
     }
     refreshWaiters_.append({socket, headOnly, {}, -1});
-    if (worker_.kind != WorkerKind::Refresh) {
+    if (!worker_.refreshing()) {
         refreshPending_ = true;
         pumpWorker();
     }
@@ -1084,11 +1035,11 @@ void WebServer::handleSystem(QTcpSocket *socket, const HttpRequest &req)
     }
     const bool headOnly = (req.method == "HEAD");
     const QString rev = req.query.value(QStringLiteral("revision"));
-    if (!hasSnapshot_ || rev != currentRevision_) {
+    if (!snapshot_ || rev != currentRevision()) {
         sendResponse(socket, jsonResponse(200, "OK", staleJson(QStringLiteral("pc"))), headOnly);
         return;
     }
-    sendResponse(socket, jsonResponse(200, "OK", systemJson_), headOnly);
+    sendResponse(socket, jsonResponse(200, "OK", snapshot_->systemJson), headOnly);
 }
 
 void WebServer::handleDevice(QTcpSocket *socket, const HttpRequest &req)
@@ -1105,11 +1056,11 @@ void WebServer::handleDevice(QTcpSocket *socket, const HttpRequest &req)
         return;
     }
     const QString rev = req.query.value(QStringLiteral("revision"));
-    if (!hasSnapshot_ || rev != currentRevision_) {
+    if (!snapshot_ || rev != currentRevision()) {
         sendResponse(socket, jsonResponse(200, "OK", staleJson(id)), headOnly);
         return;
     }
-    if (index < 0 || index >= currentSelection_.devices().size()) {
+    if (index < 0 || index >= snapshot_->selection.devices().size()) {
         sendResponse(socket, jsonResponse(200, "OK", errorJson(id, QStringLiteral("Unknown device identifier"))), headOnly);
         return;
     }
@@ -1121,14 +1072,10 @@ void WebServer::handleDevice(QTcpSocket *socket, const HttpRequest &req)
         return;
     }
 
-    {
-        QMutexLocker lock(&scopeMutex_);
-        if (scopePending_ || (scopeJob_ && scopeJob_->status == QLatin1String("running"))
-            || exportPending_ || (exportJob_ && exportJob_->status == QLatin1String("running"))) {
-            sendResponse(socket, jsonResponse(503, "Service Unavailable",
-                errorJson(id, QStringLiteral("Bulk collection or export is in progress"))), headOnly);
-            return;
-        }
+    if (bulkBusy()) {
+        sendResponse(socket, jsonResponse(503, "Service Unavailable",
+            errorJson(id, QStringLiteral("Bulk collection or export is in progress"))), headOnly);
+        return;
     }
     if (deviceQueue_.size() >= config_.maxPendingDeviceRequests) {
         sendResponse(socket, jsonResponse(503, "Service Unavailable",
@@ -1162,25 +1109,16 @@ void WebServer::handleRefresh(QTcpSocket *socket, const HttpRequest &req)
         if (body.contains(QStringLiteral("showAll")) && body.value(QStringLiteral("showAll")).isBool())
             config_.showAll = body.value(QStringLiteral("showAll")).toBool();
     }
-    hasSnapshot_ = false;
-    // Cancel any active scope/export job or queued device reads for the superseded revision.
-    scopePending_ = false;
-    exportPending_ = false;
-    pendingExportSelection_ = {};
-    pendingExportVisuals_ = {};
-    {
-        QMutexLocker lock(&scopeMutex_);
-        if (scopeJob_) {
-            scopeJob_->status = QStringLiteral("stale");
-            scopeJob_->completedPayload.clear();
-            scopeJob_->current.clear();
-        }
-        if (exportJob_) {
-            exportJob_->status = QStringLiteral("stale");
-            exportJob_->current.clear();
-            exportJob_->payload.clear();
-        }
+    if (snapshot_) {
+        previousDevices_ = snapshot_->devices;
+        generation_ = snapshot_->generation;
+        snapshot_.reset();
     }
+    deviceCache_.clear();
+    cacheBytes_ = 0;
+    pendingBulk_.reset();
+    scopeJob_.stop(QStringLiteral("stale"));
+    exportJob_.stop(QStringLiteral("stale"));
     while (!deviceQueue_.isEmpty()) {
         const auto queued = deviceQueue_.dequeue();
         if (queued.socket)
@@ -1188,15 +1126,109 @@ void WebServer::handleRefresh(QTcpSocket *socket, const HttpRequest &req)
     }
 
     refreshWaiters_.append({socket, false, {}, -1});
-    if (worker_.isRunning() && worker_.kind != WorkerKind::Refresh) {
-        worker_.cancelFlag.store(true, std::memory_order_relaxed);
+    if (!worker_.refreshing())
         worker_.requestInterruption();
-    }
     refreshPending_ = true;
     pumpWorker();
 }
 
-void WebServer::handleScopeStart(QTcpSocket *socket, const HttpRequest &req)
+WebServer::JobState WebServer::newJob(int devices, bool system, bool redact) const
+{
+    JobState job;
+    job.jobId = QString::fromLatin1(randomHex(12));
+    job.revision = currentRevision();
+    job.status = QStringLiteral("running");
+    job.deviceTotal = devices;
+    job.progress = std::make_shared<JobProgress>();
+    job.progress->total = devices + int(system);
+    job.progress->hideNames = config_.redact || redact;
+    return job;
+}
+
+QByteArray WebServer::JobState::json(const QString &filename) const
+{
+    QJsonObject reply{{"job", jobId}, {"revision", revision}, {"status", status},
+                      {"deviceTotal", deviceTotal}, {"message", message}};
+    if (!filename.isEmpty())
+        reply.insert("filename", filename);
+    {
+        QMutexLocker lock(&progress->mutex);
+        reply.insert("completed", progress->completed);
+        reply.insert("failed", progress->failed);
+        reply.insert("total", progress->total);
+        reply.insert("current", running() ? progress->current : QString());
+    }
+    return Serializer::encode(reply);
+}
+
+void WebServer::JobState::stop(const QString &reason)
+{
+    if (!progress)
+        return;
+    progress->cancelled.store(true);
+    status = reason;
+    payload.clear();
+}
+
+bool WebServer::JobState::finish(const Progress &source, const Collection::Result &result, QByteArray &&data)
+{
+    // Each attempt owns a distinct progress object, even on the same revision.
+    if (progress != source || !running())
+        return false;
+    if (result.status == Collection::Status::Cancelled)
+        status = QStringLiteral("cancelled");
+    else if (result.status != Collection::Status::Complete || data.isEmpty())
+        status = QStringLiteral("failed");
+    else {
+        status = QStringLiteral("complete");
+        payload = std::move(data);
+        progress->completed = result.completed;
+        progress->failed = result.failed;
+        progress->total = result.total;
+    }
+    return true;
+}
+
+void WebServer::handleJob(QTcpSocket *socket, const HttpRequest &req, bool scope)
+{
+    const bool cancel = req.path.endsWith(QLatin1String("/cancel"));
+    const bool headOnly = req.method == "HEAD";
+    if (cancel != (req.method == "POST")) {
+        sendResponse(socket, plainResponse(405, "Method Not Allowed", cancel ? "Use POST\n" : "Use GET\n"));
+        return;
+    }
+    if (cancel && !hasValidCsrf(req)) {
+        sendResponse(socket, plainResponse(403, "Forbidden", "Invalid CSRF token\n"));
+        return;
+    }
+    JobState &job = scope ? scopeJob_ : exportJob_;
+    const int start = scope ? 11 : 12;
+    const auto id = req.path.mid(start, req.path.size() - start - (cancel ? 7 : 0));
+    if (!job.progress || job.jobId != id) {
+        sendResponse(socket, plainResponse(404, "Not Found", scope ? "Unknown scope job\n" : "Unknown export job\n"), headOnly);
+        return;
+    }
+    if (cancel) {
+        if (job.running()) {
+            // A queued job may be waiting for an unrelated device read.
+            if (pendingBulk_)
+                pendingBulk_.reset();
+            else
+                worker_.requestInterruption();
+            job.stop(QStringLiteral("cancelled"));
+        } else if (!scope && !job.payload.isEmpty()) {
+            job.stop(QStringLiteral("cancelled"));
+        }
+        sendResponse(socket, jsonResponse(200, "OK",
+            Serializer::encode(QJsonObject{{"job", id}, {"status", QStringLiteral("cancelled")}})));
+        return;
+    }
+    const auto body = scope && !job.payload.isEmpty() ? job.payload
+        : job.json(scope ? QString() : exportJob_.filename);
+    sendResponse(socket, jsonResponse(200, "OK", body), headOnly);
+}
+
+void WebServer::handleJobStart(QTcpSocket *socket, const HttpRequest &req)
 {
     if (req.method != "POST") {
         sendResponse(socket, plainResponse(405, "Method Not Allowed", "Use POST\n"));
@@ -1208,152 +1240,31 @@ void WebServer::handleScopeStart(QTcpSocket *socket, const HttpRequest &req)
     }
     const QJsonObject body = QJsonDocument::fromJson(req.body).object();
     const QString rev = body.value(QStringLiteral("revision")).toString();
-    if (!hasSnapshot_ || rev != currentRevision_) {
+    if (!snapshot_ || rev != currentRevision()) {
         sendResponse(socket, jsonResponse(200, "OK",
             Serializer::encode(QJsonObject{{"status", QStringLiteral("stale")},
                                            {"error", QStringLiteral("stale")},
-                                           {"revision", currentRevision_}})));
+                                           {"revision", currentRevision()}})));
         return;
     }
 
-    {
-        QMutexLocker lock(&scopeMutex_);
-        if (exportPending_ || (exportJob_ && exportJob_->status == QLatin1String("running"))) {
-            sendResponse(socket, jsonResponse(409, "Conflict",
-                Serializer::encode(QJsonObject{{"status", QStringLiteral("failed")},
-                                               {"error", QStringLiteral("busy")},
-                                               {"message", QStringLiteral("An export is already in progress.")}})));
-            return;
-        }
-        if (scopeJob_ && scopeJob_->revision == currentRevision_
-            && (scopeJob_->status == QLatin1String("running") || scopeJob_->status == QLatin1String("complete"))) {
-            const QJsonObject reply{
-                {"job", scopeJob_->jobId},
-                {"revision", scopeJob_->revision},
-                {"status", scopeJob_->status},
-                {"completed", scopeJob_->completed},
-                {"failed", scopeJob_->failed},
-                {"total", scopeJob_->total},
-                {"deviceTotal", scopeJob_->deviceTotal},
-                {"current", scopeJob_->current},
-            };
-            sendResponse(socket, jsonResponse(202, "Accepted", Serializer::encode(reply)));
-            return;
-        }
-
-        ScopeJobState job;
-        job.jobId = QString::fromLatin1(randomHex(12));
-        job.revision = currentRevision_;
-        job.status = QStringLiteral("running");
-        job.total = static_cast<int>(currentSelection_.devices().size());
-        job.deviceTotal = job.total;
-        scopeJob_ = std::move(job);
-    }
-
-    scopePending_ = true;
-    pumpWorker();
-
-    QJsonObject reply;
-    {
-        QMutexLocker lock(&scopeMutex_);
-        reply = {
-            {"job", scopeJob_->jobId},
-            {"revision", scopeJob_->revision},
-            {"status", scopeJob_->status},
-            {"completed", scopeJob_->completed},
-            {"failed", scopeJob_->failed},
-            {"total", scopeJob_->total},
-            {"deviceTotal", scopeJob_->deviceTotal},
-        };
-    }
-    sendResponse(socket, jsonResponse(202, "Accepted", Serializer::encode(reply)));
-}
-
-void WebServer::handleScopePoll(QTcpSocket *socket, const HttpRequest &req)
-{
-    if (req.method == "POST") {
-        sendResponse(socket, plainResponse(405, "Method Not Allowed", "Use GET\n"));
-        return;
-    }
-    const bool headOnly = (req.method == "HEAD");
-    const QString jobId = req.path.mid(11); // after "/api/scope/"
-    QMutexLocker lock(&scopeMutex_);
-    if (!scopeJob_ || scopeJob_->jobId != jobId) {
-        sendResponse(socket, plainResponse(404, "Not Found", "Unknown scope job\n"), headOnly);
-        return;
-    }
-    if (scopeJob_->status == QLatin1String("complete") && !scopeJob_->completedPayload.isEmpty()) {
-        const QByteArray payload = scopeJob_->completedPayload;
-        lock.unlock();
-        sendResponse(socket, jsonResponse(200, "OK", payload), headOnly);
-        return;
-    }
-    const QJsonObject reply{
-        {"job", scopeJob_->jobId},
-        {"revision", scopeJob_->revision},
-        {"status", scopeJob_->status},
-        {"completed", scopeJob_->completed},
-        {"failed", scopeJob_->failed},
-        {"total", scopeJob_->total},
-        {"deviceTotal", scopeJob_->deviceTotal},
-        {"current", scopeJob_->current},
-        {"message", scopeJob_->message},
+    const auto busy = [&] {
+        sendResponse(socket, jsonResponse(409, "Conflict",
+            Serializer::encode(QJsonObject{{"status", QStringLiteral("failed")},
+                                           {"error", QStringLiteral("busy")},
+                                           {"message", QStringLiteral("Another bulk collection or export is already in progress.")}})));
     };
-    lock.unlock();
-    sendResponse(socket, jsonResponse(200, "OK", Serializer::encode(reply)), headOnly);
-}
-
-void WebServer::handleScopeCancel(QTcpSocket *socket, const HttpRequest &req)
-{
-    if (req.method != "POST") {
-        sendResponse(socket, plainResponse(405, "Method Not Allowed", "Use POST\n"));
-        return;
-    }
-    if (!hasValidCsrf(req)) {
-        sendResponse(socket, plainResponse(403, "Forbidden", "Invalid CSRF token\n"));
-        return;
-    }
-    // Path: "/api/scope/<jobId>/cancel"
-    const QString jobId = req.path.mid(11, req.path.size() - 11 - 7);
-    bool matched = false;
-    {
-        QMutexLocker lock(&scopeMutex_);
-        if (scopeJob_ && scopeJob_->jobId == jobId) {
-            matched = true;
-            if (scopeJob_->status == QLatin1String("running"))
-                scopeJob_->status = QStringLiteral("cancelled");
+    if (req.path == QLatin1String("/api/scope")) {
+        if (exportJob_.running())
+            return busy();
+        if (!scopeJob_.running() && scopeJob_.status != QLatin1String("complete")) {
+            scopeJob_ = newJob(static_cast<int>(snapshot_->selection.devices().size()), false, false);
+            pendingBulk_ = ScopeRequest{snapshot_, scopeJob_.jobId, scopeJob_.progress};
+            pumpWorker();
         }
-    }
-    if (!matched) {
-        sendResponse(socket, plainResponse(404, "Not Found", "Unknown scope job\n"));
-        return;
-    }
-    scopePending_ = false;
-    if (worker_.isRunning() && worker_.kind == WorkerKind::FullScope && worker_.jobId == jobId) {
-        worker_.cancelFlag.store(true, std::memory_order_relaxed);
-        worker_.requestInterruption();
-    }
-    sendResponse(socket, jsonResponse(200, "OK",
-        Serializer::encode(QJsonObject{{"job", jobId}, {"status", QStringLiteral("cancelled")}})));
-}
-
-void WebServer::handleExportStart(QTcpSocket *socket, const HttpRequest &req)
-{
-    if (req.method != "POST") {
-        sendResponse(socket, plainResponse(405, "Method Not Allowed", "Use POST\n"));
-        return;
-    }
-    if (!hasValidCsrf(req)) {
-        sendResponse(socket, plainResponse(403, "Forbidden", "Invalid CSRF token\n"));
-        return;
-    }
-    const QJsonObject body = QJsonDocument::fromJson(req.body).object();
-    const QString rev = body.value(QStringLiteral("revision")).toString();
-    if (!hasSnapshot_ || rev != currentRevision_) {
-        sendResponse(socket, jsonResponse(200, "OK",
-            Serializer::encode(QJsonObject{{"status", QStringLiteral("stale")},
-                                           {"error", QStringLiteral("stale")},
-                                           {"revision", currentRevision_}})));
+        // The browser consumes an already-complete response without polling.
+        const auto bodyJson = scopeJob_.payload.isEmpty() ? scopeJob_.json() : scopeJob_.payload;
+        sendResponse(socket, jsonResponse(202, "Accepted", bodyJson));
         return;
     }
 
@@ -1377,12 +1288,14 @@ void WebServer::handleExportStart(QTcpSocket *socket, const HttpRequest &req)
         return;
     }
 
+    if (exportJob_.running() || (isDetailedHtml && scopeJob_.running()))
+        return busy();
+
     Collection::Selection exportSel;
     TreeExportSnapshot exportVis;
     if (includeTree) {
         const bool wantIcons = !isText && includeIcons;
-        if (!exportTree(currentSelection_, currentVisuals_, *currentSerializer_, query, wantIcons,
-                        isDetailedHtml ? &exportSel : nullptr, exportVis)) {
+        if (!snapshot_->exportTree(query, wantIcons, isDetailedHtml ? &exportSel : nullptr, exportVis)) {
             sendResponse(socket, jsonResponse(500, "Internal Server Error",
                 Serializer::encode(QJsonObject{{"status", QStringLiteral("failed")},
                                                {"message", QStringLiteral("Could not build export tree selection.")}})));
@@ -1399,17 +1312,18 @@ void WebServer::handleExportStart(QTcpSocket *socket, const HttpRequest &req)
     }
     exportSel.includeSystem = includeSystem;
 
-    const QString filename = reportBaseName(includeSystem, includeTree, isDetailedHtml)
-        + (isText ? QStringLiteral(".txt") : QStringLiteral(".html"));
-    const QByteArray contentType = isText ? QByteArrayLiteral("text/plain; charset=utf-8")
-                                          : QByteArrayLiteral("text/html; charset=utf-8");
+    ExportJobState job{
+        newJob(static_cast<int>(exportSel.devices().size()), isDetailedHtml && includeSystem, redact),
+        reportBaseName(includeSystem, includeTree, isDetailedHtml)
+            + (isText ? QStringLiteral(".txt") : QStringLiteral(".html")),
+        isText ? QByteArrayLiteral("text/plain; charset=utf-8") : QByteArrayLiteral("text/html; charset=utf-8")
+    };
 
     if (!isDetailedHtml) {
         ReportExportData data;
-        data.capturedAt = (includeTree && !exportVis.capturedAt.isEmpty())
-            ? exportVis.capturedAt : currentCapturedAt_;
+        data.capturedAt = snapshot_->visuals.capturedAt;
         data.appVersion = QCoreApplication::applicationVersion();
-        if (includeSystem) data.system = currentSystem_;
+        if (includeSystem) data.system = snapshot_->system;
         if (includeTree) data.tree = exportVis;
 
         ReportExportOptions opts;
@@ -1426,112 +1340,16 @@ void WebServer::handleExportStart(QTcpSocket *socket, const HttpRequest &req)
             return;
         }
 
-        QString jobId;
-        {
-            QMutexLocker lock(&scopeMutex_);
-            if (exportPending_ || (exportJob_ && exportJob_->status == QLatin1String("running"))) {
-                sendResponse(socket, jsonResponse(409, "Conflict",
-                    Serializer::encode(QJsonObject{{"status", QStringLiteral("failed")},
-                                                   {"error", QStringLiteral("busy")},
-                                                   {"message", QStringLiteral("Another export is already in progress.")}})));
-                return;
-            }
-            ExportJobState job;
-            job.jobId = QString::fromLatin1(randomHex(12));
-            job.revision = currentRevision_;
-            job.status = QStringLiteral("complete");
-            job.filename = filename;
-            job.contentType = contentType;
-            job.payload = std::move(payload);
-            jobId = job.jobId;
-            exportJob_ = std::move(job);
-        }
-
-        const QJsonObject reply{
-            {"job", jobId},
-            {"revision", currentRevision_},
-            {"status", QStringLiteral("complete")},
-            {"filename", filename},
-            {"completed", 0},
-            {"failed", 0},
-            {"total", 0},
-            {"deviceTotal", 0},
-        };
-        sendResponse(socket, jsonResponse(200, "OK", Serializer::encode(reply)));
-        return;
+        job.status = QStringLiteral("complete");
+        job.payload = std::move(payload);
+    } else {
+        pendingBulk_ = ExportRequest{std::move(exportSel), std::move(exportVis), redact, job.progress};
     }
-
-    const int deviceTotal = static_cast<int>(exportSel.devices().size());
-    const int totalSteps = deviceTotal + int(includeSystem);
-    QString jobId;
-    {
-        QMutexLocker lock(&scopeMutex_);
-        if (scopePending_ || (scopeJob_ && scopeJob_->status == QLatin1String("running"))
-            || exportPending_ || (exportJob_ && exportJob_->status == QLatin1String("running"))) {
-            sendResponse(socket, jsonResponse(409, "Conflict",
-                Serializer::encode(QJsonObject{{"status", QStringLiteral("failed")},
-                                               {"error", QStringLiteral("busy")},
-                                               {"message", QStringLiteral("Another bulk collection or export is already in progress.")}})));
-            return;
-        }
-        ExportJobState job;
-        job.jobId = QString::fromLatin1(randomHex(12));
-        job.revision = currentRevision_;
-        job.status = QStringLiteral("running");
-        job.filename = filename;
-        job.contentType = contentType;
-        job.total = totalSteps;
-        job.deviceTotal = deviceTotal;
-        jobId = job.jobId;
-        exportJob_ = std::move(job);
-    }
-
-    pendingExportSelection_ = std::move(exportSel);
-    pendingExportVisuals_ = std::move(exportVis);
-    pendingExportRedact_ = redact;
-    exportPending_ = true;
-    pumpWorker();
-
-    const QJsonObject reply{
-        {"job", jobId},
-        {"revision", currentRevision_},
-        {"status", QStringLiteral("running")},
-        {"filename", filename},
-        {"completed", 0},
-        {"failed", 0},
-        {"total", totalSteps},
-        {"deviceTotal", deviceTotal},
-    };
-    sendResponse(socket, jsonResponse(202, "Accepted", Serializer::encode(reply)));
-}
-
-void WebServer::handleExportPoll(QTcpSocket *socket, const HttpRequest &req)
-{
-    if (req.method == "POST") {
-        sendResponse(socket, plainResponse(405, "Method Not Allowed", "Use GET\n"));
-        return;
-    }
-    const bool headOnly = (req.method == "HEAD");
-    const QString jobId = req.path.mid(12); // after "/api/export/"
-    QMutexLocker lock(&scopeMutex_);
-    if (!exportJob_ || exportJob_->jobId != jobId) {
-        sendResponse(socket, plainResponse(404, "Not Found", "Unknown export job\n"), headOnly);
-        return;
-    }
-    const QJsonObject reply{
-        {"job", exportJob_->jobId},
-        {"revision", exportJob_->revision},
-        {"status", exportJob_->status},
-        {"filename", exportJob_->filename},
-        {"completed", exportJob_->completed},
-        {"failed", exportJob_->failed},
-        {"total", exportJob_->total},
-        {"deviceTotal", exportJob_->deviceTotal},
-        {"current", exportJob_->current},
-        {"message", exportJob_->message},
-    };
-    lock.unlock();
-    sendResponse(socket, jsonResponse(200, "OK", Serializer::encode(reply)), headOnly);
+    exportJob_ = std::move(job);
+    if (isDetailedHtml)
+        pumpWorker();
+    sendResponse(socket, jsonResponse(isDetailedHtml ? 202 : 200, isDetailedHtml ? "Accepted" : "OK",
+                                      exportJob_.json(exportJob_.filename)));
 }
 
 void WebServer::handleExportFile(QTcpSocket *socket, const HttpRequest &req)
@@ -1547,108 +1365,33 @@ void WebServer::handleExportFile(QTcpSocket *socket, const HttpRequest &req)
         return;
     }
     const QString jobId = req.path.mid(12, req.path.size() - 12 - 5);
-    QByteArray payload;
-    QByteArray contentType;
-    QString filename;
-    {
-        QMutexLocker lock(&scopeMutex_);
-        if (!exportJob_ || exportJob_->jobId != jobId
-            || exportJob_->status != QLatin1String("complete")
-            || exportJob_->payload.isEmpty()) {
-            sendResponse(socket, plainResponse(404, "Not Found", "Export file unavailable\n"), headOnly);
-            return;
-        }
-        contentType = exportJob_->contentType;
-        filename = exportJob_->filename;
-        if (headOnly) {
-            payload = exportJob_->payload;
-        } else {
-            payload = std::exchange(exportJob_->payload, {});
-            exportJob_.reset();
-        }
+    if (exportJob_.jobId != jobId || exportJob_.payload.isEmpty()) {
+        sendResponse(socket, plainResponse(404, "Not Found", "Export file unavailable\n"), headOnly);
+        return;
     }
-    HttpResponse resp{200, "OK", contentType, std::move(payload), {}};
+    HttpResponse resp{200, "OK", exportJob_.contentType, exportJob_.payload, {}};
+    const auto filename = exportJob_.filename;
+    if (!headOnly)
+        exportJob_ = {};
     resp.extraHeaders.append({QByteArrayLiteral("Content-Disposition"),
                               QByteArrayLiteral("attachment; filename=\"") + filename.toLatin1() + "\""});
     sendResponse(socket, resp, headOnly);
 }
 
-void WebServer::handleExportCancel(QTcpSocket *socket, const HttpRequest &req)
-{
-    if (req.method != "POST") {
-        sendResponse(socket, plainResponse(405, "Method Not Allowed", "Use POST\n"));
-        return;
-    }
-    if (!hasValidCsrf(req)) {
-        sendResponse(socket, plainResponse(403, "Forbidden", "Invalid CSRF token\n"));
-        return;
-    }
-    // Path: "/api/export/<jobId>/cancel"
-    if (req.path.size() <= 19) {
-        sendResponse(socket, plainResponse(404, "Not Found", "Unknown export job\n"));
-        return;
-    }
-    const QString jobId = req.path.mid(12, req.path.size() - 12 - 7);
-    bool matched = false;
-    {
-        QMutexLocker lock(&scopeMutex_);
-        if (exportJob_ && exportJob_->jobId == jobId) {
-            matched = true;
-            if (exportJob_->status == QLatin1String("running"))
-                exportJob_->status = QStringLiteral("cancelled");
-            exportJob_->payload.clear();
-        }
-    }
-    if (!matched) {
-        sendResponse(socket, plainResponse(404, "Not Found", "Unknown export job\n"));
-        return;
-    }
-    exportPending_ = false;
-    pendingExportSelection_ = {};
-    pendingExportVisuals_ = {};
-    if (worker_.isRunning() && worker_.kind == WorkerKind::ExportDetailed && worker_.jobId == jobId) {
-        worker_.cancelFlag.store(true, std::memory_order_relaxed);
-        worker_.requestInterruption();
-    }
-    sendResponse(socket, jsonResponse(200, "OK",
-        Serializer::encode(QJsonObject{{"job", jobId}, {"status", QStringLiteral("cancelled")}})));
-}
-
 void WebServer::pumpWorker()
 {
-    // finished() is queued. The result remains owned until onWorkerFinished joins it.
-    if (shutdownRequested_ || worker_.kind != WorkerKind::None)
+    // finished() is queued. Never replace a request before its result is consumed.
+    if (shutdownRequested_ || worker_.request)
         return;
     if (refreshPending_) {
-        startRefreshJob();
-        return;
-    }
-    if (scopePending_) {
-        startScopeJob();
-        return;
-    }
-    if (exportPending_) {
-        startExportJob();
-        return;
-    }
-    if (!deviceQueue_.isEmpty()) {
+        refreshPending_ = false;
+        worker_.submit(RefreshRequest{previousDevices_, generation_, config_.showAll, config_.redact});
+    } else if (pendingBulk_) {
+        worker_.submit(std::move(*pendingBulk_));
+        pendingBulk_.reset();
+    } else {
         startNextDeviceJob();
     }
-}
-
-void WebServer::startRefreshJob()
-{
-    refreshPending_ = false;
-    worker_.kind = WorkerKind::Refresh;
-    worker_.redact = config_.redact;
-    worker_.showAll = config_.showAll;
-    worker_.iconTheme = config_.iconTheme;
-    worker_.iconThemeDir = config_.iconThemeDir;
-    worker_.previousDevices = currentDevices_;
-    worker_.generationCounter = generationCounter_;
-    worker_.refreshError.clear();
-    worker_.cancelFlag.store(false, std::memory_order_relaxed);
-    worker_.start();
 }
 
 void WebServer::startNextDeviceJob()
@@ -1658,7 +1401,7 @@ void WebServer::startNextDeviceJob()
         if (!next.socket)
             continue;
         const QString id = QStringLiteral("d%1").arg(next.deviceIndex + 1);
-        if (!hasSnapshot_ || next.revision != currentRevision_) {
+        if (!snapshot_ || next.revision != currentRevision()) {
             sendResponse(next.socket, jsonResponse(200, "OK", staleJson(id)), next.headOnly);
             continue;
         }
@@ -1669,198 +1412,72 @@ void WebServer::startNextDeviceJob()
             continue;
         }
         activeDeviceReply_ = next;
-        worker_.kind = WorkerKind::SingleDevice;
-        worker_.selection = currentSelection_;
-        worker_.serializer.emplace(*currentSerializer_);
-        worker_.revision = currentRevision_;
-        worker_.deviceIndex = next.deviceIndex;
-        worker_.scopeTimeoutMs = config_.scopeTimeoutMs;
-        worker_.cancelFlag.store(false, std::memory_order_relaxed);
-        worker_.start();
+        worker_.submit(DeviceRequest{snapshot_, next.deviceIndex});
         return;
     }
-}
-
-void WebServer::startScopeJob()
-{
-    scopePending_ = false;
-    QString jobId;
-    {
-        QMutexLocker lock(&scopeMutex_);
-        if (!scopeJob_ || scopeJob_->status != QLatin1String("running")
-            || scopeJob_->revision != currentRevision_)
-            return;
-        jobId = scopeJob_->jobId;
-    }
-    if (!hasSnapshot_ || !currentSerializer_)
-        return;
-
-    worker_.kind = WorkerKind::FullScope;
-    worker_.hideProgressNames = config_.redact;
-    worker_.selection = currentSelection_;
-    worker_.serializer.emplace(*currentSerializer_);
-    worker_.systemJson = systemJson_;
-    worker_.revision = currentRevision_;
-    worker_.scopeTimeoutMs = config_.scopeTimeoutMs;
-    worker_.maxPayloadBytes = config_.maxCacheBytes;
-    worker_.jobId = jobId;
-    worker_.cancelFlag.store(false, std::memory_order_relaxed);
-    worker_.start();
-}
-
-void WebServer::startExportJob()
-{
-    exportPending_ = false;
-    QString jobId;
-    {
-        QMutexLocker lock(&scopeMutex_);
-        if (!exportJob_ || exportJob_->status != QLatin1String("running")
-            || exportJob_->revision != currentRevision_) {
-            pendingExportSelection_ = {};
-            pendingExportVisuals_ = {};
-            return;
-        }
-        jobId = exportJob_->jobId;
-    }
-    if (!hasSnapshot_) {
-        pendingExportSelection_ = {};
-        pendingExportVisuals_ = {};
-        return;
-    }
-
-    worker_.kind = WorkerKind::ExportDetailed;
-    worker_.selection = std::move(pendingExportSelection_);
-    worker_.visuals = std::move(pendingExportVisuals_);
-    worker_.redact = pendingExportRedact_;
-    worker_.hideProgressNames = config_.redact || pendingExportRedact_;
-    worker_.revision = currentRevision_;
-    worker_.scopeTimeoutMs = config_.scopeTimeoutMs;
-    worker_.jobId = jobId;
-    worker_.cancelFlag.store(false, std::memory_order_relaxed);
-    worker_.start();
 }
 
 void WebServer::onWorkerFinished()
 {
     worker_.wait();
-    const WorkerKind finishedKind = worker_.kind;
-    worker_.kind = WorkerKind::None;
-    worker_.serializer.reset();
-
+    auto request = std::exchange(worker_.request, std::nullopt);
+    auto result = std::exchange(worker_.result, std::nullopt);
     if (shutdownRequested_)
         return;
+    if (!result) {
+        // A shutdown discarded the result before this queued signal arrived.
+        if (!snapshot_ && !refreshWaiters_.isEmpty())
+            refreshPending_ = true;
+        pumpWorker();
+        return;
+    }
 
-    if (finishedKind == WorkerKind::Refresh) {
-        // Keep all waiters for the latest options, even if the old run succeeded.
-        if (refreshPending_) {
-            pumpWorker();
-            return;
-        }
-        auto waiters = std::exchange(refreshWaiters_, {});
-        if (worker_.refreshError.isEmpty() && worker_.refreshedSerializer) {
-            hasSnapshot_ = true;
-            currentDevices_ = std::move(worker_.refreshedInventory.devices);
-            currentSystem_ = std::move(worker_.refreshedSystem);
-            generationCounter_ = worker_.nextGenerationCounter;
-            currentSelection_ = std::move(worker_.refreshedSelection);
-            currentVisuals_ = std::move(worker_.refreshedVisuals);
-            currentCapturedAt_ = std::move(worker_.refreshedCapturedAt);
-            currentSerializer_ = std::move(worker_.refreshedSerializer);
-            currentRevision_ = std::move(worker_.refreshedRevision);
-            inventoryJson_ = std::move(worker_.refreshedInventoryJson);
-            systemJson_ = std::move(worker_.refreshedSystemJson);
-            deviceCache_.clear();
-            cacheBytes_ = 0;
-            {
-                QMutexLocker lock(&scopeMutex_);
-                if (scopeJob_ && scopeJob_->revision != currentRevision_)
-                    scopeJob_->status = QStringLiteral("stale");
-                if (exportJob_ && exportJob_->revision != currentRevision_) {
-                    exportJob_->status = QStringLiteral("stale");
-                    exportJob_->payload.clear();
-                }
-            }
-            for (const auto &waiter : waiters)
+    if (auto *refresh = std::get_if<RefreshResult>(&*result)) {
+        // Superseded runs leave all waiters for the latest options.
+        if (!refreshPending_) {
+            snapshot_ = std::move(refresh->snapshot);
+            if (snapshot_)
+                previousDevices_ = {};
+            const auto response = snapshot_ ? jsonResponse(200, "OK", snapshot_->inventoryJson)
+                : jsonResponse(500, "Internal Server Error", Serializer::encode(QJsonObject{
+                    {"error", QStringLiteral("missing")}, {"message", refresh->error}}));
+            for (const auto &waiter : std::exchange(refreshWaiters_, {}))
                 if (waiter.socket)
-                    sendResponse(waiter.socket, jsonResponse(200, "OK", inventoryJson_), waiter.headOnly);
-        } else {
-            const QByteArray err = Serializer::encode(QJsonObject{
-                {"error", QStringLiteral("missing")},
-                {"message", worker_.refreshError.isEmpty() ? QStringLiteral("Refresh failed") : worker_.refreshError}
-            });
-            for (const auto &waiter : waiters)
-                if (waiter.socket)
-                    sendResponse(waiter.socket, jsonResponse(500, "Internal Server Error", err), waiter.headOnly);
+                    sendResponse(waiter.socket, response, waiter.headOnly);
         }
-    } else if (finishedKind == WorkerKind::SingleDevice) {
+    } else if (auto *device = std::get_if<DeviceResult>(&*result)) {
         const auto reply = std::exchange(activeDeviceReply_, {});
         const QString id = QStringLiteral("d%1").arg(reply.deviceIndex + 1);
         if (reply.socket) {
-            if (!hasSnapshot_ || reply.revision != currentRevision_) {
+            if (!snapshot_ || reply.revision != currentRevision()) {
                 sendResponse(reply.socket, jsonResponse(200, "OK", staleJson(id)), reply.headOnly);
-            } else if (!worker_.deviceJson.isEmpty()) {
-                if (worker_.deviceAvailable)
-                    storeCachedDevice(reply.deviceIndex, worker_.deviceJson);
-                sendResponse(reply.socket, jsonResponse(200, "OK", worker_.deviceJson), reply.headOnly);
+            } else if (!device->json.isEmpty()) {
+                if (device->available)
+                    storeCachedDevice(reply.deviceIndex, device->json);
+                sendResponse(reply.socket, jsonResponse(200, "OK", device->json), reply.headOnly);
             } else {
                 sendResponse(reply.socket, jsonResponse(503, "Service Unavailable",
                     errorJson(id, QStringLiteral("Device query cancelled or failed"))), reply.headOnly);
             }
         }
-        worker_.deviceJson.clear();
-    } else if (finishedKind == WorkerKind::FullScope) {
-        QMutexLocker lock(&scopeMutex_);
-        if (scopeJob_ && scopeJob_->jobId == worker_.jobId) {
-            if (scopeJob_->status == QLatin1String("stale") || worker_.revision != currentRevision_) {
-                scopeJob_->status = QStringLiteral("stale");
-            } else if (scopeJob_->status == QLatin1String("cancelled")
-                       || worker_.scopeResult.status == Collection::Status::Cancelled) {
-                scopeJob_->status = QStringLiteral("cancelled");
-            } else if (worker_.scopeResult.status == Collection::Status::Complete
-                       && !worker_.scopeCompleteJson.isEmpty()) {
-                scopeJob_->status = QStringLiteral("complete");
-                scopeJob_->completed = worker_.scopeResult.completed;
-                scopeJob_->failed = worker_.scopeResult.failed;
-                scopeJob_->total = worker_.scopeResult.total;
-                scopeJob_->completedPayload = std::move(worker_.scopeCompleteJson);
-                const auto cacheCopy = std::move(worker_.scopeDeviceCache);
-                lock.unlock();
-                for (auto it = cacheCopy.cbegin(); it != cacheCopy.cend(); ++it)
+    } else if (auto *scope = std::get_if<ScopeResult>(&*result)) {
+        const auto &work = std::get<ScopeRequest>(*request);
+        if (scopeJob_.finish(work.progress, scope->collection, std::move(scope->json))) {
+            if (scopeJob_.status == QLatin1String("complete")) {
+                for (auto it = scope->cache.cbegin(); it != scope->cache.cend(); ++it)
                     storeCachedDevice(it.key(), it.value());
-            } else {
-                scopeJob_->status = QStringLiteral("failed");
-                scopeJob_->message = (worker_.scopeResult.status == Collection::Status::LimitExceeded)
+            } else if (scopeJob_.status == QLatin1String("failed")) {
+                scopeJob_.message = scope->collection.status == Collection::Status::LimitExceeded
                     ? QStringLiteral("Scope collection exceeded device count or time limit")
                     : QStringLiteral("Scope collection failed or exceeded response memory limit");
             }
         }
-        worker_.scopeCompleteJson.clear();
-        worker_.scopeDeviceCache.clear();
-    } else if (finishedKind == WorkerKind::ExportDetailed) {
-        QMutexLocker lock(&scopeMutex_);
-        if (exportJob_ && exportJob_->jobId == worker_.jobId) {
-            if (exportJob_->status == QLatin1String("stale") || worker_.revision != currentRevision_) {
-                exportJob_->status = QStringLiteral("stale");
-                exportJob_->payload.clear();
-            } else if (exportJob_->status == QLatin1String("cancelled")
-                       || worker_.exportResult.collection.status == Collection::Status::Cancelled) {
-                exportJob_->status = QStringLiteral("cancelled");
-                exportJob_->payload.clear();
-            } else if (worker_.exportResult.collection.status == Collection::Status::Complete
-                       && !worker_.exportResult.html.isEmpty()) {
-                exportJob_->status = QStringLiteral("complete");
-                exportJob_->completed = worker_.exportResult.collection.completed;
-                exportJob_->failed = worker_.exportResult.collection.failed;
-                exportJob_->total = worker_.exportResult.collection.total;
-                exportJob_->payload = std::move(worker_.exportResult.html);
-            } else {
-                exportJob_->status = QStringLiteral("failed");
-                exportJob_->payload.clear();
-                exportJob_->message = exportFailureMessage(worker_.exportResult.collection.status);
-            }
-        }
-        worker_.exportResult = {};
-        worker_.visuals = {};
+    } else {
+        const auto &work = std::get<ExportRequest>(*request);
+        auto &report = std::get<StandaloneExportResult>(*result);
+        if (exportJob_.finish(work.progress, report.collection, std::move(report.html))
+            && exportJob_.status == QLatin1String("failed"))
+            exportJob_.message = exportFailureMessage(report.collection.status);
     }
 
     pumpWorker();
@@ -1907,7 +1524,7 @@ QByteArray WebServer::staleJson(const QString &id) const
 {
     return Serializer::encode(QJsonObject{
         {"version", 1},
-        {"revision", currentRevision_},
+        {"revision", currentRevision()},
         {"id", id},
         {"error", QStringLiteral("stale")},
     });
@@ -1917,7 +1534,7 @@ QByteArray WebServer::errorJson(const QString &id, const QString &message) const
 {
     return Serializer::encode(QJsonObject{
         {"version", 1},
-        {"revision", currentRevision_},
+        {"revision", currentRevision()},
         {"id", id},
         {"error", QStringLiteral("missing")},
         {"message", message},

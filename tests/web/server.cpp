@@ -392,7 +392,7 @@ int main(int argc, char **argv)
                   && !file.body.contains("Removed Firmware Entry"),
               "Redacted live filter selects only the displayed ordinal for an unredacted download");
         const auto hidden = filtered(liveDevice.name, QStringLiteral("detailed-html"));
-        check(hidden.status == 200 && QJsonDocument::fromJson(hidden.body).object().value("error") == "empty"
+        check(hidden.status == 200 && QJsonDocument::fromJson(hidden.body).object().value("error").toString() == QLatin1String("empty")
                   && deviceReads.load() == 0,
               "Hidden device names cannot trigger filtered detailed collection");
 
@@ -464,6 +464,13 @@ int main(int argc, char **argv)
                   && finalPoll.value(QStringLiteral("devices")).toObject().size() == 2
                   && finalPoll.contains(QStringLiteral("system")),
               "Scope job completes with full devices, system, and explicit partial failure count");
+        const int reads = deviceReads.load();
+        const auto reused = sendRawRequest(port, buildRequest("POST", "/api/scope", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}}, scopeReq));
+        check(reused.status == 202 && QJsonDocument::fromJson(reused.body).object() == finalPoll
+                  && deviceReads.load() == reads,
+              "Repeated document requests reuse the complete response without another scan");
     }
 
     // 2e. Refresh advances revision, rejects stale requests, and scope cancellation works cleanly.
@@ -682,6 +689,12 @@ int main(int argc, char **argv)
             "{\"revision\":\"" + revExp.toLatin1()
             + "\",\"format\":\"detailed-html\",\"includeSystem\":false,\"includeTree\":true}"));
         const QString detSlowJob = QJsonDocument::fromJson(detSlow.body).object().value(QStringLiteral("job")).toString();
+        const auto busy = sendRawRequest(port, buildRequest("POST", "/api/export", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+            "{\"revision\":\"" + revExp.toLatin1() + "\",\"format\":\"text\"}"));
+        check(busy.status == 409 && QJsonDocument::fromJson(busy.body).object().value("error").toString() == QLatin1String("busy"),
+              "Text export cannot replace a running detailed download");
         const auto detCancelled = sendRawRequest(port, buildRequest("POST", "/api/export/" + detSlowJob.toLatin1() + "/cancel", port,
             {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
              {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}}, "{}"));
