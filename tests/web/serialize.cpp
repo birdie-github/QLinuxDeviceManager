@@ -46,14 +46,16 @@ int main(int argc, char **argv)
     if (!selection.append(Kind::Computer, "Computer", 0)
         || !selection.append(Kind::Group, "Adapters", 1)
         || !selection.append(Kind::Device, device.name, 2, &device)
-        || !selection.append(Kind::Resource, "IRQ", 3, &device)
+        || !selection.append(Kind::Resource, "IRQ: 42 — MSI-X", 3, &device)
         || !selection.append(Kind::Device, second.name, 2, &second)) return 1;
 
     const SystemProperties system{};
     const WebReport::Serializer writer(selection, system);
     const auto inventory = writer.inventory();
     const auto tree = inventory.value("rows").toArray();
-    if (tree.size() != 5 || tree.at(2).toObject().value("id") != tree.at(3).toObject().value("id")
+    if (tree.size() != 5 || tree.at(2).toObject().value("name").toString() != "Device 1"
+        || tree.at(3).toObject().value("name").toString() != "IRQ: 42 — MSI-X"
+        || tree.at(2).toObject().value("id") != tree.at(3).toObject().value("id")
         || tree.at(2).toObject().value("id") == tree.at(4).toObject().value("id")) return 7;
     auto response = writer.device(0, snapshot);
     auto pages = response.value("pages").toArray();

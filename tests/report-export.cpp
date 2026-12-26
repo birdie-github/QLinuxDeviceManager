@@ -1,6 +1,7 @@
 #include "receivers/reportexport.h"
 #include "receivers/compact.h"
 #include "reports/document.h"
+#include "reports/devices/commonpages.h"
 #include "reports/valueformat.h"
 #include "collectors/system/cputopology.h"
 
@@ -86,6 +87,17 @@ int main(int argc, char **argv)
                   && section.tables.first().rows.first() == QStringList{"Disk", redact ? "[redacted]" : "B2"},
                   "Unnamed tables stay local and private columns redact structurally");
         }
+    }
+
+    {
+        const QString source = "/sys/devices/pci0000:00/0000:00:02.0/resource";
+        const auto data = parsePciResources("FE000000 FE00FFFF 2200", source);
+        const auto page = ReportInternal::disclosed(DeviceReport::resources(data), true);
+        const auto row = page.rows.value(0);
+        check(page.rows.size() == 1 && row.cells.value(1) == "00000000FE000000 – 00000000FE00FFFF"
+              && row.cells.value(2).contains("BAR 0") && row.cells.value(2).contains("Prefetchable")
+              && row.hint.isEmpty() && row.copyText.isEmpty() && !row.id.contains(source)
+              && !page.text().contains(source), "Publish PCI allocations without sysfs provenance");
     }
 
     // Exercise the same projection the offline and live providers consume.

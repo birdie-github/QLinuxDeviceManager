@@ -123,7 +123,9 @@ QJsonObject Serializer::envelope(const QString &id) const
 
 QString Serializer::inventoryLabel(const Collection::Row &row) const
 {
-    const auto policy = row.device >= 0 ? Disclosure::Private : Disclosure::Include;
+    // Resource rows link to their owner but display only formatted allocations.
+    const auto policy = row.device >= 0 && row.kind != Collection::Kind::Resource
+        ? Disclosure::Private : Disclosure::Include;
     return ReportInternal::disclosedLabel(row.label, row.kind == Collection::Kind::Computer,
                                          policy, redact_, redactor_, row.device + 1);
 }

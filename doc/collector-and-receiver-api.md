@@ -375,7 +375,7 @@ on this shared disclosure policy:
 | RAM and DMI (`system/ram.cpp`, `dmi.cpp`) | Socket table and available SMBIOS tables. TUI records stay local | Serial, asset tag, module manufacturer and part number, DMI vendor strings; preserves DMI segment filtering | Privileged DMI tables may be absent or large |
 | General and Driver (`devices/commontabs.cpp`) | Report bodies and status, including unbound devices | Names, locations, module filenames, authors and firmware | Identity recheck; optional `libkmod` |
 | Details and EFI Value | Selected stable property IDs, advanced flags and unavailable states | Paths, udev data, IDs, firmware | Arbitrary udev and raw EFI excluded; decoded `Value` is live-only when unredacted and never exported offline |
-| Resources (`devices/commonpages.cpp`) | Rows with headers and PnP state | Addresses and details | Provenance omitted; kernel masking limits evidence |
+| Resources (`devices/commonpages.cpp`) | Allocation types, settings, details and PnP state | None | Keep source paths and source-derived row keys local. Preserve kernel masking. |
 | Storage (`devices/storage.cpp`) | Overview groups, Summary volume rows/bodies, Selector drive entries | Labels, mounts, serials and UUIDs | Aliases read once; bounded UDisks2 cache; no `smartctl` or SMART updates |
 | Network and Bluetooth | Interfaces, link/radio facts, peer records and Bluetooth service names | SSID, IP, MAC, peer names and identifiers, Bluetooth service UUIDs | Bounded protocol/BlueZ queries; missing services explicit |
 | Display, GPU, PCIe and NPU | Connector records, adapter facts and passive link readings | Hardware IDs, firmware and node names | Helper/session failures explicit; benchmark/test controls omitted |
@@ -418,7 +418,9 @@ on this shared disclosure policy:
   Review each child separately. The projection generates IDs local to each
   document. Scope them by page in receivers.
 - Pass an opaque positive device number to disclosedLabel with Private for
-  detailed device and resource aliases. Reuse the number for the same device.
+  detailed device aliases. Reuse the number for the same device. Resource
+  rows share the owner's navigation ID but use Include for the formatted
+  allocation label. Keep owner names and paths out of that label.
   Fixed group labels may use Include. Omit raw filter queries when redacted.
   Compact labels retain their existing pattern-based scrubbing and root
   substitution. Arbitrary free-form names can still identify hardware.

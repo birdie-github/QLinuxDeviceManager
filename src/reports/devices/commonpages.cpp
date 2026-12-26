@@ -61,7 +61,6 @@ Document resources(const DeviceResources &data)
     Document doc;
     doc.mode = Document::Mode::Rows;
     doc.headersDisclosure = doc.noticeDisclosure = Disclosure::Include;
-    doc.privateColumns = {1, 2};
     doc.summaryHeaders = {Text::tr("Resource type"), Text::tr("Setting"), Text::tr("Details")};
     doc.copySelected = Text::tr("Copy selection");
     if (!data.pnpState.isEmpty())
