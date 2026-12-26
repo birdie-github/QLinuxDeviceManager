@@ -24,8 +24,8 @@ Document processor(const SystemProperties &snapshot)
         id->field(SystemText::tr("Model"), SystemText::tr("Not collected"));
     } else {
         const Attribute model = snapshot.values.value("cpu");
-        id->field(SystemText::tr("Model"), systemProcessorValue(snapshot, QStringLiteral("cpu"), model),
-                 snapshot.sources.value("cpu"));
+        id->reportField(SystemText::tr("Model"), systemProcessorValue(snapshot, QStringLiteral("cpu"), model),
+                        snapshot.sources.value("cpu"));
 
         const QString idSource = combineSources({
             snapshot.sources.value("cpu_vendor"), snapshot.sources.value("cpu_family"),

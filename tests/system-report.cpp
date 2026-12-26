@@ -47,6 +47,19 @@ int main(int argc, char **argv)
               "Values respect advanced visibility without losing clipboard context");
     }
     const auto available = [](const QString &text) { return Attribute{ReadState::Available, text, 0}; };
+    {
+        SystemProperties cpu;
+        cpu.values["cpu"] = available("Synthetic CPU");
+        cpu.sources["cpu"] = "/proc/cpuinfo";
+        cpu.values["instruction_sets"] = available("local_feature_flag");
+        const auto page = processor(cpu);
+        for (bool redact : {false, true}) {
+            const auto text = ReportInternal::disclosed(page, redact).text();
+            check(text.contains("Synthetic CPU") && !text.contains("/proc/cpuinfo")
+                  && !text.contains("local_feature_flag"),
+                  "Publish CPU model without its source or raw feature flags");
+        }
+    }
     SystemProperties snapshot;
     check(systemMemoryValue("PRESENT", {}) == "Unknown (no explicit presence flag)",
           "Missing firmware presence does not imply an empty slot");

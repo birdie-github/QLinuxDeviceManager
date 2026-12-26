@@ -371,7 +371,7 @@ on this shared disclosure policy:
 | Surface and producer | Published content | Redacted when private | Cost and omissions |
 | --- | --- | --- | --- |
 | OS and motherboard (`system/standalone.h`) | OS, board, firmware, MOK certificate summary | Hostname, serials, UUIDs, personal MOKs (retains public MOK predicate) | Read once per scope; EFI access may be denied |
-| Processor and Power & Clocks | Topology, caches, vulnerability table, populated power sections | IDs, paths, diagnostic strings | Bounded per-CPU reads; sources and actions omitted |
+| Processor and Power & Clocks | CPU model, topology, caches, vulnerability table, populated power sections | IDs, paths, diagnostic strings | Bounded per-CPU reads; sources and actions omitted |
 | RAM and DMI (`system/ram.cpp`, `dmi.cpp`) | Socket table and available SMBIOS tables. TUI records stay local | Serial, asset tag, module manufacturer and part number, DMI vendor strings; preserves DMI segment filtering | Privileged DMI tables may be absent or large |
 | General and Driver (`devices/commontabs.cpp`) | Report bodies and status, including unbound devices | Names, locations, module filenames, authors and firmware | Identity recheck; optional `libkmod` |
 | Details and EFI Value | Selected stable property IDs, advanced flags and unavailable states | Paths, udev data, IDs, firmware | Arbitrary udev and raw EFI excluded; decoded `Value` is live-only when unredacted and never exported offline |
