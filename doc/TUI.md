@@ -221,8 +221,14 @@ Rebuild the GUI and compare its General/Driver output before/after extraction.
 
 ## Compact properties layout
 
-Properties is centered and limited to 100 columns and 28 rows. Short pages use
+Properties is centered and limited to 120 columns and 50 rows. Short pages use
 less height; terminal resizing reduces the dialog to the available space.
+Browser buttons, property buttons and System Information tabs use measured
+terminal columns. When a row fills up, controls wrap and the content area
+shrinks to leave room for the extra buttons and their shadows. Check at 40,
+76 and 80 columns with the filter open, the USB4 / Thunderbolt page, and
+the RAM and DMI selectors.
+
 Fields use aligned label/value columns with no blank rows between fields.
 Padding uses terminal column widths, so values and multiline continuations
 start at the same column. Every other logical field receives native FINAL CUT
@@ -232,7 +238,7 @@ Details keeps a single separating line before each raw-data section. Horizontal 
 vertical scrolling preserve access to long values and large snapshots.
 
 Maintainer checks: at 211x60, verify the dialog is centered and no larger than
-100x28. At 80x25, verify all page buttons and Close fit. Switch General, Driver
+120x50. At 80x25, verify all page buttons and Close fit. Switch General, Driver
 and Details, check aligned columns and alternating field backgrounds, including
 multiline identifiers. Scroll long values and resize while each page is open.
 Check a monochrome terminal if available; alignment must remain readable.
@@ -373,7 +379,7 @@ All physical lines belonging to a property retain its alternating shading.
 Narrow value columns switch to a label above an indented value.
 
 Device-properties dialogs size to their content, capped at 120 columns and
-50 rows. Desktop widths above 80 and heights above 25 reserve two cells on
+50 rows. Desktop widths above 84 and heights above 25 reserve two cells on
 each corresponding side. Smaller desktops may use the full available area.
 Resize reflows General/Driver; Details and Resources retain their existing
 report layouts. Check long names, paths, identifiers, Unicode, page navigation

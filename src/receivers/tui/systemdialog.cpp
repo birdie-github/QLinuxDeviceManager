@@ -139,27 +139,25 @@ private:
     void adjustSize() override
     {
         const auto dw = getDesktopWidth(), dh = getDesktopHeight();
-        const auto w = std::min<std::size_t>(110, std::max<std::size_t>(76, dw > 4 ? dw - 4 : 76));
-        const auto h = std::min(preferredHeight_, std::max<std::size_t>(12, dh > 4 ? dh - 4 : 12));
+        const auto w = std::min<std::size_t>(110, dw > 84 ? dw - 4 : dw);
+        const auto h = std::min(preferredHeight_, dh > 16 ? dh - 4 : dh);
         const FSize size{w, h};
         const FPoint pos{dw > w ? int((dw - w) / 2) + 1 : 1, dh > h ? int((dh - h) / 2) + 1 : 1};
         if (isShown()) { FDialog::setSize(size, false); FDialog::setPos(pos, false); }
         else setGeometry(pos, size, false);
-        int x = 1;
-        const std::array<std::size_t, 6> widths {18, 13, 11, 18, 5, 5};
-        for (int i = 0; i < 6; ++i) {
-            tabs_[i].setGeometry(FPoint{x, 1}, FSize{widths[i], 1});
-            x += int(widths[i]) + 1;
-        }
-        std::size_t bodyTop = 4;
+        const auto extra = placeButtons(w, 1, {&tabs_[0], &tabs_[1], &tabs_[2], &tabs_[3], &tabs_[4], &tabs_[5]});
+        const auto bodyWidth = w > 2 ? w - 2 : 1;
+        std::size_t bodyTop = 4 + extra;
         if (hasSelector_) {
-            summary_.setGeometry(FPoint{2, 4}, FSize{w - 2, summaryHeight_});
-            const auto selectorY = 4 + summaryHeight_;
-            selector_.setGeometry(FPoint{3, int(selectorY)}, FSize{26, 1});
-            bodyTop = selectorY + 1; // Its shadow shares the unused text header.
+            // Keep room for the selector, a scrollable record and Close.
+            const auto rows = std::min(summaryHeight_, h > bodyTop + 6 ? h - bodyTop - 6 : 1);
+            summary_.setGeometry(FPoint{2, int(bodyTop)}, FSize{bodyWidth, rows});
+            bodyTop += rows;
+            selector_.setGeometry(FPoint{3, int(bodyTop)}, FSize{std::min<std::size_t>(26, w > 5 ? w - 5 : 1), 1});
+            ++bodyTop;
         }
-        text_.setGeometry(FPoint{2, int(bodyTop)}, FSize{w - 2, h > bodyTop + 1 ? h - bodyTop - 1 : 3});
-        close_.setGeometry(FPoint{int(w) - 12, int(h) - 3}, FSize{10, 1});
+        text_.setGeometry(FPoint{2, int(bodyTop)}, FSize{bodyWidth, h > bodyTop + 2 ? h - bodyTop - 2 : 1});
+        placeButtons(w, int(h) - 3, {}, &close_);
         FDialog::adjustSize();
     }
     void initLayout() override { adjustSize(); FDialog::initLayout(); text_.setFocus(); }

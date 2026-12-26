@@ -161,7 +161,7 @@ private:
     {
         const auto desktopWidth = getDesktopWidth();
         const auto desktopHeight = getDesktopHeight();
-        const auto availableWidth = desktopWidth > 80 ? desktopWidth - 4 : desktopWidth;
+        const auto availableWidth = desktopWidth > 84 ? desktopWidth - 4 : desktopWidth;
         const auto availableHeight = desktopHeight > 25 ? desktopHeight - 4 : desktopHeight;
         std::size_t naturalWidth = 0;
         for (const QString &line : pageContent().text.split('\n'))
@@ -185,16 +185,9 @@ private:
         } else {
             setGeometry(FPoint{x, y}, FSize{w, h}, false);
         }
-        text_.setGeometry(FPoint{2, 2}, FSize{w - 4, h - 6});
-        general_.setGeometry(FPoint{2, int(h) - 3}, FSize{11, 1});
-        driver_.setGeometry(FPoint{15, int(h) - 3}, FSize{10, 1});
-        details_.setGeometry(FPoint{27, int(h) - 3}, FSize{11, 1});
-        resources_.setGeometry(FPoint{40, int(h) - 3}, FSize{13, 1});
-        const int usbX = pages_.contains(3) ? 55 : 40;
-        const std::size_t usbWidth = usbKind_ == UsbPropertyKind::Thunderbolt ? 23
-            : usbKind_ == UsbPropertyKind::TypeCPort ? 15 : 8;
-        usb_.setGeometry(FPoint{usbX, int(h) - 3}, FSize{usbWidth, 1});
-        close_.setGeometry(FPoint{int(w) - 12, int(h) - 3}, FSize{10, 1});
+        const auto extra = placeButtons(w, int(h) - 3, {&general_, &driver_, &details_,
+            pages_.contains(3) ? &resources_ : nullptr, pages_.contains(4) ? &usb_ : nullptr}, &close_);
+        text_.setGeometry(FPoint{2, 2}, FSize{w > 4 ? w - 4 : 1, h > 6 + extra ? h - 6 - extra : 1});
         text_.scrollTo(scroll);
         FDialog::adjustSize();
     }

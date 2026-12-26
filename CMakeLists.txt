@@ -262,6 +262,7 @@ if(TUI)
     pkg_check_modules(FINALCUT QUIET IMPORTED_TARGET finalcut>=0.9.0)
     if(TARGET PkgConfig::FINALCUT)
         add_executable(qlinuxdevicemanager-tui src/receivers/tui/main.cpp
+            src/receivers/tui/buttonlayout.h
             src/receivers/tui/browser.h src/receivers/tui/browser.cpp
             src/receivers/tui/browsermenu.h src/receivers/tui/browsermenu.cpp
             src/receivers/tui/modalcombobox.h src/receivers/tui/modalcombobox.cpp
@@ -409,6 +410,10 @@ if(BUILD_TESTING)
     add_executable(system-properties-test tests/system-properties.cpp)
     target_link_libraries(system-properties-test PRIVATE qldm-core)
     add_test(NAME system-properties COMMAND system-properties-test)
+    add_executable(tui-button-layout-test tests/tui-button-layout.cpp)
+    target_include_directories(tui-button-layout-test PRIVATE src)
+    set_target_properties(tui-button-layout-test PROPERTIES AUTOMOC OFF)
+    add_test(NAME tui-button-layout COMMAND tui-button-layout-test)
     add_executable(type-projection-test tests/type-projection.cpp)
     target_link_libraries(type-projection-test PRIVATE qldm-core)
     add_test(NAME type-projection COMMAND type-projection-test)

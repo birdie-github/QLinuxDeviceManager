@@ -1,4 +1,5 @@
 #include "terminaltext.h"
+#include "buttonlayout.h"
 #include <QTextBoundaryFinder>
 #include <algorithm>
 using finalcut::FString;
@@ -42,4 +43,27 @@ QStringList wrapTerminalLine(QString line, std::size_t columns)
     }
     result.append(line);
     return result;
+}
+
+std::size_t placeButtons(std::size_t width, int row,
+                         std::initializer_list<finalcut::FButton *> buttons,
+                         finalcut::FButton *trailing)
+{
+    std::vector<finalcut::FButton *> controls;
+    for (auto *button : buttons)
+        if (button) controls.push_back(button);
+    if (trailing) controls.push_back(trailing);
+    if (controls.empty()) return 0;
+
+    std::vector<std::size_t> labels;
+    for (auto *button : controls)
+        labels.push_back(finalcut::getColumnWidth(button->getText()));
+    const auto positions = Tui::buttonLayout(width, labels, trailing != nullptr);
+    const auto extra = positions.back().y;
+    const int first = std::max(1, trailing ? row - int(extra) : row);
+    for (std::size_t i = 0; i < controls.size(); ++i) {
+        const auto &p = positions[i];
+        controls[i]->setGeometry(finalcut::FPoint{int(p.x), first + int(p.y)}, finalcut::FSize{p.width, 1});
+    }
+    return extra;
 }
