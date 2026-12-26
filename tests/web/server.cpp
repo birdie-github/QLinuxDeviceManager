@@ -142,6 +142,12 @@ int main(int argc, char **argv)
         QTemporaryDir runtime;
         if (!runtime.isValid()) return 1;
         const auto path = runtime.filePath(QStringLiteral("browser.port"));
+        PropertyRead::Descriptor owner(-1), other(-1);
+        check(lockRuntimePort({}, owner) == InstanceLock::Failed
+              && lockRuntimePort(path, owner) == InstanceLock::Acquired,
+              "Require a runtime path and acquire the default server lock");
+        check(lockRuntimePort(path, other) == InstanceLock::Busy && other.fd < 0,
+              "A second launch cannot start before the first publishes its port");
         pid_t pid = 0;
         quint16 port = 0;
         check(WebReport::writeRuntimePortFile(path, 65535)
@@ -152,6 +158,11 @@ int main(int argc, char **argv)
         record.write("4294967298\n1234\n");
         record.close();
         check(!WebReport::readPortRecord(path, pid, port), "Reject PID narrowing");
+        check(lockRuntimePort(path, other) == InstanceLock::Busy,
+              "An unreadable port record does not release the server lock");
+        owner.reset();
+        check(lockRuntimePort(path, other) == InstanceLock::Acquired,
+              "Closing the owner descriptor permits restart despite a stale record");
         const auto link = runtime.filePath(QStringLiteral("link"));
         check(QFile::link(path, link) && !WebReport::readPortRecord(link, pid, port),
               "Refuse linked port records");

@@ -281,6 +281,9 @@ Only pass approved page titles to page(). It applies disclosure to the body.
 encode() returns UTF-8 JSON. HTML packaging must additionally escape every
 literal less-than sign as a JSON Unicode escape before insertion.
 
+- For the default non-root web server, keep the descriptor from lockRuntimePort()
+  open through shutdown and port record removal. Only the lock owner publishes
+  the record. A busy lock allows discovery only, even if the record is missing.
 - Each response carries version, revision and id. A revision identifies one
   inventory. The inventory supplies localized labels, language, scope,
   optional credit, base64 PNGs, system availability and preorder rows.

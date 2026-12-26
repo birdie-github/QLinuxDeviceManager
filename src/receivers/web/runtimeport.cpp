@@ -1,5 +1,6 @@
 #include "runtimeport.h"
-#include "core/fileread.h"
+#include <cerrno>
+#include <sys/file.h>
 #include <QFile>
 #include <QList>
 #include <QTemporaryFile>
@@ -8,8 +9,26 @@
 #include <limits>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 
 namespace WebReport {
+InstanceLock lockRuntimePort(const QString &path, PropertyRead::Descriptor &lock)
+{
+    if (path.isEmpty() || lock.fd >= 0) return InstanceLock::Failed;
+    // Never unlink the lock file. All contenders must lock the same inode.
+    const auto name = QFile::encodeName(path + QStringLiteral(".flock"));
+    PropertyRead::Descriptor file(::open(name.constData(),
+        O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600));
+    struct stat st {};
+    if (file.fd < 0 || ::fstat(file.fd, &st) != 0 || !S_ISREG(st.st_mode)
+        || st.st_uid != geteuid() || (st.st_mode & 0077))
+        return InstanceLock::Failed;
+    if (::flock(file.fd, LOCK_EX | LOCK_NB) != 0)
+        return errno == EWOULDBLOCK ? InstanceLock::Busy : InstanceLock::Failed;
+    std::swap(lock.fd, file.fd);
+    return InstanceLock::Acquired;
+}
+
 bool readPortRecord(const QString &path, pid_t &pidOut, quint16 &portOut)
 {
     const auto native = QFile::encodeName(path);

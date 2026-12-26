@@ -945,20 +945,22 @@ buffer. Queued responses have 60 seconds to drain.
   Detailed HTML export remains redacted by default and omits live-only controls.
 - When launched as a normal desktop user (and `$DISPLAY` or `$WAYLAND_DISPLAY`
   is set, without `--no-open`), the server automatically opens
-  `http://127.0.0.1:<port>/` via `xdg-open`, and the first running instance
-  records its PID and port in a `0600` file under
-  `$XDG_RUNTIME_DIR/qlinuxdevicemanager-web.port` (removed on clean exit).
-  Discovery requires an absolute runtime directory owned by the current user
-  with no group or other permissions. Launchers lock discovery and atomically
-  replace the record. If locking fails the server can run independently.
-  Launching `qlinuxdevicemanager-web` a second time with default options
-  detects that live instance and reopens the browser tab instead of starting a
-  duplicate server. An explicit `--acpi-ids`, `--icon-theme`, `--port` or
-  `--require-auth` starts a separate instance with the requested settings.
-  Installation (`-DWEB=ON`) includes the
-  `io.github.birdie-github.QLinuxDeviceManager.Web.desktop` application entry
-  for launching `qlinuxdevicemanager-web` from desktop menus. Under `root` or
-  on headless systems without a graphical display, `xdg-open` is never invoked.
+  `http://127.0.0.1:<port>/` via `xdg-open`. The Web desktop entry opens a
+  terminal showing the URL and diagnostics. Press Ctrl+C there to stop the server.
+  Closing the browser tab leaves the server running.
+- Default non-root launches (including `--no-open`) require an absolute, private
+  `$XDG_RUNTIME_DIR` owned by the current user. The server holds an exclusive
+  lock on `qlinuxdevicemanager-web.port.flock` there for its lifetime and
+  publishes its PID and port atomically in `qlinuxdevicemanager-web.port`.
+  A second launch retries discovery briefly and reuses the running server.
+  Failure to lock, publish or reach the owner gives an error and exits.
+  The port record is removed on clean exit. The kernel releases the lock
+  even after a crash, leaving the lock file in place.
+- Root launches and explicit `--acpi-ids`, `--icon-theme`, `--port` or
+  `--require-auth` launches run independently without changing the default
+  server record. Use `--port 0` for a separate server with an automatic port,
+  including on headless systems without a runtime directory. Under `root` or
+  without a graphical display, `xdg-open` is never invoked.
 - The server binds exclusively to `127.0.0.1` and prints the clean URL
   (`http://127.0.0.1:<port>/`). For normal users (`geteuid() != 0`), opening
   `/` directly issues the `HttpOnly; SameSite=Strict` session cookie and

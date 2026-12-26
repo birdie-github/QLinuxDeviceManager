@@ -10,7 +10,7 @@
 #include <QDir>
 #include <QFile>
 #include <QHostAddress>
-#include <QLockFile>
+#include <QThread>
 #include <QProcess>
 #include <QSettings>
 #include <QSocketNotifier>
@@ -127,25 +127,34 @@ int runWebCli(int argc, char **argv)
         return 1;
     }
 
-    const QString portFile = (geteuid() != 0) ? runtimePortFilePath() : QString();
-    // Serialize discovery and publication only. A separate instance may still run.
-    std::unique_ptr<QLockFile> lock;
-    if (!portFile.isEmpty())
-        lock = std::make_unique<QLockFile>(portFile + QStringLiteral(".lock"));
-    const bool locked = lock && lock->tryLock(1000);
-    quint16 existingPort = 0;
-    const bool hasLiveInstance = locked && readLiveInstance(portFile, existingPort);
-    // An existing process cannot apply new launch options or a different name database.
-    const bool wantsSeparateInstance = parser.isSet(portOpt)
-        || parser.isSet(requireAuthOpt) || parser.isSet(iconThemeOpt) || parser.isSet(acpiOpt);
-    if (hasLiveInstance && !wantsSeparateInstance) {
-        const QString existingUrl = QStringLiteral("http://127.0.0.1:%1/").arg(existingPort);
-        std::printf("QLinuxDeviceManager local hardware browser is already running: %s\n",
-                    qPrintable(existingUrl));
-        std::fflush(stdout);
-        if (!parser.isSet(noOpenOpt))
-            openInBrowser(existingUrl);
-        return 0;
+    // Custom launch options require their own server and never claim the default URL.
+    const bool shared = geteuid() != 0 && !parser.isSet(portOpt) && !parser.isSet(requireAuthOpt)
+        && !parser.isSet(iconThemeOpt) && !parser.isSet(acpiOpt);
+    PropertyRead::Descriptor lock(-1);
+    QString portFile;
+    if (shared) {
+        portFile = runtimePortFilePath();
+        const auto result = lockRuntimePort(portFile, lock);
+        if (result == InstanceLock::Failed) {
+            std::fprintf(stderr, "Cannot lock the web server. Check XDG_RUNTIME_DIR or use --port 0 for a separate server.\n");
+            return 1;
+        }
+        if (result == InstanceLock::Busy) {
+            // A simultaneous launch may still be starting up and publishing its URL.
+            quint16 existingPort = 0;
+            for (int attempt = 0; attempt < 11; ++attempt) {
+                if (attempt) QThread::msleep(100);
+                if (!readLiveInstance(portFile, existingPort)) continue;
+                const QString url = QStringLiteral("http://127.0.0.1:%1/").arg(existingPort);
+                std::printf("QLinuxDeviceManager local hardware browser is already running: %s\n",
+                            qPrintable(url));
+                if (!parser.isSet(noOpenOpt)) openInBrowser(url);
+                return 0;
+            }
+            std::fprintf(stderr, "The web server is already running but could not be reached.\n");
+            return 1;
+        }
+        QFile::remove(portFile); // Discard any record left after a crash.
     }
 
     if (parser.isSet(acpiOpt)) {
@@ -179,8 +188,10 @@ int runWebCli(int argc, char **argv)
         return 1;
     }
 
-    const bool ownsPortFile = locked && !hasLiveInstance && writeRuntimePortFile(portFile, server.port());
-    if (locked) lock->unlock();
+    if (shared && !writeRuntimePortFile(portFile, server.port())) {
+        std::fprintf(stderr, "Cannot publish the web server URL in XDG_RUNTIME_DIR.\n");
+        return 1;
+    }
 
     std::unique_ptr<QSocketNotifier> notifier;
     if (::pipe2(gSignalPipe, O_CLOEXEC | O_NONBLOCK) == 0) {
@@ -216,13 +227,7 @@ int runWebCli(int argc, char **argv)
 
     const int exitCode = app.exec();
     server.shutdown();
-    if (ownsPortFile && lock->tryLock(1000)) {
-        pid_t pid = 0;
-        quint16 port = 0;
-        if (readPortRecord(portFile, pid, port) && pid == getpid())
-            QFile::remove(portFile);
-        lock->unlock();
-    }
+    if (shared) QFile::remove(portFile);
     if (notifier) {
         std::signal(SIGINT, SIG_DFL);
         std::signal(SIGTERM, SIG_DFL);
