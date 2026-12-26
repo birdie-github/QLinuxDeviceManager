@@ -39,6 +39,8 @@ struct DeviceProperties : CommonProperties {
     QByteArray efiBytes;
     bool efiTruncated = false;
     quint64 request = 0;
+
+    void discardFailedRead();
 };
 
 // Worker-thread collector shared by Properties and deep search. No GUI objects.

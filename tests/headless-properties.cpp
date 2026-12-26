@@ -7,10 +7,10 @@
 #include <QFile>
 #include <QTemporaryDir>
 #include <cstdio>
+#include <cerrno>
 #ifdef QT_DBUS_LIB
 #include "collectors/devices/systembusquery.h"
 #include <QDBusError>
-#include <cerrno>
 #endif
 
 #if defined(QT_WIDGETS_LIB) || defined(QT_GUI_LIB) || defined(QLDM_QUERY_HELPERS) || defined(QLDM_DESKTOP_SESSION)
@@ -66,8 +66,11 @@ int main(int argc, char **argv)
     device.sysname = QStringLiteral("0000:03:00.0");
     device.subsystem = QStringLiteral("pci");
     device.category = QStringLiteral("display");
+    device.generation = 42;
     const auto removed = collectDeviceProperties(device, CollectionPurpose::Properties);
-    check(removed.state == ReadState::Removed, "Missing device lost its removal state");
+    check(removed.state == ReadState::Removed && removed.error == ENOENT
+          && removed.device.path == device.path && removed.device.generation == device.generation,
+          "Missing device lost its identity or removal error");
 
     // Exercise a real family reader on synthetic sysfs without requiring udev
     // to recognize the temporary directory as a live device.
@@ -86,6 +89,28 @@ int main(int argc, char **argv)
     snapshot.values["sysfs/serial"] = {ReadState::Available, "private-sysfs"};
     snapshot.values["sysfs/uid"] = {ReadState::Available, "private-uid"};
     snapshot.values["module/version"] = {ReadState::Available, "1.2.3.4"};
+    {
+        auto partial = snapshot;
+        partial.request = 17;
+        partial.storage.applicable = true;
+        partial.audio.applicable = true;
+        partial.bluetooth.applicable = true;
+        partial.networkState = {ReadState::PermissionDenied, {}, EACCES};
+        partial.discardFailedRead();
+        check(!partial.gpu.drmNodes.isEmpty() && partial.networkState.error == EACCES,
+              "A single unavailable field must not invalidate a verified snapshot");
+
+        partial.state = ReadState::Error;
+        partial.error = EAGAIN;
+        partial.discardFailedRead();
+        check(partial.device.path == snapshot.device.path && partial.device.generation == 42
+              && partial.request == 17 && partial.state == ReadState::Error && partial.error == EAGAIN,
+              "Late validation failure lost the original device, request or error");
+        check(partial.values.isEmpty() && partial.gpu.drmNodes.isEmpty()
+              && !partial.storage.applicable && !partial.audio.applicable
+              && !partial.bluetooth.applicable && partial.networkState.error == 0,
+              "Late validation failure retained partial device data");
+    }
     const auto common = DeviceReport::commonReports(snapshot, false);
     check(!common.general.sections.empty() && !common.driver.sections.empty()
               && common.details.mode == DeviceReport::Document::Mode::Values && !common.details.values.isEmpty(),

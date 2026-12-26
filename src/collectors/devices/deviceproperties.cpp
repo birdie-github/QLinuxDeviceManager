@@ -71,16 +71,21 @@ DeviceProperties collectDeviceProperties(const Device &device, CollectionPurpose
         if (DeviceMatch::gpu(d) && !interrupted())
             result.gpu = collectGpuProperties(fd, d);
     });
-    if (result.state != ReadState::Available && result.bluetooth.applicable)
-        result.bluetooth.invalidate({result.state, {}, result.error});
-    if (result.state != ReadState::Available && result.audio.applicable) {
-        result.audio.cards.clear();
-        result.audio.codecs.clear();
-        result.audio.alsaCards.clear();
-        result.audio.codecStatus = {result.state, {}, result.error};
-        result.audio.status = {result.state, {}, result.error};
-    }
+    result.discardFailedRead();
     return result;
+}
+
+void DeviceProperties::discardFailedRead()
+{
+    if (state == ReadState::Available) return;
+
+    // Final identity, binding or cancellation checks can fail after any family read.
+    DeviceProperties failure;
+    failure.device = std::move(device);
+    failure.request = request;
+    failure.state = state;
+    failure.error = error;
+    *this = std::move(failure);
 }
 
 void PropertiesReader::run()

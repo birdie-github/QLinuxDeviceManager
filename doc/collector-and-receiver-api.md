@@ -30,7 +30,10 @@ and [TUI](TUI.md) for the experimental frontend.
    accepting each udev record. Properties refreshes these reads independently.
 2. PropertiesReader calls `collectDeviceProperties(device, CollectionPurpose::Properties)`. Its common reader
    validates the instance and lends a directory descriptor to a callback.
-   Family collectors return owned data in DeviceProperties. EFI instead uses
+   Family collectors return owned data in DeviceProperties. If the overall read
+   fails, only the original inventory device, request ID and failure state and
+   error survive. Individual field failures do not discard other results.
+   EFI instead uses
    readEfiSnapshot and checks instanceValidated before accepting bytes.
 3. DeviceReport::commonReports builds General, Driver and Details.
    DeviceReport::tabs selects additional reports. PropertiesDialog passes their
