@@ -1,6 +1,5 @@
 #include "exportdialog.h"
 #include "deviceroles.h"
-#include "receivers/reportexport.h"
 #include "treeexport.h"
 
 #include <QAbstractItemModel>
@@ -23,7 +22,6 @@
 #include <QTreeView>
 #include <QVBoxLayout>
 #include <QVector>
-#include <unistd.h>
 #include <utility>
 
 namespace {
@@ -100,27 +98,25 @@ void DetailedExportWorker::run()
 ExportDialog::ExportDialog(ExportHost host, QWidget *parent)
     : QDialog(parent), host_(std::move(host))
 {
-    setWindowTitle(tr("Export Report"));
+    const ReportExportOptions defaults;
+    setWindowTitle(labels_.title);
     setModal(true);
     setMinimumWidth(460);
 
     auto *root = new QVBoxLayout(this);
 
     // 1. Include
-    auto *includeBox = new QGroupBox(tr("Include"), this);
+    auto *includeBox = new QGroupBox(labels_.includeGroup, this);
     auto *includeLayout = new QVBoxLayout(includeBox);
-    systemCheck_ = new QCheckBox(tr("System Information"), includeBox);
-    systemCheck_->setChecked(true);
+    systemCheck_ = new QCheckBox(labels_.system, includeBox);
+    systemCheck_->setChecked(defaults.includeSystem);
     includeLayout->addWidget(systemCheck_);
-    const QString sysHint = geteuid() == 0
-        ? tr("OS, motherboard, processor, power & clocks, RAM, and DMI")
-        : tr("OS, motherboard, processor, power & clocks, and RAM");
-    setOptionHelp(systemCheck_, sysHint);
+    setOptionHelp(systemCheck_, labels_.systemHint);
 
     QString view = host_.viewLabel;
     view.replace(QLatin1Char('&'), QLatin1String("&&"));
-    treeCheck_ = new QCheckBox(view.isEmpty() ? tr("Device Tree") : tr("Device Tree (%1)").arg(view), includeBox);
-    treeCheck_->setChecked(true);
+    treeCheck_ = new QCheckBox(view.isEmpty() ? labels_.tree : tr("%1 (%2)").arg(labels_.tree, view), includeBox);
+    treeCheck_->setChecked(defaults.includeTree);
     includeLayout->addWidget(treeCheck_);
     if (!host_.searchQuery.isEmpty()) {
         const QString cleanQuery = treeExportLine(host_.searchQuery);
@@ -128,9 +124,8 @@ ExportDialog::ExportDialog(ExportHost host, QWidget *parent)
         if (displayQuery.size() > 48)
             displayQuery = displayQuery.left(47) + QStringLiteral("…");
         displayQuery.replace(QLatin1Char('&'), QLatin1String("&&"));
-        filterCheck_ = new QCheckBox(
-            tr("Export filtered device tree (\"%1\")").arg(displayQuery), includeBox);
-        filterCheck_->setChecked(false);
+        filterCheck_ = new QCheckBox(labels_.filter.arg(displayQuery), includeBox);
+        filterCheck_->setChecked(defaults.filtered);
         if (cleanQuery.size() > 48)
             setOptionHelp(filterCheck_, cleanQuery);
         auto *filterRow = new QHBoxLayout;
@@ -141,31 +136,31 @@ ExportDialog::ExportDialog(ExportHost host, QWidget *parent)
     root->addWidget(includeBox);
 
     // 2. Privacy
-    auto *privacyBox = new QGroupBox(tr("Privacy"), this);
+    auto *privacyBox = new QGroupBox(labels_.privacy, this);
     auto *privacyLayout = new QVBoxLayout(privacyBox);
-    redactCheck_ = new QCheckBox(tr("Redact private information"), privacyBox);
-    redactCheck_->setChecked(true);
+    redactCheck_ = new QCheckBox(labels_.redact, privacyBox);
+    redactCheck_->setChecked(defaults.redactPrivate);
     privacyLayout->addWidget(redactCheck_);
     root->addWidget(privacyBox);
 
     // 3. Format
-    auto *formatBox = new QGroupBox(tr("Format"), this);
+    auto *formatBox = new QGroupBox(labels_.format, this);
     auto *formatLayout = new QVBoxLayout(formatBox);
-    textRadio_ = new QRadioButton(tr("Plain text (.txt)"), formatBox);
-    htmlRadio_ = new QRadioButton(tr("HTML (.html)"), formatBox);
-    textRadio_->setChecked(true);
+    textRadio_ = new QRadioButton(labels_.text, formatBox);
+    htmlRadio_ = new QRadioButton(labels_.html, formatBox);
+    (defaults.html ? htmlRadio_ : textRadio_)->setChecked(true);
     formatLayout->addWidget(textRadio_);
     formatLayout->addWidget(htmlRadio_);
-    setOptionHelp(htmlRadio_, tr("Self-contained offline report. Requires JavaScript."));
+    setOptionHelp(htmlRadio_, labels_.htmlHint);
 
     auto *htmlOptions = new QVBoxLayout;
     htmlOptions->setContentsMargins(22, 0, 0, 0);
-    detailsCheck_ = new QCheckBox(tr("Include detailed device properties"), formatBox);
-    setOptionHelp(detailsCheck_,
-        tr("Reads each selected device and adds its property tabs. This takes longer and produces a larger file."));
+    detailsCheck_ = new QCheckBox(labels_.details, formatBox);
+    detailsCheck_->setChecked(defaults.detailed);
+    setOptionHelp(detailsCheck_, labels_.detailsHint);
     htmlOptions->addWidget(detailsCheck_);
-    iconsCheck_ = new QCheckBox(tr("Embed device tree icons"), formatBox);
-    iconsCheck_->setChecked(true);
+    iconsCheck_ = new QCheckBox(labels_.icons, formatBox);
+    iconsCheck_->setChecked(defaults.includeIcons);
     htmlOptions->addWidget(iconsCheck_);
     formatLayout->addLayout(htmlOptions);
     root->addWidget(formatBox);
@@ -230,13 +225,28 @@ bool ExportDialog::isBusy() const
     return systemCollecting_ || detailedWaiting_ || detailedCollecting_;
 }
 
-bool ExportDialog::selectedTreeHasDevices() const
+ReportExportOptions ExportDialog::options() const
 {
-    if (!host_.tree)
-        return false;
-    const bool hasFilter = !host_.searchQuery.isEmpty();
-    const bool applyFilter = !hasFilter || (filterCheck_ && filterCheck_->isChecked());
-    return treeContainsDevice(*host_.tree, applyFilter);
+    ReportExportOptions opts;
+    opts.includeSystem = systemCheck_->isChecked();
+    opts.includeTree = treeCheck_->isChecked();
+    opts.redactPrivate = redactCheck_->isChecked();
+    opts.html = htmlRadio_->isChecked();
+    opts.detailed = detailsCheck_->isChecked();
+    opts.includeIcons = iconsCheck_->isChecked();
+    opts.filtered = filterCheck_ && filterCheck_->isChecked();
+    opts.normalize();
+    return opts;
+}
+
+TreeExportSnapshot ExportDialog::captureTree(Collection::Selection *selection) const
+{
+    if (!pendingOptions_.includeTree || !host_.tree)
+        return {};
+    const bool filtered = pendingOptions_.filtered;
+    return captureTreeExportSnapshot(*host_.tree, host_.viewLabel, filtered ? host_.searchQuery : QString(),
+                                     host_.icons8, host_.searchQuery.isEmpty() || filtered,
+                                     pendingOptions_.includeIcons, selection);
 }
 
 void ExportDialog::reject()
@@ -279,7 +289,7 @@ void ExportDialog::cancelActiveExport(bool closeOnFinish)
             QDialog::reject();
             return;
         }
-        statusLabel_->setText(tr("Export cancelled."));
+        statusLabel_->setText(labels_.cancelled);
         statusLabel_->show();
         setControlsEnabled(true);
         cancelButton_->setEnabled(true);
@@ -287,7 +297,7 @@ void ExportDialog::cancelActiveExport(bool closeOnFinish)
     }
 
     cancelButton_->setEnabled(false);
-    statusLabel_->setText(tr("Cancelling…"));
+    statusLabel_->setText(labels_.cancelling);
     statusLabel_->show();
     if (detailedCollecting_)
         detailedWorker_.requestInterruption();
@@ -298,17 +308,14 @@ void ExportDialog::cancelActiveExport(bool closeOnFinish)
 void ExportDialog::updateButtons()
 {
     const bool busy = isBusy();
-    const bool anySelected = systemCheck_->isChecked() || treeCheck_->isChecked();
-    const bool htmlTree = htmlRadio_->isChecked() && treeCheck_->isChecked();
-    detailsCheck_->setEnabled(!busy && htmlTree);
-    iconsCheck_->setEnabled(!busy && htmlTree);
-    saveButton_->setEnabled(!busy && anySelected);
+    const auto opts = options();
+    detailsCheck_->setEnabled(!busy && opts.htmlTree());
+    iconsCheck_->setEnabled(!busy && opts.htmlTree());
+    saveButton_->setEnabled(!busy && opts.valid());
     if (filterCheck_)
-        filterCheck_->setEnabled(!busy && treeCheck_->isChecked());
+        filterCheck_->setEnabled(!busy && opts.includeTree);
 
-    setOptionHelp(redactCheck_, htmlTree && detailsCheck_->isChecked()
-        ? tr("Masks computer and device names, serials, UUIDs, network/Bluetooth identities, mounts, paths, and private MOK certificates. Raw UEFI values, Events, and active tests are never exported.")
-        : tr("Masks hostname, serial numbers, UUIDs, MAC addresses, and private MOK certificates"));
+    setOptionHelp(redactCheck_, opts.detailed ? labels_.detailedPrivacy : labels_.overviewPrivacy);
 }
 
 void ExportDialog::setControlsEnabled(bool enabled)
@@ -332,7 +339,7 @@ void ExportDialog::setControlsEnabled(bool enabled)
 QString ExportDialog::chooseSavePath(const QString &baseName, const QString &ext,
                                      const QString &filter)
 {
-    QFileDialog dialog(this, tr("Export Report"));
+    QFileDialog dialog(this, windowTitle());
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.setOption(QFileDialog::DontConfirmOverwrite, false);
     dialog.setNameFilter(filter);
@@ -364,9 +371,10 @@ void ExportDialog::startExport()
 {
     if (isBusy())
         return;
-    if (!systemCheck_->isChecked() && !treeCheck_->isChecked())
+    pendingOptions_ = options();
+    if (!pendingOptions_.valid())
         return;
-    if (htmlRadio_->isChecked() && treeCheck_->isChecked() && detailsCheck_->isChecked())
+    if (pendingOptions_.detailed)
         startDetailedExport();
     else
         startOverviewExport();
@@ -374,18 +382,8 @@ void ExportDialog::startExport()
 
 void ExportDialog::startOverviewExport()
 {
-    if (treeCheck_->isChecked() && host_.tree) {
-        const bool hasFilter = !host_.searchQuery.isEmpty();
-        const bool applyFilter = !hasFilter || (filterCheck_ && filterCheck_->isChecked());
-        const QString exportQuery = (hasFilter && applyFilter) ? host_.searchQuery : QString();
-        const bool includeIcons = htmlRadio_->isChecked() && iconsCheck_->isChecked();
-        pendingTree_ = captureTreeExportSnapshot(*host_.tree, host_.viewLabel, exportQuery,
-                                                 host_.icons8, applyFilter, includeIcons);
-    } else {
-        pendingTree_ = {};
-    }
-
-    if (systemCheck_->isChecked() && systemCapturedAt_.isEmpty()) {
+    pendingTree_ = captureTree();
+    if (pendingOptions_.includeSystem && systemCapturedAt_.isEmpty()) {
         systemCollecting_ = true;
         cancelRequested_ = false;
         closeOnFinish_ = false;
@@ -402,17 +400,20 @@ void ExportDialog::startOverviewExport()
 
 void ExportDialog::startDetailedExport()
 {
-    const bool includeSystem = systemCheck_->isChecked();
-    const bool includeTree = treeCheck_->isChecked();
-    if (includeTree && !includeSystem && !selectedTreeHasDevices()) {
+    const bool includeSystem = pendingOptions_.includeSystem;
+    if (!host_.tree) {
+        QMessageBox::warning(this, windowTitle(), tr("Could not capture the current device tree."));
+        return;
+    }
+    if (!includeSystem && !treeContainsDevice(*host_.tree, host_.searchQuery.isEmpty() || pendingOptions_.filtered)) {
         QMessageBox::information(
-            this, tr("Export Report"),
+            this, windowTitle(),
             tr("The selected device tree contains no devices to export.\n"
                "Include System Information or adjust the device filter to create a detailed HTML report."));
         return;
     }
 
-    const QString baseName = reportBaseName(includeSystem, includeTree, true);
+    const QString baseName = pendingOptions_.baseName();
     const QString path = chooseSavePath(baseName, QStringLiteral("html"), tr("HTML (*.html)"));
     if (path.isEmpty())
         return;
@@ -420,42 +421,26 @@ void ExportDialog::startDetailedExport()
     // Capture live tree visuals and owned device identities on the GUI thread
     // right after the save destination is chosen.
     Collection::Selection selection;
-    TreeExportSnapshot visuals;
-    if (includeTree) {
-        if (!host_.tree) {
-            QMessageBox::warning(this, tr("Export Report"),
-                                 tr("Could not capture the current device tree."));
-            return;
-        }
-        const bool hasFilter = !host_.searchQuery.isEmpty();
-        const bool applyFilter = !hasFilter || (filterCheck_ && filterCheck_->isChecked());
-        const QString exportQuery = (hasFilter && applyFilter) ? host_.searchQuery : QString();
-        const bool includeIcons = iconsCheck_->isChecked();
-        visuals = captureTreeExportSnapshot(*host_.tree, host_.viewLabel, exportQuery,
-                                            host_.icons8, applyFilter, includeIcons, &selection);
-        if (!selection.valid()) {
-            QMessageBox::warning(
-                this, tr("Export Report"),
-                tr("Could not capture a consistent device selection (the inventory may have changed or exceeded export limits).\n"
-                   "Try exporting again."));
-            return;
-        }
-        if (!includeSystem && selection.devices().isEmpty()) {
-            QMessageBox::information(
-                this, tr("Export Report"),
-                tr("The selected device tree contains no devices to export."));
-            return;
-        }
+    auto visuals = captureTree(&selection);
+    if (!selection.valid()) {
+        QMessageBox::warning(
+            this, windowTitle(),
+            tr("Could not capture a consistent device selection (the inventory may have changed or exceeded export limits).\n"
+               "Try exporting again."));
+        return;
+    }
+    if (!includeSystem && selection.devices().isEmpty()) {
+        QMessageBox::information(
+            this, windowTitle(),
+            tr("The selected device tree contains no devices to export."));
+        return;
     }
     selection.includeSystem = includeSystem;
 
     pendingSelection_ = std::move(selection);
     pendingTree_ = std::move(visuals);
     pendingPath_ = path;
-    pendingHasTree_ = includeTree;
-    pendingRedact_ = redactCheck_->isChecked();
-    capturedRevision_ = includeTree ? pendingSelection_.generation
-                                    : (host_.inventoryRevision ? host_.inventoryRevision() : 0);
+    capturedRevision_ = pendingSelection_.generation;
     cancelRequested_ = false;
     inventoryChanged_ = false;
     closeOnFinish_ = false;
@@ -494,14 +479,14 @@ void ExportDialog::launchDetailedWorker(quint64 requestId)
 {
     if (requestId != detailedRequestId_ || cancelRequested_)
         return;
-    if (pendingHasTree_ && host_.inventoryRevision && host_.inventoryRevision() != capturedRevision_) {
+    if (host_.inventoryRevision && host_.inventoryRevision() != capturedRevision_) {
         if (host_.releasePropertiesWorker)
             host_.releasePropertiesWorker();
         progressBar_->hide();
         statusLabel_->hide();
         setControlsEnabled(true);
         QMessageBox::information(
-            this, tr("Export Report"),
+            this, windowTitle(),
             tr("The device inventory changed before collection started.\nTry exporting again."));
         return;
     }
@@ -522,13 +507,13 @@ void ExportDialog::launchDetailedWorker(quint64 requestId)
         progressBar_->setRange(0, 0);
     }
     detailedWorker_.setRequest(requestId, std::move(request), pendingTree_,
-                               pendingRedact_, &detailedCancelFlag_);
+                               pendingOptions_.redactPrivate, &detailedCancelFlag_);
     detailedWorker_.start();
 }
 
 void ExportDialog::onInventoryChanged(quint64 revision)
 {
-    if (!pendingHasTree_ || revision == capturedRevision_)
+    if (revision == capturedRevision_)
         return;
     if (detailedWaiting_) {
         detailedWaiting_ = false;
@@ -542,7 +527,7 @@ void ExportDialog::onInventoryChanged(quint64 revision)
         statusLabel_->hide();
         setControlsEnabled(true);
         QMessageBox::information(
-            this, tr("Export Report"),
+            this, windowTitle(),
             tr("The device inventory changed before collection started.\nTry exporting again."));
         return;
     }
@@ -597,21 +582,21 @@ void ExportDialog::onDetailedFinished()
         return;
     }
     if (inventoryChanged_
-        || (pendingHasTree_ && host_.inventoryRevision
+        || (host_.inventoryRevision
             && host_.inventoryRevision() != capturedRevision_)) {
         inventoryChanged_ = false;
         cancelRequested_ = false;
         statusLabel_->hide();
         setControlsEnabled(true);
         QMessageBox::information(
-            this, tr("Export Report"),
+            this, windowTitle(),
             tr("The device inventory changed during export, so the report was not saved.\n"
                "Try exporting again."));
         return;
     }
     if (cancelRequested_ || result.collection.status == Collection::Status::Cancelled) {
         cancelRequested_ = false;
-        statusLabel_->setText(tr("Export cancelled."));
+        statusLabel_->setText(labels_.cancelled);
         statusLabel_->show();
         setControlsEnabled(true);
         return;
@@ -620,7 +605,7 @@ void ExportDialog::onDetailedFinished()
         statusLabel_->hide();
         setControlsEnabled(true);
         const QString reason = WebReport::exportFailureMessage(result.collection.status);
-        QMessageBox::warning(this, tr("Export Report"), reason);
+        QMessageBox::warning(this, windowTitle(), reason);
         return;
     }
 
@@ -628,7 +613,7 @@ void ExportDialog::onDetailedFinished()
     if (!file.open(QIODevice::WriteOnly) || file.write(result.html) != result.html.size() || !file.commit()) {
         statusLabel_->hide();
         setControlsEnabled(true);
-        QMessageBox::warning(this, tr("Export Report"),
+        QMessageBox::warning(this, windowTitle(),
                              tr("Could not save %1:\n%2").arg(pendingPath_, file.errorString()));
         return;
     }
@@ -636,7 +621,7 @@ void ExportDialog::onDetailedFinished()
     if (result.collection.failed > 0) {
         const int deviceTotal = static_cast<int>(pendingSelection_.devices().size());
         QMessageBox::information(
-            this, tr("Export Report"),
+            this, windowTitle(),
             tr("Saved detailed HTML report to %1.\n\n"
                "%2 of %3 devices could not be read (removed, replaced, or inaccessible) "
                "and are marked unavailable in the report.")
@@ -659,7 +644,7 @@ void ExportDialog::onSystemCollected()
     }
     if (cancelRequested_) {
         cancelRequested_ = false;
-        statusLabel_->setText(tr("Export cancelled."));
+        statusLabel_->setText(labels_.cancelled);
         statusLabel_->show();
         setControlsEnabled(true);
         return;
@@ -675,15 +660,10 @@ void ExportDialog::onSystemCollected()
 
 void ExportDialog::finishOverviewSave()
 {
-    ReportExportOptions opts;
-    opts.includeSystem = systemCheck_->isChecked();
-    opts.includeTree = treeCheck_->isChecked();
-    opts.redactPrivate = redactCheck_->isChecked();
-    opts.html = htmlRadio_->isChecked();
-
+    const auto &opts = pendingOptions_;
     const QString ext = opts.html ? QStringLiteral("html") : QStringLiteral("txt");
     const QString filter = opts.html ? tr("HTML (*.html)") : tr("Plain text (*.txt)");
-    const QString baseName = reportBaseName(opts.includeSystem, opts.includeTree, false);
+    const QString baseName = opts.baseName();
 
     const QString path = chooseSavePath(baseName, ext, filter);
     if (path.isEmpty())
@@ -697,12 +677,12 @@ void ExportDialog::finishOverviewSave()
 
     const QByteArray output = opts.html ? buildReportHtml(data, opts) : buildReportText(data, opts);
     if (output.isEmpty()) {
-        QMessageBox::warning(this, tr("Export Report"), tr("Could not generate export report."));
+        QMessageBox::warning(this, windowTitle(), tr("Could not generate export report."));
         return;
     }
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(output) != output.size() || !file.commit()) {
-        QMessageBox::warning(this, tr("Export Report"),
+        QMessageBox::warning(this, windowTitle(),
                              tr("Could not save %1:\n%2").arg(path, file.errorString()));
         return;
     }

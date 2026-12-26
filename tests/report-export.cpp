@@ -39,6 +39,21 @@ int main(int argc, char **argv)
         }
     };
 
+    for (bool html : {false, true}) {
+        for (bool tree : {false, true}) {
+            ReportExportOptions opts;
+            opts.html = html;
+            opts.includeTree = tree;
+            opts.detailed = opts.filtered = true;
+            opts.normalize();
+            check(opts.valid() && opts.filtered == tree && opts.detailed == (html && tree)
+                      && opts.includeIcons == (html && tree) && opts.redactPrivate,
+                  "Only HTML trees support details and icons, only trees support filtering");
+            opts.includeSystem = false;
+            check(opts.valid() == tree, "A report requires at least one section");
+        }
+    }
+
     // Exercise the same disclosure boundary used by both formats, independent
     // of current hardware and of whether a secret happens to match a pattern.
     {

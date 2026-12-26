@@ -75,6 +75,13 @@ async function run(data, asyncProvider) {
     const context = {document, location, window};
     scripts.runInNewContext(context);
     const {inventory, devices} = data;
+    if (asyncProvider) {
+        inventory.exportDialog = {
+            exportTitle:'Export test', exportFilter:'Filtered %1', exportCancelled:'Cancelled by user',
+            defaults:{format:'text', includeSystem:true, includeTree:true, redact:true,
+                      detailed:false, includeIcons:false, filtered:false}
+        };
+    }
     const provider = asyncProvider ? {
         inventory,
         system: async () => data.system,
@@ -123,7 +130,6 @@ async function run(data, asyncProvider) {
         'Show all toggle appears only in live mode, never in offline snapshots');
     const {labels} = inventory;
     if (asyncProvider) {
-        Object.assign(labels, {exportFilter:'Filtered %1', exportCancelled:'Cancelled by user'});
         get('filter').value = 'test$&';
         get('exportBtn').onclick();
         const dialog = root.all().find(n => n.tag === 'dialog');
@@ -131,13 +137,15 @@ async function run(data, asyncProvider) {
         assert.ok(dialog.all().some(n => n.textContent === 'Filtered test$&'));
         const [system, tree, filter, redact, text, html, details, icons] = dialog.all().filter(n => n.tag === 'input');
         const [cancel, download] = dialog.all().filter(n => n.tag === 'button');
-        assert.equal(redact.checked, true);
+        assert.equal(get(dialog['aria-labelledby']).textContent, 'Export test');
+        assert.ok(system.checked && tree.checked && text.checked && redact.checked && !icons.checked);
         assert.ok(details.disabled && icons.disabled);
         text.checked = false;
         html.checked = true;
         html.onchange();
         assert.ok(!details.checked && !details.disabled && !icons.disabled);
-        details.checked = true;
+        icons.checked = details.checked = true;
+        redact.checked = false;
         filter.checked = true;
         tree.checked = system.checked = false;
         tree.onchange();
@@ -152,15 +160,19 @@ async function run(data, asyncProvider) {
         };
         await download.onclick();
         assert.equal(options.query, '');
+        assert.equal(options.includeIcons, false);
         assert.ok(details.disabled && icons.disabled && !options.detailed && options.format === 'html');
         tree.checked = true;
         tree.onchange();
         await download.onclick();
         assert.ok(options.detailed && options.includeTree && options.format === 'html');
-        assert.equal(get('export-status').textContent, labels.exportCancelled);
+        assert.equal(get('export-status').textContent, inventory.exportDialog.exportCancelled);
         assert.equal(get('export-status').role, 'status');
         cancel.onclick();
         assert.ok(!dialog.open && get('exportBtn').focused);
+        get('exportBtn').onclick();
+        assert.ok(text.checked && redact.checked && !html.checked && !details.checked && !icons.checked && !filter.checked);
+        cancel.onclick();
         get('filter').value = '';
         const changing = get('redact').onchange();
         window.beforeprint();

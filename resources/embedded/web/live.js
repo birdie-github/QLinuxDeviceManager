@@ -123,16 +123,7 @@ function createLiveProvider(csrfToken, initialInventory) {
                 cancelled = true;
                 cancelRemote();
             });
-            const payload = {
-                revision,
-                format: options.format || 'text',
-                detailed: options.detailed === true,
-                includeSystem: options.includeSystem !== false,
-                includeTree: options.includeTree !== false,
-                redact: options.redact !== false,
-                includeIcons: options.includeIcons !== false,
-                query: typeof options.query === 'string' ? options.query.trim().slice(0, 256) : ''
-            };
+            const payload = {...options, revision, query: options.query?.trim().slice(0, 256)};
             const started = await fetchJson('/api/export', {
                 method: 'POST',
                 headers: headers(true),

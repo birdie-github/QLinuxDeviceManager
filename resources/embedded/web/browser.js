@@ -155,7 +155,7 @@ function startBrowser(provider) {
             $(id).setAttribute('aria-label', labels[id]);
         $('scope').textContent = [inventory.scope, inventory.credit].filter(Boolean).join(' · ');
         if (refreshButton) refreshButton.textContent = labels.refresh || 'Refresh';
-        if (exportButton) exportButton.textContent = labels.exportBtn || 'Export…';
+        if (exportButton) exportButton.textContent = inventory.exportDialog.exportBtn;
         if (redactInput) redactInput.checked = !!inventory.redacted;
         if (redactText) redactText.textContent = labels.redact || 'Redact private info';
         if (showAllInput) showAllInput.checked = !!inventory.showAll;
@@ -289,8 +289,9 @@ function startBrowser(provider) {
 
     if (typeof provider.exportReport === 'function') {
         const printBtn = $('print');
-        exportButton = el('button', labels.exportBtn || 'Export…');
+        exportButton = el('button', inventory.exportDialog.exportBtn);
         exportButton.id = 'exportBtn';
+        const ui = inventory.exportDialog;
         let exportDialog = null;
         let exportBusy = false;
         let cancelExport = null;
@@ -298,48 +299,49 @@ function startBrowser(provider) {
         function openExportDialog() {
             if (!exportDialog) {
                 exportDialog = el('dialog', undefined, 'export-dialog');
-                const heading = el('h2', labels.exportTitle || 'Export Report');
+                const heading = el('h2', ui.exportTitle);
 
                 heading.id = 'export-title';
                 exportDialog.setAttribute('aria-labelledby', heading.id);
 
-                const makeOption = (type, name, value, text, checked) => {
+                const makeOption = (text, format) => {
                     const wrap = el('label', undefined, 'export-opt');
                     const input = el('input');
-                    input.type = type;
-                    if (name) input.name = name;
-                    if (value !== undefined) input.value = value;
-                    input.checked = !!checked;
+                    input.type = format ? 'radio' : 'checkbox';
+                    if (format) {
+                        input.name = 'exportFormat';
+                        input.value = format;
+                    }
                     const span = el('span', text);
                     wrap.append(input, span);
                     return {wrap, input, span};
                 };
 
                 const incField = el('fieldset');
-                incField.append(el('legend', labels.exportInclude));
-                const sysOpt = makeOption('checkbox', '', '', labels.exportSystem, true);
-                const sysHint = el('p', labels.exportSystemHint, 'export-hint');
-                const treeOpt = makeOption('checkbox', '', '', labels.exportTree, true);
+                incField.append(el('legend', ui.exportInclude));
+                const sysOpt = makeOption(ui.exportSystem);
+                const sysHint = el('p', ui.exportSystemHint, 'export-hint');
+                const treeOpt = makeOption(ui.exportTree);
                 const treeHint = el('p', '', 'export-hint');
-                const filterOpt = makeOption('checkbox', '', '', '', false);
+                const filterOpt = makeOption('');
                 filterOpt.wrap.className = 'export-opt export-sub';
                 incField.append(sysOpt.wrap, sysHint, treeOpt.wrap, treeHint, filterOpt.wrap);
 
                 const privField = el('fieldset');
-                privField.append(el('legend', labels.exportPrivacy));
-                const redOpt = makeOption('checkbox', '', '', labels.exportRedact, true);
+                privField.append(el('legend', ui.exportPrivacy));
+                const redOpt = makeOption(ui.exportRedact);
                 const redHint = el('p', '', 'export-hint');
                 privField.append(redOpt.wrap, redHint);
 
                 const fmtField = el('fieldset');
-                fmtField.append(el('legend', labels.exportFormat));
-                const textOpt = makeOption('radio', 'exportFormat', 'text', labels.exportText, true);
-                const htmlOpt = makeOption('radio', 'exportFormat', 'html', labels.exportHtml, false);
-                const htmlHint = el('p', labels.exportHtmlHint, 'export-hint');
-                const detailedOpt = makeOption('checkbox', '', '', labels.exportDetails, false);
+                fmtField.append(el('legend', ui.exportFormat));
+                const textOpt = makeOption(ui.exportText, 'text');
+                const htmlOpt = makeOption(ui.exportHtml, 'html');
+                const htmlHint = el('p', ui.exportHtmlHint, 'export-hint');
+                const detailedOpt = makeOption(ui.exportDetails);
                 detailedOpt.wrap.className = 'export-opt export-sub';
-                const detailedHint = el('p', labels.exportDetailsHint, 'export-hint');
-                const iconsOpt = makeOption('checkbox', '', '', labels.exportIcons, true);
+                const detailedHint = el('p', ui.exportDetailsHint, 'export-hint');
+                const iconsOpt = makeOption(ui.exportIcons);
                 iconsOpt.wrap.className = 'export-opt export-sub';
                 fmtField.append(textOpt.wrap, htmlOpt.wrap, htmlHint, detailedOpt.wrap, detailedHint, iconsOpt.wrap);
 
@@ -354,44 +356,41 @@ function startBrowser(provider) {
                 const actions = el('div', undefined, 'export-actions');
                 const cancelBtn = el('button', labels.cancel || 'Cancel');
                 cancelBtn.type = 'button';
-                const downloadBtn = el('button', labels.download || 'Download', 'primary');
+                const downloadBtn = el('button', ui.download, 'primary');
                 downloadBtn.type = 'button';
                 actions.append(cancelBtn, downloadBtn);
 
                 exportDialog.append(heading, incField, privField, fmtField, statusEl, progressEl, actions);
                 document.body.append(exportDialog);
 
-                const withDetails = () => htmlOpt.input.checked && treeOpt.input.checked && detailedOpt.input.checked;
+                const htmlTree = () => htmlOpt.input.checked && treeOpt.input.checked;
+                const withDetails = () => htmlTree() && detailedOpt.input.checked;
 
                 const syncState = () => {
                     const any = sysOpt.input.checked || treeOpt.input.checked;
                     const detailed = withDetails();
-                    const htmlFmt = htmlOpt.input.checked;
                     const activeQuery = $('filter').value.trim();
                     filterOpt.wrap.hidden = !activeQuery;
                     if (activeQuery) {
                         const shown = activeQuery.length > 48 ? activeQuery.slice(0, 47) + '…' : activeQuery;
-                        filterOpt.span.textContent = labels.exportFilter.replace('%1', () => shown);
+                        filterOpt.span.textContent = ui.exportFilter.replace('%1', () => shown);
                         filterOpt.wrap.title = activeQuery.length > 48 ? activeQuery : '';
                     }
-                    sysOpt.input.disabled = exportBusy;
-                    treeOpt.input.disabled = exportBusy;
-                    redOpt.input.disabled = exportBusy;
-                    textOpt.input.disabled = exportBusy;
-                    htmlOpt.input.disabled = exportBusy;
-                    detailedOpt.input.disabled = exportBusy || !htmlFmt || !treeOpt.input.checked;
+                    for (const opt of [sysOpt, treeOpt, redOpt, textOpt, htmlOpt])
+                        opt.input.disabled = exportBusy;
+                    detailedOpt.input.disabled = exportBusy || !htmlTree();
                     filterOpt.input.disabled = exportBusy || !treeOpt.input.checked;
-                    iconsOpt.input.disabled = exportBusy || !htmlFmt || !treeOpt.input.checked;
+                    iconsOpt.input.disabled = exportBusy || !htmlTree();
                     downloadBtn.disabled = exportBusy || !any;
 
                     const filtered = !filterOpt.wrap.hidden && filterOpt.input.checked;
-                    let tHint = filtered ? labels.exportFiltered : labels.exportByType;
-                    if (detailed) tHint += labels.exportPassive;
+                    let tHint = filtered ? ui.exportFiltered : ui.exportByType;
+                    if (detailed) tHint += ui.exportPassive;
                     treeHint.textContent = tHint;
 
                     redHint.textContent = detailed
-                        ? labels.exportDetailedPrivacy
-                        : labels.exportCompactPrivacy;
+                        ? ui.exportDetailedPrivacy
+                        : ui.exportCompactPrivacy;
                 };
 
                 for (const opt of [sysOpt, treeOpt, filterOpt, textOpt, htmlOpt, detailedOpt])
@@ -407,7 +406,7 @@ function startBrowser(provider) {
                     if (exportBusy) {
                         if (cancelExport) cancelExport();
                         cancelBtn.disabled = true;
-                        statusEl.textContent = labels.exportCancelling;
+                        statusEl.textContent = ui.exportCancelling;
                         statusEl.hidden = false;
                         return;
                     }
@@ -428,7 +427,7 @@ function startBrowser(provider) {
                     statusEl.className = 'export-status';
                     statusEl.textContent = withDetails()
                         ? (labels.loading || 'Loading…')
-                        : labels.exportGenerating;
+                        : ui.exportGenerating;
                     statusEl.hidden = false;
                     progressEl.removeAttribute('value');
                     progressEl.hidden = !withDetails();
@@ -444,7 +443,7 @@ function startBrowser(provider) {
                                 includeSystem: sysOpt.input.checked,
                                 includeTree: treeOpt.input.checked,
                                 redact: redOpt.input.checked,
-                                includeIcons: iconsOpt.input.checked,
+                                includeIcons: htmlTree() && iconsOpt.input.checked,
                                 query: useQuery
                             },
                             (completed, total, current) => {
@@ -468,7 +467,7 @@ function startBrowser(provider) {
                         syncState();
 
                         if (!outcome || outcome.status === 'cancelled') {
-                            statusEl.textContent = labels.exportCancelled;
+                            statusEl.textContent = ui.exportCancelled;
                             statusEl.hidden = false;
                             return;
                         }
@@ -480,7 +479,7 @@ function startBrowser(provider) {
                         }
                         if (outcome.status !== 'complete' || !outcome.blob) {
                             statusEl.className = 'export-status notice';
-                            statusEl.textContent = outcome.message || labels.exportFailed;
+                            statusEl.textContent = outcome.message || ui.exportFailed;
                             statusEl.hidden = false;
                             return;
                         }
@@ -499,7 +498,7 @@ function startBrowser(provider) {
                             const partialMsg = (labels.partial || '%1 of %2 devices could not be read and are marked unavailable.')
                                 .replace('%1', outcome.failed).replace('%2', outcome.deviceTotal);
                             statusEl.className = 'export-status notice';
-                            statusEl.textContent = labels.exportSaved.replace('%2', () => partialMsg).replace('%1', () => link.download);
+                            statusEl.textContent = ui.exportSaved.replace('%2', () => partialMsg).replace('%1', () => link.download);
                             statusEl.hidden = false;
                         } else {
                             statusEl.hidden = true;
@@ -512,17 +511,21 @@ function startBrowser(provider) {
                         progressEl.hidden = true;
                         syncState();
                         statusEl.className = 'export-status notice';
-                        statusEl.textContent = labels.exportFailed;
+                        statusEl.textContent = ui.exportFailed;
                         statusEl.hidden = false;
                     }
                 };
 
                 exportDialog._prepare = () => {
-                    heading.textContent = labels.exportTitle || 'Export Report';
-                    cancelBtn.textContent = labels.cancel || 'Cancel';
-                    downloadBtn.textContent = labels.download || 'Download';
-                    filterOpt.input.checked = false;
-                    redOpt.input.checked = true;
+                    const defaults = ui.defaults;
+                    sysOpt.input.checked = defaults.includeSystem;
+                    treeOpt.input.checked = defaults.includeTree;
+                    filterOpt.input.checked = defaults.filtered;
+                    redOpt.input.checked = defaults.redact;
+                    textOpt.input.checked = defaults.format === 'text';
+                    htmlOpt.input.checked = defaults.format === 'html';
+                    detailedOpt.input.checked = defaults.detailed;
+                    iconsOpt.input.checked = defaults.includeIcons;
                     statusEl.hidden = true;
                     progressEl.hidden = true;
                     cancelBtn.disabled = false;

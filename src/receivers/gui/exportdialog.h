@@ -2,7 +2,8 @@
 
 #include "collectors/collectionsession.h"
 #include "collectors/system/systemproperties.h"
-#include "receivers/treesnapshot.h"
+#include "receivers/exportlabels.h"
+#include "receivers/reportexport.h"
 #include "receivers/web/package.h"
 #include <QDialog>
 #include <QString>
@@ -66,7 +67,8 @@ protected:
 
 private:
     bool isBusy() const;
-    bool selectedTreeHasDevices() const;
+    ReportExportOptions options() const;
+    TreeExportSnapshot captureTree(Collection::Selection *selection = nullptr) const;
     QString chooseSavePath(const QString &baseName, const QString &ext, const QString &filter);
     void updateButtons();
     void setControlsEnabled(bool enabled);
@@ -82,6 +84,7 @@ private:
     void finishOverviewSave();
 
     ExportHost host_;
+    const ExportLabels labels_{};
 
     QCheckBox *systemCheck_ = nullptr;
     QCheckBox *treeCheck_ = nullptr;
@@ -108,8 +111,7 @@ private:
     QString pendingPath_;
     quint64 detailedRequestId_ = 0;
     quint64 capturedRevision_ = 0;
-    bool pendingHasTree_ = false;
-    bool pendingRedact_ = true;
+    ReportExportOptions pendingOptions_;
     bool detailedWaiting_ = false;
     bool detailedCollecting_ = false;
     bool cancelRequested_ = false;

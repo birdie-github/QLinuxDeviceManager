@@ -364,6 +364,14 @@ int main(int argc, char **argv)
         check(invReply.ok && invReply.status == 200, "Authenticated /api/inventory returns 200");
         check(deviceReads.load(std::memory_order_relaxed) == 0, "Initial inventory load does not walk devices");
         liveInvObj = QJsonDocument::fromJson(invReply.body).object();
+        const auto dialog = liveInvObj.take("exportDialog").toObject();
+        const auto defaults = dialog.value("defaults").toObject();
+        check(!dialog.value("exportDetailsHint").toString().isEmpty()
+                  && defaults.value("format").toString() == QLatin1String("text")
+                  && defaults.value("includeSystem").toBool() && defaults.value("includeTree").toBool()
+                  && defaults.value("redact").toBool() && defaults.value("includeIcons").toBool()
+                  && !defaults.value("detailed").toBool(true) && !defaults.value("filtered").toBool(true),
+              "Live inventory supplies export hints and safe initial choices");
         rev1 = liveInvObj.value(QStringLiteral("revision")).toString();
         check(liveInvObj.value(QStringLiteral("version")).toInt() == 1 && !rev1.isEmpty()
                   && !invReply.body.contains("alice-secret-host"),
@@ -584,7 +592,7 @@ int main(int argc, char **argv)
         const auto txtStart = sendRawRequest(port, buildRequest("POST", "/api/export", port,
             {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
              {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
-            "{\"revision\":\"" + revExp.toLatin1() + "\",\"format\":\"text\"}"));
+            "{\"revision\":\"" + revExp.toLatin1() + "\",\"detailed\":true}"));
         const QJsonObject txtObj = QJsonDocument::fromJson(txtStart.body).object();
         const QString txtJob = txtObj.value(QStringLiteral("job")).toString();
         check(txtStart.ok && txtStart.status == 200

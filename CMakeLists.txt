@@ -156,7 +156,7 @@ if(GUI OR WEB OR BUILD_TESTING)
         src/receivers/web/package.h src/receivers/web/package.cpp)
     set(REPORT_EXPORT_SOURCES
         src/reports/iconcredits.h
-        src/receivers/treesnapshot.h src/receivers/reportexport.h
+        src/receivers/treesnapshot.h src/receivers/reportexport.h src/receivers/exportlabels.h
         src/receivers/compact.h
         src/receivers/compact.cpp
         src/receivers/text/standalone.cpp)

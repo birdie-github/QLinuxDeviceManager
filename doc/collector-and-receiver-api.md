@@ -655,7 +655,12 @@ path and optionally a duplicated camera directory descriptor above stderr.
 A concurrent or still-reaping request returns EAGAIN. Only pass an exit-code
 pointer when the caller interprets nonzero statuses, as smartctl does.
 The browser omits progress names if either the session or the export is redacted.
-GUI and web downloads share `reportBaseName` and `WebReport::exportFailureMessage`.
+GUI and web downloads share `ReportExportOptions` for initial choices, validation,
+normalization and filenames. Normalize before dispatch, leaving the user's
+checkbox preferences intact. `ExportLabels` supplies translated captions and
+help in the ExportDialog context. Only live inventories add `exportDialog`
+with these strings and `defaults`. Qt and JavaScript own their layouts and
+progress controls. Both use `WebReport::exportFailureMessage` for failures.
 
 DetailedExport uses passive Properties acquisition and skips smartctl.
 One worker retains at most one successful UDisks2 object snapshot for under

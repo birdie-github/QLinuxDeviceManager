@@ -1,4 +1,6 @@
 #include "server.h"
+#include "receivers/exportlabels.h"
+#include "receivers/reportexport.h"
 #include "core/fileread.h"
 #include "collectors/inventory/devicelabel.h"
 #include "collectors/inventory/typeprojection.h"
@@ -14,6 +16,48 @@
 namespace WebReport {
 
 namespace {
+struct Text { Q_DECLARE_TR_FUNCTIONS(HardwareBrowser) };
+
+QJsonObject exportDialog()
+{
+    const ExportLabels labels;
+    const ReportExportOptions opts;
+    const QJsonObject defaults{
+        {"format", opts.html ? QStringLiteral("html") : QStringLiteral("text")},
+        {"includeSystem", opts.includeSystem}, {"includeTree", opts.includeTree},
+        {"redact", opts.redactPrivate}, {"detailed", opts.detailed},
+        {"includeIcons", opts.includeIcons}, {"filtered", opts.filtered}
+    };
+    return {{"defaults", defaults},
+            {"exportBtn", Text::tr("Export…")},
+            {"exportTitle", labels.title},
+            {"exportFilter", labels.filter},
+            {"exportSaved", Text::tr("Downloaded %1. %2")},
+            {"exportInclude", labels.includeGroup},
+            {"exportSystem", labels.system},
+            {"exportSystemHint", labels.systemHint},
+            {"exportTree", labels.tree},
+            {"exportPrivacy", labels.privacy},
+            {"exportRedact", labels.redact},
+            {"exportFormat", labels.format},
+            {"exportText", labels.text},
+            {"exportHtml", labels.html},
+            {"exportHtmlHint", labels.htmlHint},
+            {"exportDetails", labels.details},
+            {"exportDetailsHint", labels.detailsHint},
+            {"exportIcons", labels.icons},
+            {"exportFiltered", Text::tr("Devices by type · Filtered")},
+            {"exportByType", Text::tr("Devices by type")},
+            {"exportPassive", Text::tr(" · Includes passive device properties")},
+            {"exportDetailedPrivacy", labels.detailedPrivacy},
+            {"exportCompactPrivacy", labels.overviewPrivacy},
+            {"exportCancelling", labels.cancelling},
+            {"exportGenerating", Text::tr("Generating report…")},
+            {"exportCancelled", labels.cancelled},
+            {"exportFailed", Text::tr("Export failed.")},
+            {"download", Text::tr("Download")}};
+}
+
 struct WebIconPack {
     QHash<QString, QByteArray> rolePngs;
     bool icons8 = false;
@@ -330,11 +374,12 @@ WebServer::RefreshResult WebServer::Worker::execute(const RefreshRequest &work)
     next->serializer = std::make_unique<Serializer>(next->selection, next->system, work.redact, !work.redact);
     next->visuals = buildWebVisuals(next->selection, loadWebIconPack(config_.iconTheme, config_.iconThemeDir),
                                     QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
-    const auto tree = next->serializer->inventory(next->visuals);
+    auto tree = next->serializer->inventory(next->visuals);
     const auto system = next->serializer->system(next->system);
     if (tree.isEmpty() || system.isEmpty())
         return {{}, QStringLiteral("Failed to serialize hardware inventory")};
     next->revision = tree.value(QStringLiteral("revision")).toString();
+    tree.insert("exportDialog", exportDialog());
     next->inventoryJson = Serializer::encode(tree);
     next->systemJson = Serializer::encode(system);
     return {std::move(next), {}};

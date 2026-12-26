@@ -143,39 +143,38 @@ void WebServer::handleJobStart(QTcpSocket *socket, const HttpRequest &req)
         return;
     }
 
-    const QString format = body.value(QStringLiteral("format")).toString(QStringLiteral("text"));
-    const bool isText = (format == QLatin1String("text"));
-    if (!isText && format != QLatin1String("html")) {
+    ReportExportOptions opts;
+    const auto format = body.value("format").toString(opts.html ? QStringLiteral("html") : QStringLiteral("text"));
+    if (format != QLatin1String("text") && format != QLatin1String("html")) {
         sendResponse(socket, plainResponse(400, "Bad Request", "Invalid export format\n"));
         return;
     }
-
-    const bool includeSystem = body.value(QStringLiteral("includeSystem")).toBool(true);
-    const bool includeTree = body.value(QStringLiteral("includeTree")).toBool(true);
-    const bool isDetailedHtml = !isText && includeTree && body.value(QStringLiteral("detailed")).toBool();
-    const bool redact = body.value(QStringLiteral("redact")).toBool(true);
-    const bool includeIcons = body.value(QStringLiteral("includeIcons")).toBool(true);
-    const QString query = treeExportLine(body.value(QStringLiteral("query")).toString().trimmed()).left(256);
-
-    if (!includeSystem && !includeTree) {
+    opts.html = format == QLatin1String("html");
+    opts.includeSystem = body.value("includeSystem").toBool(opts.includeSystem);
+    opts.includeTree = body.value("includeTree").toBool(opts.includeTree);
+    opts.detailed = body.value("detailed").toBool(opts.detailed);
+    opts.redactPrivate = body.value("redact").toBool(opts.redactPrivate);
+    opts.includeIcons = body.value("includeIcons").toBool(opts.includeIcons);
+    opts.normalize();
+    if (!opts.valid()) {
         sendResponse(socket, plainResponse(400, "Bad Request", "Select at least System Information or Device Tree\n"));
         return;
     }
 
-    if (exportJob_.running() || (isDetailedHtml && scopeJob_.running()))
+    if (exportJob_.running() || (opts.detailed && scopeJob_.running()))
         return busy();
 
     Collection::Selection exportSel;
     TreeExportSnapshot exportVis;
-    if (includeTree) {
-        const bool wantIcons = !isText && includeIcons;
-        if (!snapshot_->exportTree(query, wantIcons, isDetailedHtml ? &exportSel : nullptr, exportVis)) {
+    if (opts.includeTree) {
+        const auto query = treeExportLine(body.value("query").toString().trimmed()).left(256);
+        if (!snapshot_->exportTree(query, opts.includeIcons, opts.detailed ? &exportSel : nullptr, exportVis)) {
             sendResponse(socket, jsonResponse(500, "Internal Server Error",
                 Serializer::encode(QJsonObject{{"status", QStringLiteral("failed")},
                                                {"message", QStringLiteral("Could not build export tree selection.")}})));
             return;
         }
-        if (isDetailedHtml && !includeSystem && exportSel.devices().isEmpty()) {
+        if (opts.detailed && !opts.includeSystem && exportSel.devices().isEmpty()) {
             sendResponse(socket, jsonResponse(200, "OK",
                 Serializer::encode(QJsonObject{
                     {"status", QStringLiteral("failed")},
@@ -184,27 +183,20 @@ void WebServer::handleJobStart(QTcpSocket *socket, const HttpRequest &req)
             return;
         }
     }
-    exportSel.includeSystem = includeSystem;
+    exportSel.includeSystem = opts.includeSystem;
 
     ExportJobState job{
-        newJob(static_cast<int>(exportSel.devices().size()), isDetailedHtml && includeSystem, redact),
-        reportBaseName(includeSystem, includeTree, isDetailedHtml)
-            + (isText ? QStringLiteral(".txt") : QStringLiteral(".html")),
-        isText ? QByteArrayLiteral("text/plain; charset=utf-8") : QByteArrayLiteral("text/html; charset=utf-8")
+        newJob(static_cast<int>(exportSel.devices().size()), opts.detailed && opts.includeSystem, opts.redactPrivate),
+        opts.baseName() + (opts.html ? QStringLiteral(".html") : QStringLiteral(".txt")),
+        opts.html ? QByteArrayLiteral("text/html; charset=utf-8") : QByteArrayLiteral("text/plain; charset=utf-8")
     };
 
-    if (!isDetailedHtml) {
+    if (!opts.detailed) {
         ReportExportData data;
         data.capturedAt = snapshot_->visuals.capturedAt;
         data.appVersion = QCoreApplication::applicationVersion();
-        if (includeSystem) data.system = snapshot_->system;
-        if (includeTree) data.tree = exportVis;
-
-        ReportExportOptions opts;
-        opts.includeSystem = includeSystem;
-        opts.includeTree = includeTree;
-        opts.redactPrivate = redact;
-        opts.html = !isText;
+        if (opts.includeSystem) data.system = snapshot_->system;
+        if (opts.includeTree) data.tree = exportVis;
 
         QByteArray payload = opts.html ? buildReportHtml(data, opts) : buildReportText(data, opts);
         if (payload.isEmpty()) {
@@ -217,12 +209,12 @@ void WebServer::handleJobStart(QTcpSocket *socket, const HttpRequest &req)
         job.status = QStringLiteral("complete");
         job.payload = std::move(payload);
     } else {
-        pendingBulk_ = ExportRequest{std::move(exportSel), std::move(exportVis), redact, job.progress};
+        pendingBulk_ = ExportRequest{std::move(exportSel), std::move(exportVis), opts.redactPrivate, job.progress};
     }
     exportJob_ = std::move(job);
-    if (isDetailedHtml)
+    if (opts.detailed)
         pumpWorker();
-    sendResponse(socket, jsonResponse(isDetailedHtml ? 202 : 200, isDetailedHtml ? "Accepted" : "OK",
+    sendResponse(socket, jsonResponse(opts.detailed ? 202 : 200, opts.detailed ? "Accepted" : "OK",
                                       exportJob_.json(exportJob_.filename)));
 }
 
