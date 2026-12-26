@@ -172,7 +172,10 @@ if(GUI OR WEB OR (BUILD_TESTING AND NOT TUI))
     set(WEB_SERVER_SOURCES
         src/receivers/web/runtimeport.h src/receivers/web/runtimeport.cpp
         src/receivers/web/http.h src/receivers/web/http.cpp
-        src/receivers/web/server.h src/receivers/web/server.cpp)
+        src/receivers/web/server.h src/receivers/web/server.cpp
+        src/receivers/web/serverinventory.cpp
+        src/receivers/web/serverworker.cpp
+        src/receivers/web/serverjobs.cpp)
 endif()
 set(APP_ICON_SIZES 16 32 48 64 128 256 512)
 if(GUI)

@@ -608,8 +608,17 @@ lookup. It skips detailed Ethernet and Wi-Fi queries, desktop-session queries,
 camera capability enumeration, optical node opens, UDisks2 and smartctl. Camera, GPU and X11 queries use bounded child
 processes in builds with the corresponding private commands. Optional smartctl
 reads use the same process runner and interpret the exit status as a bitmask.
-The local web worker retains its job until the queued completion handler
-joins it. A superseding refresh invalidates the old revision immediately.
+
+In `receivers/web/`, `server.cpp` owns loopback connections, routing, authentication
+and live inventory endpoints. `serverinventory.cpp` builds a complete revision
+and filters its tree. `serverworker.cpp` runs device, document and standalone
+reads. Neither inventory construction nor collection handles sockets.
+`serverjobs.cpp` owns job endpoints, scheduling and completion. Refresh takes
+priority over bulk work, then queued device reads. The single worker retains
+its typed request until the queued completion handler joins it. Only the
+progress object crosses threads for updates. A superseding refresh invalidates
+the old revision immediately and retains device identities for reconciliation.
+
 See the [device-property reference](implementation.md#device-properties) for
 collection budgets, interpretation rules and platform-specific behavior.
 
