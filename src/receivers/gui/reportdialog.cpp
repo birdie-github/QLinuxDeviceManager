@@ -6,6 +6,7 @@
 #include <QClipboard>
 #include <QDialogButtonBox>
 #include <QPushButton>
+#include <QShortcut>
 #include <QStringList>
 #include <QTabBar>
 #include <QTabWidget>
@@ -22,11 +23,16 @@ ReportDialog::ReportDialog(QWidget *parent, const WindowSize &size, const QStrin
     layout_->addWidget(tabs_, 1);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
-    copyTab_ = buttons->addButton(tr("Copy Tab"), QDialogButtonBox::ActionRole);
-    copyAll_ = buttons->addButton(tr("Copy All"), QDialogButtonBox::ActionRole);
+    // Reserve Alt+C for Copy Tab even when the platform supplies a Close mnemonic.
+    auto *closeButton = buttons->button(QDialogButtonBox::Close);
+    closeButton->setText(closeButton->text().remove(QLatin1Char('&')));
+    copyTab_ = buttons->addButton(tr("&Copy Tab"), QDialogButtonBox::ActionRole);
+    copyAll_ = buttons->addButton(tr("Copy &All"), QDialogButtonBox::ActionRole);
     copyTab_->setToolTip(tr("Copy all information on the current tab"));
     copyAll_->setToolTip(tr("Copy all tabs, including any device identifiers"));
     refresh_ = buttons->addButton(refreshLabel_, QDialogButtonBox::ActionRole);
+    auto *refreshShortcut = new QShortcut(QKeySequence(Qt::Key_F5), this);
+    connect(refreshShortcut, &QShortcut::activated, refresh_, &QPushButton::click);
     setCopyEnabled(false);
     connect(copyTab_, &QPushButton::clicked, this, [this] { copyInformation(false); });
     connect(copyAll_, &QPushButton::clicked, this, [this] { copyInformation(true); });

@@ -160,7 +160,9 @@ if installed. The installed command is `qlinuxdevicemanager`.
 | Search identifiers, generic properties and resources | **Deep search** in the search bar |
 | Clear and close search | **Escape** or toggle **Ctrl+F** |
 | Reveal partitions, UEFI variables and internal devices | **View → Show all devices** |
-| Update an open device report | **Reload properties** |
+| Refresh System Information or reload device properties | **F5** or **Alt+R** |
+| Copy the current tab or all tabs in either dialog | **Alt+C** or **Alt+A**, respectively |
+| Previous or next device in Properties | **Alt+Left** or **Alt+Right** |
 
 The default view hides virtual and internal records to keep the tree easy to
 browse. Devices update automatically when hardware changes; use **F5** if you need

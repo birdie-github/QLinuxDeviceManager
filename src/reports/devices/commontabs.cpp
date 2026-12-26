@@ -13,8 +13,8 @@ CommonReports commonReports(const DeviceProperties &snapshot, bool removed)
     pages.driver = driver(entries);
     auto &details = pages.details;
     details.mode = Document::Mode::Values;
-    details.selectorLabel = DeviceText::tr("&Property:");
-    details.advancedCaption = DeviceText::tr("Show &advanced properties");
+    details.selectorLabel = DeviceText::tr("Pr&operty:");
+    details.advancedCaption = DeviceText::tr("&Show advanced properties");
     details.copySelected = DeviceText::tr("Copy selection");
     details.copyValue = DeviceText::tr("Copy value");
     if (DeviceMatch::efi(snapshot.device)) details.preferredId = QStringLiteral("efi/hex");

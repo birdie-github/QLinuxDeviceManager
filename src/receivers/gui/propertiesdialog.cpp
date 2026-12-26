@@ -18,7 +18,7 @@
 
 PropertiesDialog::PropertiesDialog(const Device &device, QWidget *parent)
     : ReportDialog(parent, {QStringLiteral("properties"), 0.45, 0.60, {760, 600}, {1050, 820}},
-                   tr("Reload properties"))
+                   tr("&Reload properties"))
 {
     snapshot_.device = device;
     setAttribute(Qt::WA_DeleteOnClose);
