@@ -104,6 +104,7 @@ QJsonObject labels()
             {"cancelled", Text::tr("Collection cancelled.")},
             {"partial", Text::tr("%1 of %2 devices could not be read and are marked unavailable.")},
             {"redact", Text::tr("Redact private info")},
+            {"dismissFooter", Text::tr("Hide inventory footer")},
             {"showAll", Text::tr("Show all devices")}};
 }
 } // namespace

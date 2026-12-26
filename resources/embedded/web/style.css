@@ -96,6 +96,7 @@ th,tbody tr:nth-child(even) { background:var(--bg) }
 label input { margin:.6rem; accent-color:var(--accent) }
 .card-bar input { margin:0 }
 footer { padding:.4rem 1rem; border-top:1px solid var(--line); background:var(--paper) }
+#dismiss-footer { display:none }
 #report article { margin-bottom:3rem }
 @media screen {
   body:has(#workspace:not([hidden])) { display:grid; height:100dvh; grid-template-rows:auto minmax(0,1fr) auto }
@@ -118,6 +119,12 @@ footer { padding:.4rem 1rem; border-top:1px solid var(--line); background:var(--
   .identity { margin-bottom:.5rem }
   .tabs button { padding:.4rem }
   footer { font-size:.7rem }
+  footer:has(#dismiss-footer) { position:relative; padding-right:2.75rem; min-height:2.5rem }
+  #dismiss-footer {
+    display:block; position:absolute; right:0; top:0; width:2.5rem; height:2.5rem;
+    padding:0; border:0; font-size:1.25rem; line-height:1
+  }
+  footer.dismissed { display:none }
 }
 @media screen and (max-height:32rem) {
   body:has(#workspace:not([hidden])) { height:auto; min-height:100dvh }

@@ -321,6 +321,12 @@ function startBrowser(provider) {
     // Live-only controls are added only when the provider supports them.
     // Offline standalone HTML files never render live-only controls.
     if (typeof provider.refresh === 'function') {
+        const dismiss = el('button', '×');
+        dismiss.id = 'dismiss-footer';
+        dismiss.setAttribute('aria-label', labels.dismissFooter || 'Hide inventory footer');
+        dismiss.onclick = () => { $('footer').className = 'dismissed'; };
+        $('footer').append(dismiss);
+
         const printBtn = $('print');
         refreshButton = el('button', labels.refresh || 'Refresh');
         refreshButton.id = 'refresh';

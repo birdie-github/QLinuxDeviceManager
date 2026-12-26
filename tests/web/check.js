@@ -132,6 +132,15 @@ async function run(data, asyncProvider, checkNested = false) {
         assert.equal(get('filter').value, 'no-such-device-123456789');
         return;
     }
+    assert.equal(Boolean(get('dismiss-footer')), Boolean(asyncProvider));
+    if (asyncProvider) {
+        assert.ok(get('dismiss-footer')['aria-label']);
+        get('dismiss-footer').click();
+        assert.equal(get('footer').className, 'dismissed');
+        await get('refresh').onclick();
+        assert.equal(get('footer').className, 'dismissed');
+        assert.ok(get('scope').textContent.includes(inventory.scope || ''));
+    }
     assert.equal(Boolean(get('refresh')), Boolean(asyncProvider),
         'Refresh control appears only in live mode, never in offline snapshots');
     assert.equal(Boolean(get('exportBtn')), Boolean(asyncProvider),
