@@ -95,6 +95,24 @@ int main(int argc, char **argv)
             || !graphics.contains("Fixture Driver")) return 45;
         sample.gpu.report["vulkan"] = QJsonObject{{"status", "no_match"}};
         if (!publish(gpu(sample)).contains("No Vulkan driver matched")) return 46;
+        const auto vkFailure = [&](const QString &status, int result = 0) {
+            QJsonObject vk{{"status", status}};
+            if (result) vk.insert("result", result);
+            sample.gpu.report["vulkan"] = vk;
+            return publish(gpu(sample));
+        };
+        if (!vkFailure("no_library").contains("Vulkan loader")
+            || !vkFailure("no_devices").contains("no physical devices")
+            || !vkFailure("not_built").contains("without Vulkan headers")) return 57;
+        const auto incompatible = vkFailure("init_failed", -9);
+        if (!incompatible.contains("No compatible Vulkan driver available")
+            || !incompatible.contains("VK_ERROR_INCOMPATIBLE_DRIVER (-9)")) return 58;
+        const auto failed = vkFailure("init_failed", -3);
+        if (!failed.contains("Vulkan initialization failed")
+            || !failed.contains("VK_ERROR_INITIALIZATION_FAILED (-3)")) return 59;
+        if (!vkFailure("devices_failed", 5).contains("VK_INCOMPLETE (5)")
+            || !vkFailure("extensions_failed", -1).contains("extension enumeration failed")
+            || !vkFailure("version_failed", -123456).contains("VkResult -123456")) return 60;
 
         SystemProperties platform;
         platform.values["kernel"] = {ReadState::Available, "6.12.1.2-custom"};

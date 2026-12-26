@@ -78,6 +78,11 @@ QString coopMatrixComponentName(uint32_t componentType)
     }
 }
 
+QJsonObject vulkanFailure(const QString &status, VkResult result)
+{
+    return {{QStringLiteral("status"), status}, {QStringLiteral("result"), static_cast<int>(result)}};
+}
+
 QJsonObject queryVulkan(const QString &targetBdf)
 {
     QJsonObject out;
@@ -93,15 +98,15 @@ QJsonObject queryVulkan(const QString &targetBdf)
     }
 
     auto getInstanceProc = loadSymbol<PFN_vkGetInstanceProcAddr>(lib.handle, "vkGetInstanceProcAddr");
-    if (!getInstanceProc) {
-        out[QStringLiteral("status")] = QStringLiteral("no_library");
-        return out;
-    }
+    if (!getInstanceProc) return {{QStringLiteral("status"), QStringLiteral("missing_entry_points")}};
 
     auto enumerateInstanceVersion = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(
         getInstanceProc(VK_NULL_HANDLE, "vkEnumerateInstanceVersion"));
     uint32_t loaderVersion = VK_API_VERSION_1_0;
-    if (enumerateInstanceVersion) enumerateInstanceVersion(&loaderVersion);
+    if (enumerateInstanceVersion) {
+        const VkResult result = enumerateInstanceVersion(&loaderVersion);
+        if (result != VK_SUCCESS) return vulkanFailure(QStringLiteral("version_failed"), result);
+    }
     if (loaderVersion < VK_API_VERSION_1_1) {
         out[QStringLiteral("status")] = QStringLiteral("unsupported");
         return out;
@@ -109,10 +114,7 @@ QJsonObject queryVulkan(const QString &targetBdf)
 
     auto createInstance = reinterpret_cast<PFN_vkCreateInstance>(
         getInstanceProc(VK_NULL_HANDLE, "vkCreateInstance"));
-    if (!createInstance) {
-        out[QStringLiteral("status")] = QStringLiteral("error");
-        return out;
-    }
+    if (!createInstance) return {{QStringLiteral("status"), QStringLiteral("missing_entry_points")}};
 
     VkApplicationInfo appInfo {};
     appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
@@ -124,10 +126,9 @@ QJsonObject queryVulkan(const QString &targetBdf)
     createInfo.pApplicationInfo = &appInfo;
 
     VkInstance instance = VK_NULL_HANDLE;
-    if (createInstance(&createInfo, nullptr, &instance) != VK_SUCCESS || instance == VK_NULL_HANDLE) {
-        out[QStringLiteral("status")] = QStringLiteral("init_failed");
-        return out;
-    }
+    const VkResult created = createInstance(&createInfo, nullptr, &instance);
+    if (created != VK_SUCCESS) return vulkanFailure(QStringLiteral("init_failed"), created);
+    if (instance == VK_NULL_HANDLE) return {{QStringLiteral("status"), QStringLiteral("init_failed")}};
 
     auto destroyInstance = reinterpret_cast<PFN_vkDestroyInstance>(getInstanceProc(instance, "vkDestroyInstance"));
     struct InstanceGuard {
@@ -149,33 +150,44 @@ QJsonObject queryVulkan(const QString &targetBdf)
     auto getQueueProps = reinterpret_cast<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(
         getInstanceProc(instance, "vkGetPhysicalDeviceQueueFamilyProperties"));
 
-    if (!enumDevices || !enumExts || !getProps2 || !getFeats2 || !getMemProps || !getQueueProps) {
-        out[QStringLiteral("status")] = QStringLiteral("unsupported");
-        return out;
-    }
+    if (!enumDevices || !enumExts || !getProps2 || !getFeats2 || !getMemProps || !getQueueProps)
+        return {{QStringLiteral("status"), QStringLiteral("missing_entry_points")}};
 
     uint32_t devCount = 0;
-    if (enumDevices(instance, &devCount, nullptr) != VK_SUCCESS || devCount == 0) {
-        out[QStringLiteral("status")] = QStringLiteral("no_match");
-        return out;
-    }
+    VkResult result = enumDevices(instance, &devCount, nullptr);
+    if (result != VK_SUCCESS) return vulkanFailure(QStringLiteral("devices_failed"), result);
+    if (devCount == 0) return {{QStringLiteral("status"), QStringLiteral("no_devices")}};
     devCount = std::min<uint32_t>(devCount, 64);
     QVector<VkPhysicalDevice> devices(static_cast<int>(devCount));
-    if (enumDevices(instance, &devCount, devices.data()) != VK_SUCCESS) {
-        out[QStringLiteral("status")] = QStringLiteral("error");
-        return out;
-    }
+    result = enumDevices(instance, &devCount, devices.data());
+    if (result != VK_SUCCESS) return vulkanFailure(QStringLiteral("devices_failed"), result);
+    if (devCount == 0) return {{QStringLiteral("status"), QStringLiteral("no_devices")}};
 
     VkPhysicalDevice matched = VK_NULL_HANDLE;
     QSet<QString> extNames;
+    // A failed probe on one device must not hide a later exact PCI match.
+    VkResult extensionError = VK_SUCCESS;
+    bool extensionLimit = false;
 
     for (uint32_t i = 0; i < devCount; ++i) {
         VkPhysicalDevice phys = devices.at(static_cast<int>(i));
         uint32_t extCount = 0;
-        if (enumExts(phys, nullptr, &extCount, nullptr) != VK_SUCCESS || extCount == 0 || extCount > 2048)
+        result = enumExts(phys, nullptr, &extCount, nullptr);
+        if (result != VK_SUCCESS) {
+            if (extensionError == VK_SUCCESS) extensionError = result;
             continue;
+        }
+        if (extCount == 0) continue;
+        if (extCount > 2048) {
+            extensionLimit = true;
+            continue;
+        }
         QVector<VkExtensionProperties> exts(static_cast<int>(extCount));
-        if (enumExts(phys, nullptr, &extCount, exts.data()) != VK_SUCCESS) continue;
+        result = enumExts(phys, nullptr, &extCount, exts.data());
+        if (result != VK_SUCCESS) {
+            if (extensionError == VK_SUCCESS) extensionError = result;
+            continue;
+        }
 
         QSet<QString> currentExts;
         bool hasPciBusInfo = false;
@@ -209,6 +221,9 @@ QJsonObject queryVulkan(const QString &targetBdf)
     }
 
     if (matched == VK_NULL_HANDLE) {
+        if (extensionError != VK_SUCCESS)
+            return vulkanFailure(QStringLiteral("extensions_failed"), extensionError);
+        if (extensionLimit) return {{QStringLiteral("status"), QStringLiteral("extension_limit")}};
         out[QStringLiteral("status")] = QStringLiteral("no_match");
         return out;
     }

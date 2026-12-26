@@ -17,6 +17,50 @@ QStringList stringList(const QJsonObject &obj, const QString &key)
     }
     return out;
 }
+
+// VkResult values are part of the Vulkan ABI. Reports also build without Vulkan headers.
+constexpr int incompatibleDriver = -9;
+QString vulkanResultText(int result)
+{
+    const char *name = nullptr;
+    switch (result) {
+    case 5: name = "VK_INCOMPLETE"; break;
+    case -1: name = "VK_ERROR_OUT_OF_HOST_MEMORY"; break;
+    case -2: name = "VK_ERROR_OUT_OF_DEVICE_MEMORY"; break;
+    case -3: name = "VK_ERROR_INITIALIZATION_FAILED"; break;
+    case -4: name = "VK_ERROR_DEVICE_LOST"; break;
+    case -6: name = "VK_ERROR_LAYER_NOT_PRESENT"; break;
+    case -7: name = "VK_ERROR_EXTENSION_NOT_PRESENT"; break;
+    case -8: name = "VK_ERROR_FEATURE_NOT_PRESENT"; break;
+    case incompatibleDriver: name = "VK_ERROR_INCOMPATIBLE_DRIVER"; break;
+    case -10: name = "VK_ERROR_TOO_MANY_OBJECTS"; break;
+    case -13: name = "VK_ERROR_UNKNOWN"; break;
+    default: return QStringLiteral("VkResult %1").arg(result);
+    }
+    return QStringLiteral("%1 (%2)").arg(QLatin1String(name)).arg(result);
+}
+
+QString vulkanFailureText(const QString &status, int result)
+{
+    using DeviceReport::DeviceText;
+    if (status == "not_built") return DeviceText::tr("Built without Vulkan headers");
+    if (status == "no_library") return DeviceText::tr("Vulkan loader unavailable (libvulkan.so.1)");
+    if (status == "unsupported") return DeviceText::tr("Vulkan loader version 1.1 or newer required");
+    if (status == "missing_entry_points") return DeviceText::tr("Required Vulkan functions are unavailable");
+    if (status == "no_devices") return DeviceText::tr("Vulkan reported no physical devices");
+    if (status == "no_match") return DeviceText::tr("No Vulkan driver matched this PCI device");
+    if (status == "extension_limit") return DeviceText::tr("Vulkan extension count exceeded the query limit");
+
+    QString reason;
+    if (status == "version_failed") reason = DeviceText::tr("Vulkan loader version query failed");
+    else if (status == "devices_failed") reason = DeviceText::tr("Vulkan device enumeration failed");
+    else if (status == "extensions_failed") reason = DeviceText::tr("Vulkan extension enumeration failed during PCI matching");
+    else if (status == "init_failed")
+        reason = result == incompatibleDriver ? DeviceText::tr("No compatible Vulkan driver available")
+                                             : DeviceText::tr("Vulkan initialization failed");
+    else return DeviceText::tr("Unavailable");
+    return result ? DeviceText::tr("%1 — %2").arg(reason, vulkanResultText(result)) : reason;
+}
 } // namespace
 
 namespace DeviceReport {
@@ -76,12 +120,8 @@ Document gpu(const DeviceProperties &snapshot)
         }
         if (!drvText.isEmpty()) adapter->reportField(DeviceText::tr("Driver"), drvText, vkSource);
     } else if (data.helperState.state == ReadState::Available) {
-        QString reason = DeviceText::tr("Unavailable");
-        if (vkStatus == QLatin1String("no_library")) reason = DeviceText::tr("Vulkan loader (libvulkan.so.1) not installed");
-        else if (vkStatus == QLatin1String("no_match")) reason = DeviceText::tr("No Vulkan driver matched this PCI device");
-        else if (vkStatus == QLatin1String("init_failed")) reason = DeviceText::tr("Vulkan initialization failed");
-        else if (vkStatus == QLatin1String("not_built")) reason = DeviceText::tr("Built without Vulkan headers");
-        adapter->reportField(DeviceText::tr("Vulkan"), reason, vkSource);
+        adapter->reportField(DeviceText::tr("Vulkan"),
+                             vulkanFailureText(vkStatus, vk.value(QStringLiteral("result")).toInt()), vkSource);
     }
 
     if (!data.drmNodes.isEmpty()) {

@@ -720,6 +720,12 @@ Properties work to avoid competing for the same devices.
 Use one static `HelperProcess` from `core/helperprocess.h` per helper family.
 Its `run` call borrows a terminated argument vector with an absolute executable
 path and optionally a duplicated camera directory descriptor above stderr.
+The GPU helper's Vulkan object uses `status` for the failed stage and
+`result` for the signed VkResult when a Vulkan call fails. Keep loader
+failures, zero devices and PCI mismatches distinct. An extension query
+failure on one device must not prevent matching a later device. Publish
+only translated diagnostics and known result names or numeric codes.
+
 Private GPU and camera queries pass the launcher's PID as the final argument.
 After arming the parent-death signal, the child checks that its parent still
 matches before using any driver, even when a subreaper adopts it.
