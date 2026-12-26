@@ -466,6 +466,7 @@ void DocumentPage::showDetails()
     if (selected_ < 0) return;
     const auto &entry = document_.entries.at(selected_);
     auto *dialog = new QDialog(this);
+    dialog->setWindowFlag(Qt::WindowMaximizeButtonHint);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle(document_.detailsTitle);
     applySessionDialogSize(dialog, QStringLiteral("report_details"), 0.42, 0.55, {760, 560}, {960, 760});

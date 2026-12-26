@@ -6975,7 +6975,7 @@ Raw value: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Copy all tabs, including any device identifiers</source>
+        <source>Copy all tabs to the clipboard. This may include private information.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

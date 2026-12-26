@@ -29,7 +29,7 @@ ReportDialog::ReportDialog(QWidget *parent, const WindowSize &size, const QStrin
     copyTab_ = buttons->addButton(tr("&Copy Tab"), QDialogButtonBox::ActionRole);
     copyAll_ = buttons->addButton(tr("Copy &All"), QDialogButtonBox::ActionRole);
     copyTab_->setToolTip(tr("Copy all information on the current tab"));
-    copyAll_->setToolTip(tr("Copy all tabs, including any device identifiers"));
+    copyAll_->setToolTip(tr("Copy all tabs to the clipboard. This may include private information."));
     refresh_ = buttons->addButton(refreshLabel_, QDialogButtonBox::ActionRole);
     auto *refreshShortcut = new QShortcut(QKeySequence(Qt::Key_F5), this);
     connect(refreshShortcut, &QShortcut::activated, refresh_, &QPushButton::click);

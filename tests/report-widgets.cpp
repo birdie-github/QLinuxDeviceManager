@@ -1,7 +1,9 @@
 #include "receivers/gui/documentpage.h"
 #include <QApplication>
 #include <QComboBox>
+#include <QDialog>
 #include <QLabel>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QTabWidget>
@@ -63,5 +65,21 @@ int main(int argc, char **argv)
     page->display(std::move(values));
     combo = page->findChild<QComboBox *>();
     if (!combo || combo->toolTip() != "<qt>Property name (Unavailable)</qt>") return 5;
+
+    Document summary;
+    summary.mode = Document::Mode::Summary;
+    summary.summaryHeaders = {"Name"};
+    summary.detailsAction = "Open details";
+    summary.detailsTitle = "Record details";
+    Entry entry;
+    entry.cells = {"Fixture"};
+    summary.entries.append(std::move(entry));
+    page->display(std::move(summary));
+    for (auto *button : page->findChildren<QPushButton *>())
+        if (button->text() == "Open details") button->click();
+    auto *dialog = page->findChild<QDialog *>();
+    if (!dialog || !dialog->isModal() || !dialog->windowFlags().testFlag(Qt::WindowMaximizeButtonHint))
+        return 6;
+    dialog->reject();
     return 0;
 }
