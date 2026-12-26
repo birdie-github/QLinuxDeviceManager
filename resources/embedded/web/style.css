@@ -106,6 +106,21 @@ footer { padding:.4rem 1rem; border-top:1px solid var(--line); background:var(--
 @media screen and (max-width:48rem) {
   header { padding:.4rem .65rem }
   strong { width:100%; font-size:.95rem }
+  /* Live controls share the first row with the brand when space permits. */
+  header:has(#refresh) { gap:.25rem; padding:.25rem .4rem }
+  header:has(#refresh) strong { width:auto; gap:.3rem; font-size:.8125rem }
+  header:has(#refresh) strong svg { width:1.15rem; height:1.15rem }
+  header:has(#refresh) nav { padding:2px }
+  header:has(#refresh) :is(button, .header-toggle) {
+    min-height:2rem; padding:.2rem .25rem; font-size:.8125rem
+  }
+  header:has(#refresh) > :is(button, .header-toggle) { flex-grow:1; justify-content:center }
+  body:has(#refresh) #detail { padding:.6rem .75rem }
+  body:has(#refresh) #detail .identity { gap:.6rem; margin-bottom:.25rem }
+  body:has(#refresh) #detail .identity :is(img, svg) { width:2rem; height:2rem; flex:none }
+  body:has(#refresh) #detail .identity svg { padding:.35rem }
+  body:has(#refresh) #detail h1 { font-size:1.0625rem; font-weight:650; letter-spacing:normal; text-wrap:balance }
+  body:has(#refresh) #detail .tabs { margin-bottom:.65rem }
   /* Allow the page to scroll when wrapped controls leave too little room. */
   body:has(#workspace:not([hidden])) { grid-template-rows:auto minmax(31rem,1fr) auto }
   #workspace { grid-template-columns:100%; grid-template-rows:minmax(17rem,2fr) minmax(14rem,3fr) }
