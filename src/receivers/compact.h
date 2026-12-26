@@ -25,10 +25,17 @@ struct ReportTableBlock {
     QVector<QStringList> rows;
 };
 
-struct ReportSection {
+QString formatTextTable(const ReportTableBlock &table);
+
+struct ReportGroup {
     QString title;
     QVector<ReportKV> fields;
     QVector<ReportTableBlock> tables;
+};
+
+struct ReportSection {
+    QString title;
+    QVector<ReportGroup> groups;
 };
 
 QString treeRowLabel(const TreeExportRow &row, bool redact, const ReportRedactor &redactor);

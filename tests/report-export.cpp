@@ -55,6 +55,14 @@ int main(int argc, char **argv)
         }
     }
 
+    {
+        const ReportInternal::ReportTableBlock table{
+            {}, {"A", "B", "C"}, {{"x\nlong", "y\nmid\nend", "z\nlast"}}};
+        check(ReportInternal::formatTextTable(table).endsWith(
+                  "x     y    z\nlong  mid  last\n      end"),
+              "Text tables preserve and align continuation lines in every column");
+    }
+
     // Exercise the same disclosure boundary used by both formats, independent
     // of current hardware and of whether a secret happens to match a pattern.
     {
@@ -76,8 +84,11 @@ int main(int argc, char **argv)
         table.privateColumns = {1};
         group->table(std::move(table));
         for (bool redact : {false, true}) {
-            ReportInternal::ReportSection section;
-            ReportInternal::appendDisclosedContent(section, doc, redact, ReportInternal::ReportRedactor{});
+            ReportInternal::ReportSection page;
+            ReportInternal::appendDisclosedContent(page, doc, redact, ReportInternal::ReportRedactor{});
+            check(page.groups.size() == 1 && page.groups.first().title.isEmpty(),
+                  "Local group headings stay private");
+            const auto section = page.groups.value(0);
             check(section.fields.size() == 2 && section.fields.first().key == "Shown"
                   && section.fields.first().value == "public" && section.fields.last().key == "Identity / Owner"
                   && section.fields.last().value == (redact ? "[redacted]" : "A1"),
@@ -405,6 +416,7 @@ int main(int argc, char **argv)
         // 3b. Unredacted plain text report.
         ReportExportOptions txtFull {true, true, false, false};
         const QByteArray txtOut = buildReportText(data, txtFull);
+        check(txtOut.contains("\n[Kernel and boot]\n"), "Text preserves system group headings");
         check(txtOut.contains("Slot alice-workstation") && txtOut.contains("PCIe Gen 4 x16")
                   && txtOut.contains("0000:03:00.0"), "Unredacted text preserves expansion slot data");
         check(txtOut.contains("QLinuxDeviceManager 2.0.0"), "Plain text includes application version");

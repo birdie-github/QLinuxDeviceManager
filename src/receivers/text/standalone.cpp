@@ -1,7 +1,6 @@
 #include "receivers/compact.h"
 
-namespace {
-using namespace ReportInternal;
+namespace ReportInternal {
 
 QString formatTextTable(const ReportTableBlock &tbl)
 {
@@ -12,36 +11,35 @@ QString formatTextTable(const ReportTableBlock &tbl)
     }
     const qsizetype cols = tbl.headers.size();
     QVector<qsizetype> widths(cols, 0);
-    for (qsizetype c = 0; c < cols; ++c)
-        widths[c] = qMin<qsizetype>(tbl.headers.at(c).size(), 36);
-    for (const QStringList &row : tbl.rows) {
-        for (qsizetype c = 0; c < cols && c < row.size(); ++c) {
-            const QString firstLine = row.at(c).section(QLatin1Char('\n'), 0, 0);
-            if (c + 1 < cols)
-                widths[c] = qMax(widths[c], qMin<qsizetype>(firstLine.size(), 40));
+    const auto measure = [&](const QStringList &cells) {
+        for (qsizetype c = 0; c + 1 < cols && c < cells.size(); ++c) {
+            for (const auto &line : cells.at(c).split(QLatin1Char('\n')))
+                widths[c] = qMax(widths[c], qMin<qsizetype>(line.size(), 40));
         }
-    }
+    };
+    measure(tbl.headers);
+    for (const auto &row : tbl.rows) measure(row);
+
     const auto padRow = [&](const QStringList &cells) {
-        QStringList lines;
-        QString first;
+        QVector<QStringList> columns;
+        qsizetype height = 1;
         for (qsizetype c = 0; c < cols; ++c) {
-            const QString cell = cells.value(c);
-            const QString head = cell.section(QLatin1Char('\n'), 0, 0);
-            if (c + 1 < cols)
-                first += head.leftJustified(static_cast<int>(widths[c]) + 2, QLatin1Char(' '));
-            else
-                first += head;
+            columns.append(cells.value(c).split(QLatin1Char('\n')));
+            height = qMax(height, columns.last().size());
         }
-        lines.append(first);
-        // Emit continuation lines for multi-line last column cells cleanly aligned.
-        if (cols > 0 && cells.value(cols - 1).contains(QLatin1Char('\n'))) {
-            qsizetype indent = 0;
-            for (qsizetype c = 0; c < cols - 1; ++c)
-                indent += widths[c] + 2;
-            const QString pad(static_cast<int>(indent), QLatin1Char(' '));
-            const QStringList tail = cells.value(cols - 1).split(QLatin1Char('\n'));
-            for (qsizetype i = 1; i < tail.size(); ++i)
-                lines.append(pad + tail.at(i));
+        QStringList lines;
+        for (qsizetype i = 0; i < height; ++i) {
+            QString line;
+            qsizetype offset = 0;
+            for (qsizetype c = 0; c < cols; ++c) {
+                const QString part = columns.at(c).value(i);
+                if (!part.isEmpty()) {
+                    line = line.leftJustified(offset, QLatin1Char(' '));
+                    line += part;
+                }
+                offset = qMax(offset + widths.at(c), line.size()) + 2;
+            }
+            lines.append(line);
         }
         return lines.join(QLatin1Char('\n'));
     };
@@ -58,7 +56,7 @@ QString formatTextTable(const ReportTableBlock &tbl)
         out.append(padRow(row));
     return out.join(QLatin1Char('\n'));
 }
-} // namespace
+} // namespace ReportInternal
 
 QByteArray buildReportText(const ReportExportData &data, const ReportExportOptions &options)
 {
@@ -98,19 +96,25 @@ QByteArray buildReportText(const ReportExportData &data, const ReportExportOptio
             lines.append(sec.title);
             lines.append(QString(72, QLatin1Char('=')));
 
-            qsizetype keyWidth = 0;
-            for (const ReportKV &kv : sec.fields)
-                keyWidth = qMax(keyWidth, kv.key.size() + 1);
-            for (const ReportKV &kv : sec.fields) {
-                const QString prefix = (kv.key + QLatin1Char(':')).leftJustified(static_cast<int>(keyWidth) + 2, QLatin1Char(' '));
-                const QStringList valLines = kv.value.split(QLatin1Char('\n'));
-                lines.append(prefix + valLines.first());
-                const QString pad(static_cast<int>(keyWidth) + 2, QLatin1Char(' '));
-                for (qsizetype i = 1; i < valLines.size(); ++i)
-                    lines.append(pad + valLines.at(i));
+            for (const auto &group : sec.groups) {
+                if (!group.title.isEmpty() && group.title != sec.title) {
+                    lines.append(QString());
+                    lines.append(QStringLiteral("[%1]").arg(group.title));
+                }
+                qsizetype keyWidth = 0;
+                for (const ReportKV &kv : group.fields)
+                    keyWidth = qMax(keyWidth, kv.key.size() + 1);
+                for (const ReportKV &kv : group.fields) {
+                    const QString prefix = (kv.key + QLatin1Char(':')).leftJustified(static_cast<int>(keyWidth) + 2, QLatin1Char(' '));
+                    const QStringList valLines = kv.value.split(QLatin1Char('\n'));
+                    lines.append(prefix + valLines.first());
+                    const QString pad(static_cast<int>(keyWidth) + 2, QLatin1Char(' '));
+                    for (qsizetype i = 1; i < valLines.size(); ++i)
+                        lines.append(pad + valLines.at(i));
+                }
+                for (const ReportTableBlock &tbl : group.tables)
+                    lines.append(formatTextTable(tbl));
             }
-            for (const ReportTableBlock &tbl : sec.tables)
-                lines.append(formatTextTable(tbl));
         }
     }
 

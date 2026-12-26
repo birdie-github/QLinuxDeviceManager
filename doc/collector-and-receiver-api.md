@@ -259,7 +259,9 @@ choices visible at the two call sites. Rendering and copying remain automatic.
    Adding a field to a tab does not make it searchable.
 5. For publication use receivers/reportexport.h · `buildReportHtml(data, options)`
    and `buildReportText(data, options)`. Only TXT uses `ReportSection` and
-   `buildSystemSections` in receivers/compact.cpp. HTML uses the shared
+   `buildSystemSections` in receivers/compact.cpp. Keep fields and tables
+   under their disclosed group headings and preserve continuation lines in
+   every table column. HTML uses the shared
    JSON serializer, page renderer and tree controls for both scopes.
    Escape values for the target format. Keep the tree query private when
    redacting. Check both privacy settings in tests/report-export.cpp.
