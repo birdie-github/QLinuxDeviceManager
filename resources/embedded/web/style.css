@@ -23,9 +23,9 @@ button { background:transparent; border:1px solid var(--line); padding:.36rem .7
 button:hover, summary:hover, .node:hover { background:var(--bg) }
 header button { border-color:#587085 }
 header button:hover { background:#29475e }
-nav { gap:0; background:#0b2033; border-radius:.4rem; padding:3px }
-nav button, .tools button { border:none }
-nav [aria-pressed=true] { background:#a1ede0; color:#0e3437; font-weight:600 }
+header nav { gap:0; background:#0b2033; border-radius:.4rem; padding:3px }
+header nav button, .tools button { border:none }
+header nav [aria-pressed=true] { background:#a1ede0; color:#0e3437; font-weight:600 }
 :focus-visible { outline:2px solid #4598ef; outline-offset:-2px }
 #workspace { display:grid; grid-template-columns:clamp(21rem,28vw,32rem) minmax(0,1fr); min-height:0 }
 aside { background:var(--paper); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0 }
@@ -154,7 +154,10 @@ caption { text-align:left; padding:.6rem 1rem; font-weight:600 }
   .preformatted { white-space:pre-wrap; overflow:visible }
 }
 
-.overview nav { flex-wrap:wrap; margin:1rem 0; gap:.6rem 1rem }
+.overview nav {
+  flex-wrap:wrap; margin:1rem 0; gap:.6rem 1rem; padding:.6rem 1rem;
+  background:var(--paper); border:1px solid var(--line); border-radius:.55rem;
+}
 .overview a { color:var(--accent) }
 .overview h2 { scroll-margin-top:6rem }
 .overview aside { max-height:none; border:1px solid var(--line); border-radius:.55rem }
