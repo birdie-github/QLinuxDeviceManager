@@ -165,7 +165,7 @@ private:
     static HttpResponse plainResponse(int status, const QByteArray &reason, const QByteArray &message);
     void onNewConnection();
     void handleRequest(QTcpSocket *socket, const HttpRequest &req);
-    void sendResponse(QTcpSocket *socket, const HttpResponse &response, bool headOnly = false);
+    static void sendResponse(QTcpSocket *socket, const HttpResponse &response, bool headOnly = false);
     bool isAuthenticated(const HttpRequest &req) const;
     bool hasValidCsrf(const HttpRequest &req) const;
     QByteArray renderLiveIndexHtml() const;

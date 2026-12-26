@@ -169,7 +169,7 @@ void WebServer::onNewConnection()
         auto *timer = new QTimer(socket);
         timer->setSingleShot(true);
         timer->setInterval(config_.requestTimeoutMs);
-        connect(timer, &QTimer::timeout, socket, [this, socket, handled] {
+        connect(timer, &QTimer::timeout, socket, [socket, handled] {
             if (*handled)
                 return;
             *handled = true;
