@@ -10,6 +10,7 @@ class Serializer {
 public:
     explicit Serializer(Collection::Selection selection, const SystemProperties &system,
                         bool redact = true, bool includeLocalEfi = false);
+    QString inventoryLabel(const Collection::Row &row) const;
     QJsonObject inventory(const TreeExportSnapshot &visuals = {}) const;
     QJsonObject system(const SystemProperties &snapshot) const;
     QJsonObject device(int index, const DeviceProperties &snapshot) const;

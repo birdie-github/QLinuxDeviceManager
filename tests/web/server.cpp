@@ -369,6 +369,33 @@ int main(int argc, char **argv)
                   && !invReply.body.contains("alice-secret-host"),
               "Inventory follows v1 contract and applies default redaction");
 
+        // Use the live ordinal even when the download itself is unredacted.
+        QString displayed;
+        for (const auto &entry : liveInvObj.value("rows").toArray()) {
+            const auto row = entry.toObject();
+            if (row.value("id").toString() == QLatin1String("d2"))
+                displayed = row.value("name").toString();
+        }
+        const auto filtered = [&](const QString &query, const QString &format) {
+            const QJsonObject body{{"revision", rev1}, {"format", format}, {"redact", false},
+                                   {"includeSystem", false}, {"query", query}};
+            return sendRawRequest(port, buildRequest("POST", "/api/export", port,
+                {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+                 {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+                QJsonDocument(body).toJson(QJsonDocument::Compact)));
+        };
+        const auto start = filtered(displayed, QStringLiteral("text"));
+        const auto job = QJsonDocument::fromJson(start.body).object().value("job").toString().toLatin1();
+        const auto file = sendRawRequest(port, buildRequest("GET", "/api/export/" + job + "/file", port,
+            {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+        check(!displayed.isEmpty() && file.status == 200 && file.body.contains("Synthetic Firmware Entry")
+                  && !file.body.contains("Removed Firmware Entry"),
+              "Redacted live filter selects only the displayed ordinal for an unredacted download");
+        const auto hidden = filtered(liveDevice.name, QStringLiteral("detailed-html"));
+        check(hidden.status == 200 && QJsonDocument::fromJson(hidden.body).object().value("error") == "empty"
+                  && deviceReads.load() == 0,
+              "Hidden device names cannot trigger filtered detailed collection");
+
         const auto sysReply = sendRawRequest(port, buildRequest("GET", "/api/system?revision=" + rev1.toLatin1(), port,
             {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
         check(sysReply.ok && sysReply.status == 200 && !sysReply.body.contains("alice-secret-host")

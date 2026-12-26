@@ -140,6 +140,13 @@ QJsonObject Serializer::envelope(const QString &id) const
     return {{"version", 1}, {"revision", revision_}, {"id", id}};
 }
 
+QString Serializer::inventoryLabel(const Collection::Row &row) const
+{
+    const auto policy = row.device >= 0 ? Disclosure::Private : Disclosure::Include;
+    return ReportInternal::disclosedLabel(row.label, row.kind == Collection::Kind::Computer,
+                                         policy, redact_, redactor_, row.device + 1);
+}
+
 QJsonObject Serializer::inventory(const TreeExportSnapshot &visuals) const
 {
     using Collection::Kind;
@@ -152,8 +159,7 @@ QJsonObject Serializer::inventory(const TreeExportSnapshot &visuals) const
         const auto i = tree.size();
         const bool computer = row.kind == Kind::Computer;
         const bool device = row.device >= 0;
-        const auto policy = device ? Disclosure::Private : Disclosure::Include;
-        const auto label = ReportInternal::disclosedLabel(row.label, computer, policy, redact_, redactor_, row.device + 1);
+        const auto label = inventoryLabel(row);
         QJsonObject node{{"name", label}, {"depth", row.depth}, {"open", computer},
                          {"kind", computer ? "computer" : row.kind == Kind::Resource ? "resource"
                                               : device ? "device" : "group"}};

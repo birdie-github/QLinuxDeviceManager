@@ -312,6 +312,8 @@ literal less-than sign as a JSON Unicode escape before insertion.
   worker thread for inventory, single-device `Collection::run`, live options
   (`POST /api/options`), cancellable full-scope `Collection::run`
   (`POST /api/scope`) and report export downloads (`POST /api/export`).
+  Match export filters with `Serializer::inventoryLabel` from the live
+  revision. Apply the download privacy setting only after selecting rows.
   Only the live unredacted server passes `includeLocalEfi = true` to
   `Serializer` so decoded UEFI **Value** tabs remain local and never enter
   exported offline HTML files.

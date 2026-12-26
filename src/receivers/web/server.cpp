@@ -219,101 +219,88 @@ TreeExportSnapshot buildWebVisuals(const Collection::Selection &selection, const
                     iconIdx = resolveIcon(ReceiverIcons::categoryRole(catId));
             }
         }
-        visuals.rows.append({row.label, row.depth, branch, computer, iconIdx, computer});
+        visuals.rows.append({row.label, row.depth, branch, computer && branch, iconIdx, computer});
     }
     return visuals;
 }
 
-bool filterSelectionAndVisuals(const Collection::Selection &srcSel, const TreeExportSnapshot &srcVis,
-                               const QString &rawQuery, bool includeIcons,
-                               Collection::Selection &outSel, TreeExportSnapshot &outVis)
+bool exportTree(const Collection::Selection &source, const TreeExportSnapshot &visuals,
+                const Serializer &live, const QString &query, bool icons,
+                Collection::Selection *selection, TreeExportSnapshot &out)
 {
-    outSel = {};
-    outVis = {};
-    if (!srcSel.valid())
+    const auto &rows = source.rows();
+    if (!source.valid() || rows.size() != visuals.rows.size())
         return false;
-
-    const QString query = treeExportLine(rawQuery.trimmed());
-    const bool hasVisuals = (srcVis.rows.size() == srcSel.rows().size());
-
-    outSel.view = srcSel.view;
-    outSel.query = query;
-    outSel.generation = srcSel.generation;
-    outSel.filtered = !query.isEmpty();
-    outSel.includeSystem = srcSel.includeSystem;
-    outSel.showAll = srcSel.showAll;
-
-    outVis.view = srcVis.view.isEmpty() ? srcSel.view : srcVis.view;
-    outVis.query = query;
-    outVis.capturedAt = srcVis.capturedAt;
-
-    const auto &rows = srcSel.rows();
-    const qsizetype n = rows.size();
-    QVector<bool> keep(n, true);
-
-    if (!query.isEmpty()) {
-        QVector<qsizetype> parent(n, -1);
-        QVector<qsizetype> stack;
-        QVector<bool> inheritedMatch(n, false);
-        keep.fill(false);
-
-        for (qsizetype i = 0; i < n; ++i) {
-            const auto &row = rows.at(i);
-            if (row.depth < 0 || row.depth > stack.size())
-                return false;
-            stack.resize(row.depth);
-            const qsizetype p = stack.isEmpty() ? -1 : stack.last();
-            parent[i] = p;
-            const bool direct = row.label.contains(query, Qt::CaseInsensitive);
-            inheritedMatch[i] = (p >= 0 && inheritedMatch[p]) || direct;
-            if (row.kind == Collection::Kind::Computer || inheritedMatch[i])
-                keep[i] = true;
-            stack.append(i);
+    if (query.isEmpty()) {
+        if (selection)
+            *selection = source;
+        out = visuals;
+        if (!icons && !out.icons.isEmpty()) {
+            out.icons.clear();
+            out.icons8 = false;
+            for (auto &row : out.rows)
+                row.icon = -1;
         }
-        for (qsizetype i = n - 1; i >= 0; --i) {
-            if (keep[i] && parent[i] >= 0)
-                keep[parent[i]] = true;
-        }
+        return true;
     }
 
-    QVector<qsizetype> keptIndices;
-    keptIndices.reserve(n);
-    for (qsizetype i = 0; i < n; ++i)
-        if (keep[i])
-            keptIndices.append(i);
+    if (selection) {
+        selection->view = source.view;
+        selection->query = query;
+        selection->generation = source.generation;
+        selection->filtered = true;
+        selection->showAll = source.showAll;
+    }
+    out.view = visuals.view;
+    out.query = query;
+    out.capturedAt = visuals.capturedAt;
 
-    QHash<int, int> iconRemap;
-    const auto remapIcon = [&](int oldIdx) -> int {
-        if (!includeIcons || !hasVisuals || oldIdx < 0 || oldIdx >= srcVis.icons.size())
-            return -1;
-        const auto existing = iconRemap.constFind(oldIdx);
-        if (existing != iconRemap.cend())
-            return existing.value();
-        const int nextIdx = static_cast<int>(outVis.icons.size());
-        outVis.icons.append(srcVis.icons.at(oldIdx));
-        iconRemap.insert(oldIdx, nextIdx);
-        return nextIdx;
-    };
-
-    outVis.rows.reserve(keptIndices.size());
-    for (qsizetype k = 0; k < keptIndices.size(); ++k) {
-        const qsizetype i = keptIndices.at(k);
+    // Match disclosed names before applying the download's own privacy policy.
+    // Propagate matches down first, then retain ancestors of matching leaves.
+    QVector<qsizetype> stack, parent(rows.size());
+    QVector<bool> keep(rows.size());
+    for (qsizetype i = 0; i < rows.size(); ++i) {
         const auto &row = rows.at(i);
-        const Device *devPtr = (row.device >= 0 && row.device < srcSel.devices().size())
-            ? &srcSel.devices().at(row.device) : nullptr;
-        if (!outSel.append(row.kind, row.label, row.depth, devPtr))
+        if (row.depth < 0 || row.depth > stack.size())
             return false;
-        const bool branch = (k + 1 < keptIndices.size()
-                             && rows.at(keptIndices.at(k + 1)).depth > row.depth);
-        const bool computer = (row.kind == Collection::Kind::Computer);
-        const bool expanded = !query.isEmpty()
-            ? branch
-            : (hasVisuals ? (srcVis.rows.at(i).expanded && branch) : (computer && branch));
-        const int iconIdx = hasVisuals ? remapIcon(srcVis.rows.at(i).icon) : -1;
-        outVis.rows.append({row.label, row.depth, branch, expanded, iconIdx, computer});
+        stack.resize(row.depth);
+        parent[i] = stack.isEmpty() ? -1 : stack.last();
+        keep[i] = (parent[i] >= 0 && keep[parent[i]])
+            || live.inventoryLabel(row).contains(query, Qt::CaseInsensitive);
+        stack.append(i);
     }
-    outVis.icons8 = includeIcons && srcVis.icons8 && !outVis.icons.isEmpty();
-    return outSel.valid();
+    for (qsizetype i = rows.size() - 1; i >= 0; --i) {
+        if (rows.at(i).kind == Collection::Kind::Computer)
+            keep[i] = true;
+        if (keep[i] && parent[i] >= 0)
+            keep[parent[i]] = true;
+    }
+
+    QVector<int> remap(icons ? visuals.icons.size() : 0, -1);
+    for (qsizetype i = 0; i < rows.size(); ++i) {
+        if (!keep[i])
+            continue;
+        const auto &row = rows.at(i);
+        if (selection && !selection->append(row.kind, row.label, row.depth,
+                                           row.device < 0 ? nullptr : &source.devices().at(row.device)))
+            return false;
+        auto visual = visuals.rows.at(i);
+        visual.branch = visual.expanded = false;
+        if (!out.rows.isEmpty() && out.rows.last().depth < row.depth)
+            out.rows.last().branch = out.rows.last().expanded = true;
+        const int icon = visual.icon;
+        visual.icon = -1;
+        if (icon >= 0 && icon < remap.size()) {
+            if (remap[icon] < 0) {
+                remap[icon] = static_cast<int>(out.icons.size());
+                out.icons.append(visuals.icons.at(icon));
+            }
+            visual.icon = remap[icon];
+        }
+        out.rows.append(visual);
+    }
+    out.icons8 = visuals.icons8 && !out.icons.isEmpty();
+    return true;
 }
 
 } // namespace
@@ -337,14 +324,10 @@ Collection::Selection buildWebSelection(const Inventory &inventory, bool showAll
     if (devices.isEmpty())
         return selection;
 
-    QHash<QString, int> lookup;
-    lookup.reserve(devices.size());
     QVector<int> order;
     order.reserve(devices.size());
-    for (int i = 0; i < devices.size(); ++i) {
-        lookup.insert(devices.at(i).path, i);
+    for (int i = 0; i < devices.size(); ++i)
         order.append(i);
-    }
     std::sort(order.begin(), order.end(), [&](int a, int b) {
         const int cmp = QString::localeAwareCompare(devices.at(a).name, devices.at(b).name);
         return cmp ? cmp < 0 : devices.at(a).path < devices.at(b).path;
@@ -1398,7 +1381,8 @@ void WebServer::handleExportStart(QTcpSocket *socket, const HttpRequest &req)
     TreeExportSnapshot exportVis;
     if (includeTree) {
         const bool wantIcons = !isText && includeIcons;
-        if (!filterSelectionAndVisuals(currentSelection_, currentVisuals_, query, wantIcons, exportSel, exportVis)) {
+        if (!exportTree(currentSelection_, currentVisuals_, *currentSerializer_, query, wantIcons,
+                        isDetailedHtml ? &exportSel : nullptr, exportVis)) {
             sendResponse(socket, jsonResponse(500, "Internal Server Error",
                 Serializer::encode(QJsonObject{{"status", QStringLiteral("failed")},
                                                {"message", QStringLiteral("Could not build export tree selection.")}})));
