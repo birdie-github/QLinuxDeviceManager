@@ -68,7 +68,7 @@ Driver/resource rows retain their category icons. Incomplete sets are supported.
 
 Themes with at least one recognized PNG filename in a supported size directory
 are discovered whenever the menu opens. Empty/documentation-only directories
-are hidden. Missing, corrupt, incorrectly sized or over-1-MiB files fall back individually.
+are hidden. Missing, corrupt, incorrectly sized or oversized files (over 256 KiB) fall back individually.
 The choice is saved in QSettings and applied immediately without resetting the
 tree, selection or hardware inventory. A missing set falls back to system icons.
 To reload edited files, select the set again. Theme files are decoded and cached

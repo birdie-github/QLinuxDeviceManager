@@ -458,32 +458,24 @@ instance generation. There is no additional worker or device discovery per view.
 
 ## System overview
 
-`systemproperties` collects an owned SystemProperties snapshot (raw Attributes
-and source paths) in one MainWindow-owned SystemPropertiesReader. `systemdialog`
-formats and translates it independently of device dialogs. MainWindow retains
-one dialog while hidden, serializes Refresh including queued finished delivery,
-joins final thread cleanup before reuse, and participates in the existing
-cooperative shutdown flow. There is no device identity to retarget and no callback
-capturing a disposable dialog. Opening File → System Information works even if
-inventory enumeration fails or no root row is selected.
+MainWindow owns the SystemPropertiesReader worker and retains one SystemDialog
+across openings. It serializes refreshes, waits for the worker to finish and
+passes its SystemProperties snapshot to the dialog. Shutdown interrupts and
+joins the worker. Opening File → System Information (Alt+I) does not require
+a selected device or a successful inventory scan.
 
-The core overview reads os-release (64 KiB, /etc takes precedence), cpuinfo
-(existing 4 MiB bound), meminfo (64 KiB), uptime, six DMI text fields, EFI-directory
-presence, hypervisor/type and selected CPU topology/cache text fields (4 KiB each).
-CPU lists contain at most 4096 unique IDs; cache collection examines at most
-16384 entries. No recursive arbitrary attribute reader, subprocess, D-Bus service,
-privileged helper, module change, firmware execution or memory mapping is used.
-Interruption is checked between reads; an already blocking kernel read cannot
-be forcibly canceled. The first dialog opening collects a snapshot; reopening
-reuses it until Refresh is requested. Additional collectors cover Secure Boot/MOK certificates, firmware memory
-records, CPU feature lists and GPU Resizable BAR metadata; their data sources and
-bounds are documented in the implementation reference. SystemDialog presents
-System, BIOS/UEFI, Processor and RAM/Memory tabs. System manufacturer/model and
-motherboard manufacturer/model appear first in System, above a horizontal
-separator. Secure Boot status and MOK certificate groups appear below firmware
-version/date in BIOS/UEFI; Physical RAM and
-Usable RAM precede memory-device records in RAM/Memory. Refresh and Copy all
-cover the entire snapshot. Alt+I opens the dialog.
+Collectors in `src/collectors/system/` supply the values and source paths.
+The builders in `src/reports/system/` interpret the snapshot and produce six
+documents in order: Operating System, Motherboard, Processor, Power and Clocks,
+RAM and DMI. The GUI's SystemDialog uses ReportDialog and DocumentPage to show
+them. The TUI manages its own snapshot and renders the same documents as text.
+
+The first opening requests a snapshot. Reopening reuses it until Refresh.
+Collection bounds os-release and meminfo to 64 KiB each, cpuinfo to 4 MiB
+and individual DMI identity attributes to 4 KiB. CPU lists contain at most
+4096 unique IDs and cache collection examines at most 16384 entries.
+The DMI page uses a separate SMBIOS table read capped at 4 MiB. Collection
+checks interruption between reads but cannot cancel a blocking kernel read.
 
 Topology counts unique package IDs and package/die/core tuples across present
 CPUs; absent optional die IDs remain undetermined components. Negative or missing

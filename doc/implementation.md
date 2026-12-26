@@ -130,10 +130,20 @@ The modeless Properties dialog provides these tabs when applicable:
 | General | Name, category, manufacturer, bus/subsystem, location, observed status and selected hardware identifiers |
 | Driver | Direct driver binding, owning module, available running version and optional installed-module metadata |
 | Network | IPv4/IPv6 addresses and masks, MAC addresses, MTU, and Ethernet link speed, duplex, autonegotiation and modes |
+| Bluetooth | Controller capabilities, connection state and known devices |
+| Audio | Codecs, PCM devices, profiles and ports |
+| GPU | Graphics hardware, driver and graphics API capabilities |
+| NPU | Compute accelerator identity, driver and firmware |
+| Input | Kernel handlers and supported input events |
+| Value | Decoded UEFI variable or payload preview when built with libefivardecode |
 | Display | Reported monitor identity, dimensions and input capabilities, kernel mode names, plus desktop-session resolution, color depth, refresh rate, rotation/reflection and scale |
-| PCIe | Current link speed/width, reported device maximum speed/width, and connection type when running as root |
+| PCIe | Link speed and width, topology, features and available GPU tests |
+| GPU test | GPU tests when no PCIe link page applies |
 | Camera | Driver-reported capture formats, resolutions and frame intervals |
 | Battery | Reported capacities, estimated retention, cycle count, chemistry, voltage, percentage, status, current and power |
+| Power | External supply type, online state and reported electrical limits |
+| USB Type-C | Port roles, partner and cable information |
+| USB4 / Thunderbolt | Domain security, device identity and link status |
 | USB | USB version, connection speed, active configuration, declared power/current, remote wakeup capability and interface functions/drivers |
 | Details | Generic properties, source attribution, advanced raw metadata and copy controls |
 | Resources | Directly reported hardware resource assignments and read/parse errors |
@@ -190,10 +200,10 @@ sections. This is a generic PCIe topology classification, not an iGPU-ID databas
 and it makes no claim about maximum operating performance. Raw sysfs link readings
 remain available in advanced Details, including on integrated endpoints.
 
-The **Battery** tab appears only on `power_supply` nodes identified as type
-`Battery`, including peripheral batteries exposed by their drivers; it does not
-appear on AC/USB chargers merely because they share the power-supply category.
-Its grouped label/value sections show presence, charging status, charge percentage,
+Applicable power supplies use a single page named **Battery** for batteries
+(including peripheral batteries) or **Power** for other supplies such as AC
+adapters and USB chargers. The fields depend on the selected supply.
+For batteries, the grouped sections show presence, charging status, charge percentage,
 voltage, current and power, available energy/charge capacities, cycle count,
 chemistry and identity metadata. All values belong to the selected supply.
 Reads are bounded to the fixed attribute list in the properties worker, on demand
@@ -347,8 +357,9 @@ The live table omits numeric pixel-format IDs and uses concise names such as
 **MJPEG** and **YUYV 4:2:2**. Copy retains the original FourCC, numeric ID, driver
 description and format annotations. Unfamiliar formats keep their reported names.
 Single-plane and multi-plane capture
-are kept separate. Metadata-only, radio/output and memory-to-memory codec nodes
-are excluded after capability detection; if access fails, a video node retains
+are kept separate. Metadata capture and touch nodes also qualify.
+Nodes without capture or touch capabilities and memory-to-memory codecs are
+excluded after capability detection. If access fails, a video node retains
 the tab to explain the permission, busy, removed or unsupported query state.
 The tab describes capture-node capabilities, not necessarily a physical camera.
 
@@ -384,6 +395,10 @@ connector directory identity and `/sys/dev/char` ownership are checked before
 and after querying; a replaced/removed node discards the report. **Reload properties**
 and **Copy Tab** use the same owned snapshot, including headings
 and labels for every mode. Capability queries are excluded from deep search.
+
+The transport page follows the selected node. **USB Type-C** shows port roles
+and available partner and cable data. **USB4 / Thunderbolt** shows applicable
+domain security and DMA policy, firmware, bus address and link information.
 
 The **USB** tab appears only on USB device nodes (including hubs), with grouped
 label/value sections. Its first **Connection** section shows the
@@ -517,20 +532,20 @@ whether a device is an HDD, SSD or connected through USB.
 
 ## System information
 
-The system overview shows hostname, operating system, kernel architecture/release/
-build, CPU models, sockets and cores, present and online logical processors, unique
-cache totals by level/type, uptime, motherboard identity, firmware version/date,
-boot-mode evidence and reported hypervisor identity. Its existing sections are
-presented as scrollable tabs: **System**, **BIOS/UEFI**, **Processor**, and
-**RAM/Memory**. The System tab starts with system manufacturer/model and motherboard
-manufacturer/model, followed by a horizontal separator and the remaining system
-fields. The BIOS/UEFI tab shows firmware version/date, then Secure Boot status
-and MOK certificate groups. Secure Boot status also appears directly below Boot
-mode on System. Both labels use the same snapshot and source tooltip; Refresh
-updates both, and Copy All includes the value once. Refresh and Copy All cover
-every tab.
+The GUI and TUI use six shared reports, in this order:
 
-The **System** tab includes **Resizable BAR (GPU)** for PCI display controllers.
+| Tab | Information |
+| --- | --- |
+| Operating System | Hostname, OS, kernel, uptime, boot environment and GPU Resizable BAR |
+| Motherboard | System and board identity, firmware, Secure Boot and MOK certificates |
+| Processor | CPU models, topology, caches and features |
+| Power and Clocks | CPU frequency scaling, clock policies and power information |
+| RAM | Physical and usable memory and individual module records |
+| DMI | Firmware-reported SMBIOS structures and their decoded fields |
+
+In the GUI, Refresh and Copy All cover the whole snapshot.
+
+The **Operating System** tab includes **Resizable BAR (GPU)** for PCI display controllers.
 It separates kernel-exposed capability (**Supported** or **Not exposed by kernel**),
 current allocated BAR aperture sizes, supported sizes and the **BIOS setting**.
 The BIOS setting is shown as **Unknown**: the generic sysfs interfaces do not
@@ -559,7 +574,7 @@ values are valid, their difference is shown as system-reserved RAM, covering all
 memory unavailable to Linux rather than only firmware reservations. Missing
 capacity is left unavailable instead of guessed.
 
-**RAM/Memory** follows **Processor**, with Physical RAM and Usable RAM at the top,
+**RAM** follows **Power and Clocks**, with Physical RAM and Usable RAM at the top,
 above the firmware memory-device records. Each cached udev `dmi/id` record shows capacity, explicit presence
 when supplied, device/bank locators, type, form factor, rated/configured transfer
 rates in MT/s, manufacturer and part number. Volatile and nonvolatile capacities

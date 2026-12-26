@@ -338,7 +338,6 @@ with the directory name used as the theme name. See the
 [icon set guide and filename checklist](resources/external/icon-themes/README.md)
 for HiDPI sizes, optional device-specific icons, fallbacks and installation.
 Packagers can omit the separately licensed set with `-DICONS8_ICONS=OFF`.
-No Icons8 artwork is included until authorized downloads are added.
 
 ### Optional terminal frontend
 

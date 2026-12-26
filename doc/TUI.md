@@ -112,11 +112,8 @@ Check surviving selection/expansion, refresh, Escape from the popup with a filte
 active, repeated open/close, mouse activation, and resizing at 80x25 and 211x60.
 Open Properties and confirm its contextual bar hides F9 and restores it on close.
 
-Hardware-specific collectors can later be shared individually where independent
-of widgets. Their presentation needs separate FINAL CUT pages. System Information
-will similarly need its own text presentation; neither requires replacing the
-inventory backend. GUI-only asynchronous/session collectors need a separate
-review before reuse without Qt event dispatch.
+System Information and device Properties render shared reports as terminal
+text. GUI-only session collectors are outside the TUI's scope.
 
 ## Maintainer validation checklist
 
@@ -175,6 +172,12 @@ The TUI source is separated by responsibility:
 - `inventoryfilter.cpp`: snapshot-only matching.
 - `devicetree.cpp`: FINAL CUT 0.9.1-compatible selection and scrolling.
 - `propertiesdialog.cpp`: device tab selection, loading and modal layout.
+- `propertiesstatus.cpp`: contextual property shortcuts.
+- `propertypagecontrol.h`: keyboard handling for page controls.
+- `buttonlayout.h`: measured button widths and wrapping.
+- `systemdialog.cpp`: System Information navigation and layout.
+- `systemsnapshot.cpp`: system worker and cached snapshot.
+- `modalcombobox.cpp`: selector handling in modal dialogs.
 - `report.cpp`: shared terminal rendering for both dialogs.
 - `terminaltext.cpp`: conversion and control-character sanitization.
 
@@ -203,7 +206,12 @@ Both frontends build the same General and Driver sections from those entries.
 Unavailable groups disappear, while access failures remain visible. The GUI
 can supply additional device-specific data.
 
-The TUI does not run those additional collectors. Missing module files, versions
+Opening Properties starts a cancellable `PropertyReader` worker. For ordinary
+devices it refreshes common properties for General and Driver. If the read
+fails, the dialog shows the error and retains the inventory values. For UEFI
+variables it reads the selected variable instead. Resizing only reflows text.
+
+The TUI skips GUI-specific collectors. Missing module files, versions
 or metadata remain unavailable; an absent module link never proves a built-in
 driver. A description used only as a naming candidate is not promoted to driver
 metadata. Device status identifies snapshot scope. Raw values remain in
@@ -385,29 +393,28 @@ Resize reflows General/Driver; Details and Resources retain their existing
 report layouts. Check long names, paths, identifiers, Unicode, page navigation
 and resizing at 80x25 and larger terminal sizes.
 
-### USB device page
+### USB transport pages
 
-USB appears only for USB device nodes (`usb_device`), including root hubs;
-interface nodes and non-USB descendants do not receive an inherited USB page.
-The inventory worker captures bounded configuration and direct-interface
-metadata through the same collector used by GUI properties. Opening or resizing
-a TUI dialog performs no hardware reads. Refresh/F5 refreshes the inventory.
+The selected node and its captured USB data determine which page appears:
 
-The page shares GUI field interpretation and reports connection version/rate,
-declared power, configuration and interface classes/drivers. Plain section
-headings and aligned alternating fields reuse the width-aware value wrapping.
-Power is declared, not measured; interface read errors remain explicit.
-There are no local Copy/Refresh controls. F7/F8 cycle only available pages.
+- **USB** covers USB devices and hubs, including version, speed, declared
+  power, configuration and direct interface drivers.
+- **USB Type-C** covers port roles and available partner and cable data.
+- **USB4 / Thunderbolt** covers domain security, devices and link status.
+
+Interfaces and unrelated descendants do not inherit a parent device's page.
+The TUI builds these pages from the inventory snapshot. F5 in the browser
+refreshes that snapshot. Switching pages and resizing do not requery USB.
 
 ### Initial device-properties page
 
-Both frontends open the first embedded device-specific page, with General as
-the fallback. General, Driver, Details and Events are generic pages and do not
-participate. Resources is device-specific. The GUI chooses after its first
-successful property read; user tab changes while loading cancel that choice,
-and later reloads preserve the selection.
+For ordinary devices the TUI opens Resources when present, then falls back
+to the USB transport page or General. The GUI prefers function and related
+pages over transport and resource pages. It chooses after the first successful
+read unless the user already selected a tab. Reloads preserve that selection.
 
-EFI variables open Details instead. The GUI selects `efi/hex` by stable ID.
+UEFI variables open **Details** in the TUI. The GUI prefers **Value** when
+built with libefivardecode, otherwise it selects the hex dump in **Details**.
 The TUI puts the hex dump before inventory metadata and reads only the opened
 variable in a cancellable worker. It retains the world-readable-only rule,
 checks file identity before and after reading, and caps the dump at 64 KiB.
