@@ -87,7 +87,32 @@ async function run(data, asyncProvider) {
         },
         exportReport: async () => ({status: 'cancelled'})
     } : context.embedded(data);
+    if (inventory.overview)
+        provider.device = () => assert.fail('Overview attempted to collect device properties');
     await context.startBrowser(provider);
+    if (inventory.overview) {
+        assert.equal(get('report').hidden, false);
+        assert.equal(get('view').hidden, true);
+        const sections = get('report').all().filter(n => n.tag === 'h2');
+        assert.equal(sections.length, (data.system?.pages.length || 0) + Number(inventory.includeTree));
+        const tree = get('tree').all();
+        assert.ok(!tree.some(n => n.href?.includes('devices/')));
+        assert.equal(tree.filter(n => n.className === 'node').length, inventory.rows.length);
+        get('collapse').onclick();
+        const branches = tree.filter(n => n.tag === 'details');
+        window.beforeprint();
+        assert.ok(branches.every(n => n.open));
+        window.afterprint();
+        assert.ok(branches.every(n => !n.open));
+        get('filter').value = 'no-such-device-123456789';
+        get('filter').oninput();
+        assert.equal(get('empty').hidden, false);
+        window.beforeprint();
+        assert.equal(get('filter').value, '');
+        window.afterprint();
+        assert.equal(get('filter').value, 'no-such-device-123456789');
+        return;
+    }
     assert.equal(Boolean(get('refresh')), Boolean(asyncProvider),
         'Refresh control appears only in live mode, never in offline snapshots');
     assert.equal(Boolean(get('exportBtn')), Boolean(asyncProvider),
@@ -104,9 +129,15 @@ async function run(data, asyncProvider) {
         const dialog = root.all().find(n => n.tag === 'dialog');
         assert.ok(dialog.open && get(dialog['aria-labelledby']));
         assert.ok(dialog.all().some(n => n.textContent === 'Filtered test$&'));
-        const [system, tree, filter, redact] = dialog.all().filter(n => n.tag === 'input');
+        const [system, tree, filter, redact, text, html, details, icons] = dialog.all().filter(n => n.tag === 'input');
         const [cancel, download] = dialog.all().filter(n => n.tag === 'button');
         assert.equal(redact.checked, true);
+        assert.ok(details.disabled && icons.disabled);
+        text.checked = false;
+        html.checked = true;
+        html.onchange();
+        assert.ok(!details.checked && !details.disabled && !icons.disabled);
+        details.checked = true;
         filter.checked = true;
         tree.checked = system.checked = false;
         tree.onchange();
@@ -121,6 +152,11 @@ async function run(data, asyncProvider) {
         };
         await download.onclick();
         assert.equal(options.query, '');
+        assert.ok(details.disabled && icons.disabled && !options.detailed && options.format === 'html');
+        tree.checked = true;
+        tree.onchange();
+        await download.onclick();
+        assert.ok(options.detailed && options.includeTree && options.format === 'html');
         assert.equal(get('export-status').textContent, labels.exportCancelled);
         assert.equal(get('export-status').role, 'status');
         cancel.onclick();
@@ -222,6 +258,18 @@ async function run(data, asyncProvider) {
     const transport = live.createLiveProvider('token', snapshot.inventory);
     const outcome = await transport.exportReport({}, () => {}, fn => { cancelDownload = fn; });
     assert.equal(outcome.status, 'cancelled');
+    if (snapshot.inventory.overview) {
+        await run(snapshot, false);
+        console.log('HTML overview checks passed');
+        return;
+    }
+    for (const [system, tree] of [[true, false], [false, true], [true, true]]) {
+        if (system && !snapshot.system) continue;
+        const rows = tree ? snapshot.inventory.rows.map(({id, ...row}) =>
+            system && id === 'pc' ? {...row, id} : row) : [];
+        const inventory = {...snapshot.inventory, rows, overview:true, includeTree:tree, system};
+        await run({inventory, system:system ? snapshot.system : undefined}, false);
+    }
     const output = await run(snapshot, false);
     assert.deepEqual(await run(snapshot, true), output);
     if (inputPath.endsWith('snapshot.json')

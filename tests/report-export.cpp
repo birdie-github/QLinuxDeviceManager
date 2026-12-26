@@ -5,9 +5,23 @@
 #include "collectors/system/cputopology.h"
 
 #include <QCoreApplication>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
 #include <cstdio>
 
 namespace {
+QJsonObject snapshot(const QByteArray &html)
+{
+    const QByteArray marker = "<script id=\"snapshot\" type=\"application/json\">";
+    const auto start = html.indexOf(marker);
+    if (start < 0) return {};
+    const auto pos = start + marker.size();
+    const auto end = html.indexOf("</script>", pos);
+    if (end < 0) return {};
+    return QJsonDocument::fromJson(html.mid(pos, end - pos)).object();
+}
+
 Attribute ok(const QString &v)
 {
     return {ReadState::Available, v, 0};
@@ -304,18 +318,18 @@ int main(int argc, char **argv)
         // 3a. Redacted HTML report.
         ReportExportOptions htmlRedacted {true, true, true, true};
         const QByteArray htmlOut = buildReportHtml(data, htmlRedacted);
-        check(htmlOut.contains("<nav class=\"toc\""), "HTML includes Table of Contents");
-        check(htmlOut.contains("QLinuxDeviceManager 2.0.0"), "HTML includes application version");
-        check(htmlOut.contains("href=\"#sec-os\"") && htmlOut.contains("href=\"#sec-dmi\"")
-                  && htmlOut.contains("href=\"#sec-device-tree\""),
-              "TOC links to included System Information, DMI, and Device Tree sections");
-        check(htmlOut.contains("class=\"back-to-top\"") && htmlOut.contains("href=\"#top\""),
-              "HTML includes floating Back to Top anchor");
+        const auto bundle = snapshot(htmlOut);
+        const auto inventory = bundle.value("inventory").toObject();
+        check(inventory.value("overview").toBool() && !bundle.contains("devices")
+                  && inventory.value("includeTree").toBool()
+                  && inventory.value("metadata").toString().contains("QLinuxDeviceManager 2.0.0")
+                  && !bundle.value("system").toObject().value("pages").toArray().isEmpty(),
+              "Overview packages the system pages and tree without device responses");
         check(!htmlOut.contains("alice-workstation"), "Redacted HTML hides hostname including slot designation");
         check(htmlOut.contains("8E60") && htmlOut.contains("PCIe Gen 4 x16")
                   && htmlOut.contains("x8 current at address") && htmlOut.contains("0000:03:00.0"),
               "HTML retains board identity, slot type, observed width and PCI address");
-        check(htmlOut.contains("<strong>This computer</strong>"),
+        check(htmlOut.contains("\"name\":\"This computer\""),
               "Redacted HTML replaces computer root node with This computer");
         check(!htmlOut.contains("5CD60468Z6"), "Redacted HTML strips DMI laptop serial number everywhere");
         check(htmlOut.contains("Serial [redacted]"), "Redacted HTML marks stripped DMI serial cleanly");
@@ -326,12 +340,7 @@ int main(int argc, char **argv)
               "Redacted HTML omits private MOK owner and issuer");
         check(htmlOut.contains("enxXXXXXXXXXXXX"), "Redacted HTML masks USB NIC MAC name");
         check(htmlOut.contains("PCI 0000:00:02.0"), "Redacted HTML preserves PCI BDF");
-        check(htmlOut.contains("<td class=\"mono\">0x0001</td>")
-                  && htmlOut.contains("Usable"),
-              "Compact HTML formats pure hex values with monospace and includes Usable RAM");
-        check(!htmlOut.contains("<td class=\"mono\">Serial Port</td>")
-                  && !htmlOut.contains("<td class=\"mono\">PCI 0000:00:02.0</td>"),
-              "Compact HTML keeps non-hex and mixed values in proportional text");
+        check(htmlOut.contains("Usable"), "HTML includes usable RAM");
         check(isPureHexValue(QStringLiteral("0x8086"))
                   && isPureHexValue(QStringLiteral("0X0001"))
                   && isPureHexValue(QStringLiteral("0x100\u20130xffc"))
@@ -343,11 +352,10 @@ int main(int argc, char **argv)
                   && !isPureHexValue(QStringLiteral("3000\u201330FF"))
                   && !isPureHexValue(QStringLiteral("12345678-9abc-def0-1234-56789abcdef0")),
               "Pure hexadecimal value predicate matches standalone hex and address ranges only");
-        // The report has its own script for expanding and collapsing the tree.
-        check(htmlOut.contains("Intel Wi-Fi 7 &lt;script&gt;") && !htmlOut.contains("Intel Wi-Fi 7 <script>"),
+        check(htmlOut.contains("Intel Wi-Fi 7 \\u003cscript>") && !htmlOut.contains("Intel Wi-Fi 7 <script>"),
               "HTML escapes device labels safely");
-        check(htmlOut.contains("<style>\n:root {") && htmlOut.contains(".back-to-top {"),
-              "HTML embeds report.css inline from Qt resources");
+        check(htmlOut.contains("<style>") && htmlOut.contains("function startBrowser("),
+              "Overview embeds the shared browser assets");
         check(!htmlOut.contains("<link ") && !htmlOut.contains("<script src="), "HTML is self-contained offline");
 
         // 3b. Unredacted plain text report.
@@ -383,7 +391,7 @@ int main(int argc, char **argv)
         data.system.dmi.records.clear();
         const QByteArray nonRootHtml = buildReportHtml(data, htmlRedacted);
         const QByteArray nonRootTxt = buildReportText(data, {true, true, true, false});
-        check(!nonRootHtml.contains("sec-dmi") && !nonRootTxt.contains("=== DMI"),
+        check(!nonRootHtml.contains("\"title\":\"DMI\"") && !nonRootTxt.contains("=== DMI"),
               "Unreadable DMI section is omitted cleanly from non-root exports");
     }
 
@@ -404,7 +412,7 @@ int main(int argc, char **argv)
         check(!txtRedacted.contains("alice-workstation") && txtRedacted.contains("\nThis computer\n"),
               "Tree-only redacted text replaces computer node with This computer and scrubs hostname");
         check(!htmlRedacted.contains("alice-workstation")
-                  && htmlRedacted.contains("<strong>This computer</strong>"),
+                  && htmlRedacted.contains("\"name\":\"This computer\""),
               "Tree-only redacted HTML replaces computer node with This computer and scrubs hostname");
 
         const QByteArray txtUnredacted = buildReportText(treeOnly, {false, true, false, false});
@@ -420,8 +428,8 @@ int main(int argc, char **argv)
         const QByteArray shortHtml = buildReportHtml(shortHost, {false, true, true, true});
         check(shortTxt.contains("\nThis computer\n") && !shortTxt.contains("\npc\n"),
               "Short (<3 char) hostname on computer node is replaced in redacted text");
-        check(shortHtml.contains("<strong>This computer</strong>")
-                  && !shortHtml.contains("<strong>pc</strong>"),
+        check(shortHtml.contains("\"name\":\"This computer\"")
+                  && !shortHtml.contains("\"name\":\"pc\""),
               "Short (<3 char) hostname on computer node is replaced in redacted HTML");
     }
 
@@ -442,7 +450,7 @@ int main(int argc, char **argv)
         const QByteArray htmlRedacted = buildReportHtml(filtered, {false, true, true, true});
         check(!txtRedacted.contains("5CD604") && txtRedacted.contains("Filter:   Filtered device tree"),
               "Redacted plain text omits search query and notes filtered device tree");
-        check(!htmlRedacted.contains("5CD604") && htmlRedacted.contains("<span>Filtered device tree</span>"),
+        check(!htmlRedacted.contains("5CD604") && htmlRedacted.contains("Filtered inventory"),
               "Redacted HTML omits search query and notes filtered device tree");
 
         const QByteArray txtFull = buildReportText(filtered, {false, true, false, false});
@@ -503,17 +511,17 @@ int main(int argc, char **argv)
               "Plain text preserves UTF-8 labels");
 
         const QByteArray html = buildReportHtml(treeData, htmlOpts);
-        check(html.contains("<li><strong>Host &amp; computer</strong><ul>")
-                  && html.contains("<details><summary>Controller</summary>"),
-              "HTML fixes the computer open and preserves child expansion states");
+        const auto bundle = snapshot(html);
+        const auto inventory = bundle.value("inventory").toObject();
+        const auto rows = inventory.value("rows").toArray();
+        check(!bundle.contains("system") && !bundle.contains("devices") && rows.size() == 5
+                  && rows.at(0).toObject().value("kind").toString() == "computer"
+                  && !rows.at(1).toObject().value("open").toBool()
+                  && !rows.at(2).toObject().contains("id"),
+              "Tree-only overview preserves branches without dead property links");
         check(!html.contains("<script>alert") && !html.contains("<script>search")
-                  && html.contains("&lt;script&gt;")
-                  && html.contains("Devices &lt;by&gt; connection"),
-              "HTML escapes labels, view names, and search text");
-        check(html.count("<details") == html.count("</details>")
-                  && html.count("<ul") == html.count("</ul>")
-                  && html.count("<li>") == html.count("</li>"),
-              "HTML closes nested branches and leaves");
+                  && html.contains("\\u003cscript>") && html.contains("Devices \\u003cby> connection"),
+              "HTML safely embeds labels, view names, and search text");
         check(html.contains("id=\"expand\"") && html.contains("id=\"collapse\"")
                   && !html.contains("<script src=") && !html.contains("<link "),
               "HTML supplies offline expansion controls without external assets");
@@ -532,28 +540,25 @@ int main(int argc, char **argv)
         treeData.tree.rows[4].icon = -2;
 
         const QByteArray decorated = buildReportHtml(treeData, htmlOpts);
-        check(decorated.count("data:image/png;base64,") == 1
-                  && decorated.count("<use href=\"#tree-icon-0\"") == 3
-                  && decorated.contains(png.toBase64()),
+        const auto icons = snapshot(decorated).value("inventory").toObject();
+        check(icons.value("icons").toArray().size() == 1 && decorated.count(png.toBase64()) == 1
+                  && decorated.count("\"icon\":0") == 3,
               "Repeated row icons reuse one embedded PNG definition without external files");
-        check(!decorated.contains("#tree-icon-999") && !decorated.contains("#tree-icon--2")
-                  && decorated.contains("&lt;script&gt;alert")
+        check(!decorated.contains("\"icon\":999") && !decorated.contains("\"icon\":-2")
+                  && decorated.contains("\\u003cscript>alert")
                   && decorated.contains(QString::fromUtf8("Камера ♡").toUtf8()),
               "Missing icons preserve escaped labels and Unicode text");
         check(buildReportText(treeData, txtOpts) == plain,
               "Embedded icons do not change plain-text export");
-        check(!decorated.contains("<footer>"),
+        check(!icons.contains("credit"),
               "Other themes do not receive Icons8 attribution");
 
         treeData.tree.icons8 = true;
         const QByteArray credited = buildReportHtml(treeData, htmlOpts);
-        check(credited.contains("<footer><p>") && credited.contains("Copyright Icons8.")
-                  && credited.contains("href=\"https://icons8.com/\"")
-                  && credited.contains("excluded from GPLv3")
-                  && credited.contains("independent extraction, redistribution or reuse requires a license from Icons8.")
-                  && credited.indexOf("<footer>") > credited.lastIndexOf("</li>")
-                  && credited.indexOf("</footer>") < credited.indexOf("</body>"),
-              "Icons8 exports carry the full application notice at the bottom of the report");
+        const auto credit = snapshot(credited).value("inventory").toObject().value("credit").toString();
+        check(credit.contains("Copyright Icons8.") && credit.contains("excluded from GPLv3")
+                  && credit.contains("independent extraction, redistribution or reuse requires a license from Icons8."),
+              "Icons8 exports carry the full application notice in the shared footer");
         check(buildReportText(treeData, txtOpts) == plain,
               "Copyright attribution is confined to HTML export");
     }

@@ -145,15 +145,14 @@ void WebServer::handleJobStart(QTcpSocket *socket, const HttpRequest &req)
 
     const QString format = body.value(QStringLiteral("format")).toString(QStringLiteral("text"));
     const bool isText = (format == QLatin1String("text"));
-    const bool isCompactHtml = (format == QLatin1String("compact-html"));
-    const bool isDetailedHtml = (format == QLatin1String("detailed-html"));
-    if (!isText && !isCompactHtml && !isDetailedHtml) {
+    if (!isText && format != QLatin1String("html")) {
         sendResponse(socket, plainResponse(400, "Bad Request", "Invalid export format\n"));
         return;
     }
 
     const bool includeSystem = body.value(QStringLiteral("includeSystem")).toBool(true);
     const bool includeTree = body.value(QStringLiteral("includeTree")).toBool(true);
+    const bool isDetailedHtml = !isText && includeTree && body.value(QStringLiteral("detailed")).toBool();
     const bool redact = body.value(QStringLiteral("redact")).toBool(true);
     const bool includeIcons = body.value(QStringLiteral("includeIcons")).toBool(true);
     const QString query = treeExportLine(body.value(QStringLiteral("query")).toString().trimmed()).left(256);
@@ -205,7 +204,7 @@ void WebServer::handleJobStart(QTcpSocket *socket, const HttpRequest &req)
         opts.includeSystem = includeSystem;
         opts.includeTree = includeTree;
         opts.redactPrivate = redact;
-        opts.html = isCompactHtml;
+        opts.html = !isText;
 
         QByteArray payload = opts.html ? buildReportHtml(data, opts) : buildReportText(data, opts);
         if (payload.isEmpty()) {

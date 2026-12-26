@@ -780,9 +780,10 @@ copy with desktop features. Keep toolkit, search, live tree capture, actions
 and dialog code in [GuiFrontend.cmake](../cmake/GuiFrontend.cmake).
 [ReportAssets.cmake](../cmake/ReportAssets.cmake) installs shared data files,
 themes, desktop icons and translation catalogs once for GUI or WEB.
-The root `REPORT_EXPORT_SOURCES` list supplies compact writers and stylesheet
-to the GUI, headless `qlinuxdevicemanager-web`, `report-export-test` and
-`web-server-test` separately.
+The root `REPORT_EXPORT_SOURCES` and `WEB_PACKAGE_SOURCES` lists supply TXT
+and HTML overview support to the GUI, web server and export fixture.
+The full `WEB_REPORT_SOURCES` adds the collection session and device page
+adapters. The lightweight export fixture needs only qldm-core.
 
 | GUI | TUI | WEB | With `BUILD_TESTING` enabled | CTest count |
 | --- | --- | --- | --- | --- |
@@ -834,10 +835,10 @@ DRM tree and a missing device path, without querying live devices or services.
 - Refresh a filtered tree, replace a USB device and check deep search.
   Verify overlapping device tabs, failed reads, drive selection and volume
   aliases. Compare CPU and RAM tooltips with Copy Tab and Copy All.
-- Export full and filtered trees as TXT, Compact HTML and Detailed HTML with
+- Export full and filtered trees as TXT and HTML (with and without details) with
   redaction on and off, with and without embedded icons, and System-only /
-  Tree-only scopes. Check private fields and the filter query, verify Compact
-  HTML remains readable with JavaScript disabled, and open Detailed HTML
+  Tree-only scopes. Check private fields and the filter query, verify the overview
+  shows no device links or missing property pages, and open both HTML modes
   directly via `file://` in Firefox and Chromium to check interactive tabs,
   Document mode, full-scope Print preview with a filter active, cancellation
   and atomic saving (existing destination preserved on cancel or error).
@@ -848,8 +849,8 @@ DRM tree and a missing device path, without querying live devices or services.
   `--require-auth` unlock flow) and optionally over SSH loopback forwarding
   (`--no-open --port 8080`). Verify on-demand device loading, **Redact private
   info** and **Show all devices** live toggles, **Document** / **Print all**
-  progress and cancellation, **Export…** downloads (`.txt`, Compact `.html`,
-  Detailed `.html`, cancellation and redaction default), **Refresh** stale
+  progress and cancellation, **Export…** downloads (`.txt`, HTML with and without
+  device details, cancellation and redaction default), **Refresh** stale
   handling, and clean `Ctrl+C` (`SIGINT`) shutdown.
 
 ### Detailed standalone HTML export limits and sizing
@@ -968,11 +969,11 @@ buffer. Queued responses have 60 seconds to drain.
   16 MiB). **Document** and **Print all** start an explicit cancellable bulk
   `Collection::run` job (`POST /api/scope`) with live progress polling and
   partial-failure reporting. **Export…** (`POST /api/export`) mirrors the GUI
-  export dialog and downloads Plain text (`.txt`), Compact HTML (`.html`), or
-  Detailed HTML (`.html`, packaged via the same `collectStandaloneHtml` worker
-  path with progress, cancellation, and one-shot download cleanup via
-  `GET /api/export/<job>/file`), defaulting **Redact private information** on
-  and never exporting raw UEFI values, live Events, or live-only web controls.
+  export dialog. Send `format` as `text` or `html`. Only HTML with a tree and
+  `detailed: true` starts `collectStandaloneHtml` with progress and cancellation.
+  Other exports reuse the current snapshot synchronously. Download once via
+  `GET /api/export/<job>/file`. Redaction defaults on. All downloads exclude
+  UEFI values, live Events and web server controls.
   **Refresh** (`POST /api/refresh`) advances the
   revision so stale device/system requests receive explicit `stale` errors.
 - Press `Ctrl+C` (or send `SIGTERM`) for graceful shutdown: stops listening,

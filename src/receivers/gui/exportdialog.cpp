@@ -158,17 +158,15 @@ ExportDialog::ExportDialog(ExportHost host, QWidget *parent)
     auto *formatBox = new QGroupBox(tr("Format"), this);
     auto *formatLayout = new QVBoxLayout(formatBox);
     textRadio_ = new QRadioButton(tr("Plain text (.txt)"), formatBox);
-    htmlRadio_ = new QRadioButton(tr("Compact HTML (.html)"), formatBox);
-    detailedHtmlRadio_ = new QRadioButton(tr("Detailed HTML (.html)"), formatBox);
+    htmlRadio_ = new QRadioButton(tr("HTML (.html)"), formatBox);
     textRadio_->setChecked(true);
     formatLayout->addWidget(textRadio_);
     formatLayout->addWidget(htmlRadio_);
+    formatLayout->addWidget(makeHint(tr("Self-contained offline report. Requires JavaScript."), formatBox));
+    detailsCheck_ = new QCheckBox(tr("Include detailed device properties"), formatBox);
+    formatLayout->addWidget(detailsCheck_);
     formatLayout->addWidget(makeHint(
-        tr("Self-contained overview with collapsible tree; readable without JavaScript and does not query device properties"),
-        formatBox));
-    formatLayout->addWidget(detailedHtmlRadio_);
-    formatLayout->addWidget(makeHint(
-        tr("Interactive offline hardware browser with full device tabs and printable view. Queries passive properties for each included device (may take longer and produce a larger file). Requires JavaScript; excludes Events, raw UEFI values, and active tests."),
+        tr("Reads each selected device and adds its property tabs. This takes longer and produces a larger file."),
         formatBox));
 
     iconsCheck_ = new QCheckBox(tr("Embed device tree icons"), formatBox);
@@ -201,7 +199,7 @@ ExportDialog::ExportDialog(ExportHost host, QWidget *parent)
         connect(filterCheck_, &QCheckBox::toggled, this, &ExportDialog::updateButtons);
     connect(textRadio_, &QRadioButton::toggled, this, &ExportDialog::updateButtons);
     connect(htmlRadio_, &QRadioButton::toggled, this, &ExportDialog::updateButtons);
-    connect(detailedHtmlRadio_, &QRadioButton::toggled, this, &ExportDialog::updateButtons);
+    connect(detailsCheck_, &QCheckBox::toggled, this, &ExportDialog::updateButtons);
     connect(cancelButton_, &QPushButton::clicked, this, &ExportDialog::reject);
     connect(saveButton_, &QPushButton::clicked, this, &ExportDialog::startExport);
     connect(&systemWorker_, &QThread::finished, this, &ExportDialog::onSystemCollected, Qt::QueuedConnection);
@@ -311,8 +309,10 @@ void ExportDialog::updateButtons()
 {
     const bool busy = isBusy();
     const bool anySelected = systemCheck_->isChecked() || treeCheck_->isChecked();
-    const bool detailed = detailedHtmlRadio_->isChecked();
-    const bool htmlFormat = htmlRadio_->isChecked() || detailed;
+    const bool htmlFormat = htmlRadio_->isChecked();
+    const bool canReadDevices = htmlFormat && treeCheck_->isChecked();
+    detailsCheck_->setEnabled(!busy && canReadDevices);
+    const bool detailed = canReadDevices && detailsCheck_->isChecked();
     saveButton_->setEnabled(!busy && anySelected);
     if (filterCheck_)
         filterCheck_->setEnabled(!busy && treeCheck_->isChecked());
@@ -341,7 +341,7 @@ void ExportDialog::setControlsEnabled(bool enabled)
     redactCheck_->setEnabled(enabled);
     textRadio_->setEnabled(enabled);
     htmlRadio_->setEnabled(enabled);
-    detailedHtmlRadio_->setEnabled(enabled);
+    detailsCheck_->setEnabled(enabled);
     if (enabled) {
         updateButtons();
     } else {
@@ -390,13 +390,13 @@ void ExportDialog::startExport()
         return;
     if (!systemCheck_->isChecked() && !treeCheck_->isChecked())
         return;
-    if (detailedHtmlRadio_->isChecked())
+    if (htmlRadio_->isChecked() && treeCheck_->isChecked() && detailsCheck_->isChecked())
         startDetailedExport();
     else
-        startCompactExport();
+        startOverviewExport();
 }
 
-void ExportDialog::startCompactExport()
+void ExportDialog::startOverviewExport()
 {
     if (treeCheck_->isChecked() && host_.tree) {
         const bool hasFilter = !host_.searchQuery.isEmpty();
@@ -421,7 +421,7 @@ void ExportDialog::startCompactExport()
         systemWorker_.start();
         return;
     }
-    finishCompactSave();
+    finishOverviewSave();
 }
 
 void ExportDialog::startDetailedExport()
@@ -694,10 +694,10 @@ void ExportDialog::onSystemCollected()
     systemCapturedAt_ = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     statusLabel_->hide();
     setControlsEnabled(true);
-    finishCompactSave();
+    finishOverviewSave();
 }
 
-void ExportDialog::finishCompactSave()
+void ExportDialog::finishOverviewSave()
 {
     ReportExportOptions opts;
     opts.includeSystem = systemCheck_->isChecked();
@@ -720,6 +720,10 @@ void ExportDialog::finishCompactSave()
     if (opts.includeTree) data.tree = pendingTree_;
 
     const QByteArray output = opts.html ? buildReportHtml(data, opts) : buildReportText(data, opts);
+    if (output.isEmpty()) {
+        QMessageBox::warning(this, tr("Export Report"), tr("Could not generate export report."));
+        return;
+    }
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(output) != output.size() || !file.commit()) {
         QMessageBox::warning(this, tr("Export Report"),

@@ -53,10 +53,9 @@ QVector<ReportSection> buildSystemSections(const SystemProperties &sys, bool red
 {
     QVector<ReportSection> sections;
     DeviceReport::System::forEachStandalonePage(sys, redact, isPublicMokCertificate,
-        [&](const QString &id, const QString &title, const DeviceReport::Document &document,
+        [&](const QString &, const QString &title, const DeviceReport::Document &document,
             DeviceReport::System::EmptyPage empty) {
             ReportSection section;
-            section.id = id;
             section.title = redact ? redactor.redact(title) : title;
             appendDisclosedContent(section, document, redact, redactor);
             if (empty == DeviceReport::System::EmptyPage::Keep || !section.fields.isEmpty() || !section.tables.isEmpty())

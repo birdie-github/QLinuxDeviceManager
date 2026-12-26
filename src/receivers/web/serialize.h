@@ -1,6 +1,6 @@
 #pragma once
 #include "collectors/collectionsession.h"
-#include "receivers/treesnapshot.h"
+#include "receivers/reportexport.h"
 #include "reports/disclosure.h"
 #include <QJsonObject>
 
@@ -10,6 +10,7 @@ class Serializer {
 public:
     explicit Serializer(Collection::Selection selection, const SystemProperties &system,
                         bool redact = true, bool includeLocalEfi = false);
+    static QJsonObject overview(const ReportExportData &data, const ReportExportOptions &options);
     QString inventoryLabel(const Collection::Row &row) const;
     QJsonObject inventory(const TreeExportSnapshot &visuals = {}) const;
     QJsonObject system(const SystemProperties &snapshot) const;
@@ -17,7 +18,10 @@ public:
     QJsonObject page(const QString &title, const DeviceReport::Document &document) const;
     static QByteArray encode(const QJsonObject &response);
 private:
+    Serializer(Collection::Selection selection, const SystemProperties &system, bool redact,
+               bool includeLocalEfi, const TreeExportSnapshot *overview);
     static QString deviceId(int index) { return QStringLiteral("d%1").arg(index + 1); }
+    QJsonObject inventory(const TreeExportSnapshot &visuals, bool overview) const;
     QJsonObject envelope(const QString &id) const;
     Collection::Selection selection_;
     bool redact_;

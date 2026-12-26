@@ -180,30 +180,24 @@ branches.
 With a search active, the default export still includes the full tree for that
 view. Select **Export filtered device tree** to capture only the results available
 when you click **Save As…**. Wait for Deep search to finish for a complete match
-list. **Redact private information** hides the search text in compact formats
-and masks computer/device names, serial numbers, UUIDs, network/Bluetooth
-identities, mounts, paths and private MOK certificates across exported formats.
-Disabling redaction preserves those values; review output before sharing.
+list. **Redact private information** is enabled by default. It hides search
+text and masks identifiers such as hostnames, serial numbers, UUIDs, MAC
+addresses and private MOK certificates. Overview tree labels can still show
+hardware models. Review the file before sharing it.
 
-Three formats are available:
+- **Plain text** (`.txt`, default) saves an overview without reading device properties.
+- **HTML** (`.html`) saves a printable overview with a table of contents and a
+  searchable, expandable tree. It uses the captured inventory without reading
+  individual device properties. Open the file directly in a browser with
+  JavaScript enabled. All scripts, styles and icons are embedded.
 
-- **Plain text (`.txt`, default):** Lightweight overview of System Information
-  and/or the Device Tree without querying individual device properties.
-- **Compact HTML (`.html`):** Self-contained overview with optional embedded
-  tree icons and **Expand all** / **Collapse all** controls. Readable without
-  JavaScript; does not query individual device properties. Preserves branch
-  expansion unless you bypass an active filter, in which case only the computer
-  root starts open.
-- **Detailed HTML (`.html`):** Self-contained offline hardware browser sharing
-  the expandable device tree, full passive device property tabs, a continuous
-  **Document** view and full-scope **Print all** (including all exported devices
-  even when the tree is filtered). Requires JavaScript and opens directly from
-  `file://` with no external files or network requests. Collection runs in the
-  background with progress and cancellation; raw UEFI values, live Events,
-  smartctl queries and active GPU/PCIe tests are never exported. Devices removed
-  or inaccessible during collection are reported explicitly in the saved file.
-  Uncheck **Embed device tree icons** to omit PNG icons and use built-in line
-  icons instead.
+For **HTML** with **Device Tree** selected, enable **Include detailed device
+properties** to collect passive device tabs in the background with progress
+and cancellation. The resulting hardware browser includes **Document** and
+**Print all** for the entire exported selection. Removed or inaccessible devices
+are marked unavailable. Events, raw and decoded UEFI values, smartctl queries
+and active GPU/PCIe tests are excluded. Clear **Embed device tree icons** to
+use built-in line icons in either HTML view.
 
 ### Wireless network details
 
@@ -350,12 +344,11 @@ or the installed `qlinuxdevicemanager-web` symlink (which also gets GPU and
 camera helper support). For headless servers without desktop toolkits,
 `-DGUI=OFF -DTUI=OFF -DWEB=ON` builds a standalone `qlinuxdevicemanager-web`
 binary with no Qt Widgets, X11 or Wayland dependencies. It serves the
-same hardware browser interface as Detailed HTML export on `127.0.0.1` only,
+same hardware browser interface as HTML with device properties on `127.0.0.1` only,
 loads device details on demand without walking all devices at startup, provides
 live **Redact private info** and **Show all devices** checkboxes plus an
-**Export…** dialog (downloading Plain text, Compact HTML, or Detailed HTML
-reports with **Redact private information** enabled by default, matching the
-desktop GUI), and enforces loopback
+**Export…** dialog matching the desktop GUI. Downloads default to redaction.
+The server enforces loopback
 `Host`/`Origin`/`Sec-Fetch-Site`/CSRF protections. Per-launch access-code
 authentication is optional for normal users (`--require-auth`, recommended on
 shared multi-user hosts) and mandatory when running as `root` (cannot be

@@ -126,6 +126,7 @@ function createLiveProvider(csrfToken, initialInventory) {
             const payload = {
                 revision,
                 format: options.format || 'text',
+                detailed: options.detailed === true,
                 includeSystem: options.includeSystem !== false,
                 includeTree: options.includeTree !== false,
                 redact: options.redact !== false,

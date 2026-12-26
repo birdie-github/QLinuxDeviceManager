@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QLocale>
 #include <QUuid>
+#include <utility>
 
 namespace WebReport {
 namespace {
@@ -101,10 +102,10 @@ QJsonObject labels()
             {"exportRedact", Text::tr("Redact private information")},
             {"exportFormat", Text::tr("Format")},
             {"exportText", Text::tr("Plain text (.txt)")},
-            {"exportCompact", Text::tr("Compact HTML (.html)")},
-            {"exportCompactHint", Text::tr("Self-contained overview with collapsible tree; readable without JavaScript and does not query device properties")},
-            {"exportDetailed", Text::tr("Detailed HTML (.html)")},
-            {"exportDetailedHint", Text::tr("Interactive offline hardware browser with full device tabs and printable view. Queries passive properties for each included device (may take longer and produce a larger file). Requires JavaScript; excludes Events, raw UEFI values, and active tests.")},
+            {"exportHtml", Text::tr("HTML (.html)")},
+            {"exportHtmlHint", Text::tr("Self-contained offline report. Requires JavaScript.")},
+            {"exportDetails", Text::tr("Include detailed device properties")},
+            {"exportDetailsHint", Text::tr("Reads each selected device and adds its property tabs. This takes longer and produces a larger file.")},
             {"exportIcons", Text::tr("Embed device tree icons")},
             {"exportFiltered", Text::tr("Devices by type · Filtered")},
             {"exportByType", Text::tr("Devices by type")},
@@ -121,14 +122,25 @@ QJsonObject labels()
 
 Serializer::Serializer(Collection::Selection selection, const SystemProperties &system,
                        bool redact, bool includeLocalEfi)
+    : Serializer(std::move(selection), system, redact, includeLocalEfi, nullptr)
+{
+}
+
+Serializer::Serializer(Collection::Selection selection, const SystemProperties &system,
+                       bool redact, bool includeLocalEfi, const TreeExportSnapshot *overview)
     : selection_(std::move(selection)), redact_(redact),
       includeLocalEfi_(!redact && includeLocalEfi),
       revision_(QUuid::createUuid().toString(QUuid::WithoutBraces))
 {
+    if (!redact_) return;
     QStringList hosts;
+    if (overview) {
+        for (const auto &row : overview->rows)
+            if (row.computer) hosts.append(row.label);
+    }
     for (const auto &row : selection_.rows())
         if (row.kind == Collection::Kind::Computer) hosts.append(row.label);
-    if (redact_) redactor_ = ReportInternal::ReportRedactor(system, hosts);
+    redactor_ = ReportInternal::ReportRedactor(system, hosts);
 }
 
 QJsonObject Serializer::envelope(const QString &id) const
@@ -143,29 +155,66 @@ QString Serializer::inventoryLabel(const Collection::Row &row) const
                                          policy, redact_, redactor_, row.device + 1);
 }
 
+QJsonObject Serializer::overview(const ReportExportData &data, const ReportExportOptions &options)
+{
+    Collection::Selection scope;
+    scope.includeSystem = options.includeSystem;
+    scope.filtered = options.includeTree && !data.tree.query.isEmpty();
+    const TreeExportSnapshot empty;
+    const auto &tree = options.includeTree ? data.tree : empty;
+    // Overview rows are presentation data only. Never create device IDs or probe hardware.
+    Serializer serializer(scope, data.system, options.redactPrivate, false, &tree);
+    auto inventory = serializer.inventory(tree, true);
+    QStringList metadata;
+    if (!data.appVersion.isEmpty()) metadata << QStringLiteral("QLinuxDeviceManager ") + data.appVersion;
+    const auto &stamp = data.capturedAt.isEmpty() ? tree.capturedAt : data.capturedAt;
+    if (!stamp.isEmpty()) metadata << stamp;
+    if (!tree.view.isEmpty())
+        metadata << (options.redactPrivate ? serializer.redactor_.redact(tree.view) : tree.view);
+    if (scope.filtered && !options.redactPrivate)
+        metadata << Text::tr("Search filter: %1").arg(treeExportLine(tree.query));
+    inventory.insert("overview", true);
+    inventory.insert("metadata", metadata.join(QStringLiteral(" · ")));
+    inventory.insert("includeTree", options.includeTree);
+    QJsonObject bundle{{"inventory", inventory}};
+    if (options.includeSystem) bundle.insert("system", serializer.system(data.system));
+    return bundle;
+}
+
 QJsonObject Serializer::inventory(const TreeExportSnapshot &visuals) const
 {
+    return inventory(visuals, false);
+}
+
+QJsonObject Serializer::inventory(const TreeExportSnapshot &visuals, bool overview) const
+{
     using Collection::Kind;
-    if (!selection_.valid() || (!visuals.rows.isEmpty() && visuals.rows.size() != selection_.rows().size()))
+    const auto &rows = selection_.rows();
+    if (!selection_.valid() || (!overview && !visuals.rows.isEmpty() && visuals.rows.size() != rows.size()))
         return {};
     auto out = envelope(QStringLiteral("inventory"));
     QJsonArray tree, icons;
     for (const auto &png : visuals.icons) icons.append(QString::fromLatin1(png.toBase64()));
-    for (const auto &row : selection_.rows()) {
-        const auto i = tree.size();
+    const auto count = overview ? visuals.rows.size() : rows.size();
+    for (qsizetype i = 0; i < count; ++i) {
+        const auto *visual = visuals.rows.isEmpty() ? nullptr : &visuals.rows.at(i);
+        const auto row = overview
+            ? Collection::Row{visual->computer ? Kind::Computer : Kind::Group, visual->label, visual->depth}
+            : rows.at(i);
         const bool computer = row.kind == Kind::Computer;
         const bool device = row.device >= 0;
-        const auto label = inventoryLabel(row);
+        const auto label = overview ? treeExportLine(inventoryLabel(row)) : inventoryLabel(row);
         QJsonObject node{{"name", label}, {"depth", row.depth}, {"open", computer},
                          {"kind", computer ? "computer" : row.kind == Kind::Resource ? "resource"
                                               : device ? "device" : "group"}};
+        if (overview && !computer && !visual->branch)
+            node.insert("kind", QStringLiteral("device"));
         if (device) node.insert("id", deviceId(row.device));
         if (computer && selection_.includeSystem) node.insert("id", QStringLiteral("pc"));
-        if (!visuals.rows.isEmpty()) {
-            const auto &visual = visuals.rows.at(i);
-            if (visual.depth != row.depth || visual.label != row.label) return {};
-            node.insert("open", visual.expanded);
-            if (visual.icon >= 0 && visual.icon < icons.size()) node.insert("icon", visual.icon);
+        if (visual) {
+            if (visual->depth != row.depth || visual->label != row.label) return {};
+            node.insert("open", visual->expanded);
+            if (visual->icon >= 0 && visual->icon < icons.size()) node.insert("icon", visual->icon);
         }
         tree.append(node);
     }
@@ -175,9 +224,14 @@ QJsonObject Serializer::inventory(const TreeExportSnapshot &visuals) const
     out.insert("system", selection_.includeSystem);
     out.insert("redacted", redact_);
     out.insert("showAll", selection_.showAll);
-    out.insert("labels", labels());
+    auto strings = labels();
+    if (overview) {
+        strings.insert("count", Text::tr("Entries: %1"));
+        strings.insert("backToTop", Text::tr("Back to top"));
+    }
+    out.insert("labels", strings);
     out.insert("language", QLocale().bcp47Name());
-    const QString scopeKind = (selection_.rows().isEmpty() && selection_.includeSystem)
+    const QString scopeKind = (tree.isEmpty() && selection_.includeSystem)
         ? System::systemInformationTitle()
         : (selection_.filtered ? Text::tr("Filtered inventory") : Text::tr("Inventory"));
     out.insert("scope", QStringList{scopeKind,

@@ -173,7 +173,7 @@ function startBrowser(provider) {
         for (const {node,label,parent} of links) {
             const match = parent?.match || node.name.toLocaleLowerCase().includes(query);
             label.hidden = !match && node.id !== 'pc';
-            if (match && node.id !== 'pc') matches.add(node.id);
+            if (match && node.id !== 'pc') matches.add(node.id ?? node);
             if (match && parent) parent.visible = true;
         }
         for (let i = groups.length - 1; i >= 0; --i) {
@@ -198,7 +198,7 @@ function startBrowser(provider) {
         $('tree').replaceChildren();
         const stack = [];
         const rows = inventory.rows.slice();
-        if (inventory.system && !rows.some(row => row.id === 'pc'))
+        if (!inventory.overview && inventory.system && !rows.some(row => row.id === 'pc'))
             rows.unshift({name:labels.computer, kind:'computer', id:'pc', depth:0});
         for (let i = 0; i < rows.length; ++i) {
             const node = rows[i];
@@ -209,10 +209,12 @@ function startBrowser(provider) {
             const container = parent?.box || $('tree');
             const branch = rows[i+1]?.depth > node.depth;
             const label = el(node.id ? 'a' : 'span', undefined, 'node');
+            if (inventory.overview && !node.id && !branch && node.kind !== 'computer')
+                links.push({node, label, parent});
             label.append(icon(node), node.name);
             if (node.id) {
                 if (!nodes.has(node.id)) nodes.set(node.id, {...node, parents:stack.map(item => item.name)});
-                label.href = '#devices/' + node.id + '/0';
+                label.href = inventory.overview ? '#system' : '#devices/' + node.id + '/0';
                 links.push({node, label, parent});
             }
             if (branch) {
@@ -332,13 +334,14 @@ function startBrowser(provider) {
                 const fmtField = el('fieldset');
                 fmtField.append(el('legend', labels.exportFormat));
                 const textOpt = makeOption('radio', 'exportFormat', 'text', labels.exportText, true);
-                const compactOpt = makeOption('radio', 'exportFormat', 'compact-html', labels.exportCompact, false);
-                const compactHint = el('p', labels.exportCompactHint, 'export-hint');
-                const detailedOpt = makeOption('radio', 'exportFormat', 'detailed-html', labels.exportDetailed, false);
-                const detailedHint = el('p', labels.exportDetailedHint, 'export-hint');
+                const htmlOpt = makeOption('radio', 'exportFormat', 'html', labels.exportHtml, false);
+                const htmlHint = el('p', labels.exportHtmlHint, 'export-hint');
+                const detailedOpt = makeOption('checkbox', '', '', labels.exportDetails, false);
+                detailedOpt.wrap.className = 'export-opt export-sub';
+                const detailedHint = el('p', labels.exportDetailsHint, 'export-hint');
                 const iconsOpt = makeOption('checkbox', '', '', labels.exportIcons, true);
                 iconsOpt.wrap.className = 'export-opt export-sub';
-                fmtField.append(textOpt.wrap, compactOpt.wrap, compactHint, detailedOpt.wrap, detailedHint, iconsOpt.wrap);
+                fmtField.append(textOpt.wrap, htmlOpt.wrap, htmlHint, detailedOpt.wrap, detailedHint, iconsOpt.wrap);
 
                 const statusEl = el('p', '', 'export-status');
                 statusEl.setAttribute('role', 'status');
@@ -358,14 +361,12 @@ function startBrowser(provider) {
                 exportDialog.append(heading, incField, privField, fmtField, statusEl, progressEl, actions);
                 document.body.append(exportDialog);
 
-                const currentFormat = () => detailedOpt.input.checked ? 'detailed-html'
-                    : compactOpt.input.checked ? 'compact-html' : 'text';
+                const withDetails = () => htmlOpt.input.checked && treeOpt.input.checked && detailedOpt.input.checked;
 
                 const syncState = () => {
                     const any = sysOpt.input.checked || treeOpt.input.checked;
-                    const fmt = currentFormat();
-                    const detailed = fmt === 'detailed-html';
-                    const htmlFmt = fmt !== 'text';
+                    const detailed = withDetails();
+                    const htmlFmt = htmlOpt.input.checked;
                     const activeQuery = $('filter').value.trim();
                     filterOpt.wrap.hidden = !activeQuery;
                     if (activeQuery) {
@@ -377,15 +378,15 @@ function startBrowser(provider) {
                     treeOpt.input.disabled = exportBusy;
                     redOpt.input.disabled = exportBusy;
                     textOpt.input.disabled = exportBusy;
-                    compactOpt.input.disabled = exportBusy;
-                    detailedOpt.input.disabled = exportBusy;
+                    htmlOpt.input.disabled = exportBusy;
+                    detailedOpt.input.disabled = exportBusy || !htmlFmt || !treeOpt.input.checked;
                     filterOpt.input.disabled = exportBusy || !treeOpt.input.checked;
                     iconsOpt.input.disabled = exportBusy || !htmlFmt || !treeOpt.input.checked;
                     downloadBtn.disabled = exportBusy || !any;
 
                     const filtered = !filterOpt.wrap.hidden && filterOpt.input.checked;
                     let tHint = filtered ? labels.exportFiltered : labels.exportByType;
-                    if (detailed && treeOpt.input.checked) tHint += labels.exportPassive;
+                    if (detailed) tHint += labels.exportPassive;
                     treeHint.textContent = tHint;
 
                     redHint.textContent = detailed
@@ -393,7 +394,7 @@ function startBrowser(provider) {
                         : labels.exportCompactPrivacy;
                 };
 
-                for (const opt of [sysOpt, treeOpt, filterOpt, textOpt, compactOpt, detailedOpt])
+                for (const opt of [sysOpt, treeOpt, filterOpt, textOpt, htmlOpt, detailedOpt])
                     opt.input.onchange = syncState;
 
                 const closeDialog = () => {
@@ -425,12 +426,12 @@ function startBrowser(provider) {
                     exportBusy = true;
                     cancelExport = null;
                     statusEl.className = 'export-status';
-                    statusEl.textContent = currentFormat() === 'detailed-html'
+                    statusEl.textContent = withDetails()
                         ? (labels.loading || 'Loading…')
                         : labels.exportGenerating;
                     statusEl.hidden = false;
                     progressEl.removeAttribute('value');
-                    progressEl.hidden = currentFormat() !== 'detailed-html';
+                    progressEl.hidden = !withDetails();
                     syncState();
 
                     try {
@@ -438,7 +439,8 @@ function startBrowser(provider) {
                         const useQuery = (treeOpt.input.checked && !filterOpt.wrap.hidden && filterOpt.input.checked) ? activeQuery : '';
                         const outcome = await provider.exportReport(
                             {
-                                format: currentFormat(),
+                                format: htmlOpt.input.checked ? 'html' : 'text',
+                                detailed: withDetails(),
                                 includeSystem: sysOpt.input.checked,
                                 includeTree: treeOpt.input.checked,
                                 redact: redOpt.input.checked,
@@ -570,6 +572,60 @@ function startBrowser(provider) {
         $(id).onclick = () => {
             for (const {group} of groups) if (group) group.open = open;
         };
+    }
+
+    // An overview contains only the captured tree and optional system pages.
+    // Render one printable document, without device routes or property requests.
+    if (inventory.overview) {
+        $('view').hidden = true;
+        const report = $('report');
+        report.hidden = false;
+        const content = el('article', undefined, 'overview');
+        report.append(content);
+        content.append(el('h1', labels.title), el('small', inventory.metadata));
+        const contents = el('nav');
+        contents.setAttribute('aria-label', labels.pages);
+        content.append(contents);
+        const heading = (id, text) => {
+            const link = el('a', text);
+            link.href = '#' + id;
+            contents.append(link);
+            const title = el('h2', text);
+            title.id = id;
+            content.append(title);
+        };
+        if (inventory.system) {
+            const pages = load('pc');
+            for (const [i, page] of pages.entries()) {
+                heading(i ? 'page-' + i : 'system', page.title);
+                content.append(pageBody(page, false));
+            }
+        }
+        if (inventory.includeTree) {
+            heading('inventory', labels.tree);
+            content.append($('inventory-tree'));
+        }
+        $('print').onclick = () => window.print();
+        const top = el('a', labels.backToTop || '↑');
+        top.href = '#report';
+        content.append(top);
+        let printState;
+        window.addEventListener('beforeprint', () => {
+            if (printState) return;
+            printState = {query: $('filter').value};
+            $('filter').value = '';
+            filterTree();
+            printState.closed = groups.map(item => item.group).filter(group => group && !group.open);
+            for (const group of printState.closed) group.open = true;
+        });
+        window.addEventListener('afterprint', () => {
+            if (!printState) return;
+            for (const group of printState.closed) group.open = false;
+            $('filter').value = printState.query;
+            printState = null;
+            filterTree();
+        });
+        return;
     }
 
     function article(node) {

@@ -144,3 +144,12 @@ QByteArray packageStandaloneHtml(const QByteArray &jsonBundle)
 }
 
 } // namespace WebReport
+
+QByteArray buildReportHtml(const ReportExportData &data, const ReportExportOptions &options)
+{
+    using namespace WebReport;
+    const auto json = Serializer::encode(Serializer::overview(data, options));
+    if (json.size() > maxStandalonePayloadBytes)
+        return {};
+    return packageStandaloneHtml(json);
+}

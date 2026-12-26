@@ -29,7 +29,6 @@ struct ReportTableBlock {
 };
 
 struct ReportSection {
-    QString id;
     QString title;
     QVector<ReportKV> fields;
     QVector<ReportTableBlock> tables;

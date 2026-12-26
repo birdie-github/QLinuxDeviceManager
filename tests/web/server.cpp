@@ -377,7 +377,7 @@ int main(int argc, char **argv)
                 displayed = row.value("name").toString();
         }
         const auto filtered = [&](const QString &query, const QString &format) {
-            const QJsonObject body{{"revision", rev1}, {"format", format}, {"redact", false},
+            const QJsonObject body{{"revision", rev1}, {"format", format}, {"detailed", format == QLatin1String("html")}, {"redact", false},
                                    {"includeSystem", false}, {"query", query}};
             return sendRawRequest(port, buildRequest("POST", "/api/export", port,
                 {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
@@ -391,7 +391,7 @@ int main(int argc, char **argv)
         check(!displayed.isEmpty() && file.status == 200 && file.body.contains("Synthetic Firmware Entry")
                   && !file.body.contains("Removed Firmware Entry"),
               "Redacted live filter selects only the displayed ordinal for an unredacted download");
-        const auto hidden = filtered(liveDevice.name, QStringLiteral("detailed-html"));
+        const auto hidden = filtered(liveDevice.name, QStringLiteral("html"));
         check(hidden.status == 200 && QJsonDocument::fromJson(hidden.body).object().value("error").toString() == QLatin1String("empty")
                   && deviceReads.load() == 0,
               "Hidden device names cannot trigger filtered detailed collection");
@@ -546,7 +546,7 @@ int main(int argc, char **argv)
               "Scope cancellation marks job cancelled");
         slowDelayMs.store(0, std::memory_order_relaxed);
 
-        // 2e2. Live web export & download (Plain text, Compact HTML, Detailed HTML + cancellation).
+        // 2e2. Live web export & download (Plain text, HTML overview, Detailed HTML + cancellation).
         // Re-enable showAll so the synthetic efivarfs devices are in the tree.
         const auto showAllAgain = sendRawRequest(port, buildRequest("POST", "/api/options", port,
             {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
@@ -607,7 +607,7 @@ int main(int argc, char **argv)
             {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
              {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
             "{\"revision\":\"" + revExp.toLatin1()
-            + "\",\"format\":\"detailed-html\",\"includeSystem\":false,\"query\":\"no-match-secret-987\"}"));
+            + "\",\"format\":\"html\",\"detailed\":true,\"includeSystem\":false,\"query\":\"no-match-secret-987\"}"));
         check(noMatch.ok && QJsonDocument::fromJson(noMatch.body).object().value("error").toString() == "empty"
                   && !noMatch.body.contains("no-match-secret-987"),
               "Empty filtered tree does not start a scan or echo private query text");
@@ -626,11 +626,12 @@ int main(int argc, char **argv)
                   && !filtFile.body.contains("Removed Firmware Entry"),
               "Filtered unredacted plain text export preserves hostname and matching tree branch only");
 
-        // Synchronous Compact HTML export (tree only).
+        // Synchronous HTML overview export (tree only).
+        const int readsBeforeOverview = deviceReads.load();
         const auto compactStart = sendRawRequest(port, buildRequest("POST", "/api/export", port,
             {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
              {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
-            "{\"revision\":\"" + revExp.toLatin1() + "\",\"format\":\"compact-html\",\"includeSystem\":false,\"includeTree\":true}"));
+            "{\"revision\":\"" + revExp.toLatin1() + "\",\"format\":\"html\",\"includeSystem\":false,\"includeTree\":true}"));
         const QJsonObject compactObj = QJsonDocument::fromJson(compactStart.body).object();
         const QString compactJob = compactObj.value(QStringLiteral("job")).toString();
         const auto compactFile = sendRawRequest(port, buildRequest("GET", "/api/export/" + compactJob.toLatin1() + "/file", port,
@@ -639,15 +640,17 @@ int main(int argc, char **argv)
                   && compactObj.value(QStringLiteral("filename")).toString() == QLatin1String("device-tree.html")
                   && compactFile.ok && compactFile.status == 200
                   && compactFile.headers.value("content-disposition").contains("device-tree.html")
-                  && compactFile.body.startsWith("<!doctype html>"),
-              "Compact HTML tree-only export downloads self-contained HTML");
+                  && compactFile.body.startsWith("<!doctype html>")
+                  && compactFile.body.contains("\"overview\":true")
+                  && deviceReads.load() == readsBeforeOverview,
+              "HTML overview tree-only export downloads self-contained HTML");
 
         // Asynchronous Detailed HTML export (unredacted, tree only) — must still exclude raw EFI / Value and live.js.
         const auto detStart = sendRawRequest(port, buildRequest("POST", "/api/export", port,
             {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
              {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
             "{\"revision\":\"" + revExp.toLatin1()
-            + "\",\"format\":\"detailed-html\",\"includeSystem\":false,\"includeTree\":true,\"redact\":false}"));
+            + "\",\"format\":\"html\",\"detailed\":true,\"includeSystem\":false,\"includeTree\":true,\"redact\":false}"));
         const QJsonObject detObj = QJsonDocument::fromJson(detStart.body).object();
         const QString detJob = detObj.value(QStringLiteral("job")).toString();
         check(detStart.ok && detStart.status == 202
@@ -687,7 +690,7 @@ int main(int argc, char **argv)
             {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
              {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
             "{\"revision\":\"" + revExp.toLatin1()
-            + "\",\"format\":\"detailed-html\",\"includeSystem\":false,\"includeTree\":true}"));
+            + "\",\"format\":\"html\",\"detailed\":true,\"includeSystem\":false,\"includeTree\":true}"));
         const QString detSlowJob = QJsonDocument::fromJson(detSlow.body).object().value(QStringLiteral("job")).toString();
         const auto busy = sendRawRequest(port, buildRequest("POST", "/api/export", port,
             {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},

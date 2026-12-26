@@ -71,7 +71,7 @@ private:
     void updateButtons();
     void setControlsEnabled(bool enabled);
     void startExport();
-    void startCompactExport();
+    void startOverviewExport();
     void startDetailedExport();
     void launchDetailedWorker(quint64 requestId);
     void cancelActiveExport(bool closeOnFinish);
@@ -79,7 +79,7 @@ private:
     void onSystemCollected();
     void onDetailedProgress(quint64 requestId, int completed, int total, const QString &itemLabel);
     void onDetailedFinished();
-    void finishCompactSave();
+    void finishOverviewSave();
 
     ExportHost host_;
 
@@ -91,7 +91,7 @@ private:
     QLabel *privacyHintLabel_ = nullptr;
     QRadioButton *textRadio_ = nullptr;
     QRadioButton *htmlRadio_ = nullptr;
-    QRadioButton *detailedHtmlRadio_ = nullptr;
+    QCheckBox *detailsCheck_ = nullptr;
     QCheckBox *iconsCheck_ = nullptr;
     QLabel *statusLabel_ = nullptr;
     QProgressBar *progressBar_ = nullptr;

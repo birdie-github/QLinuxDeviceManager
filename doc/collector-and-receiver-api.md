@@ -78,8 +78,8 @@ global names. Examples assume the indicated input variables already exist.
 | reports/system/ | System page builders, formatting and standalone selection |
 | receivers/search/ | Deep search projection, matching and worker cache |
 | reports/disclosure.h | Approved document projection and redaction |
-| receivers/compact.h | Shared compact adapter for text/ and web/ writers |
-| receivers/web/ | Browser JSON v1 serializer (`serialize.h`), standalone offline HTML packager (`package.h`, `resources/embedded/web_assets.qrc`), bounded loopback HTTP server (`http.h`, `server.h`, `cli.h`, `main.cpp`) and compact HTML writer (`standalone.cpp`) |
+| receivers/compact.h | Plain-text section projection and tree label helpers |
+| receivers/web/ | Browser JSON v1 serializer (`serialize.h`), standalone offline HTML packager (`package.h`, `resources/embedded/web_assets.qrc`), bounded loopback HTTP server (`http.h`, `server.h`, `cli.h`, `main.cpp`) |
 | receivers/gui/ | Dialogs, rendering, clipboard coordination and live tree capture |
 | receivers/tui/ | Terminal adaptation of the supported subset |
 
@@ -248,15 +248,16 @@ choices visible at the two call sites. Rendering and copying remain automatic.
    Numeric aliases, raw IRQ mode, error numbers and paths are search terms.
    Adding a field to a tab does not make it searchable.
 5. For publication use receivers/reportexport.h · `buildReportHtml(data, options)`
-   and `buildReportText(data, options)`. Both use buildSystemSections in
-   receivers/compact.cpp. Reserve ReportSection for compact TXT and HTML.
-   New detailed writers consume the ordered projection described below.
+   and `buildReportText(data, options)`. Only TXT uses `ReportSection` and
+   `buildSystemSections` in receivers/compact.cpp. HTML uses the shared
+   JSON serializer, page renderer and tree controls for both scopes.
    Escape values for the target format. Keep the tree query private when
    redacting. Check both privacy settings in tests/report-export.cpp.
 6. Put a new adapter beside its consumer. Link qldm-core for document
    operations. Full device acquisition uses target_device_properties.
-   Register new standalone writers in `REPORT_EXPORT_SOURCES` in the root
-   CMakeLists.txt. Both the GUI and report-export-test use this list.
+   The GUI and report-export fixture use `REPORT_EXPORT_SOURCES` for TXT and
+   `WEB_PACKAGE_SOURCES` for HTML. Keep the latter independent of device readers.
+   Only `WEB_REPORT_SOURCES` adds device.cpp and collect.cpp for device pages.
    Keep it independent of Widgets, reuse shared disclosure
    and test the resulting bytes with a synthetic private value. Check empty sections,
    order and escaping as well as redaction. A local copy adapter can use
@@ -318,6 +319,12 @@ literal less-than sign as a JSON Unicode escape before insertion.
   `Serializer` so decoded UEFI **Value** tabs remain local and never enter
   exported offline HTML files.
 
+- `Serializer::overview` publishes `inventory.overview` and `includeTree`, optional
+  system pages and presentation rows from the captured tree. Only the computer
+  can have an ID, and only when system information is present. No `devices` map
+  or device reads are needed. Render the overview as a printable document.
+  Both HTML modes require JavaScript, use the same embedded assets and omit
+  live controls. Use TXT for script-free output.
 - [WebReport::collectStandaloneHtml](../src/receivers/web/package.h) streams
   one bounded `Collection::run` session through `WebReport::Serializer`,
   releasing each raw `SystemProperties` and `DeviceProperties` snapshot as soon
@@ -354,7 +361,7 @@ xdg-open /tmp/web-package.html
 ### Publication matrix
 
 Paths below are relative to `src/reports/`. Every publication receiver (plain
-text, compact HTML, detailed standalone HTML and the local HTTP browser) relies
+text, HTML overviews, detailed HTML and the local HTTP browser) relies
 on this shared disclosure policy:
 
 | Surface and producer | Published content | Redacted when private | Cost and omissions |

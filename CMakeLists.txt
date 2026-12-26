@@ -149,26 +149,25 @@ function(enable_monitor_decoder target scope)
 endfunction()
 
 if(GUI OR WEB OR BUILD_TESTING)
-    qt_add_resources(REPORT_EXPORT_RESOURCES resources/embedded/report_assets.qrc)
+    qt_add_resources(WEB_REPORT_RESOURCES resources/embedded/web_assets.qrc)
+    set(WEB_PACKAGE_SOURCES
+        ${WEB_REPORT_RESOURCES}
+        src/receivers/web/serialize.h src/receivers/web/serialize.cpp
+        src/receivers/web/package.h src/receivers/web/package.cpp)
     set(REPORT_EXPORT_SOURCES
-        ${REPORT_EXPORT_RESOURCES}
         src/reports/iconcredits.h
         src/receivers/treesnapshot.h src/receivers/reportexport.h
         src/receivers/compact.h
         src/receivers/compact.cpp
-        src/receivers/text/standalone.cpp
-        src/receivers/web/standalone.cpp)
+        src/receivers/text/standalone.cpp)
 endif()
 
 # A test-only or web-only configuration exercises the full stack without GUI/TUI toolkits.
 # TUI-only builds retain the lightweight family fixtures and dependencies.
 if(GUI OR WEB OR (BUILD_TESTING AND NOT TUI))
     include(cmake/DeviceProperties.cmake)
-    qt_add_resources(WEB_REPORT_RESOURCES resources/embedded/web_assets.qrc)
     set(WEB_REPORT_SOURCES
-        ${WEB_REPORT_RESOURCES}
-        src/receivers/web/serialize.h src/receivers/web/serialize.cpp
-        src/receivers/web/package.h src/receivers/web/package.cpp
+        ${WEB_PACKAGE_SOURCES}
         src/receivers/web/device.cpp src/receivers/web/collect.cpp)
     set(WEB_SERVER_SOURCES
         src/receivers/web/runtimeport.h src/receivers/web/runtimeport.cpp
@@ -256,7 +255,7 @@ if(TUI)
 endif()
 
 if(BUILD_TESTING)
-    add_executable(report-export-test tests/report-export.cpp ${REPORT_EXPORT_SOURCES})
+    add_executable(report-export-test tests/report-export.cpp ${REPORT_EXPORT_SOURCES} ${WEB_PACKAGE_SOURCES})
     target_link_libraries(report-export-test PRIVATE qldm-core)
     add_test(NAME report-export COMMAND report-export-test)
     if(COMMAND target_device_properties)

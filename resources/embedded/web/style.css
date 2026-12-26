@@ -153,3 +153,12 @@ caption { text-align:left; padding:.6rem 1rem; font-weight:600 }
   dialog.export-dialog, dialog.export-dialog::backdrop { display:none }
   .preformatted { white-space:pre-wrap; overflow:visible }
 }
+
+.overview nav { flex-wrap:wrap; margin:1rem 0; gap:.6rem 1rem }
+.overview a { color:var(--accent) }
+.overview h2 { scroll-margin-top:6rem }
+.overview aside { max-height:none; border:1px solid var(--line); border-radius:.55rem }
+@media print {
+  .overview nav, .overview .tools, .overview #filter { display:none }
+  .overview #tree { overflow:visible }
+}

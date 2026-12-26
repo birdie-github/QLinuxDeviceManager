@@ -40,7 +40,7 @@ Choose the owner by what a function knows and produces. The static library
 | `collectors/system/` | SystemProperties, CPU topology, memory, firmware and platform readers. Use core and narrowly scoped hardware parsers. Keep machine snapshots independent of tree records and selected-device dispatch. |
 | `reports/` | Document, disclosure, redaction, text serialization and pure formatting. Keep the model independent of snapshots. Builders in `reports/devices/` and `reports/system/` depend on the model, relevant snapshots and pure interpretation. No reads, search, export writers or frontend state. |
 | `receivers/search/` | Search fields, aliases, matching, worker and revision cache. The worker requests DeepSearch. Projections consume owned facts and may reuse pure report text. |
-| `receivers/` | Owned tree capture, shared icon role mapping and compact adapter. `receivers/text/` owns plain-text reports; `receivers/web/` owns compact HTML, browser JSON v1 serialization, standalone offline HTML packaging and the optional loopback HTTP browser (`-DWEB=ON`). |
+| `receivers/` | Owned tree capture, shared icon role mapping and text projection. `receivers/text/` owns plain-text reports; `receivers/web/` owns browser JSON v1 serialization, shared offline HTML packaging for overviews and detailed reports and the optional loopback HTTP browser (`-DWEB=ON`). |
 | `receivers/gui/`, `receivers/tui/` | Each adapts the supported subset of these APIs, owns interaction and lifecycle, and stays independent of the other frontend. Live model capture and interactive GPU tests belong in the GUI. |
 
 ### Shared types and dependency direction
