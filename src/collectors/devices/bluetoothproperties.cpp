@@ -41,7 +41,7 @@ Q_DECLARE_METATYPE(BluezObjects)
 #endif
 
 namespace {
-QString tr(const char *text) { return QCoreApplication::translate("Bluetooth", text); }
+struct BluetoothText { Q_DECLARE_TR_FUNCTIONS(Bluetooth) };
 using PropertyRead::available;
 Attribute failure(int error)
 {
@@ -217,7 +217,7 @@ QString bluetoothCompanyName(quint16 id)
     static const auto lookup = reinterpret_cast<Lookup>(library.resolve("bt_compidtostr"));
     const QString name = lookup ? QString::fromUtf8(lookup(id)) : QString();
     const QString code = QStringLiteral("0x%1").arg(id, 4, 16, QLatin1Char('0'));
-    return name.isEmpty() ? tr("Company ID %1").arg(code) : name + " (" + code + ')';
+    return name.isEmpty() ? BluetoothText::tr("Company ID %1").arg(code) : name + " (" + code + ')';
 }
 QString bluetoothServiceName(const QString &uuid)
 {
@@ -305,7 +305,7 @@ BluetoothDeviceProperties bluetoothKnownDevice(const QString &path, const QVaria
         rows.append(bluetoothCompanyName(it.key()) + ": " + QString::fromLatin1(bytes.left(256).toHex(' '))
             + (bytes.size() > 256 ? " …" : ""));
     }
-    if (data.size() > 16) rows.append(tr("Additional manufacturer entries omitted"));
+    if (data.size() > 16) rows.append(BluetoothText::tr("Additional manufacturer entries omitted"));
     if (properties.contains("ManufacturerData")) result.values.insert("ManufacturerData", available(rows.join('\n')));
 #endif
     return result;

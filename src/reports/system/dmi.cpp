@@ -11,31 +11,31 @@ Document dmi(const SystemProperties &snapshot, bool redact)
     const SmbiosTable &dmi = snapshot.dmi;
 
     if (!collected) {
-        auto *section = doc.group(tr("SMBIOS / DMI table"));
-        section->field(tr("Status"), tr("Not collected"));
+        auto *section = doc.group(SystemText::tr("SMBIOS / DMI table"));
+        section->field(SystemText::tr("Status"), SystemText::tr("Not collected"));
     } else if (dmi.status.state != ReadState::Available) {
-        auto *section = doc.group(tr("SMBIOS / DMI table"));
+        auto *section = doc.group(SystemText::tr("SMBIOS / DMI table"));
         const QString statusText = administrativeReadValue(dmi.status);
-        section->field(tr("Status"), statusText, dmi.source);
+        section->field(SystemText::tr("Status"), statusText, dmi.source);
         const QString hint = administrativeReadHint(dmi.status);
         if (!hint.isEmpty())
-            section->field(tr("Details"), hint, dmi.source);
+            section->field(SystemText::tr("Details"), hint, dmi.source);
     } else if (dmi.records.isEmpty()) {
-        auto *section = doc.group(tr("SMBIOS / DMI table"));
-        section->field(tr("Status"), tr("No SMBIOS structures decoded"), dmi.source);
+        auto *section = doc.group(SystemText::tr("SMBIOS / DMI table"));
+        section->field(SystemText::tr("Status"), SystemText::tr("No SMBIOS structures decoded"), dmi.source);
     } else {
         const QLocale locale;
         QString title = dmi.version.isEmpty()
-            ? tr("SMBIOS / DMI structures (%1 entries · %2 bytes)")
+            ? SystemText::tr("SMBIOS / DMI structures (%1 entries · %2 bytes)")
                   .arg(locale.toString(dmi.records.size()), locale.toString(dmi.rawBytes))
-            : tr("SMBIOS %1 — %2 structures (%3 bytes)")
+            : SystemText::tr("SMBIOS %1 — %2 structures (%3 bytes)")
                   .arg(dmi.version, locale.toString(dmi.records.size()), locale.toString(dmi.rawBytes));
         auto *section = doc.group(title);
 
-        const QStringList headers {tr("Type"), tr("Handle"), tr("Details")};
+        const QStringList headers {SystemText::tr("Type"), SystemText::tr("Handle"), SystemText::tr("Details")};
         Table table(headers);
         table.stretchLast = true;
-        table.reportTitle = tr("SMBIOS / DMI structures");
+        table.reportTitle = SystemText::tr("SMBIOS / DMI structures");
         for (qsizetype row = 0; row < dmi.records.size(); ++row) {
             const SmbiosRecord &rec = dmi.records.at(row);
             const QString typeCol = QStringLiteral("%1 — %2").arg(rec.type).arg(rec.typeName);
@@ -43,7 +43,7 @@ Document dmi(const SystemProperties &snapshot, bool redact)
             const QString detailsCol = redact ? formatSmbiosSummary(rec, true) : rec.summary;
 
             QStringList tipLines;
-            tipLines.append(tr("SMBIOS Type %1 (%2) · Handle %3 · %4 bytes")
+            tipLines.append(SystemText::tr("SMBIOS Type %1 (%2) · Handle %3 · %4 bytes")
                                 .arg(rec.type).arg(rec.typeName, handleCol).arg(rec.formattedLength));
             if (!rec.details.isEmpty())
                 tipLines.append(rec.details);

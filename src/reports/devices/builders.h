@@ -35,8 +35,5 @@ Document gpu(const DeviceProperties &);
 Document accel(const DeviceProperties &);
 Document input(const DeviceProperties &);
 
-inline QString tr(const char *text)
-{
-    return QCoreApplication::translate("PropertiesDialog", text);
-}
+struct DeviceText { Q_DECLARE_TR_FUNCTIONS(PropertiesDialog) };
 }

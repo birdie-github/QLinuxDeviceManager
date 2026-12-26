@@ -5,6 +5,7 @@
 // Read-only report embedded in a scrolling page. The table always exposes all
 // rows/columns; its containing page owns scrolling. Callers retain selection policy.
 class ReportTable final : public QTableWidget {
+    Q_OBJECT
 public:
     explicit ReportTable(QWidget *parent = nullptr);
     ReportTable(int rows, int columns, QWidget *parent = nullptr);

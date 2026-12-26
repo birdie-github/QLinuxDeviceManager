@@ -5,10 +5,7 @@
 #include <QCoreApplication>
 
 namespace DeviceReport::System {
-inline QString tr(const char *text)
-{
-    return QCoreApplication::translate("SystemDialog", text);
-}
+struct SystemText { Q_DECLARE_TR_FUNCTIONS(SystemDialog) };
 
 Document operatingSystem(const SystemProperties &snapshot);
 Document motherboard(const SystemProperties &snapshot);

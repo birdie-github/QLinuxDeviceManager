@@ -20,15 +20,15 @@ namespace DeviceReport {
 Document accel(const DeviceProperties &snapshot)
 {
     Document doc;
-    doc.hint = tr("Hardware metadata is read from kernel sysfs and read-only /dev/accel/accel* ioctls. "
+    doc.hint = DeviceText::tr("Hardware metadata is read from kernel sysfs and read-only /dev/accel/accel* ioctls. "
            "No workloads are submitted and no power or frequency limits are modified. Reload properties to refresh.");
     const auto &data = snapshot.accel;
     const auto &device = snapshot.device;
     const QLocale locale;
 
-    auto *overview = doc.reportGroup(tr("Accelerator"));
+    auto *overview = doc.reportGroup(DeviceText::tr("Accelerator"));
     if (!data.applicable) {
-        overview->reportField(tr("Status"), tr("Unavailable"), device.path);
+        overview->reportField(DeviceText::tr("Status"), DeviceText::tr("Unavailable"), device.path);
         return doc;
     }
 
@@ -39,12 +39,12 @@ Document accel(const DeviceProperties &snapshot)
         for (const AccelNodeInfo &node : data.nodes) {
             nodeTexts.append(node.devNumber.isEmpty()
                                  ? node.devNode
-                                 : tr("%1 (%2)").arg(node.devNode, node.devNumber));
+                                 : DeviceText::tr("%1 (%2)").arg(node.devNode, node.devNumber));
             nodeSources.append(node.sysPath);
         }
-        overview->privateField(tr("Device node"), nodeTexts.join(QStringLiteral(", ")), combineSources(nodeSources));
+        overview->privateField(DeviceText::tr("Device node"), nodeTexts.join(QStringLiteral(", ")), combineSources(nodeSources));
     } else {
-        overview->privateField(tr("Device node"), tr("Not created (no accel minor bound)"), device.path);
+        overview->privateField(DeviceText::tr("Device node"), DeviceText::tr("Not created (no accel minor bound)"), device.path);
     }
 
     // 2. Driver + version + scheduling mode
@@ -59,13 +59,13 @@ Document accel(const DeviceProperties &snapshot)
         }
         if (!schedMode.isEmpty()) {
             if (schedMode == QLatin1String("HW"))
-                driverParts.append(tr("Hardware scheduling"));
+                driverParts.append(DeviceText::tr("Hardware scheduling"));
             else if (schedMode == QLatin1String("OS"))
-                driverParts.append(tr("OS scheduling"));
+                driverParts.append(DeviceText::tr("OS scheduling"));
             else
-                driverParts.append(tr("Scheduling: %1").arg(schedMode));
+                driverParts.append(DeviceText::tr("Scheduling: %1").arg(schedMode));
         }
-        overview->privateField(tr("Driver"), driverParts.join(QStringLiteral(" · ")),
+        overview->privateField(DeviceText::tr("Driver"), driverParts.join(QStringLiteral(" · ")),
               combineSources({data.sources.value(QStringLiteral("ioctl")),
                               data.sources.value(QStringLiteral("sched_mode")),
                               device.path + QStringLiteral("/driver")}));
@@ -76,19 +76,19 @@ Document accel(const DeviceProperties &snapshot)
         ? data.ioctl.firmwareVersion
         : readString(data.sysfs, QStringLiteral("fw_version"));
     if (!amdFw.isEmpty()) {
-        overview->privateField(tr("Firmware"), amdFw,
+        overview->privateField(DeviceText::tr("Firmware"), amdFw,
               combineSources({data.sources.value(QStringLiteral("ioctl")),
                               data.sources.value(QStringLiteral("fw_version"))}));
     } else if (!data.ioctl.fwApiVersion.isEmpty() || data.ioctl.hasPlatformType) {
         QStringList fwParts;
         if (!data.ioctl.fwApiVersion.isEmpty())
-            fwParts.append(tr("API %1").arg(data.ioctl.fwApiVersion));
+            fwParts.append(DeviceText::tr("API %1").arg(data.ioctl.fwApiVersion));
         if (data.ioctl.hasPlatformType) {
             fwParts.append(data.ioctl.platformType == 0
-                               ? tr("Silicon")
-                               : tr("Platform %1").arg(data.ioctl.platformType));
+                               ? DeviceText::tr("Silicon")
+                               : DeviceText::tr("Platform %1").arg(data.ioctl.platformType));
         }
-        overview->privateField(tr("Firmware"), fwParts.join(QStringLiteral(" · ")),
+        overview->privateField(DeviceText::tr("Firmware"), fwParts.join(QStringLiteral(" · ")),
               data.sources.value(QStringLiteral("ioctl")));
     }
 
@@ -105,8 +105,8 @@ Document accel(const DeviceProperties &snapshot)
         const QString powerControl = readString(data.sysfs, QStringLiteral("power_control"));
         if (!runtimeStatus.isEmpty()) {
             powerParts.append(powerControl.isEmpty()
-                                  ? tr("Runtime %1").arg(runtimeStatus)
-                                  : tr("Runtime %1 (%2)").arg(runtimeStatus, powerControl));
+                                  ? DeviceText::tr("Runtime %1").arg(runtimeStatus)
+                                  : DeviceText::tr("Runtime %1 (%2)").arg(runtimeStatus, powerControl));
             powerSources.append(data.sources.value(QStringLiteral("runtime_status")));
             powerSources.append(data.sources.value(QStringLiteral("power_control")));
         }
@@ -114,12 +114,12 @@ Document accel(const DeviceProperties &snapshot)
         const QString sysfsProfile = readString(data.sysfs, QStringLiteral("power_profile"));
         const QString profile = !ioctlPowerMode.isEmpty() ? ioctlPowerMode : sysfsProfile;
         if (!profile.isEmpty()) {
-            powerParts.append(tr("Power mode: %1").arg(profile));
+            powerParts.append(DeviceText::tr("Power mode: %1").arg(profile));
             powerSources.append(data.sources.value(QStringLiteral("ioctl")));
             powerSources.append(data.sources.value(QStringLiteral("power_profile")));
         }
         if (!powerParts.isEmpty())
-            overview->reportField(tr("Power state"), powerParts.join(QStringLiteral(" · ")), combineSources(powerSources));
+            overview->reportField(DeviceText::tr("Power state"), powerParts.join(QStringLiteral(" · ")), combineSources(powerSources));
     }
 
     // 5. IOMMU group & controller
@@ -129,12 +129,12 @@ Document accel(const DeviceProperties &snapshot)
         if (!iommuGroup.isEmpty() || !iommuDev.isEmpty()) {
             QString text;
             if (!iommuGroup.isEmpty() && !iommuDev.isEmpty())
-                text = tr("Group %1 (%2)").arg(iommuGroup, iommuDev);
+                text = DeviceText::tr("Group %1 (%2)").arg(iommuGroup, iommuDev);
             else if (!iommuGroup.isEmpty())
-                text = tr("Group %1").arg(iommuGroup);
+                text = DeviceText::tr("Group %1").arg(iommuGroup);
             else
                 text = iommuDev;
-            overview->privateField(tr("IOMMU"), text,
+            overview->privateField(DeviceText::tr("IOMMU"), text,
                   combineSources({data.sources.value(QStringLiteral("iommu_group")),
                                   data.sources.value(QStringLiteral("iommu"))}));
         }
@@ -144,9 +144,9 @@ Document accel(const DeviceProperties &snapshot)
     if (!data.nodes.isEmpty() && data.ioctl.status.state != ReadState::Available) {
         const QString nodePath = data.nodes.first().devNode;
         const QString statusText = data.ioctl.status.state == ReadState::PermissionDenied
-            ? tr("Permission denied opening %1 (showing sysfs metadata only)").arg(nodePath)
+            ? DeviceText::tr("Permission denied opening %1 (showing sysfs metadata only)").arg(nodePath)
             : propertyReadValue(data.ioctl.status);
-        overview->privateField(tr("Device query"), statusText, nodePath);
+        overview->privateField(DeviceText::tr("Device query"), statusText, nodePath);
     }
 
     // --- Architecture and capabilities group ---
@@ -158,7 +158,7 @@ Document accel(const DeviceProperties &snapshot)
         || !data.ioctl.capabilities.isEmpty();
 
     if (hasArch) {
-        auto *arch = doc.reportGroup(tr("Architecture and capabilities"));
+        auto *arch = doc.reportGroup(DeviceText::tr("Architecture and capabilities"));
         const QString ioctlSource = data.sources.value(QStringLiteral("ioctl"));
 
         if (data.ioctl.hasAieMetadata || !vbnv.isEmpty() || !sysAieVersion.isEmpty()) {
@@ -171,17 +171,17 @@ Document accel(const DeviceProperties &snapshot)
                 const quint32 memTiles = static_cast<quint32>(data.ioctl.aieCols) * data.ioctl.aieMemRows;
                 const quint32 shimTiles = static_cast<quint32>(data.ioctl.aieCols) * data.ioctl.aieShimRows;
                 QStringList tileBreakdown;
-                if (coreTiles) tileBreakdown.append(tr("%1 core").arg(locale.toString(coreTiles)));
-                if (memTiles) tileBreakdown.append(tr("%1 mem").arg(locale.toString(memTiles)));
-                if (shimTiles) tileBreakdown.append(tr("%1 shim").arg(locale.toString(shimTiles)));
-                const QString geom = tr("%1 × %2 array").arg(data.ioctl.aieCols).arg(data.ioctl.aieRows);
+                if (coreTiles) tileBreakdown.append(DeviceText::tr("%1 core").arg(locale.toString(coreTiles)));
+                if (memTiles) tileBreakdown.append(DeviceText::tr("%1 mem").arg(locale.toString(memTiles)));
+                if (shimTiles) tileBreakdown.append(DeviceText::tr("%1 shim").arg(locale.toString(shimTiles)));
+                const QString geom = DeviceText::tr("%1 × %2 array").arg(data.ioctl.aieCols).arg(data.ioctl.aieRows);
                 parts.append(tileBreakdown.isEmpty()
                                  ? geom
-                                 : tr("%1 (%2 tiles)").arg(geom, tileBreakdown.join(QStringLiteral(", "))));
+                                 : DeviceText::tr("%1 (%2 tiles)").arg(geom, tileBreakdown.join(QStringLiteral(", "))));
             } else if (!sysAieVersion.isEmpty()) {
                 parts.append(QStringLiteral("AIE %1").arg(sysAieVersion));
             }
-            arch->reportField(tr("Architecture"), parts.join(QStringLiteral(" · ")),
+            arch->reportField(DeviceText::tr("Architecture"), parts.join(QStringLiteral(" · ")),
                   combineSources({ioctlSource, data.sources.value(QStringLiteral("vbnv")),
                                   data.sources.value(QStringLiteral("aie_version"))}));
         }
@@ -189,41 +189,41 @@ Document accel(const DeviceProperties &snapshot)
         if (data.ioctl.hasResourceInfo) {
             QStringList perfParts;
             if (data.ioctl.npuTopsMax > 0) {
-                QString tops = tr("%1 TOPS").arg(locale.toString(data.ioctl.npuTopsMax));
+                QString tops = DeviceText::tr("%1 TOPS").arg(locale.toString(data.ioctl.npuTopsMax));
                 if (data.ioctl.npuTopsCurr > 0)
-                    tops += tr(" (%1 active)").arg(locale.toString(data.ioctl.npuTopsCurr));
+                    tops += DeviceText::tr(" (%1 active)").arg(locale.toString(data.ioctl.npuTopsCurr));
                 perfParts.append(tops);
             }
             if (data.ioctl.npuClkMaxMhz > 0)
-                perfParts.append(tr("Max H-Clock %1 MHz").arg(locale.toString(data.ioctl.npuClkMaxMhz)));
+                perfParts.append(DeviceText::tr("Max H-Clock %1 MHz").arg(locale.toString(data.ioctl.npuClkMaxMhz)));
             if (data.ioctl.npuTaskMax > 0)
-                perfParts.append(tr("%1 / %2 active tasks")
+                perfParts.append(DeviceText::tr("%1 / %2 active tasks")
                                      .arg(locale.toString(data.ioctl.npuTaskCurr),
                                           locale.toString(data.ioctl.npuTaskMax)));
             if (!perfParts.isEmpty())
-                arch->reportField(tr("Peak performance"), perfParts.join(QStringLiteral(" · ")), ioctlSource);
+                arch->reportField(DeviceText::tr("Peak performance"), perfParts.join(QStringLiteral(" · ")), ioctlSource);
         }
 
         if (data.ioctl.hasTileConfig || data.ioctl.hasSku) {
             QStringList tileParts;
             if (data.ioctl.hasTileConfig)
-                tileParts.append(tr("Fuse mask 0x%1").arg(QString::number(data.ioctl.tileConfig, 16)));
+                tileParts.append(DeviceText::tr("Fuse mask 0x%1").arg(QString::number(data.ioctl.tileConfig, 16)));
             if (data.ioctl.hasSku)
-                tileParts.append(tr("SKU 0x%1").arg(QString::number(data.ioctl.sku, 16)));
-            arch->reportField(tr("Tile configuration"), tileParts.join(QStringLiteral(" · ")), ioctlSource);
+                tileParts.append(DeviceText::tr("SKU 0x%1").arg(QString::number(data.ioctl.sku, 16)));
+            arch->reportField(DeviceText::tr("Tile configuration"), tileParts.join(QStringLiteral(" · ")), ioctlSource);
         }
 
         if (data.ioctl.hasNumContexts || data.ioctl.hasPreemptBufferBytes) {
             QStringList ctxParts;
             if (data.ioctl.hasNumContexts)
-                ctxParts.append(tr("Up to %1 concurrent").arg(locale.toString(data.ioctl.numContexts)));
+                ctxParts.append(DeviceText::tr("Up to %1 concurrent").arg(locale.toString(data.ioctl.numContexts)));
             if (data.ioctl.hasPreemptBufferBytes)
-                ctxParts.append(tr("Preemption buffer %1").arg(formatMemorySize(data.ioctl.preemptBufferBytes)));
-            arch->reportField(tr("Contexts"), ctxParts.join(QStringLiteral(" · ")), ioctlSource);
+                ctxParts.append(DeviceText::tr("Preemption buffer %1").arg(formatMemorySize(data.ioctl.preemptBufferBytes)));
+            arch->reportField(DeviceText::tr("Contexts"), ctxParts.join(QStringLiteral(" · ")), ioctlSource);
         }
 
         if (!data.ioctl.capabilities.isEmpty()) {
-            arch->reportField(tr("Capabilities"), data.ioctl.capabilities.join(QStringLiteral(" · ")), ioctlSource);
+            arch->reportField(DeviceText::tr("Capabilities"), data.ioctl.capabilities.join(QStringLiteral(" · ")), ioctlSource);
         }
     }
 
@@ -252,20 +252,20 @@ Document accel(const DeviceProperties &snapshot)
 
     QStringList parts, sources;
     if (current) {
-        parts.append(current->value ? tr("%1 MHz").arg(locale.toString(current->value)) : tr("0 MHz (idle)"));
+        parts.append(current->value ? DeviceText::tr("%1 MHz").arg(locale.toString(current->value)) : DeviceText::tr("0 MHz (idle)"));
         sources.append(current->source);
     }
     if (minimum && maximum) {
-        QString range = tr("%1–%2 MHz").arg(locale.toString(minimum->value), locale.toString(maximum->value));
+        QString range = DeviceText::tr("%1–%2 MHz").arg(locale.toString(minimum->value), locale.toString(maximum->value));
         sources.append(minimum->source);
         if (const auto efficient = sample({"freq/hw_efficient"}); efficient && efficient->value) {
-            range += tr(" (efficient %1 MHz)").arg(locale.toString(efficient->value));
+            range += DeviceText::tr(" (efficient %1 MHz)").arg(locale.toString(efficient->value));
             sources.append(efficient->source);
         }
         parts.append(range);
         sources.append(maximum->source);
     } else if (maximum) {
-        parts.append(tr("Max %1 MHz").arg(locale.toString(maximum->value)));
+        parts.append(DeviceText::tr("Max %1 MHz").arg(locale.toString(maximum->value)));
         sources.append(maximum->source);
     }
     if (!current && !minimum && !maximum) {
@@ -277,8 +277,8 @@ Document accel(const DeviceProperties &snapshot)
                 sources.append(clock->source);
             }
         };
-        vendorClock("npu_clock_mhz", data.ioctl.mpNpuClockMhz, tr("MP-NPU %1 MHz"));
-        vendorClock("hclock_mhz", data.ioctl.hClockMhz, tr("H-Clock %1 MHz"));
+        vendorClock("npu_clock_mhz", data.ioctl.mpNpuClockMhz, DeviceText::tr("MP-NPU %1 MHz"));
+        vendorClock("hclock_mhz", data.ioctl.hClockMhz, DeviceText::tr("H-Clock %1 MHz"));
     }
 
     const auto low = sample({"freq/set_min"});
@@ -287,17 +287,17 @@ Document accel(const DeviceProperties &snapshot)
     const auto busy = sample({"npu_busy_time_us"});
     const bool hasSensors = !data.ioctl.sensors.isEmpty();
     if (!parts.isEmpty() || memory || busy || hasSensors || (low && high)) {
-        auto *clocks = doc.reportGroup(tr("Clocks and utilization"));
+        auto *clocks = doc.reportGroup(DeviceText::tr("Clocks and utilization"));
         if (!parts.isEmpty())
-            clocks->reportField(tr("Clock frequency"), parts.join(QStringLiteral(" · ")), combineSources(sources));
+            clocks->reportField(DeviceText::tr("Clock frequency"), parts.join(QStringLiteral(" · ")), combineSources(sources));
         if (low && high && (!minimum || !maximum || low->value != minimum->value || high->value != maximum->value))
-            clocks->reportField(tr("Configured limits"),
-                  tr("%1–%2 MHz").arg(locale.toString(low->value), locale.toString(high->value)),
+            clocks->reportField(DeviceText::tr("Configured limits"),
+                  DeviceText::tr("%1–%2 MHz").arg(locale.toString(low->value), locale.toString(high->value)),
                   combineSources({low->source, high->source}));
         if (memory)
-            clocks->reportField(tr("Allocated memory"), formatMemorySize(memory->value), memory->source);
+            clocks->reportField(DeviceText::tr("Allocated memory"), formatMemorySize(memory->value), memory->source);
         if (busy)
-            clocks->reportField(tr("Cumulative busy"), formatAccelBusyTime(busy->value), busy->source);
+            clocks->reportField(DeviceText::tr("Cumulative busy"), formatAccelBusyTime(busy->value), busy->source);
         if (hasSensors) {
             QStringList sensorParts;
             for (const AccelSensorReading &s : data.ioctl.sensors) {
@@ -309,7 +309,7 @@ Document accel(const DeviceProperties &snapshot)
                 sensorParts.append(item);
             }
             if (!sensorParts.isEmpty()) {
-                clocks->reportField(tr("Sensors"), sensorParts.join(QStringLiteral(" · ")),
+                clocks->reportField(DeviceText::tr("Sensors"), sensorParts.join(QStringLiteral(" · ")),
                       data.sources.value(QStringLiteral("ioctl")));
             }
         }

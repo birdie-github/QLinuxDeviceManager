@@ -12,17 +12,17 @@ namespace DeviceReport {
 Document camera(const DeviceProperties &snapshot)
 {
     Document doc;
-    doc.hint = tr("Queries only: no capture, format changes or measured frame rates. Covers this capture node and "
+    doc.hint = DeviceText::tr("Queries only: no capture, format changes or measured frame rates. Covers this capture node and "
            "current media pipeline; reported modes do not guarantee throughput or compatibility with simultaneous streams. "
            "Rows preserve the format, size and frame interval relationship. Reload properties to refresh.");
     const auto &data = snapshot.camera;
     const auto &devicePath = snapshot.device.path;
     const auto errorText = [&](int error) {
-        if (error == EBUSY) return tr("Device busy");
-        if (error == ETIMEDOUT) return tr("Query timed out");
-        if (error == EAGAIN) return tr("Previous camera query has not exited; retry later");
-        if (error == EOVERFLOW) return tr("Enumeration or report limit reached");
-        if (error == EPROTO) return tr("Malformed driver response");
+        if (error == EBUSY) return DeviceText::tr("Device busy");
+        if (error == ETIMEDOUT) return DeviceText::tr("Query timed out");
+        if (error == EAGAIN) return DeviceText::tr("Previous camera query has not exited; retry later");
+        if (error == EOVERFLOW) return DeviceText::tr("Enumeration or report limit reached");
+        if (error == EPROTO) return DeviceText::tr("Malformed driver response");
         const ReadState state = error == EACCES || error == EPERM ? ReadState::PermissionDenied
             : error == ENODEV || error == ENOENT || error == ENXIO ? ReadState::Removed
             : error == EINVAL || error == ENOTTY || error == EOPNOTSUPP ? ReadState::Unsupported : ReadState::Error;
@@ -33,15 +33,15 @@ Document camera(const DeviceProperties &snapshot)
     const QJsonArray modes = report.value(QStringLiteral("modes")).toArray();
     const QJsonArray controls = report.value(QStringLiteral("controls")).toArray();
 
-    auto *identity = doc.reportGroup(tr("Capture device"));
+    auto *identity = doc.reportGroup(DeviceText::tr("Capture device"));
     const QString querySource = data.node + QStringLiteral(": VIDIOC_QUERYCAP via libv4l2 native passthrough");
 
     if (report.contains(QStringLiteral("card"))) {
         const QString card = report.value(QStringLiteral("card")).toString().trimmed();
-        identity->privateField(tr("Device name"), card.isEmpty() ? tr("Unavailable") : card, querySource);
+        identity->privateField(DeviceText::tr("Device name"), card.isEmpty() ? DeviceText::tr("Unavailable") : card, querySource);
     }
 
-    identity->privateField(tr("Device node"), data.node.isEmpty() ? tr("Unavailable") : data.node,
+    identity->privateField(DeviceText::tr("Device node"), data.node.isEmpty() ? DeviceText::tr("Unavailable") : data.node,
           devicePath + QStringLiteral(" / udev devnode; verified sysfs dev and /sys/dev/char binding"));
 
     if (report.contains(QStringLiteral("driver")) || report.contains(QStringLiteral("bus"))) {
@@ -53,8 +53,8 @@ Document camera(const DeviceProperties &snapshot)
             drvParts.append(ver.isEmpty() ? drv : QStringLiteral("%1 %2").arg(drv, ver));
         if (!bus.isEmpty())
             drvParts.append(bus);
-        identity->privateField(tr("Driver / Bus"),
-              drvParts.isEmpty() ? tr("Unavailable") : drvParts.join(QStringLiteral(" · ")), querySource);
+        identity->privateField(DeviceText::tr("Driver / Bus"),
+              drvParts.isEmpty() ? DeviceText::tr("Unavailable") : drvParts.join(QStringLiteral(" · ")), querySource);
     }
 
     if (report.contains(QStringLiteral("device_caps")) || report.contains(QStringLiteral("capabilities"))) {
@@ -63,21 +63,21 @@ Document camera(const DeviceProperties &snapshot)
         const QStringList nodeCaps = formatV4l2Capabilities(devCaps);
         const quint32 extraMask = allCaps & ~devCaps & ~static_cast<quint32>(V4L2_CAP_DEVICE_CAPS);
         const QStringList extraCaps = formatV4l2Capabilities(extraMask);
-        QString capText = nodeCaps.isEmpty() ? tr("None reported") : nodeCaps.join(QStringLiteral(" · "));
+        QString capText = nodeCaps.isEmpty() ? DeviceText::tr("None reported") : nodeCaps.join(QStringLiteral(" · "));
         if (!extraCaps.isEmpty())
-            capText += tr(" (device also supports: %1)").arg(extraCaps.join(QStringLiteral(", ")));
-        identity->reportField(tr("Capabilities"), capText, querySource);
+            capText += DeviceText::tr(" (device also supports: %1)").arg(extraCaps.join(QStringLiteral(", ")));
+        identity->reportField(DeviceText::tr("Capabilities"), capText, querySource);
     }
 
     if (data.state.state != ReadState::Available) {
         QString status = data.state.error ? errorText(data.state.error) : propertyReadValue(data.state);
         if (!modes.isEmpty())
-            status = tr("Incomplete enumeration: %1").arg(status);
-        identity->reportField(tr("Query status"), status,
+            status = DeviceText::tr("Incomplete enumeration: %1").arg(status);
+        identity->reportField(DeviceText::tr("Query status"), status,
               data.node + QStringLiteral(": read-only capability enumeration; two-second worker wait budget"));
         if (data.state.state == ReadState::PermissionDenied || data.state.error == EACCES || data.state.error == EPERM) {
-            identity->field(tr("Access"),
-                  tr("Use a local desktop session with permission to access this camera. "
+            identity->field(DeviceText::tr("Access"),
+                  DeviceText::tr("Use a local desktop session with permission to access this camera. "
                      "Check the device node permissions and any sandbox or system policy."));
         }
     }
@@ -91,12 +91,12 @@ Document camera(const DeviceProperties &snapshot)
             QStringList details;
         };
         QVector<ControlBucket> buckets {
-            {"optics", tr("Focus & optics"), {}, {}},
-            {"exposure", tr("Exposure & lighting"), {}, {}},
-            {"image", tr("Image & color"), {}, {}},
-            {"hardware", tr("Privacy & hardware"), {}, {}},
-            {"sensor", tr("Sensor & processing"), {}, {}},
-            {"other", tr("Other controls"), {}, {}},
+            {"optics", DeviceText::tr("Focus & optics"), {}, {}},
+            {"exposure", DeviceText::tr("Exposure & lighting"), {}, {}},
+            {"image", DeviceText::tr("Image & color"), {}, {}},
+            {"hardware", DeviceText::tr("Privacy & hardware"), {}, {}},
+            {"sensor", DeviceText::tr("Sensor & processing"), {}, {}},
+            {"other", DeviceText::tr("Other controls"), {}, {}},
         };
         const QLocale locale;
         for (const QJsonValue &entry : controls) {
@@ -111,9 +111,9 @@ Document camera(const DeviceProperties &snapshot)
                 const quint32 type = static_cast<quint32>(ctrl.value(QStringLiteral("type")).toInteger());
                 const qint64 defVal = ctrl.value(QStringLiteral("default")).toInteger();
                 if (type == V4L2_CTRL_TYPE_BOOLEAN)
-                    detail += defVal ? tr(" [default: On]") : tr(" [default: Off]");
+                    detail += defVal ? DeviceText::tr(" [default: On]") : DeviceText::tr(" [default: Off]");
                 else
-                    detail += tr(" [default: %1]").arg(locale.toString(defVal));
+                    detail += DeviceText::tr(" [default: %1]").arg(locale.toString(defVal));
             }
             for (ControlBucket &bucket : buckets) {
                 if (cat == QLatin1String(bucket.key)) {
@@ -131,7 +131,7 @@ Document camera(const DeviceProperties &snapshot)
             }
         }
         if (anyControls) {
-            auto *ctrlGroup = doc.reportGroup(tr("Hardware controls"));
+            auto *ctrlGroup = doc.reportGroup(DeviceText::tr("Hardware controls"));
             const QString ctrlSource = data.node + QStringLiteral(": VIDIOC_QUERY_EXT_CTRL / VIDIOC_QUERYMENU (read-only metadata)");
             for (const ControlBucket &bucket : buckets) {
                 if (bucket.items.isEmpty())
@@ -144,8 +144,8 @@ Document camera(const DeviceProperties &snapshot)
 
 
     if (!modes.isEmpty()) {
-        const QString title = tr("Format, size and frame rate combinations");
-        const QStringList headers {tr("Capture queue"), tr("Pixel format"), tr("Resolution / range"), tr("Frame rates / intervals")};
+        const QString title = DeviceText::tr("Format, size and frame rate combinations");
+        const QStringList headers {DeviceText::tr("Capture queue"), DeviceText::tr("Pixel format"), DeviceText::tr("Resolution / range"), DeviceText::tr("Frame rates / intervals")};
         Table formats(headers);
         const auto fractionText = [](const QJsonArray &f) { return QString::number(f.at(0).toInteger()) + '/' + QString::number(f.at(1).toInteger()); };
         const auto fps = [](const QJsonArray &f) { return static_cast<double>(f.at(1).toInteger()) / static_cast<double>(f.at(0).toInteger()); };
@@ -158,54 +158,54 @@ Document camera(const DeviceProperties &snapshot)
                 fourcc += c >= 32 && c <= 126 ? QString(QChar(static_cast<ushort>(c))) : QString("\\x%1").arg(c, 2, 16, QChar('0'));
             }
             QString format = fourcc + QString(" (0x%1)").arg(code, 8, 16, QChar('0'));
-            if (code & 0x80000000U) format += tr(" (big endian)");
+            if (code & 0x80000000U) format += DeviceText::tr(" (big endian)");
             const QString description = row.value("description").toString();
             if (!description.isEmpty()) format += " — " + description;
             const quint32 flags = static_cast<quint32>(row.value("flags").toInteger());
-            if (flags & 1) format += tr(" (compressed)");
-            if (flags & 2) format += tr(" (emulated, reported by driver)");
+            if (flags & 1) format += DeviceText::tr(" (compressed)");
+            if (flags & 2) format += DeviceText::tr(" (emulated, reported by driver)");
             // Keep the complete driver report for Copy, with concise names in the table.
             QString displayFormat;
             if (fourcc == "MJPG") displayFormat = "MJPEG";
             else if (fourcc == "YUYV") displayFormat = "YUYV 4:2:2";
             else if (description == fourcc || description.startsWith(fourcc + ' ')) displayFormat = description;
             else displayFormat = description.isEmpty() ? fourcc : fourcc + " — " + description;
-            if (code & 0x80000000U) displayFormat += tr(" (big endian)");
-            if ((flags & 1) && fourcc != "MJPG") displayFormat += tr(" (compressed)");
-            if (flags & 2) displayFormat += tr(" (emulated, reported by driver)");
+            if (code & 0x80000000U) displayFormat += DeviceText::tr(" (big endian)");
+            if ((flags & 1) && fourcc != "MJPG") displayFormat += DeviceText::tr(" (compressed)");
+            if (flags & 2) displayFormat += DeviceText::tr(" (emulated, reported by driver)");
             const QString kind = row.value("size_kind").toString();
             QString size;
             if (row.contains("size_error")) size = errorText(row.value("size_error").toInt());
-            else if (kind == "discrete") size = tr("%1 × %2").arg(row.value("width").toInteger()).arg(row.value("height").toInteger());
+            else if (kind == "discrete") size = DeviceText::tr("%1 × %2").arg(row.value("width").toInteger()).arg(row.value("height").toInteger());
             else {
-                size = tr("%1–%2 × %3–%4 pixels").arg(row.value("width").toInteger()).arg(row.value("max_width").toInteger())
+                size = DeviceText::tr("%1–%2 × %3–%4 pixels").arg(row.value("width").toInteger()).arg(row.value("max_width").toInteger())
                     .arg(row.value("height").toInteger()).arg(row.value("max_height").toInteger());
-                size += kind == "continuous" ? tr(" (continuous)")
-                    : tr(" (steps: %1 × %2 pixels)").arg(row.value("step_width").toInteger()).arg(row.value("step_height").toInteger());
+                size += kind == "continuous" ? DeviceText::tr(" (continuous)")
+                    : DeviceText::tr(" (steps: %1 × %2 pixels)").arg(row.value("step_width").toInteger()).arg(row.value("step_height").toInteger());
             }
             QString rates;
             const QJsonObject interval = row.value("intervals").toObject();
-            if (kind != "discrete") rates = tr("Not enumerated: intervals depend on the exact size");
+            if (kind != "discrete") rates = DeviceText::tr("Not enumerated: intervals depend on the exact size");
             else if (interval.contains("error")) rates = errorText(interval.value("error").toInt());
             else if (interval.value("kind") == "discrete") {
                 QStringList values;
                 for (const QJsonValue &value : interval.value("values").toArray()) {
                     const QJsonArray f = value.toArray();
-                    values.append(tr("%1 fps (%2 s)").arg(QLocale().toString(fps(f), 'g', 8), fractionText(f)));
+                    values.append(DeviceText::tr("%1 fps (%2 s)").arg(QLocale().toString(fps(f), 'g', 8), fractionText(f)));
                 }
                 rates = values.join('\n');
             } else {
                 const QJsonArray minimum = interval.value("min").toArray(), maximum = interval.value("max").toArray();
-                rates = tr("%1–%2 fps; intervals %3–%4 s").arg(QLocale().toString(fps(maximum), 'g', 8), QLocale().toString(fps(minimum), 'g', 8), fractionText(minimum), fractionText(maximum));
-                rates += interval.value("kind") == "continuous" ? tr(" (continuous)")
-                    : tr(" (interval step: %1 s)").arg(fractionText(interval.value("step").toArray()));
+                rates = DeviceText::tr("%1–%2 fps; intervals %3–%4 s").arg(QLocale().toString(fps(maximum), 'g', 8), QLocale().toString(fps(minimum), 'g', 8), fractionText(minimum), fractionText(maximum));
+                rates += interval.value("kind") == "continuous" ? DeviceText::tr(" (continuous)")
+                    : DeviceText::tr(" (interval step: %1 s)").arg(fractionText(interval.value("step").toArray()));
             }
-            const QStringList values {row.value("queue") == "multi" ? tr("Multiple planes") : tr("Single plane"), displayFormat, size, rates};
+            const QStringList values {row.value("queue") == "multi" ? DeviceText::tr("Multiple planes") : DeviceText::tr("Single plane"), displayFormat, size, rates};
             QStringList copyValues = values;
             copyValues[1] = format;
             const QString source = data.node + ": VIDIOC_ENUM_FMT / VIDIOC_ENUM_FRAMESIZES / VIDIOC_ENUM_FRAMEINTERVALS\n"
-                + tr("Intervals queried only for this pixel format and exact discrete size. Ranges are not expanded.");
-            QStringList lines {QString(), tr("Mode %1").arg(index + 1)};
+                + DeviceText::tr("Intervals queried only for this pixel format and exact discrete size. Ranges are not expanded.");
+            QStringList lines {QString(), DeviceText::tr("Mode %1").arg(index + 1)};
             for (int column = 0; column < values.size(); ++column)
                 lines.append(headers.at(column) + ": " + copyValues.at(column));
             formats.rows.append(Row{values, source, lines.join('\n')});

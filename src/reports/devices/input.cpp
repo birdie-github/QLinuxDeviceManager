@@ -34,19 +34,19 @@ namespace DeviceReport {
 Document input(const DeviceProperties &snapshot)
 {
     Document doc;
-    doc.hint = tr("Identity and capability bitmaps are read from the Linux input subsystem in sysfs without opening event nodes. "
+    doc.hint = DeviceText::tr("Identity and capability bitmaps are read from the Linux input subsystem in sysfs without opening event nodes. "
            "Axis min/max ranges and live key or LED states are not queried. Reload properties to refresh.");
     const auto &data = snapshot.input;
     const auto &devicePath = snapshot.device.path;
     const QLocale locale;
 
-    auto *identity = doc.reportGroup(tr("Identity"));
+    auto *identity = doc.reportGroup(DeviceText::tr("Identity"));
     if (!data.applicable) {
-        identity->reportField(tr("Status"), tr("Unavailable"), devicePath);
+        identity->reportField(DeviceText::tr("Status"), DeviceText::tr("Unavailable"), devicePath);
         return doc;
     }
 
-    identity->reportField(tr("Bus"), formatBusType(data.bustype), data.sources.value(QStringLiteral("bustype")));
+    identity->reportField(DeviceText::tr("Bus"), formatBusType(data.bustype), data.sources.value(QStringLiteral("bustype")));
 
     QString vpText;
     if (data.vendor.state == ReadState::Available && data.product.state == ReadState::Available) {
@@ -58,32 +58,32 @@ Document input(const DeviceProperties &snapshot)
     } else {
         vpText = propertyReadValue(data.vendor);
     }
-    identity->reportField(tr("Vendor / Product"), vpText,
+    identity->reportField(DeviceText::tr("Vendor / Product"), vpText,
           combineSources({data.sources.value(QStringLiteral("vendor")),
                           data.sources.value(QStringLiteral("product"))}));
 
     const QString versionText = data.version.state == ReadState::Available
-        ? (data.version.value.isEmpty() ? tr("Not reported") : normalizeHex4(data.version.value))
+        ? (data.version.value.isEmpty() ? DeviceText::tr("Not reported") : normalizeHex4(data.version.value))
         : propertyReadValue(data.version);
-    identity->reportField(tr("Version"), versionText, data.sources.value(QStringLiteral("version")));
+    identity->reportField(DeviceText::tr("Version"), versionText, data.sources.value(QStringLiteral("version")));
 
     const QString physText = data.phys.state == ReadState::Available
-        ? (data.phys.value.isEmpty() ? tr("Not reported") : data.phys.value)
+        ? (data.phys.value.isEmpty() ? DeviceText::tr("Not reported") : data.phys.value)
         : propertyReadValue(data.phys);
-    identity->privateField(tr("Physical path"), physText, data.sources.value(QStringLiteral("phys")));
+    identity->privateField(DeviceText::tr("Physical path"), physText, data.sources.value(QStringLiteral("phys")));
 
     if (data.uniq.state == ReadState::Available && !data.uniq.value.isEmpty()) {
-        identity->privateField(tr("Unique ID"), data.uniq.value, data.sources.value(QStringLiteral("uniq")));
+        identity->privateField(DeviceText::tr("Unique ID"), data.uniq.value, data.sources.value(QStringLiteral("uniq")));
     } else if (data.uniq.state == ReadState::PermissionDenied || data.uniq.state == ReadState::Error) {
-        identity->privateField(tr("Unique ID"), propertyReadValue(data.uniq), data.sources.value(QStringLiteral("uniq")));
+        identity->privateField(DeviceText::tr("Unique ID"), propertyReadValue(data.uniq), data.sources.value(QStringLiteral("uniq")));
     }
 
     if (!data.handlers.isEmpty()) {
-        identity->privateField(tr("Kernel handlers"), data.handlers.join(QStringLiteral(", ")),
+        identity->privateField(DeviceText::tr("Kernel handlers"), data.handlers.join(QStringLiteral(", ")),
               data.sources.value(QStringLiteral("handlers"), devicePath));
     }
 
-    auto *caps = doc.reportGroup(tr("Capabilities"));
+    auto *caps = doc.reportGroup(DeviceText::tr("Capabilities"));
     QVector<quint64> words;
     const auto parseCap = [&](const Attribute &attr) {
         return attr.state == ReadState::Available && parseInputBitmask(attr.value, words);
@@ -96,8 +96,8 @@ Document input(const DeviceProperties &snapshot)
         if (!names.isEmpty())
             caps->field(caption, names.join(separator), data.sources.value(properties ? key : "cap/" + key));
     };
-    addNames("properties", tr("Device properties"), inputPropertyNames);
-    addNames("ev", tr("Event types"), inputEventTypeNames);
+    addNames("properties", DeviceText::tr("Device properties"), inputPropertyNames);
+    addNames("ev", DeviceText::tr("Event types"), inputEventTypeNames);
 
     const Attribute keyAttr = data.capabilities.value(QStringLiteral("key"));
     if (parseCap(keyAttr)) {
@@ -106,75 +106,75 @@ Document input(const DeviceProperties &snapshot)
         bool emittedKeyInfo = false;
 
         if (keys.hasAlphaKeys) {
-            caps->reportField(tr("Keys"),
-                        tr("%1 keys (standard keyboard layout)").arg(locale.toString(keys.keyboardKeys)),
+            caps->reportField(DeviceText::tr("Keys"),
+                        DeviceText::tr("%1 keys (standard keyboard layout)").arg(locale.toString(keys.keyboardKeys)),
                         keySource);
             emittedKeyInfo = true;
         } else if (!keys.specialKeys.isEmpty()) {
             QString text = keys.specialKeys.join(QStringLiteral(" · "));
             if (keys.unnamedKeyboardKeys > 0) {
-                text += tr(" (+%1 other)").arg(locale.toString(keys.unnamedKeyboardKeys));
+                text += DeviceText::tr(" (+%1 other)").arg(locale.toString(keys.unnamedKeyboardKeys));
             }
-            caps->reportField(tr("Keys"), text, keySource);
+            caps->reportField(DeviceText::tr("Keys"), text, keySource);
             emittedKeyInfo = true;
         } else if (keys.keyboardKeys > 0) {
-            caps->reportField(tr("Keys"), tr("%1 keys").arg(locale.toString(keys.keyboardKeys)), keySource);
+            caps->reportField(DeviceText::tr("Keys"), DeviceText::tr("%1 keys").arg(locale.toString(keys.keyboardKeys)), keySource);
             emittedKeyInfo = true;
         }
 
         QStringList buttonParts;
         if (!keys.mouseButtons.isEmpty()) {
             if (keys.mouseButtons.size() == 1)
-                buttonParts.append(tr("%1 button").arg(keys.mouseButtons.first()));
+                buttonParts.append(DeviceText::tr("%1 button").arg(keys.mouseButtons.first()));
             else
-                buttonParts.append(tr("Mouse (%1)").arg(keys.mouseButtons.join(QStringLiteral(", "))));
+                buttonParts.append(DeviceText::tr("Mouse (%1)").arg(keys.mouseButtons.join(QStringLiteral(", "))));
         }
         if (!keys.touchGestures.isEmpty())
             buttonParts.append(keys.touchGestures.join(QStringLiteral(" · ")));
         if (keys.maxFingers >= 2)
-            buttonParts.append(tr("Multi-finger (2–%1 fingers)").arg(keys.maxFingers));
+            buttonParts.append(DeviceText::tr("Multi-finger (2–%1 fingers)").arg(keys.maxFingers));
         else if (keys.maxFingers == 1 && keys.touchGestures.isEmpty())
-            buttonParts.append(tr("Single finger"));
+            buttonParts.append(DeviceText::tr("Single finger"));
         if (!keys.gamepadButtons.isEmpty())
-            buttonParts.append(tr("Gamepad (%1)").arg(keys.gamepadButtons.join(QStringLiteral(", "))));
+            buttonParts.append(DeviceText::tr("Gamepad (%1)").arg(keys.gamepadButtons.join(QStringLiteral(", "))));
         else if (keys.hasJoystickButtons)
-            buttonParts.append(tr("Joystick buttons"));
+            buttonParts.append(DeviceText::tr("Joystick buttons"));
 
         if (!buttonParts.isEmpty()) {
             const bool hasGestures = !keys.touchGestures.isEmpty() || keys.maxFingers > 0;
-            caps->field(hasGestures ? tr("Buttons & gestures") : tr("Buttons"),
+            caps->field(hasGestures ? DeviceText::tr("Buttons & gestures") : DeviceText::tr("Buttons"),
                         buttonParts.join(QStringLiteral(" · ")), keySource);
             emittedKeyInfo = true;
         }
 
         if (!emittedKeyInfo && keys.totalKeys > 0) {
-            caps->reportField(tr("Keys / Buttons"),
-                        tr("%1 supported codes").arg(locale.toString(keys.totalKeys)), keySource);
+            caps->reportField(DeviceText::tr("Keys / Buttons"),
+                        DeviceText::tr("%1 supported codes").arg(locale.toString(keys.totalKeys)), keySource);
         }
     }
 
-    addNames("rel", tr("Relative axes"), inputRelAxisNames, QStringLiteral(", "));
+    addNames("rel", DeviceText::tr("Relative axes"), inputRelAxisNames, QStringLiteral(", "));
 
     const Attribute absAttr = data.capabilities.value(QStringLiteral("abs"));
     if (parseCap(absAttr)) {
         const InputAbsCapabilities abs = decodeInputAbsCapabilities(words);
         const QString absSource = data.sources.value(QStringLiteral("cap/abs"));
         if (!abs.axes.isEmpty())
-            caps->reportField(tr("Absolute axes"), abs.axes.join(QStringLiteral(", ")), absSource);
+            caps->reportField(DeviceText::tr("Absolute axes"), abs.axes.join(QStringLiteral(", ")), absSource);
         if (!abs.multiTouchAxes.isEmpty())
-            caps->reportField(tr("Multi-touch axes"), abs.multiTouchAxes.join(QStringLiteral(", ")), absSource);
+            caps->reportField(DeviceText::tr("Multi-touch axes"), abs.multiTouchAxes.join(QStringLiteral(", ")), absSource);
     }
 
-    addNames("led", tr("LEDs"), inputLedNames);
-    addNames("sw", tr("Switches"), inputSwitchNames);
-    addNames("ff", tr("Force feedback"), inputForceFeedbackNames);
-    addNames("snd", tr("Sound"), inputSoundNames);
-    addNames("msc", tr("Miscellaneous"), inputMiscNames);
+    addNames("led", DeviceText::tr("LEDs"), inputLedNames);
+    addNames("sw", DeviceText::tr("Switches"), inputSwitchNames);
+    addNames("ff", DeviceText::tr("Force feedback"), inputForceFeedbackNames);
+    addNames("snd", DeviceText::tr("Sound"), inputSoundNames);
+    addNames("msc", DeviceText::tr("Miscellaneous"), inputMiscNames);
 
     if (caps->items.isEmpty()) {
         const auto evAttr = data.capabilities.value(QStringLiteral("ev"));
-        caps->reportField(tr("Status"),
-              evAttr.state == ReadState::Available ? tr("No advertised capabilities") : propertyReadValue(evAttr),
+        caps->reportField(DeviceText::tr("Status"),
+              evAttr.state == ReadState::Available ? DeviceText::tr("No advertised capabilities") : propertyReadValue(evAttr),
               data.sources.value(QStringLiteral("cap/ev")));
     }
     return doc;

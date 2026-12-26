@@ -6,62 +6,65 @@
 #include <cerrno>
 #include <linux/nl80211.h>
 
+namespace {
+struct WirelessText { Q_DECLARE_TR_FUNCTIONS(Wireless) };
+}
+
 QString wirelessPropertyText(const QString &key, const Attribute &value)
 {
-    const auto tr = [](const char *text) { return QCoreApplication::translate("Wireless", text); };
     if (value.state != ReadState::Available) {
-        if (value.state == ReadState::Error && value.error == EAGAIN) return tr("Connection changed; reload properties");
+        if (value.state == ReadState::Error && value.error == EAGAIN) return WirelessText::tr("Connection changed; reload properties");
         return propertyReadValue(value);
     }
     if (key == "security") {
-        if (value.value == "SAE" || value.value == "FT-SAE") return tr("WPA3-Personal (%1)").arg(value.value);
-        if (value.value == "WPA2-PSK") return tr("WPA2-Personal (PSK)");
-        if (value.value == "WPA-PSK") return tr("WPA-Personal (PSK)");
-        if (value.value == "WPA2-EAP") return tr("WPA2-Enterprise (EAP)");
-        if (value.value == "NONE") return tr("No WPA authentication (open or legacy security)");
+        if (value.value == "SAE" || value.value == "FT-SAE") return WirelessText::tr("WPA3-Personal (%1)").arg(value.value);
+        if (value.value == "WPA2-PSK") return WirelessText::tr("WPA2-Personal (PSK)");
+        if (value.value == "WPA-PSK") return WirelessText::tr("WPA-Personal (PSK)");
+        if (value.value == "WPA2-EAP") return WirelessText::tr("WPA2-Enterprise (EAP)");
+        if (value.value == "NONE") return WirelessText::tr("No WPA authentication (open or legacy security)");
     }
     if (key == "securityconfig") {
-        if (value.value == "sae") return tr("WPA3-Personal (SAE)");
-        if (value.value == "wpa-psk") return tr("WPA/WPA2-Personal (PSK)");
-        if (value.value == "wpa-eap") return tr("WPA/WPA2-Enterprise (EAP)");
-        if (value.value == "owe") return tr("Enhanced Open (OWE)");
+        if (value.value == "sae") return WirelessText::tr("WPA3-Personal (SAE)");
+        if (value.value == "wpa-psk") return WirelessText::tr("WPA/WPA2-Personal (PSK)");
+        if (value.value == "wpa-eap") return WirelessText::tr("WPA/WPA2-Enterprise (EAP)");
+        if (value.value == "owe") return WirelessText::tr("Enhanced Open (OWE)");
     }
-    if (key == "signal") return tr("%1 dBm").arg(value.value);
+    if (key == "signal") return WirelessText::tr("%1 dBm").arg(value.value);
     if (key == "txpower") {
         const auto power = Measurement::decimal(value);
-        return power ? tr("%1 dBm").arg(QLocale().toString(*power / 100.0, 'f', 2)) : propertyReadValue(value);
+        return power ? WirelessText::tr("%1 dBm").arg(QLocale().toString(*power / 100.0, 'f', 2)) : propertyReadValue(value);
     }
     const auto parsed = Measurement::decimal<uint>(value);
     if (!parsed) return propertyReadValue(value);
     const uint number = *parsed;
-    if (key == "quality") return number <= 100 ? tr("%1%").arg(value.value) : value.value;
+    if (key == "quality") return number <= 100 ? WirelessText::tr("%1%").arg(value.value) : value.value;
     if (key == "txrate" || key == "rxrate" || key == "nmrate")
-        return tr("%1 Mb/s").arg(QLocale().toString(number / (key == "nmrate" ? 1000.0 : 10.0), 'f', 1));
+        return WirelessText::tr("%1 Mb/s").arg(QLocale().toString(number / (key == "nmrate" ? 1000.0 : 10.0), 'f', 1));
     if (key == "connection") {
-        if (number == 100) return tr("Active");
-        if (number == 30) return tr("Disconnected");
-        if (number == 20) return tr("Unavailable");
-        if (number == 10) return tr("Unmanaged");
-        if (number >= 40 && number <= 90) return tr("Connecting / configuring");
-        if (number == 110) return tr("Disconnecting");
-        if (number == 120) return tr("Connection failed");
-        return tr("Unknown (%1)").arg(number);
+        if (number == 100) return WirelessText::tr("Active");
+        if (number == 30) return WirelessText::tr("Disconnected");
+        if (number == 20) return WirelessText::tr("Unavailable");
+        if (number == 10) return WirelessText::tr("Unmanaged");
+        if (number >= 40 && number <= 90) return WirelessText::tr("Connecting / configuring");
+        if (number == 110) return WirelessText::tr("Disconnecting");
+        if (number == 120) return WirelessText::tr("Connection failed");
+        return WirelessText::tr("Unknown (%1)").arg(number);
     }
     if (key == "mode") {
         switch (number) {
-        case NL80211_IFTYPE_STATION: return tr("Client");
-        case NL80211_IFTYPE_AP: return tr("Hotspot / access point");
-        case NL80211_IFTYPE_ADHOC: return tr("Ad hoc");
-        case NL80211_IFTYPE_MONITOR: return tr("Monitor");
-        case NL80211_IFTYPE_MESH_POINT: return tr("Mesh");
-        case NL80211_IFTYPE_P2P_CLIENT: return tr("Wi-Fi Direct client");
-        case NL80211_IFTYPE_P2P_GO: return tr("Wi-Fi Direct group owner");
-        default: return tr("Other mode (%1)").arg(number);
+        case NL80211_IFTYPE_STATION: return WirelessText::tr("Client");
+        case NL80211_IFTYPE_AP: return WirelessText::tr("Hotspot / access point");
+        case NL80211_IFTYPE_ADHOC: return WirelessText::tr("Ad hoc");
+        case NL80211_IFTYPE_MONITOR: return WirelessText::tr("Monitor");
+        case NL80211_IFTYPE_MESH_POINT: return WirelessText::tr("Mesh");
+        case NL80211_IFTYPE_P2P_CLIENT: return WirelessText::tr("Wi-Fi Direct client");
+        case NL80211_IFTYPE_P2P_GO: return WirelessText::tr("Wi-Fi Direct group owner");
+        default: return WirelessText::tr("Other mode (%1)").arg(number);
         }
     }
     if (key == "width") {
         switch (number) {
-        case NL80211_CHAN_WIDTH_20_NOHT: return tr("20 MHz (non-HT)");
+        case NL80211_CHAN_WIDTH_20_NOHT: return WirelessText::tr("20 MHz (non-HT)");
         case NL80211_CHAN_WIDTH_20: return QStringLiteral("20 MHz");
         case NL80211_CHAN_WIDTH_40: return QStringLiteral("40 MHz");
         case NL80211_CHAN_WIDTH_80: return QStringLiteral("80 MHz");
@@ -77,7 +80,7 @@ QString wirelessPropertyText(const QString &key, const Attribute &value)
         case NL80211_CHAN_WIDTH_4: return QStringLiteral("4 MHz");
         case NL80211_CHAN_WIDTH_8: return QStringLiteral("8 MHz");
         case NL80211_CHAN_WIDTH_16: return QStringLiteral("16 MHz");
-        default: return tr("Unrecognized channel width (%1)").arg(number);
+        default: return WirelessText::tr("Unrecognized channel width (%1)").arg(number);
         }
     }
     if (key == "frequency") {
@@ -92,8 +95,8 @@ QString wirelessPropertyText(const QString &key, const Attribute &value)
         else if (number >= 5955 && number <= 7115 && number % 5 == 0) {
             channel = (number - 5950) / 5; band = QStringLiteral("6 GHz");
         }
-        return channel ? tr("%1 MHz — %2, channel %3").arg(QLocale().toString(number), band, QString::number(channel))
-            : tr("%1 MHz").arg(QLocale().toString(number));
+        return channel ? WirelessText::tr("%1 MHz — %2, channel %3").arg(QLocale().toString(number), band, QString::number(channel))
+            : WirelessText::tr("%1 MHz").arg(QLocale().toString(number));
     }
     return value.value;
 }
@@ -120,12 +123,11 @@ QString wirelessRegulatoryText(const WirelessHardwareInfo &hw)
 QString wirelessRfkillText(const WirelessHardwareInfo &hw)
 {
     if (!hw.rfkillPresent) return {};
-    const auto tr = [](const char *text) { return QCoreApplication::translate("Wireless", text); };
     if (hw.rfkillSoftBlocked && hw.rfkillHardBlocked)
-        return tr("Soft- and hard-blocked");
+        return WirelessText::tr("Soft- and hard-blocked");
     if (hw.rfkillHardBlocked)
-        return tr("Hard-blocked (hardware switch)");
+        return WirelessText::tr("Hard-blocked (hardware switch)");
     if (hw.rfkillSoftBlocked)
-        return tr("Soft-blocked");
-    return tr("Unblocked");
+        return WirelessText::tr("Soft-blocked");
+    return WirelessText::tr("Unblocked");
 }

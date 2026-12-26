@@ -10,7 +10,7 @@
 #include <memory>
 
 namespace {
-QString tr(const char *s) { return QCoreApplication::translate("PropertiesDialog", s); }
+struct PropertiesDialogText { Q_DECLARE_TR_FUNCTIONS(PropertiesDialog) };
 
 QString possibleText(const QByteArray &payload)
 {
@@ -62,30 +62,30 @@ static QString efiDecodedValue(const DeviceProperties &snapshot)
     if (state.state != ReadState::Available) return propertyReadValue(state);
     const QByteArray &bytes = snapshot.efiBytes;
     if (bytes.size() < 4)
-        return tr("Incomplete efivarfs attribute header.") + "\n" + efiHexDump(bytes);
+        return PropertiesDialogText::tr("Incomplete efivarfs attribute header.") + "\n" + efiHexDump(bytes);
     const auto payload = bytes.mid(4);
     const auto dump = [&] {
-        return payload.isEmpty() ? tr("Empty payload") : efiHexDump(payload);
+        return payload.isEmpty() ? PropertiesDialogText::tr("Empty payload") : efiHexDump(payload);
     };
     if (snapshot.efiTruncated)
-        return tr("Truncated: only the first %1 payload bytes were read.").arg(payload.size()) + "\n\n" + dump();
+        return PropertiesDialogText::tr("Truncated: only the first %1 payload bytes were read.").arg(payload.size()) + "\n\n" + dump();
 
     static const Registry registry;
     if (!registry.handle)
-        return tr("Cannot open decoder registry: %1").arg(registry.error) + "\n\n" + dump();
+        return PropertiesDialogText::tr("Cannot open decoder registry: %1").arg(registry.error) + "\n\n" + dump();
     const auto name = snapshot.device.name.toUtf8();
     const auto guid = snapshot.device.properties.value("EFI_VENDOR_GUID").toUtf8();
     const evd_input input {name.constData(), guid.constData(), qFromLittleEndian<quint32>(bytes.constData()),
                            reinterpret_cast<const uint8_t *>(payload.constData()), size_t(payload.size())};
     std::unique_ptr<evd_result, decltype(&evd_result_free)> result {
         evd_decode(registry.handle.get(), &input, nullptr, nullptr), evd_result_free};
-    if (!result) return tr("Decoder error: %1").arg(QString::fromUtf8(evd_error())) + "\n\n" + dump();
+    if (!result) return PropertiesDialogText::tr("Decoder error: %1").arg(QString::fromUtf8(evd_error())) + "\n\n" + dump();
     if (evd_result_status(result.get()) == EVD_MALFORMED)
-        return tr("Malformed value at payload offset %1: %2").arg(evd_error_offset(result.get()))
+        return PropertiesDialogText::tr("Malformed value at payload offset %1: %2").arg(evd_error_offset(result.get()))
             .arg(QString::fromUtf8(evd_diagnostic(result.get()))) + "\n\n" + dump();
     if (evd_result_status(result.get()) == EVD_UNKNOWN) {
         const QString preview = possibleText(payload);
-        return preview.isEmpty() ? dump() : tr("Possible text: %1").arg(preview) + "\n\n" + dump();
+        return preview.isEmpty() ? dump() : PropertiesDialogText::tr("Possible text: %1").arg(preview) + "\n\n" + dump();
     }
     QStringList lines;
     appendNode(lines, evd_root(result.get()), payload, 0);

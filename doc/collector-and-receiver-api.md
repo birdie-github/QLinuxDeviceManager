@@ -233,10 +233,9 @@ choices visible at the two call sites. Rendering and copying remain automatic.
    Route actionRequested to the owner. Preserve PCIe testing on integrated
    GPUs. For plain copy use `doc.text(false)` or the page's copyText() for
    current UI state. A non-null Field::copyText replaces the caption/value
-   line. Use `Row::clipboardText()` for tables and Rows mode. It falls back
-   to tab-separated cells when the override is empty. All modes include
-   copyPreamble (or notice) and copyFooter when present. Selector and Summary
-   use each entry's copyText or emptyText when there are no entries. Check
+   line. An empty Row::copyText falls back to tab-separated cells inside
+   tables only. For Document::text in Rows mode populate each row's copyText.
+   Selector and Summary entries also need their own copyText. Check
    copySource, copyNote and advanced visibility separately.
 4. For search use receivers/search/devicesearch.h · `searchDocumentMatch(deviceSearchDocument(record, snapshot), query)`.
    Add searchable facts with `appendSearchField(doc, label, value, source)`
@@ -454,7 +453,10 @@ group->table(std::move(table));
 
 Use literal extraction markers for stored labels and translate at display
 time in the same context. System pages use SystemDialog via
-DeviceReport::System::tr in reports/system/pages.h.
+`DeviceReport::System::SystemText::tr` in reports/system/pages.h.
+Device reports use `DeviceReport::DeviceText::tr` in reports/devices/builders.h
+for PropertiesDialog. Keep literal calls visible to lupdate. Run the
+`update-translations` target to include external ACPI and PCIe captions.
 Keep token comparisons independent of locale.
 
 ## 9. Failures and unavailable hardware
@@ -543,7 +545,7 @@ Required missing fields and visible failures retain their paths.
 | reports/devices/pcielinktext.h | `pcieLinkText(16.0, 8)` shows PCIe Gen 4 and lane count. Only unknown positive finite rates display GT/s. `pcieGenerationLabel(16.0)` identifies Gen 4. Unknown rates have no generation label. Signalling rate is not throughput. |
 | reports/devices/powerformat.h | `formatUsbPowerType(raw)` and `formatChargeBehaviour(raw)` interpret selections. |
 | reports/devices/power.cpp · local | PowerBuilder::addVoltage combines typed values. addCapacityRows computes retention from matching positive raw readings. |
-| reports/devices/accel.cpp and network.cpp · local | Preserve MHz and Mbps respectively, e.g. `tr("%1 MHz").arg(locale.toString(current->value))`. A zero clock can mean idle. No general frequency converter exists here. |
+| reports/devices/accel.cpp and network.cpp · local | Preserve MHz and Mbps respectively, e.g. `DeviceText::tr("%1 MHz").arg(locale.toString(current->value))`. A zero clock can mean idle. No general frequency converter exists here. |
 
 ### Where the power pattern fits
 

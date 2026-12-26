@@ -4,7 +4,7 @@
 #include <QStringList>
 
 namespace {
-QString tr(const char *text) { return QCoreApplication::translate("PropertiesDialog", text); }
+struct PropertiesDialogText { Q_DECLARE_TR_FUNCTIONS(PropertiesDialog) };
 QString resourceKey(const DeviceResource &r)
 {
     return QStringLiteral("%1:%2:%3:%4:%5:%6")
@@ -21,11 +21,11 @@ FormattedResource formatDeviceResource(const DeviceResource &resource, const QSt
     FormattedResource out;
     out.group = QString::number(static_cast<int>(resource.type));
     switch (resource.type) {
-    case DeviceResource::Type::Memory: out.type = tr("Memory range"); break;
-    case DeviceResource::Type::Io: out.type = tr("I/O range"); break;
-    case DeviceResource::Type::Irq: out.type = tr("IRQ"); break;
-    case DeviceResource::Type::Dma: out.type = tr("DMA channel"); break;
-    case DeviceResource::Type::Bus: out.type = tr("Bus range"); break;
+    case DeviceResource::Type::Memory: out.type = PropertiesDialogText::tr("Memory range"); break;
+    case DeviceResource::Type::Io: out.type = PropertiesDialogText::tr("I/O range"); break;
+    case DeviceResource::Type::Irq: out.type = PropertiesDialogText::tr("IRQ"); break;
+    case DeviceResource::Type::Dma: out.type = PropertiesDialogText::tr("DMA channel"); break;
+    case DeviceResource::Type::Bus: out.type = PropertiesDialogText::tr("Bus range"); break;
     }
     switch (resource.allocation) {
     case DeviceResource::Allocation::Assigned:
@@ -37,25 +37,25 @@ FormattedResource formatDeviceResource(const DeviceResource &resource, const QSt
                 .arg(resource.end, width, 16, QLatin1Char('0')).toUpper();
         }
         break;
-    case DeviceResource::Allocation::Unassigned: out.setting = tr("Unassigned"); break;
-    case DeviceResource::Allocation::Disabled: out.setting = tr("Disabled"); break;
-    case DeviceResource::Allocation::Unavailable: out.setting = tr("Address unavailable (zeroed or masked)"); break;
+    case DeviceResource::Allocation::Unassigned: out.setting = PropertiesDialogText::tr("Unassigned"); break;
+    case DeviceResource::Allocation::Disabled: out.setting = PropertiesDialogText::tr("Disabled"); break;
+    case DeviceResource::Allocation::Unavailable: out.setting = PropertiesDialogText::tr("Address unavailable (zeroed or masked)"); break;
     }
     if (resource.pci) {
-        if (resource.index < 6) out.details.append(tr("BAR %1").arg(resource.index));
-        else if (resource.index == 6) out.details.append(tr("Expansion ROM"));
-        else out.details.append(tr("PCI resource %1").arg(resource.index));
+        if (resource.index < 6) out.details.append(PropertiesDialogText::tr("BAR %1").arg(resource.index));
+        else if (resource.index == 6) out.details.append(PropertiesDialogText::tr("Expansion ROM"));
+        else out.details.append(PropertiesDialogText::tr("PCI resource %1").arg(resource.index));
     }
     // Decode only stable flags; never interpret overlap or BUSY as a conflict.
-    if (resource.flags & 0x00002000) out.details.append(tr("Prefetchable"));
-    if (resource.flags & 0x00004000) out.details.append(tr("Read-only"));
-    if (resource.flags & 0x00100000) out.details.append(tr("64-bit memory"));
-    if (resource.flags & 0x00200000) out.details.append(tr("Bridge window"));
+    if (resource.flags & 0x00002000) out.details.append(PropertiesDialogText::tr("Prefetchable"));
+    if (resource.flags & 0x00004000) out.details.append(PropertiesDialogText::tr("Read-only"));
+    if (resource.flags & 0x00100000) out.details.append(PropertiesDialogText::tr("64-bit memory"));
+    if (resource.flags & 0x00200000) out.details.append(PropertiesDialogText::tr("Bridge window"));
     if (resource.pci)
-        out.details.append(tr("Flags: %1").arg(QStringLiteral("0x%1").arg(resource.flags, 0, 16)));
+        out.details.append(PropertiesDialogText::tr("Flags: %1").arg(QStringLiteral("0x%1").arg(resource.flags, 0, 16)));
     if (resource.mode == "msi") out.details.append(QStringLiteral("MSI"));
     else if (resource.mode == "msix") out.details.append(QStringLiteral("MSI-X"));
-    else if (resource.mode == "reported") out.details.append(tr("Reported irq attribute; active mode not established"));
+    else if (resource.mode == "reported") out.details.append(PropertiesDialogText::tr("Reported irq attribute; active mode not established"));
     const auto notice = pnpDisabledNotice(pnpState);
     if (!notice.isEmpty()) out.details.append(notice);
     return out;
@@ -70,8 +70,8 @@ QVector<ResourceRow> resourceRows(const DeviceResources &data)
                        formatted.details.join(QStringLiteral("; ")), resource.source, formatted.group});
     }
     for (const ResourceIssue &problem : data.issues)
-        result.append({QStringLiteral("issue:") + problem.source, tr("Resource metadata"),
-                       propertyReadValue(problem.error), tr("Read or parse failed"), problem.source, QStringLiteral("issues")});
+        result.append({QStringLiteral("issue:") + problem.source, PropertiesDialogText::tr("Resource metadata"),
+                       propertyReadValue(problem.error), PropertiesDialogText::tr("Read or parse failed"), problem.source, QStringLiteral("issues")});
     // Preserve multiple identical reported rows without colliding projection keys.
     QHash<QString, int> duplicates;
     for (ResourceRow &row : result) {

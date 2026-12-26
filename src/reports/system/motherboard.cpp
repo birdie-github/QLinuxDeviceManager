@@ -5,7 +5,7 @@
 namespace DeviceReport::System {
 static QStringList expansionSlotHeaders()
 {
-    return {tr("Designation"), tr("Type"), tr("Length"), tr("Firmware usage"), tr("Width"), tr("PCI address")};
+    return {SystemText::tr("Designation"), SystemText::tr("Type"), SystemText::tr("Length"), SystemText::tr("Firmware usage"), SystemText::tr("Width"), SystemText::tr("PCI address")};
 }
 
 struct SlotText {
@@ -13,62 +13,62 @@ struct SlotText {
 };
 static SlotText expansionSlotText(const ExpansionSlot &slot)
 {
-    const QString unknown = tr("Unknown");
+    const QString unknown = SystemText::tr("Unknown");
     QString type = unknown;
     const int laneWidths[] = {1, 2, 4, 8, 16};
     const int pcieTypes[] = {0xa5, 0xab, 0xb1, 0xb8, 0xbe};
     for (int gen = 0; gen < 5; ++gen) {
         const int offset = slot.type - pcieTypes[gen];
         if (offset < 0 || offset > 5) continue;
-        type = gen == 0 ? tr("PCIe") : tr("PCIe Gen %1").arg(gen + 1);
-        if (offset) type += ' ' + tr("x%1").arg(laneWidths[offset - 1]);
+        type = gen == 0 ? SystemText::tr("PCIe") : SystemText::tr("PCIe Gen %1").arg(gen + 1);
+        if (offset) type += ' ' + SystemText::tr("x%1").arg(laneWidths[offset - 1]);
         break;
     }
     switch (slot.type) {
-    case 0x06: type = tr("PCI"); break;
-    case 0x12: type = tr("PCI-X"); break;
-    case 0x14: type = tr("M.2 Socket 1-DP"); break;
-    case 0x15: type = tr("M.2 Socket 1-SD"); break;
-    case 0x16: type = tr("M.2 Socket 2"); break;
-    case 0x17: type = tr("M.2 Socket 3"); break;
-    case 0xc4: type = tr("PCIe Gen 6 or later"); break;
+    case 0x06: type = SystemText::tr("PCI"); break;
+    case 0x12: type = SystemText::tr("PCI-X"); break;
+    case 0x14: type = SystemText::tr("M.2 Socket 1-DP"); break;
+    case 0x15: type = SystemText::tr("M.2 Socket 1-SD"); break;
+    case 0x16: type = SystemText::tr("M.2 Socket 2"); break;
+    case 0x17: type = SystemText::tr("M.2 Socket 3"); break;
+    case 0xc4: type = SystemText::tr("PCIe Gen 6 or later"); break;
     default:
         if (type == unknown && slot.type > 2)
-            type = tr("Type 0x%1").arg(slot.type, 2, 16, QLatin1Char('0'));
+            type = SystemText::tr("Type 0x%1").arg(slot.type, 2, 16, QLatin1Char('0'));
         break;
     }
     QString usage = unknown;
-    if (slot.usage == 3) usage = tr("Available");
-    else if (slot.usage == 4) usage = tr("In use");
-    else if (slot.usage == 5) usage = tr("Unavailable");
+    if (slot.usage == 3) usage = SystemText::tr("Available");
+    else if (slot.usage == 4) usage = SystemText::tr("In use");
+    else if (slot.usage == 5) usage = SystemText::tr("Unavailable");
     QString length = unknown;
-    if (slot.length == 3) length = tr("Short");
-    else if (slot.length == 4) length = tr("Long");
-    else if (slot.length == 5) length = tr("2.5-inch drive");
-    else if (slot.length == 6) length = tr("3.5-inch drive");
+    if (slot.length == 3) length = SystemText::tr("Short");
+    else if (slot.length == 4) length = SystemText::tr("Long");
+    else if (slot.length == 5) length = SystemText::tr("2.5-inch drive");
+    else if (slot.length == 6) length = SystemText::tr("3.5-inch drive");
 
     const auto codedWidth = [&](int code) -> QString {
         const int bits[] = {8, 16, 32, 64, 128};
         const int lanes[] = {1, 2, 4, 8, 12, 16, 32};
-        if (code >= 3 && code <= 7) return tr("%1 bit").arg(bits[code - 3]);
-        if (code >= 8 && code <= 14) return tr("x%1").arg(lanes[code - 8]);
+        if (code >= 3 && code <= 7) return SystemText::tr("%1 bit").arg(bits[code - 3]);
+        if (code >= 8 && code <= 14) return SystemText::tr("x%1").arg(lanes[code - 8]);
         return {};
     };
     QStringList widths;
     const QString physical = codedWidth(slot.physicalWidth);
     const QString reported = codedWidth(slot.reportedWidth);
-    if (!physical.isEmpty()) widths.append(tr("%1 physical").arg(physical));
-    if (!reported.isEmpty()) widths.append(tr("%1 reported").arg(reported));
-    if (slot.baseLanes) widths.append(tr("x%1 base").arg(slot.baseLanes));
+    if (!physical.isEmpty()) widths.append(SystemText::tr("%1 physical").arg(physical));
+    if (!reported.isEmpty()) widths.append(SystemText::tr("%1 reported").arg(reported));
+    if (slot.baseLanes) widths.append(SystemText::tr("x%1 base").arg(slot.baseLanes));
     bool validWidth = false;
     const uint current = slot.currentLinkWidth.value.toUInt(&validWidth);
     if (slot.currentLinkWidth.state == ReadState::Available && validWidth && current)
-        widths.append(tr("x%1 current at address").arg(current));
+        widths.append(SystemText::tr("x%1 current at address").arg(current));
 
     QString name = slot.designation;
     if (!slot.kernelName.isEmpty()) {
-        const QString kernel = tr("Linux slot %1").arg(slot.kernelName);
-        name = name.isEmpty() ? kernel : tr("%1 (%2)").arg(name, kernel);
+        const QString kernel = SystemText::tr("Linux slot %1").arg(slot.kernelName);
+        name = name.isEmpty() ? kernel : SystemText::tr("%1 (%2)").arg(name, kernel);
     }
     return {name.isEmpty() ? unknown : name, type, length, usage,
         widths.isEmpty() ? unknown : widths.join(", "), slot.address.isEmpty() ? unknown : slot.address};
@@ -79,9 +79,9 @@ QString expansionSlotStatus(const SystemProperties &snapshot)
 {
     const auto &firmware = snapshot.expansionSlots.firmwareStatus;
     const auto &kernel = snapshot.expansionSlots.kernelStatus;
-    return tr("SMBIOS Type 9: %1 · Linux PCI slots: %2")
-        .arg(firmware.state == ReadState::Available ? tr("Read") : administrativeReadValue(firmware),
-             kernel.state == ReadState::Available ? tr("Read") : propertyReadValue(kernel));
+    return SystemText::tr("SMBIOS Type 9: %1 · Linux PCI slots: %2")
+        .arg(firmware.state == ReadState::Available ? SystemText::tr("Read") : administrativeReadValue(firmware),
+             kernel.state == ReadState::Available ? SystemText::tr("Read") : propertyReadValue(kernel));
 }
 }
 
@@ -90,10 +90,10 @@ static Document boardSummary(const SystemProperties &snapshot, bool collected)
     Document doc;
 
     // System and board
-    auto *board = doc.reportGroup(tr("System and board"));
+    auto *board = doc.reportGroup(SystemText::tr("System and board"));
     if (!collected) {
-        board->field(tr("System"), tr("Not collected"));
-        board->field(tr("Motherboard"), tr("Not collected"));
+        board->field(SystemText::tr("System"), SystemText::tr("Not collected"));
+        board->field(SystemText::tr("Motherboard"), SystemText::tr("Not collected"));
     } else {
         QStringList systemSources;
         const QString systemDetails = systemSystemDetails(snapshot);
@@ -101,33 +101,33 @@ static Document boardSummary(const SystemProperties &snapshot, bool collected)
         systemSources.append(snapshot.sources.value(QStringLiteral("manufacturer")));
         systemSources.append(snapshot.sources.value(QStringLiteral("model")));
         systemSources.append(snapshot.sources.value(QStringLiteral("product_version")));
-        board->reportField(tr("System"), systemSystemSummary(snapshot), combineSources(systemSources));
+        board->reportField(SystemText::tr("System"), systemSystemSummary(snapshot), combineSources(systemSources));
 
         const QString chassis = systemChassisSummary(snapshot);
         if (!chassis.isEmpty()) {
-            board->reportField(tr("Chassis"), chassis,
+            board->reportField(SystemText::tr("Chassis"), chassis,
                      snapshot.sources.value(QStringLiteral("chassis_type")));
         }
 
-        board->reportField(tr("Motherboard"), systemBoardSummary(snapshot),
+        board->reportField(SystemText::tr("Motherboard"), systemBoardSummary(snapshot),
                  combineSources({snapshot.sources.value(QStringLiteral("board_vendor")),
                                  snapshot.sources.value(QStringLiteral("board_model")),
                                  snapshot.sources.value(QStringLiteral("board_version"))}));
     }
 
     // Firmware
-    auto *fw = doc.reportGroup(tr("Firmware"));
+    auto *fw = doc.reportGroup(SystemText::tr("Firmware"));
     if (!collected) {
-        fw->field(tr("BIOS / UEFI"), tr("Not collected"));
+        fw->field(SystemText::tr("BIOS / UEFI"), SystemText::tr("Not collected"));
     } else {
-        fw->reportField(tr("BIOS / UEFI"), systemFirmwareSummary(snapshot),
+        fw->reportField(SystemText::tr("BIOS / UEFI"), systemFirmwareSummary(snapshot),
                  combineSources({snapshot.sources.value(QStringLiteral("firmware_vendor")),
                                  snapshot.sources.value(QStringLiteral("firmware")),
                                  snapshot.sources.value(QStringLiteral("firmware_release")),
                                  snapshot.sources.value(QStringLiteral("firmware_date"))}));
         const QString platform = systemFirmwarePlatformSummary(snapshot);
         if (!platform.isEmpty()) {
-            fw->reportField(tr("Platform"), platform,
+            fw->reportField(SystemText::tr("Platform"), platform,
                      combineSources({snapshot.sources.value(QStringLiteral("boot")),
                                      snapshot.sources.value(QStringLiteral("efi_bits")),
                                      snapshot.sources.value(QStringLiteral("ec_firmware_release")),
@@ -141,27 +141,27 @@ static Document boardSummary(const SystemProperties &snapshot, bool collected)
         const QString sleep = systemSleepStatesSummary(snapshot);
         const QString profile = systemPlatformProfileSummary(snapshot);
         if (!iommu.isEmpty() || !sleep.isEmpty() || !profile.isEmpty()) {
-            auto *cap = doc.reportGroup(tr("Platform capabilities"));
+            auto *cap = doc.reportGroup(SystemText::tr("Platform capabilities"));
             if (!iommu.isEmpty()) {
                 QStringList iommuSources;
                 const QString details = systemIommuDetails(snapshot);
                 if (!details.isEmpty()) iommuSources.append(details + QLatin1Char('\n'));
                 iommuSources.append(snapshot.platform.iommuSource);
-                cap->reportField(tr("IOMMU"), iommu, combineSources(iommuSources));
+                cap->reportField(SystemText::tr("IOMMU"), iommu, combineSources(iommuSources));
             }
             if (!sleep.isEmpty()) {
                 QStringList sleepSources;
                 const QString details = systemSleepStatesDetails(snapshot);
                 if (!details.isEmpty()) sleepSources.append(details + QLatin1Char('\n'));
                 sleepSources.append(snapshot.platform.sleepSource);
-                cap->reportField(tr("Sleep states"), sleep, combineSources(sleepSources));
+                cap->reportField(SystemText::tr("Sleep states"), sleep, combineSources(sleepSources));
             }
             if (!profile.isEmpty()) {
                 QStringList profileSources;
                 const QString details = systemPlatformProfileDetails(snapshot);
                 if (!details.isEmpty()) profileSources.append(details + QLatin1Char('\n'));
                 profileSources.append(snapshot.platform.platformProfileSource);
-                cap->reportField(tr("Power profile"), profile, combineSources(profileSources));
+                cap->reportField(SystemText::tr("Power profile"), profile, combineSources(profileSources));
             }
         }
     }
@@ -171,10 +171,10 @@ static Document boardSummary(const SystemProperties &snapshot, bool collected)
 
 Table certificateSummary(const MokCertificates &certificates, CertificateFilter visible)
 {
-    Table table({tr("Owner"), tr("Issuer"), tr("Expires")});
-    table.reportTitle = tr("MOK certificates");
+    Table table({SystemText::tr("Owner"), SystemText::tr("Issuer"), SystemText::tr("Expires")});
+    table.reportTitle = SystemText::tr("MOK certificates");
     if (certificates.status.state != ReadState::Available) return table;
-    const auto known = [](const QString &text) { return text.isEmpty() ? tr("Unavailable") : text; };
+    const auto known = [](const QString &text) { return text.isEmpty() ? SystemText::tr("Unavailable") : text; };
     for (const auto &cert : certificates.certificates) {
         const bool hide = visible && !visible(cert);
         const QString owner = hide ? QStringLiteral("[redacted]")
@@ -192,13 +192,13 @@ Document motherboard(const SystemProperties &snapshot)
     auto doc = boardSummary(snapshot, collected);
 
     // Security and TPM
-    auto *sec = doc.reportGroup(tr("Security and TPM"));
+    auto *sec = doc.reportGroup(SystemText::tr("Security and TPM"));
     if (!collected) {
-        sec->field(tr("TPM (Linux)"), tr("Not collected"));
-        sec->field(tr("TPM (SMBIOS)"), tr("Not collected"));
+        sec->field(SystemText::tr("TPM (Linux)"), SystemText::tr("Not collected"));
+        sec->field(SystemText::tr("TPM (SMBIOS)"), SystemText::tr("Not collected"));
     } else {
         const Attribute tpmKernel = snapshot.values.value(QStringLiteral("tpm_kernel"));
-        sec->reportField(tr("TPM (Linux)"),
+        sec->reportField(SystemText::tr("TPM (Linux)"),
                  systemMotherboardValue(QStringLiteral("tpm_kernel"), tpmKernel),
                  snapshot.sources.value(QStringLiteral("tpm_kernel")));
 
@@ -206,7 +206,7 @@ Document motherboard(const SystemProperties &snapshot)
         QString tpmFwSource = snapshot.sources.value(QStringLiteral("tpm_firmware"));
         if (tpmFirmware.state == ReadState::PermissionDenied)
             tpmFwSource = combineSources({tpmFwSource, administrativeReadHint(tpmFirmware)});
-        sec->field(tr("TPM (SMBIOS)"),
+        sec->field(SystemText::tr("TPM (SMBIOS)"),
                  systemMotherboardValue(QStringLiteral("tpm_firmware"), tpmFirmware),
                  tpmFwSource).disclosure = tpmFirmware.state == ReadState::Available && !tpmFirmware.value.isEmpty()
                      ? Disclosure::Include : Disclosure::Local;
@@ -214,7 +214,7 @@ Document motherboard(const SystemProperties &snapshot)
         // MOK certificates
         const MokCertificates &mok = snapshot.mok;
         QString scope = snapshot.sources.value(QStringLiteral("mok")) + '\n'
-            + tr("Exposed runtime MOK certificates. Issuer and expiration are certificate metadata, "
+            + SystemText::tr("Exposed runtime MOK certificates. Issuer and expiration are certificate metadata, "
                  "not verification of the signer or proof that this key signed the running kernel. Dates are UTC. "
                  "Firmware db certificates and pending enrollments are not included.");
         if (mok.status.state == ReadState::PermissionDenied)
@@ -243,13 +243,13 @@ Document motherboard(const SystemProperties &snapshot)
     }
 
     // Expansion slots
-    auto *expansion = doc.reportGroup(tr("Expansion slots"));
-    expansion->hint = tr(
+    auto *expansion = doc.reportGroup(SystemText::tr("Expansion slots"));
+    expansion->hint = SystemText::tr(
         "Firmware fields come from SMBIOS Type 9. Linux slot names come from /sys/bus/pci/slots. "
         "The PCI address can identify an upstream bridge. Current width describes the link of the exact firmware address, "
         "which may differ from the link of a downstream card.");
     if (!collected) {
-        expansion->field({}, tr("Not collected"));
+        expansion->field({}, SystemText::tr("Not collected"));
     } else {
         const auto &records = snapshot.expansionSlots.records;
         if (!records.isEmpty()) {

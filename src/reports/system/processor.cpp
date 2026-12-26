@@ -6,8 +6,8 @@
 namespace DeviceReport::System {
 Table vulnerabilitySummary(const SystemProperties &snapshot)
 {
-    Table table({tr("Vulnerability"), tr("Status")});
-    table.reportTitle = tr("CPU vulnerabilities");
+    Table table({SystemText::tr("Vulnerability"), SystemText::tr("Status")});
+    table.reportTitle = SystemText::tr("CPU vulnerabilities");
     for (const auto &entry : snapshot.cpuVulnerabilities.entries)
         table.rows.append(Row{{systemVulnerabilityName(entry.id), entry.status}, {}, {}});
     return table;
@@ -19,12 +19,12 @@ Document processor(const SystemProperties &snapshot)
     const bool collected = !snapshot.values.isEmpty();
 
     // Identification
-    auto *id = doc.reportGroup(tr("Identification"));
+    auto *id = doc.reportGroup(SystemText::tr("Identification"));
     if (!collected) {
-        id->field(tr("Model"), tr("Not collected"));
+        id->field(SystemText::tr("Model"), SystemText::tr("Not collected"));
     } else {
         const Attribute model = snapshot.values.value("cpu");
-        id->field(tr("Model"), systemProcessorValue(snapshot, QStringLiteral("cpu"), model),
+        id->field(SystemText::tr("Model"), systemProcessorValue(snapshot, QStringLiteral("cpu"), model),
                  snapshot.sources.value("cpu"));
 
         const QString idSource = combineSources({
@@ -32,44 +32,44 @@ Document processor(const SystemProperties &snapshot)
             snapshot.sources.value("cpu_model_id"), snapshot.sources.value("cpu_stepping"),
             snapshot.sources.value("cpu_microcode")
         });
-        id->reportField(tr("Identification"), systemProcessorIdentitySummary(snapshot), idSource);
+        id->reportField(SystemText::tr("Identification"), systemProcessorIdentitySummary(snapshot), idSource);
 
         const QString socketText = systemProcessorSocketSummary(snapshot);
         if (!socketText.isEmpty()) {
             QString socketSource = snapshot.cpuSockets.source;
             if (snapshot.cpuSockets.status.state == ReadState::PermissionDenied)
                 socketSource = combineSources({socketSource, administrativeReadHint(snapshot.cpuSockets.status)});
-            id->reportField(tr("Socket"), socketText, socketSource);
+            id->reportField(SystemText::tr("Socket"), socketText, socketSource);
         }
 
         const QString topoSource = combineSources({
             snapshot.sources.value("cores"),
             snapshot.sources.value("smt"),
-            tr("Present and online counts are combined when equal; otherwise both are shown.")
+            SystemText::tr("Present and online counts are combined when equal; otherwise both are shown.")
         });
-        id->reportField(tr("Topology"), systemProcessorTopologySummary(snapshot), topoSource);
+        id->reportField(SystemText::tr("Topology"), systemProcessorTopologySummary(snapshot), topoSource);
 
         const QString addrText = systemProcessorAddressingSummary(snapshot);
         if (!addrText.isEmpty()) {
-            id->reportField(tr("Addressing"), addrText,
+            id->reportField(SystemText::tr("Addressing"), addrText,
                      combineSources({snapshot.sources.value("cpu_address_sizes"),
                                      snapshot.sources.value("cpu_clflush")}));
         }
 
         const Attribute features = snapshot.values.value("instruction_sets");
         const QString featuresText = systemProcessorValue(snapshot, QStringLiteral("instruction_sets"), features);
-        auto &field = id->field(tr("Features"), featuresText, combineSources({
+        auto &field = id->field(SystemText::tr("Features"), featuresText, combineSources({
             snapshot.sources.value("instruction_sets"),
-            tr("Kernel-exposed instruction-set and CPU-feature flags from /proc/cpuinfo.")
+            SystemText::tr("Kernel-exposed instruction-set and CPU-feature flags from /proc/cpuinfo.")
         }));
         field.action.id = ActionId::CopyValue;
-        field.action.fallback = tr("Run `cat /proc/cpuinfo` to find out");
-        field.action.caption = tr("Copy");
-        field.action.accessibleName = tr("Copy instruction sets and CPU features");
+        field.action.fallback = SystemText::tr("Run `cat /proc/cpuinfo` to find out");
+        field.action.caption = SystemText::tr("Copy");
+        field.action.accessibleName = SystemText::tr("Copy instruction sets and CPU features");
         field.action.enabled = features.state == ReadState::Available && !features.value.isEmpty();
         if (field.action.enabled) field.disclosure = Disclosure::Include;
         field.action.hint = features.state == ReadState::Available
-            ? tr("Copy kernel-reported instruction sets and CPU features to the clipboard.")
+            ? SystemText::tr("Copy kernel-reported instruction sets and CPU features to the clipboard.")
             : propertyReadValue(features);
     }
 
@@ -77,7 +77,7 @@ Document processor(const SystemProperties &snapshot)
         auto *section = doc.group(title);
         const auto hint = combineSources({snapshot.sources.value(key), extraNote});
         if (!collected) {
-            section->field({}, tr("Not collected"));
+            section->field({}, SystemText::tr("Not collected"));
             return;
         }
         auto result = systemProcessorTable(snapshot, key);
@@ -91,15 +91,15 @@ Document processor(const SystemProperties &snapshot)
         section->table(std::move(table));
     };
 
-    addProcessorTable(QStringLiteral("core_groups"), tr("Core groups (online CPUs)"),
-                      tr("Maximum frequencies are kernel-reported limits, not live clocks. Core and thread counts include online CPUs only."));
-    addProcessorTable(QStringLiteral("cache_topology"), tr("Cache hierarchy (online CPUs)"), {});
+    addProcessorTable(QStringLiteral("core_groups"), SystemText::tr("Core groups (online CPUs)"),
+                      SystemText::tr("Maximum frequencies are kernel-reported limits, not live clocks. Core and thread counts include online CPUs only."));
+    addProcessorTable(QStringLiteral("cache_topology"), SystemText::tr("Cache hierarchy (online CPUs)"), {});
 
     // NUMA topology (only shown on multi-node systems)
     const QString numaText = systemNumaSummary(snapshot);
     if (!numaText.isEmpty()) {
-        auto *numa = doc.reportGroup(tr("NUMA topology"));
-        numa->reportField(tr("Nodes"), numaText, snapshot.sources.value("numa"));
+        auto *numa = doc.reportGroup(SystemText::tr("NUMA topology"));
+        numa->reportField(SystemText::tr("Nodes"), numaText, snapshot.sources.value("numa"));
     }
 
     // Hardware vulnerability mitigations (compact: Vulnerable & Mitigated in table, Not affected on one line)
@@ -134,13 +134,13 @@ Document processor(const SystemProperties &snapshot)
             return rank(a->state) < rank(b->state);
         });
 
-        auto *mit = doc.reportGroup(tr("Hardware vulnerability mitigations"));
-        const QString summary = tr("%1 mitigated · %2 not affected · %3 vulnerable")
+        auto *mit = doc.reportGroup(SystemText::tr("Hardware vulnerability mitigations"));
+        const QString summary = SystemText::tr("%1 mitigated · %2 not affected · %3 vulnerable")
             .arg(mitigatedCount).arg(notAffectedCount).arg(vulnCount);
-        mit->field(tr("Status"), summary, snapshot.cpuVulnerabilities.source);
+        mit->field(SystemText::tr("Status"), summary, snapshot.cpuVulnerabilities.source);
 
         if (!active.isEmpty()) {
-            Table table({tr("Vulnerability"), tr("Kernel status")});
+            Table table({SystemText::tr("Vulnerability"), SystemText::tr("Kernel status")});
             table.hint = snapshot.cpuVulnerabilities.source;
             for (const auto *entry : active)
                 table.rows.append(Row{{systemVulnerabilityName(entry->id), entry->status}, {}, {}});
@@ -148,7 +148,7 @@ Document processor(const SystemProperties &snapshot)
         }
 
         if (!notAffected.isEmpty()) {
-            mit->field(tr("Not affected"), notAffected.join(QStringLiteral(", ")),
+            mit->field(SystemText::tr("Not affected"), notAffected.join(QStringLiteral(", ")),
                      snapshot.cpuVulnerabilities.source);
         }
     }

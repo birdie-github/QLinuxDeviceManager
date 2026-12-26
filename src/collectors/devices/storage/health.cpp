@@ -28,6 +28,8 @@
 #include <utility>
 
 namespace {
+struct StorageText { Q_DECLARE_TR_FUNCTIONS(Storage) };
+
 using namespace StorageInternal;
 
 // Shared cache-method wait budget; no service activation or authorization dialog.
@@ -360,16 +362,15 @@ void addServiceHealth(StorageEntity &entity, const StorageInterfaces &interfaces
 void smartctlCounters(StorageEntity &entity, const StorageObjects &objects,
                       const QMap<QString, QString> &blocks, QElapsedTimer &budget)
 {
-    const auto tr = [](const char *text) { return QCoreApplication::translate("Storage", text); };
     bool needed = false;
     for (const AtaSmartAttribute &attribute : entity.ataAttributes)
         needed = needed || attribute.supportsRawLbaCounter();
     if (!needed) return;
-    entity.ataCounterStatus = tr("No usable raw counters returned by smartctl.");
+    entity.ataCounterStatus = StorageText::tr("No usable raw counters returned by smartctl.");
     const QString executable = QStandardPaths::findExecutable(QStringLiteral("smartctl"),
         {QStringLiteral("/usr/sbin"), QStringLiteral("/usr/bin"), QStringLiteral("/sbin"), QStringLiteral("/bin")});
     if (executable.isEmpty()) {
-        entity.ataCounterStatus = tr("smartctl is not installed (optional smartmontools package).");
+        entity.ataCounterStatus = StorageText::tr("smartctl is not installed (optional smartmontools package).");
         return;
     }
     QString device, nativePath;
@@ -410,7 +411,7 @@ void smartctlCounters(StorageEntity &entity, const StorageObjects &objects,
     const auto reply = helper.run(args, remaining, outputLimit, -1, true, &exitCode);
     if (reply.error) {
         if (reply.error == ETIMEDOUT || reply.error == ECANCELED || reply.error == EOVERFLOW)
-            entity.ataCounterStatus = tr("smartctl query timed out, was cancelled, or exceeded its output limit.");
+            entity.ataCounterStatus = StorageText::tr("smartctl query timed out, was cancelled, or exceeded its output limit.");
         return;
     }
     if (!sameDevice()) return;
@@ -422,7 +423,7 @@ void smartctlCounters(StorageEntity &entity, const StorageObjects &objects,
     // Bit 2 may concern an optional log requested by -a; a valid attributes
     // table can still be usable. Bits 3..7 are health findings, not read failures.
     if (status < 0 || status > 255 || (status & 3) || exitCode != status) {
-        entity.ataCounterStatus = tr("smartctl could not read the drive. Device permissions (root/sudo), "
+        entity.ataCounterStatus = StorageText::tr("smartctl could not read the drive. Device permissions (root/sudo), "
                                    "standby mode, or an unsupported command may prevent access.");
         return;
     }

@@ -13,16 +13,16 @@ CommonReports commonReports(const DeviceProperties &snapshot, bool removed)
     pages.driver = driver(entries);
     auto &details = pages.details;
     details.mode = Document::Mode::Values;
-    details.selectorLabel = tr("&Property:");
-    details.advancedCaption = tr("Show &advanced properties");
-    details.copySelected = tr("Copy selection");
-    details.copyValue = tr("Copy value");
+    details.selectorLabel = DeviceText::tr("&Property:");
+    details.advancedCaption = DeviceText::tr("Show &advanced properties");
+    details.copySelected = DeviceText::tr("Copy selection");
+    details.copyValue = DeviceText::tr("Copy value");
     if (DeviceMatch::efi(snapshot.device)) details.preferredId = QStringLiteral("efi/hex");
 
     for (const auto &entry : entries) {
         if (!isDetailsProperty(entry, snapshot.device)) continue;
         const QString source = combineSources({entry.explanation,
-            entry.source.isEmpty() ? QString() : tr("Source: %1").arg(entry.source)});
+            entry.source.isEmpty() ? QString() : DeviceText::tr("Source: %1").arg(entry.source)});
         details.values.append(Value{entry.id, entry.qualifiedLabel(), entry.value, source, detailsPropertyStatus(entry),
                                     entry.advanced, entry.id == "efi/hex"});
         if (DeviceMatch::efi(snapshot.device)) continue;

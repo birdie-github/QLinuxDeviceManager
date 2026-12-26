@@ -73,21 +73,21 @@ QByteArray buildReportText(const ReportExportData &data, const ReportExportOptio
         ? QStringLiteral("QLinuxDeviceManager")
         : QStringLiteral("QLinuxDeviceManager %1").arg(version);
     const QString reportTitle = options.includeSystem && options.includeTree
-        ? trExport("%1 — System Report").arg(appLabel)
+        ? ExportText::tr("%1 — System Report").arg(appLabel)
         : options.includeSystem
-            ? trExport("%1 — System Information").arg(appLabel)
-            : trExport("%1 — Device Tree (%2)").arg(appLabel, view);
+            ? ExportText::tr("%1 — System Information").arg(appLabel)
+            : ExportText::tr("%1 — Device Tree (%2)").arg(appLabel, view);
 
     lines.append(reportTitle);
     const QString stamp = !data.capturedAt.isEmpty() ? data.capturedAt : data.tree.capturedAt;
     if (!stamp.isEmpty())
-        lines.append(trExport("Captured: %1").arg(stamp));
+        lines.append(ExportText::tr("Captured: %1").arg(stamp));
     if (options.redactPrivate)
-        lines.append(trExport("Privacy:  Private information redacted"));
+        lines.append(ExportText::tr("Privacy:  Private information redacted"));
     if (options.includeTree && !data.tree.query.isEmpty()) {
         lines.append(options.redactPrivate
-                         ? trExport("Filter:   Filtered device tree")
-                         : trExport("Filter:   %1").arg(treeExportLine(data.tree.query)));
+                         ? ExportText::tr("Filter:   Filtered device tree")
+                         : ExportText::tr("Filter:   %1").arg(treeExportLine(data.tree.query)));
     }
 
     if (options.includeSystem) {
@@ -118,8 +118,8 @@ QByteArray buildReportText(const ReportExportData &data, const ReportExportOptio
         lines.append(QString());
         lines.append(QString(72, QLatin1Char('=')));
         lines.append(data.tree.view.isEmpty()
-                         ? trExport("Device Tree")
-                         : trExport("Device Tree — %1").arg(view));
+                         ? ExportText::tr("Device Tree")
+                         : ExportText::tr("Device Tree — %1").arg(view));
         lines.append(QString(72, QLatin1Char('=')));
         for (const TreeExportRow &row : data.tree.rows) {
             lines.append(QString(row.depth * 2, QLatin1Char(' '))

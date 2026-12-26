@@ -35,7 +35,7 @@
 #include <vulkan/vulkan.h>
 
 namespace {
-QString text(const char *source) { return QCoreApplication::translate("GpuLinkTest", source); }
+struct GpuText { Q_DECLARE_TR_FUNCTIONS(GpuLinkTest) };
 constexpr int deviceLimit = 64;
 constexpr int extensionLimit = 1024;
 constexpr int sampleIntervalMs = 250;
@@ -665,11 +665,11 @@ int runGpuLinkTest(const QString &path, const QString &incarnation, bool shaderO
     GpuLinkSample peak;
     QString peakTime;
     // The child has no privileged mode and never loads a user-supplied shader.
-    if (geteuid() == 0) error = text("Run the application as an ordinary user to test the GPU.");
+    if (geteuid() == 0) error = GpuText::tr("Run the application as an ordinary user to test the GPU.");
     const QString bdf = QFileInfo(path).fileName();
     const QRegularExpression address(QStringLiteral("^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\\.[0-7]$"));
     if (!path.startsWith(QStringLiteral("/sys/devices/")) || QFileInfo(path).canonicalFilePath() != path
-        || !address.match(bdf).hasMatch()) error = text("Invalid PCI GPU path.");
+        || !address.match(bdf).hasMatch()) error = GpuText::tr("Invalid PCI GPU path.");
     const int directory = error.isEmpty() ? open(path.toUtf8().constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW) : -1;
     struct stat identity {};
     if (error.isEmpty()) {
@@ -677,12 +677,12 @@ int runGpuLinkTest(const QString &path, const QString &incarnation, bool shaderO
         if (directory < 0 || fstat(directory, &identity) != 0
             || QStringLiteral("%1:%2").arg(static_cast<qulonglong>(identity.st_dev))
                 .arg(static_cast<qulonglong>(identity.st_ino)) != expected)
-            error = text("The selected device was removed or replaced.");
+            error = GpuText::tr("The selected device was removed or replaced.");
         bool valid = false;
         int classError = 0;
         const uint deviceClass = readAttribute(directory, "class", &classError).toUInt(&valid, 0);
-        if (error.isEmpty() && classError) error = text("Could not read the selected device's PCI class.");
-        if (error.isEmpty() && (!valid || deviceClass >> 16 != 3)) error = text("The selected device is not a PCI display adapter.");
+        if (error.isEmpty() && classError) error = GpuText::tr("Could not read the selected device's PCI class.");
+        if (error.isEmpty() && (!valid || deviceClass >> 16 != 3)) error = GpuText::tr("The selected device is not a PCI display adapter.");
     }
     // Validate fresh readings before Vulkan startup or opening a workload window.
     // A PCI display function does not necessarily expose a conventional PCIe link.
@@ -692,13 +692,13 @@ int runGpuLinkTest(const QString &path, const QString &incarnation, bool shaderO
         const QByteArray width = readAttribute(directory, "current_link_width", &widthError);
         GpuLinkSample sample;
         if (speedError == EACCES || speedError == EPERM || widthError == EACCES || widthError == EPERM)
-            error = text("Permission denied reading the GPU PCIe link.");
+            error = GpuText::tr("Permission denied reading the GPU PCIe link.");
         else if (speedError || widthError || !parseGpuLinkSample(speed, width, sample))
-            error = text("No readable PCIe link speed and width are available for this device. The link test cannot run.");
+            error = GpuText::tr("No readable PCIe link speed and width are available for this device. The link test cannot run.");
     }
     if (error.isEmpty()) {
         VulkanInstance instance;
-        if (!instance.create()) error = text("Vulkan 1.1 could not be initialized.");
+        if (!instance.create()) error = GpuText::tr("Vulkan 1.1 could not be initialized.");
         if (error.isEmpty()) {
             uint32_t count = 0;
             QVector<VkPhysicalDevice> devices;
@@ -715,46 +715,46 @@ int runGpuLinkTest(const QString &path, const QString &incarnation, bool shaderO
                     selected = i;
                 }
             }
-            if (selected < 0) error = text("No unique Vulkan GPU reports this PCI address. The driver must expose VK_EXT_pci_bus_info.");
+            if (selected < 0) error = GpuText::tr("No unique Vulkan GPU reports this PCI address. The driver must expose VK_EXT_pci_bus_info.");
             else {
                 QDialog dialog;
-                dialog.setWindowTitle(shaderOnly ? text("GPU shader test") : text("GPU PCIe link test"));
+                dialog.setWindowTitle(shaderOnly ? GpuText::tr("GPU shader test") : GpuText::tr("GPU PCIe link test"));
                 auto *layout = new QVBoxLayout(&dialog);
                 VkPhysicalDeviceProperties properties {};
                 instance.vkGetPhysicalDeviceProperties(devices[selected], &properties);
-                auto *heading = new QLabel(text("%1 (%2)").arg(QString::fromUtf8(properties.deviceName), bdf), &dialog);
+                auto *heading = new QLabel(GpuText::tr("%1 (%2)").arg(QString::fromUtf8(properties.deviceName), bdf), &dialog);
                 heading->setTextFormat(Qt::PlainText);
                 layout->addWidget(heading);
                 const QString purpose = shaderOnly
-                    ? text("Measuring offscreen rendering at 640 × 360. PCIe link readings are unavailable.")
-                    : text("This observes the link; it does not measure throughput or guarantee maximum speed.");
-                auto *notice = new QLabel(text("Applying a graphics load for up to %1 seconds. Power use and fan noise may increase.")
+                    ? GpuText::tr("Measuring offscreen rendering at 640 × 360. PCIe link readings are unavailable.")
+                    : GpuText::tr("This observes the link; it does not measure throughput or guarantee maximum speed.");
+                auto *notice = new QLabel(GpuText::tr("Applying a graphics load for up to %1 seconds. Power use and fan noise may increase.")
                     .arg(testDurationMs / 1000) + '\n' + purpose, &dialog);
                 notice->setWordWrap(true);
                 layout->addWidget(notice);
                 auto *preview = new QLabel(&dialog);
                 preview->setFixedSize(480, 270);
                 preview->setAlignment(Qt::AlignCenter);
-                preview->setText(text("Starting renderer…"));
+                preview->setText(GpuText::tr("Starting renderer…"));
                 layout->addWidget(preview);
-                auto *rate = new QLabel(text("Offscreen rendering: starting…"), &dialog);
+                auto *rate = new QLabel(GpuText::tr("Offscreen rendering: starting…"), &dialog);
                 rate->setTextFormat(Qt::PlainText);
                 layout->addWidget(rate);
-                auto *live = new QLabel(text("Starting renderer…"), &dialog);
+                auto *live = new QLabel(GpuText::tr("Starting renderer…"), &dialog);
                 live->setTextFormat(Qt::PlainText);
                 layout->addWidget(live);
-                auto *best = new QLabel(text("Highest observed: unavailable"), &dialog);
+                auto *best = new QLabel(GpuText::tr("Highest observed: unavailable"), &dialog);
                 best->setTextFormat(Qt::PlainText);
                 layout->addWidget(best);
                 if (shaderOnly) {
                     live->hide();
                     best->hide();
                 }
-                auto *credit = new QLabel(text("Procedural waves — QLinuxDeviceManager contributors\nGPLv3 (application license)"), &dialog);
+                auto *credit = new QLabel(GpuText::tr("Procedural waves — QLinuxDeviceManager contributors\nGPLv3 (application license)"), &dialog);
                 credit->setTextFormat(Qt::PlainText);
                 credit->setWordWrap(true);
                 layout->addWidget(credit);
-                auto *stop = new QPushButton(text("Stop"), &dialog);
+                auto *stop = new QPushButton(GpuText::tr("Stop"), &dialog);
                 layout->addWidget(stop);
                 QObject::connect(stop, &QPushButton::clicked, &dialog, &QDialog::reject);
                 std::atomic<qint64> lastFrame {-1};
@@ -777,7 +777,7 @@ int runGpuLinkTest(const QString &path, const QString &incarnation, bool shaderO
                         while (!QThread::currentThread()->isInterruptionRequested()) {
                             struct stat now {};
                             if (stat(path.toUtf8().constData(), &now) != 0 || now.st_dev != identity.st_dev || now.st_ino != identity.st_ino) {
-                                QMetaObject::invokeMethod(&dialog, [&] { failed(text("The selected GPU was removed or replaced.")); }, Qt::QueuedConnection);
+                                QMetaObject::invokeMethod(&dialog, [&] { failed(GpuText::tr("The selected GPU was removed or replaced.")); }, Qt::QueuedConnection);
                                 return;
                             }
                             if (shaderOnly) {
@@ -790,16 +790,16 @@ int runGpuLinkTest(const QString &path, const QString &incarnation, bool shaderO
                             if (speedError || widthError) {
                                 const int code = speedError ? speedError : widthError;
                                 const QString why = code == EACCES || code == EPERM
-                                    ? text("Permission denied reading the GPU PCIe link.")
+                                    ? GpuText::tr("Permission denied reading the GPU PCIe link.")
                                     : code == ENOENT || code == ENODEV
-                                        ? text("The GPU PCIe link attributes are no longer available.")
-                                        : text("Error reading the GPU PCIe link (errno %1).").arg(code);
+                                        ? GpuText::tr("The GPU PCIe link attributes are no longer available.")
+                                        : GpuText::tr("Error reading the GPU PCIe link (errno %1).").arg(code);
                                 QMetaObject::invokeMethod(&dialog, [&, why] { failed(why); }, Qt::QueuedConnection);
                                 return;
                             }
                             GpuLinkSample sample;
                             if (!parseGpuLinkSample(speedText, widthText, sample)) {
-                                QMetaObject::invokeMethod(&dialog, [&] { failed(text("The kernel PCIe link reading is unavailable or unreadable.")); }, Qt::QueuedConnection);
+                                QMetaObject::invokeMethod(&dialog, [&] { failed(GpuText::tr("The kernel PCIe link reading is unavailable or unreadable.")); }, Qt::QueuedConnection);
                                 return;
                             }
                             // Bracket both reads to discard an observed retraining
@@ -810,7 +810,7 @@ int runGpuLinkTest(const QString &path, const QString &incarnation, bool shaderO
                                 continue;
                             }
                             if (stat(path.toUtf8().constData(), &now) != 0 || now.st_dev != identity.st_dev || now.st_ino != identity.st_ino) {
-                                QMetaObject::invokeMethod(&dialog, [&] { failed(text("The selected GPU was removed or replaced.")); }, Qt::QueuedConnection);
+                                QMetaObject::invokeMethod(&dialog, [&] { failed(GpuText::tr("The selected GPU was removed or replaced.")); }, Qt::QueuedConnection);
                                 return;
                             }
                             const qint64 frame = lastFrame.load();
@@ -819,13 +819,13 @@ int runGpuLinkTest(const QString &path, const QString &incarnation, bool shaderO
                                 QMetaObject::invokeMethod(&dialog, [&, sample, stamp] {
                                     if (ended) return;
                                     observed = true;
-                                    live->setText(text("Current link during rendering: %1").arg(formatLink(sample.speed, sample.width)));
-                                    const QString source = text("Signalling rate: %1 GT/s per lane").arg(QLocale().toString(sample.speed, 'g', 5));
+                                    live->setText(GpuText::tr("Current link during rendering: %1").arg(formatLink(sample.speed, sample.width)));
+                                    const QString source = GpuText::tr("Signalling rate: %1 GT/s per lane").arg(QLocale().toString(sample.speed, 'g', 5));
                                     live->setToolTip(source);
                                     if (sample.exceeds(peak)) {
                                         peak = sample;
                                         peakTime = stamp;
-                                        best->setText(text("Highest observed: %1").arg(formatLink(sample.speed, sample.width)));
+                                        best->setText(GpuText::tr("Highest observed: %1").arg(formatLink(sample.speed, sample.width)));
                                         best->setToolTip(source);
                                     }
                                 }, Qt::QueuedConnection);
@@ -849,7 +849,7 @@ int runGpuLinkTest(const QString &path, const QString &incarnation, bool shaderO
                         Renderer renderer(instance, devices[selected], bdf);
                         if (!renderer.initialize()) {
                             std::lock_guard<std::mutex> lock(renderMutex);
-                            renderError = text("Could not initialize offscreen rendering on the selected PCI GPU.");
+                            renderError = GpuText::tr("Could not initialize offscreen rendering on the selected PCI GPU.");
                         } else {
                             QElapsedTimer rendering;
                             rendering.start();
@@ -863,8 +863,8 @@ int runGpuLinkTest(const QString &path, const QString &incarnation, bool shaderO
                                 if (result != VK_SUCCESS) {
                                     std::lock_guard<std::mutex> lock(renderMutex);
                                     renderError = result == VK_ERROR_DEVICE_LOST
-                                        ? text("The Vulkan device was lost; test stopped.")
-                                        : text("Offscreen rendering failed (Vulkan result %1).").arg(static_cast<int>(result));
+                                        ? GpuText::tr("The Vulkan device was lost; test stopped.")
+                                        : GpuText::tr("Offscreen rendering failed (Vulkan result %1).").arg(static_cast<int>(result));
                                     break;
                                 }
                                 // Only completed work counts as a rendering observation.
@@ -899,7 +899,7 @@ int runGpuLinkTest(const QString &path, const QString &incarnation, bool shaderO
                     const qint64 now = clock.elapsed();
                     if (now - rateTime >= 1000) {
                         const quint64 count = completedFrames.load();
-                        rate->setText(text("Offscreen rendering: %1 frames/s (uncapped)")
+                        rate->setText(GpuText::tr("Offscreen rendering: %1 frames/s (uncapped)")
                             .arg(QString::number((count - previousFrames) * 1000.0 / (now - rateTime), 'f', 0)));
                         previousFrames = count;
                         rateTime = now;
@@ -910,7 +910,7 @@ int runGpuLinkTest(const QString &path, const QString &incarnation, bool shaderO
                 previewTimer.start();
                 renderWorker->start();
                 QTimer::singleShot(5000, &dialog, [&] {
-                    if (!sampler && !ended) failed(text("The GPU renderer did not start within five seconds."));
+                    if (!sampler && !ended) failed(GpuText::tr("The GPU renderer did not start within five seconds."));
                 });
                 const bool completed = dialog.exec() == QDialog::Accepted;
                 ended = true;
@@ -930,23 +930,23 @@ int runGpuLinkTest(const QString &path, const QString &incarnation, bool shaderO
                 if (completed && error.isEmpty() && renderedNs > 0)
                     averageFps = completedFrames.load() * 1.0e9 / renderedNs;
                 if (shaderOnly && error.isEmpty()) {
-                    if (!completed) error = text("Shader test stopped.");
-                    else if (averageFps <= 0) error = text("No frames completed.");
+                    if (!completed) error = GpuText::tr("Shader test stopped.");
+                    else if (averageFps <= 0) error = GpuText::tr("No frames completed.");
                     else {
                         peakTime = QDateTime::currentDateTime().toString(Qt::ISODate);
-                        summary = text("Average rendering rate: %1 frames/s").arg(QLocale().toString(averageFps, 'f', 1));
+                        summary = GpuText::tr("Average rendering rate: %1 frames/s").arg(QLocale().toString(averageFps, 'f', 1));
                     }
                 } else if (error.isEmpty() && observed)
-                    summary = text("Highest observed during graphics load: %1 (%2). Maximum not guaranteed.")
+                    summary = GpuText::tr("Highest observed during graphics load: %1 (%2). Maximum not guaranteed.")
                         .arg(formatLink(peak.speed, peak.width), peakTime);
-                else if (error.isEmpty()) error = text("Test stopped before any link readings were collected.");
+                else if (error.isEmpty()) error = GpuText::tr("Test stopped before any link readings were collected.");
             }
         }
     }
     if (error.isEmpty()) {
         struct stat finalIdentity {};
         if (stat(path.toUtf8().constData(), &finalIdentity) != 0 || finalIdentity.st_dev != identity.st_dev || finalIdentity.st_ino != identity.st_ino)
-            error = text("The selected GPU was removed or replaced.");
+            error = GpuText::tr("The selected GPU was removed or replaced.");
     }
     if (directory >= 0) close(directory);
     QJsonObject result {{QStringLiteral("ok"), error.isEmpty()},

@@ -15,6 +15,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+namespace {
+struct StorageText { Q_DECLARE_TR_FUNCTIONS(Storage) };
+}
+
 namespace StorageInternal {
 void collectNvmeControllerAttrs(StorageEntity &entity, const QString &ctrlDir)
 {
@@ -199,7 +203,6 @@ void collectMmcDeviceAttrs(StorageEntity &entity, const QString &mmcDir)
 
 QString formatMmcLifeTime(const QString &raw)
 {
-    const auto trStorage = [](const char *text) { return QCoreApplication::translate("Storage", text); };
     const QString trimmed = raw.trimmed();
     if (trimmed.isEmpty())
         return {};
@@ -214,8 +217,8 @@ QString formatMmcLifeTime(const QString &raw)
         if (val == 0x00)
             return {};
         if (val == 0x0b)
-            return trStorage("Exceeded (>100%)");
-        return trStorage("%1–%2% used").arg((val - 1) * 10).arg(val * 10);
+            return StorageText::tr("Exceeded (>100%)");
+        return StorageText::tr("%1–%2% used").arg((val - 1) * 10).arg(val * 10);
     };
     const QStringList tokens = trimmed.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
     if (tokens.size() >= 2) {
@@ -224,24 +227,23 @@ QString formatMmcLifeTime(const QString &raw)
         const QString b = decodeBucket(tokens.at(1), knownB);
         if (knownA && knownB) {
             if (a.isEmpty() && b.isEmpty())
-                return trStorage("Not defined");
+                return StorageText::tr("Not defined");
             QStringList parts;
-            if (!a.isEmpty()) parts.append(trStorage("Type A: %1").arg(a));
-            if (!b.isEmpty()) parts.append(trStorage("Type B: %1").arg(b));
+            if (!a.isEmpty()) parts.append(StorageText::tr("Type A: %1").arg(a));
+            if (!b.isEmpty()) parts.append(StorageText::tr("Type B: %1").arg(b));
             return parts.join(QStringLiteral(" · "));
         }
     } else if (tokens.size() == 1) {
         bool known = false;
         const QString single = decodeBucket(tokens.at(0), known);
         if (known)
-            return single.isEmpty() ? trStorage("Not defined") : single;
+            return single.isEmpty() ? StorageText::tr("Not defined") : single;
     }
     return trimmed;
 }
 
 QString formatMmcPreEolInfo(const QString &raw)
 {
-    const auto trStorage = [](const char *text) { return QCoreApplication::translate("Storage", text); };
     const QString trimmed = raw.trimmed();
     if (trimmed.isEmpty())
         return {};
@@ -250,10 +252,10 @@ QString formatMmcPreEolInfo(const QString &raw)
     if (!valid)
         return trimmed;
     switch (val) {
-    case 0x00: return trStorage("Not defined");
-    case 0x01: return trStorage("Normal");
-    case 0x02: return trStorage("Warning (80% reserved blocks consumed)");
-    case 0x03: return trStorage("Urgent (90% reserved blocks consumed)");
+    case 0x00: return StorageText::tr("Not defined");
+    case 0x01: return StorageText::tr("Normal");
+    case 0x02: return StorageText::tr("Warning (80% reserved blocks consumed)");
+    case 0x03: return StorageText::tr("Urgent (90% reserved blocks consumed)");
     default: return trimmed;
     }
 }
@@ -315,7 +317,6 @@ OpticalDriveInfo parseProcCdromInfo(const QString &text, const QString &sysname)
 OpticalCapabilitiesDisplay formatOpticalCapabilities(quint32 caps, const QStringList &udevProfiles,
                                                      int speed, int slotCount)
 {
-    const auto trStorage = [](const char *text) { return QCoreApplication::translate("Storage", text); };
     const QSet<QString> prof(udevProfiles.cbegin(), udevProfiles.cend());
     QStringList families;
 
@@ -349,22 +350,22 @@ OpticalCapabilitiesDisplay formatOpticalCapabilities(quint32 caps, const QString
     if (!hd.isEmpty()) families.append(hd.join(QStringLiteral(", ")));
 
     QStringList other;
-    if (caps & CDC_MO_DRIVE) other.append(trStorage("Magneto-Optical (MO)"));
-    if ((caps & CDC_MRW_W) || prof.contains(QStringLiteral("MRW_W"))) other.append(trStorage("MRW (read/write)"));
-    else if ((caps & CDC_MRW) || prof.contains(QStringLiteral("MRW"))) other.append(trStorage("MRW (read)"));
+    if (caps & CDC_MO_DRIVE) other.append(StorageText::tr("Magneto-Optical (MO)"));
+    if ((caps & CDC_MRW_W) || prof.contains(QStringLiteral("MRW_W"))) other.append(StorageText::tr("MRW (read/write)"));
+    else if ((caps & CDC_MRW) || prof.contains(QStringLiteral("MRW"))) other.append(StorageText::tr("MRW (read)"));
     if (!other.isEmpty()) families.append(other.join(QStringLiteral(", ")));
 
     QStringList feats;
-    if (speed > 0) feats.append(trStorage("Max speed %1×").arg(speed));
-    if ((caps & CDC_OPEN_TRAY) && (caps & CDC_CLOSE_TRAY)) feats.append(trStorage("Motorized tray"));
-    else if (caps & CDC_OPEN_TRAY) feats.append(trStorage("Ejectable tray"));
-    if (slotCount > 1) feats.append(trStorage("%1-disc changer").arg(slotCount));
-    else if (caps & CDC_SELECT_DISC) feats.append(trStorage("Disc changer"));
-    if (caps & CDC_LOCK) feats.append(trStorage("Door lock"));
-    if (caps & CDC_SELECT_SPEED) feats.append(trStorage("Selectable speed"));
-    if (caps & CDC_MULTI_SESSION) feats.append(trStorage("Multi-session"));
-    if (caps & CDC_PLAY_AUDIO) feats.append(trStorage("Audio CD"));
-    if (caps & CDC_RAM) feats.append(trStorage("Random-access write"));
+    if (speed > 0) feats.append(StorageText::tr("Max speed %1×").arg(speed));
+    if ((caps & CDC_OPEN_TRAY) && (caps & CDC_CLOSE_TRAY)) feats.append(StorageText::tr("Motorized tray"));
+    else if (caps & CDC_OPEN_TRAY) feats.append(StorageText::tr("Ejectable tray"));
+    if (slotCount > 1) feats.append(StorageText::tr("%1-disc changer").arg(slotCount));
+    else if (caps & CDC_SELECT_DISC) feats.append(StorageText::tr("Disc changer"));
+    if (caps & CDC_LOCK) feats.append(StorageText::tr("Door lock"));
+    if (caps & CDC_SELECT_SPEED) feats.append(StorageText::tr("Selectable speed"));
+    if (caps & CDC_MULTI_SESSION) feats.append(StorageText::tr("Multi-session"));
+    if (caps & CDC_PLAY_AUDIO) feats.append(StorageText::tr("Audio CD"));
+    if (caps & CDC_RAM) feats.append(StorageText::tr("Random-access write"));
 
     return {families.join(QStringLiteral(" · ")), feats.join(QStringLiteral(" · "))};
 }

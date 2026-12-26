@@ -10,30 +10,30 @@ QVector<Tab> tabs(const DeviceProperties &snapshot, const QString &unavailable)
     const auto &device = snapshot.device;
 #ifdef QLDM_HAVE_EFIVARDECODE
     if (DeviceMatch::efi(device))
-        result.append(Tab{"efi", tr("Value"), efiReport(snapshot, unavailable), Placement::Preferred});
+        result.append(Tab{"efi", DeviceText::tr("Value"), efiReport(snapshot, unavailable), Placement::Preferred});
 #else
     Q_UNUSED(unavailable);
 #endif
     if (DeviceMatch::network(device))
-        result.append(Tab{"network", tr("Network"), network(snapshot)});
+        result.append(Tab{"network", DeviceText::tr("Network"), network(snapshot)});
     if (DeviceMatch::bluetooth(device))
-        result.append(Tab{"bluetooth", tr("Bluetooth"), bluetooth(snapshot)});
+        result.append(Tab{"bluetooth", DeviceText::tr("Bluetooth"), bluetooth(snapshot)});
     if (DeviceMatch::audio(device))
-        result.append(Tab{"audio", tr("Audio"), audio(snapshot)});
+        result.append(Tab{"audio", DeviceText::tr("Audio"), audio(snapshot)});
     if (snapshot.camera.applicable)
-        result.append(Tab{"camera", tr("Camera"), camera(snapshot)});
+        result.append(Tab{"camera", DeviceText::tr("Camera"), camera(snapshot)});
     if (DeviceMatch::connector(device))
-        result.append(Tab{"display", tr("Display"), display(snapshot)});
+        result.append(Tab{"display", DeviceText::tr("Display"), display(snapshot)});
     if (DeviceMatch::gpu(device))
-        result.append(Tab{"gpu", tr("GPU"), gpu(snapshot)});
+        result.append(Tab{"gpu", DeviceText::tr("GPU"), gpu(snapshot)});
     if (DeviceMatch::accelerator(device))
-        result.append(Tab{"accel", tr("NPU"), accel(snapshot)});
+        result.append(Tab{"accel", DeviceText::tr("NPU"), accel(snapshot)});
     if (DeviceMatch::input(device))
-        result.append(Tab{"input", tr("Input"), input(snapshot)});
+        result.append(Tab{"input", DeviceText::tr("Input"), input(snapshot)});
     if (DeviceMatch::power(device) && snapshot.battery.applicable)
         result.append(powerTab(snapshot.battery, device));
     if (snapshot.resources.hasInformation())
-        result.append(Tab{"resources", tr("Resources"), resources(snapshot.resources), Placement::Supplemental});
+        result.append(Tab{"resources", DeviceText::tr("Resources"), resources(snapshot.resources), Placement::Supplemental});
     if (snapshot.storage.applicable) appendStorageTabs(result, snapshot);
     const auto kind = usbPropertyKindFor(device);
     if (kind != UsbPropertyKind::None)

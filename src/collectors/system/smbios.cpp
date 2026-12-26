@@ -11,10 +11,7 @@ namespace {
 constexpr int kMaxDmiBytes = 4 * 1024 * 1024;
 constexpr int kMaxSmbiosRecords = 1024;
 
-QString trDmi(const char *text)
-{
-    return QCoreApplication::translate("SystemDialog", text);
-}
+struct SystemDialogText { Q_DECLARE_TR_FUNCTIONS(SystemDialog) };
 
 bool isPlaceholder(const QString &value)
 {
@@ -69,80 +66,80 @@ QString formatIecBytes(quint64 bytes)
 QString smbiosTypeName(quint8 type)
 {
     switch (type) {
-    case 0: return trDmi("BIOS Information");
-    case 1: return trDmi("System Information");
-    case 2: return trDmi("Baseboard Information");
-    case 3: return trDmi("System Enclosure / Chassis");
-    case 4: return trDmi("Processor");
-    case 5: return trDmi("Memory Controller");
-    case 6: return trDmi("Memory Module");
-    case 7: return trDmi("Cache");
-    case 8: return trDmi("Port Connector");
-    case 9: return trDmi("System Slot");
-    case 10: return trDmi("On Board Devices");
-    case 11: return trDmi("OEM Strings");
-    case 12: return trDmi("System Configuration Options");
-    case 13: return trDmi("BIOS Language");
-    case 14: return trDmi("Group Associations");
-    case 15: return trDmi("System Event Log");
-    case 16: return trDmi("Physical Memory Array");
-    case 17: return trDmi("Memory Device");
-    case 18: return trDmi("32-Bit Memory Error");
-    case 19: return trDmi("Memory Array Mapped Address");
-    case 20: return trDmi("Memory Device Mapped Address");
-    case 21: return trDmi("Built-in Pointing Device");
-    case 22: return trDmi("Portable Battery");
-    case 23: return trDmi("System Reset");
-    case 24: return trDmi("Hardware Security");
-    case 25: return trDmi("System Power Controls");
-    case 26: return trDmi("Voltage Probe");
-    case 27: return trDmi("Cooling Device");
-    case 28: return trDmi("Temperature Probe");
-    case 29: return trDmi("Electrical Current Probe");
-    case 30: return trDmi("Out-of-Band Remote Access");
-    case 31: return trDmi("Boot Integrity Services");
-    case 32: return trDmi("System Boot");
-    case 33: return trDmi("64-Bit Memory Error");
-    case 34: return trDmi("Management Device");
-    case 35: return trDmi("Management Device Component");
-    case 36: return trDmi("Management Device Threshold");
-    case 37: return trDmi("Memory Channel");
-    case 38: return trDmi("IPMI Device");
-    case 39: return trDmi("System Power Supply");
-    case 40: return trDmi("Additional Information");
-    case 41: return trDmi("Onboard Device");
-    case 42: return trDmi("Management Controller Host Interface");
-    case 43: return trDmi("TPM Device");
-    case 44: return trDmi("Processor Additional Information");
-    case 45: return trDmi("Firmware Inventory");
-    case 46: return trDmi("String Property");
+    case 0: return SystemDialogText::tr("BIOS Information");
+    case 1: return SystemDialogText::tr("System Information");
+    case 2: return SystemDialogText::tr("Baseboard Information");
+    case 3: return SystemDialogText::tr("System Enclosure / Chassis");
+    case 4: return SystemDialogText::tr("Processor");
+    case 5: return SystemDialogText::tr("Memory Controller");
+    case 6: return SystemDialogText::tr("Memory Module");
+    case 7: return SystemDialogText::tr("Cache");
+    case 8: return SystemDialogText::tr("Port Connector");
+    case 9: return SystemDialogText::tr("System Slot");
+    case 10: return SystemDialogText::tr("On Board Devices");
+    case 11: return SystemDialogText::tr("OEM Strings");
+    case 12: return SystemDialogText::tr("System Configuration Options");
+    case 13: return SystemDialogText::tr("BIOS Language");
+    case 14: return SystemDialogText::tr("Group Associations");
+    case 15: return SystemDialogText::tr("System Event Log");
+    case 16: return SystemDialogText::tr("Physical Memory Array");
+    case 17: return SystemDialogText::tr("Memory Device");
+    case 18: return SystemDialogText::tr("32-Bit Memory Error");
+    case 19: return SystemDialogText::tr("Memory Array Mapped Address");
+    case 20: return SystemDialogText::tr("Memory Device Mapped Address");
+    case 21: return SystemDialogText::tr("Built-in Pointing Device");
+    case 22: return SystemDialogText::tr("Portable Battery");
+    case 23: return SystemDialogText::tr("System Reset");
+    case 24: return SystemDialogText::tr("Hardware Security");
+    case 25: return SystemDialogText::tr("System Power Controls");
+    case 26: return SystemDialogText::tr("Voltage Probe");
+    case 27: return SystemDialogText::tr("Cooling Device");
+    case 28: return SystemDialogText::tr("Temperature Probe");
+    case 29: return SystemDialogText::tr("Electrical Current Probe");
+    case 30: return SystemDialogText::tr("Out-of-Band Remote Access");
+    case 31: return SystemDialogText::tr("Boot Integrity Services");
+    case 32: return SystemDialogText::tr("System Boot");
+    case 33: return SystemDialogText::tr("64-Bit Memory Error");
+    case 34: return SystemDialogText::tr("Management Device");
+    case 35: return SystemDialogText::tr("Management Device Component");
+    case 36: return SystemDialogText::tr("Management Device Threshold");
+    case 37: return SystemDialogText::tr("Memory Channel");
+    case 38: return SystemDialogText::tr("IPMI Device");
+    case 39: return SystemDialogText::tr("System Power Supply");
+    case 40: return SystemDialogText::tr("Additional Information");
+    case 41: return SystemDialogText::tr("Onboard Device");
+    case 42: return SystemDialogText::tr("Management Controller Host Interface");
+    case 43: return SystemDialogText::tr("TPM Device");
+    case 44: return SystemDialogText::tr("Processor Additional Information");
+    case 45: return SystemDialogText::tr("Firmware Inventory");
+    case 46: return SystemDialogText::tr("String Property");
     default:
-        return type >= 128 ? trDmi("OEM-specific") : trDmi("SMBIOS Type %1").arg(type);
+        return type >= 128 ? SystemDialogText::tr("OEM-specific") : SystemDialogText::tr("SMBIOS Type %1").arg(type);
     }
 }
 
 QString smbiosChassisName(quint8 code)
 {
     switch (code & 0x7fu) {
-    case 3: return trDmi("Desktop");
-    case 4: return trDmi("Low Profile Desktop");
-    case 6: return trDmi("Mini Tower");
-    case 7: return trDmi("Tower");
-    case 8: return trDmi("Portable");
-    case 9: return trDmi("Laptop");
-    case 10: return trDmi("Notebook");
-    case 11: return trDmi("Handheld");
-    case 12: return trDmi("Docking Station");
-    case 13: return trDmi("All-in-One");
-    case 14: return trDmi("Sub Notebook");
-    case 17: return trDmi("Main Server Chassis");
-    case 23: return trDmi("Rack Mount Chassis");
-    case 28: return trDmi("Blade");
-    case 30: return trDmi("Tablet");
-    case 31: return trDmi("Convertible");
-    case 32: return trDmi("Detachable");
-    case 35: return trDmi("Mini PC");
-    case 36: return trDmi("Stick PC");
+    case 3: return SystemDialogText::tr("Desktop");
+    case 4: return SystemDialogText::tr("Low Profile Desktop");
+    case 6: return SystemDialogText::tr("Mini Tower");
+    case 7: return SystemDialogText::tr("Tower");
+    case 8: return SystemDialogText::tr("Portable");
+    case 9: return SystemDialogText::tr("Laptop");
+    case 10: return SystemDialogText::tr("Notebook");
+    case 11: return SystemDialogText::tr("Handheld");
+    case 12: return SystemDialogText::tr("Docking Station");
+    case 13: return SystemDialogText::tr("All-in-One");
+    case 14: return SystemDialogText::tr("Sub Notebook");
+    case 17: return SystemDialogText::tr("Main Server Chassis");
+    case 23: return SystemDialogText::tr("Rack Mount Chassis");
+    case 28: return SystemDialogText::tr("Blade");
+    case 30: return SystemDialogText::tr("Tablet");
+    case 31: return SystemDialogText::tr("Convertible");
+    case 32: return SystemDialogText::tr("Detachable");
+    case 35: return SystemDialogText::tr("Mini PC");
+    case 36: return SystemDialogText::tr("Stick PC");
     default: return {};
     }
 }
@@ -153,7 +150,7 @@ QString smbiosPortConnectorName(quint8 code)
     case 0x00: return {};
     case 0x01: return QStringLiteral("Centronics");
     case 0x02: return QStringLiteral("Mini Centronics");
-    case 0x03: return trDmi("Proprietary");
+    case 0x03: return SystemDialogText::tr("Proprietary");
     case 0x04: return QStringLiteral("DB-25 (male)");
     case 0x05: return QStringLiteral("DB-25 (female)");
     case 0x06: return QStringLiteral("DB-15 (male)");
@@ -182,28 +179,28 @@ QString smbiosPortTypeName(quint8 code)
 {
     switch (code) {
     case 0x00: return {};
-    case 0x01: case 0x02: case 0x03: case 0x04: case 0x05: return trDmi("Parallel Port");
-    case 0x06: case 0x07: case 0x08: case 0x09: return trDmi("Serial Port");
+    case 0x01: case 0x02: case 0x03: case 0x04: case 0x05: return SystemDialogText::tr("Parallel Port");
+    case 0x06: case 0x07: case 0x08: case 0x09: return SystemDialogText::tr("Serial Port");
     case 0x0a: return QStringLiteral("MIDI");
-    case 0x0b: return trDmi("Joystick");
+    case 0x0b: return SystemDialogText::tr("Joystick");
     case 0x0c: return QStringLiteral("SCSI");
-    case 0x0d: return trDmi("Keyboard");
-    case 0x0e: return trDmi("Mouse");
+    case 0x0d: return SystemDialogText::tr("Keyboard");
+    case 0x0e: return SystemDialogText::tr("Mouse");
     case 0x0f: return QStringLiteral("SSA");
     case 0x10: return QStringLiteral("USB");
     case 0x11: return QStringLiteral("FireWire");
     case 0x17: return QStringLiteral("Modem");
-    case 0x18: return trDmi("Network");
+    case 0x18: return SystemDialogText::tr("Network");
     case 0x19: return QStringLiteral("SATA");
     case 0x1a: return QStringLiteral("SCSI");
     case 0x1b: return QStringLiteral("SAS");
-    case 0x1c: return trDmi("Video Port");
-    case 0x1d: return trDmi("Audio Port");
-    case 0x1e: return trDmi("Modem");
-    case 0x1f: return trDmi("Network");
+    case 0x1c: return SystemDialogText::tr("Video Port");
+    case 0x1d: return SystemDialogText::tr("Audio Port");
+    case 0x1e: return SystemDialogText::tr("Modem");
+    case 0x1f: return SystemDialogText::tr("Network");
     case 0x20: return QStringLiteral("SATA");
     case 0x21: return QStringLiteral("SAS");
-    case 0x22: return trDmi("MFDP (Multi-Function DisplayPort)");
+    case 0x22: return SystemDialogText::tr("MFDP (Multi-Function DisplayPort)");
     case 0x23: return QStringLiteral("Thunderbolt / USB-C");
     default: return {};
     }
@@ -212,23 +209,23 @@ QString smbiosPortTypeName(quint8 code)
 QString smbiosOnboardTypeName(quint8 code)
 {
     switch (code & 0x7fu) {
-    case 0x01: return trDmi("Other");
-    case 0x02: return trDmi("Unknown");
-    case 0x03: return trDmi("Video");
+    case 0x01: return SystemDialogText::tr("Other");
+    case 0x02: return SystemDialogText::tr("Unknown");
+    case 0x03: return SystemDialogText::tr("Video");
     case 0x04: return QStringLiteral("SCSI Controller");
     case 0x05: return QStringLiteral("Ethernet");
     case 0x06: return QStringLiteral("Token Ring");
-    case 0x07: return trDmi("Sound");
+    case 0x07: return SystemDialogText::tr("Sound");
     case 0x08: return QStringLiteral("PATA Controller");
     case 0x09: return QStringLiteral("SATA Controller");
     case 0x0a: return QStringLiteral("SAS Controller");
-    case 0x0b: return trDmi("Wireless LAN");
+    case 0x0b: return SystemDialogText::tr("Wireless LAN");
     case 0x0c: return QStringLiteral("Bluetooth");
     case 0x0d: return QStringLiteral("WWAN");
     case 0x0e: return QStringLiteral("eMMC");
     case 0x0f: return QStringLiteral("NVMe Controller");
     case 0x10: return QStringLiteral("UFS Controller");
-    default: return trDmi("Type 0x%1").arg(code & 0x7fu, 2, 16, QLatin1Char('0'));
+    default: return SystemDialogText::tr("Type 0x%1").arg(code & 0x7fu, 2, 16, QLatin1Char('0'));
     }
 }
 
@@ -252,10 +249,10 @@ QString smbiosMemoryTypeName(quint8 code)
 QString smbiosEccName(quint8 code)
 {
     switch (code) {
-    case 0x03: return trDmi("None");
-    case 0x04: return trDmi("Parity");
-    case 0x05: return trDmi("Single-bit ECC");
-    case 0x06: return trDmi("Multi-bit ECC");
+    case 0x03: return SystemDialogText::tr("None");
+    case 0x04: return SystemDialogText::tr("Parity");
+    case 0x05: return SystemDialogText::tr("Single-bit ECC");
+    case 0x06: return SystemDialogText::tr("Multi-bit ECC");
     case 0x07: return QStringLiteral("CRC");
     default: return {};
     }
@@ -264,9 +261,9 @@ QString smbiosEccName(quint8 code)
 QString smbiosSlotUsageName(quint8 code)
 {
     switch (code) {
-    case 0x03: return trDmi("Available");
-    case 0x04: return trDmi("In Use");
-    case 0x05: return trDmi("Unavailable");
+    case 0x03: return SystemDialogText::tr("Available");
+    case 0x04: return SystemDialogText::tr("In Use");
+    case 0x05: return SystemDialogText::tr("Unavailable");
     default: return {};
     }
 }
@@ -287,28 +284,28 @@ QString smbiosBatteryChemistry(quint8 code)
 QString smbiosBootStatus(quint8 code)
 {
     switch (code) {
-    case 0: return trDmi("No errors detected");
-    case 1: return trDmi("No bootable media");
-    case 2: return trDmi("Operating system failed to load");
-    case 3: return trDmi("Firmware-detected hardware failure");
-    case 4: return trDmi("OS-detected hardware failure");
-    case 5: return trDmi("User-requested boot");
-    case 6: return trDmi("System security violation");
-    case 7: return trDmi("Previously-requested image");
-    case 8: return trDmi("System watchdog timer expired");
-    default: return trDmi("Status 0x%1").arg(code, 2, 16, QLatin1Char('0'));
+    case 0: return SystemDialogText::tr("No errors detected");
+    case 1: return SystemDialogText::tr("No bootable media");
+    case 2: return SystemDialogText::tr("Operating system failed to load");
+    case 3: return SystemDialogText::tr("Firmware-detected hardware failure");
+    case 4: return SystemDialogText::tr("OS-detected hardware failure");
+    case 5: return SystemDialogText::tr("User-requested boot");
+    case 6: return SystemDialogText::tr("System security violation");
+    case 7: return SystemDialogText::tr("Previously-requested image");
+    case 8: return SystemDialogText::tr("System watchdog timer expired");
+    default: return SystemDialogText::tr("Status 0x%1").arg(code, 2, 16, QLatin1Char('0'));
     }
 }
 
 QString smbiosFirmwareState(quint8 code)
 {
     switch (code) {
-    case 3: return trDmi("Disabled");
-    case 4: return trDmi("Enabled");
-    case 5: return trDmi("Absent");
-    case 6: return trDmi("Standby Offline");
-    case 7: return trDmi("Standby Spare");
-    case 8: return trDmi("Unavailable Offline");
+    case 3: return SystemDialogText::tr("Disabled");
+    case 4: return SystemDialogText::tr("Enabled");
+    case 5: return SystemDialogText::tr("Absent");
+    case 6: return SystemDialogText::tr("Standby Offline");
+    case 7: return SystemDialogText::tr("Standby Spare");
+    case 8: return SystemDialogText::tr("Unavailable Offline");
     default: return {};
     }
 }
@@ -355,7 +352,7 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
     };
     const auto addSerial = [&](const QString &ser) {
         if (ser.isEmpty()) return;
-        rec.summarySegments.append({trDmi("Serial %1"), ser, true});
+        rec.summarySegments.append({SystemDialogText::tr("Serial %1"), ser, true});
         addSensitiveValue(ser);
     };
     const QLocale locale;
@@ -366,7 +363,7 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         const QString ver = cleanStr(0x05);
         const QString date = cleanStr(0x08);
         if (!vendor.isEmpty()) addPart(vendor);
-        if (!ver.isEmpty()) addPart(trDmi("Version %1").arg(ver));
+        if (!ver.isEmpty()) addPart(SystemDialogText::tr("Version %1").arg(ver));
         if (!date.isEmpty()) addPart(date);
         quint64 romBytes = 0;
         if (body.size() >= 0x12) {
@@ -381,7 +378,7 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
                 else if (unit == 1) romBytes = val * 1024ULL * 1024ULL * 1024ULL;
             }
         }
-        if (romBytes > 0) addPart(trDmi("%1 ROM").arg(formatIecBytes(romBytes)));
+        if (romBytes > 0) addPart(SystemDialogText::tr("%1 ROM").arg(formatIecBytes(romBytes)));
         if (body.size() >= 0x14 && (u8At(body, 0x13) & 0x08u))
             addPart(QStringLiteral("UEFI"));
         break;
@@ -396,9 +393,9 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         if (!mfg.isEmpty()) addPart(mfg);
         if (!prod.isEmpty()) addPart(prod);
         if (!ver.isEmpty()) addPart(ver);
-        if (!sku.isEmpty()) addPart(trDmi("SKU %1").arg(sku));
+        if (!sku.isEmpty()) addPart(SystemDialogText::tr("SKU %1").arg(sku));
         addSerial(ser);
-        if (!fam.isEmpty()) details = trDmi("Family: %1").arg(fam);
+        if (!fam.isEmpty()) details = SystemDialogText::tr("Family: %1").arg(fam);
         break;
     }
     case 2: { // Baseboard Information
@@ -408,7 +405,7 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         const QString ser = cleanStr(0x07);
         if (!mfg.isEmpty()) addPart(mfg);
         if (!prod.isEmpty()) addPart(prod);
-        if (!ver.isEmpty()) addPart(trDmi("Rev %1").arg(ver));
+        if (!ver.isEmpty()) addPart(SystemDialogText::tr("Rev %1").arg(ver));
         addSerial(ser);
         addSensitiveValue(cleanStr(0x08)); // Asset tag
         break;
@@ -432,25 +429,25 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         const QString sockType = body.size() >= 0x33 ? cleanStr(0x32) : QString();
         if (!ver.isEmpty()) addPart(ver);
         if (!sockType.isEmpty() && !sock.isEmpty() && sockType != sock)
-            addPart(trDmi("Socket %1 (%2)").arg(sockType, sock));
+            addPart(SystemDialogText::tr("Socket %1 (%2)").arg(sockType, sock));
         else if (!sockType.isEmpty())
-            addPart(trDmi("Socket %1").arg(sockType));
+            addPart(SystemDialogText::tr("Socket %1").arg(sockType));
         else if (!sock.isEmpty())
-            addPart(trDmi("Socket %1").arg(sock));
+            addPart(SystemDialogText::tr("Socket %1").arg(sock));
         if (body.size() >= 0x26) {
             const quint16 cores = (u8At(body, 0x23) == 0xff && body.size() >= 0x2c)
                 ? u16At(body, 0x2a) : u8At(body, 0x23);
             const quint16 threads = (u8At(body, 0x25) == 0xff && body.size() >= 0x30)
                 ? u16At(body, 0x2e) : u8At(body, 0x25);
             if (cores > 0 && threads > 0)
-                addPart(trDmi("%1 cores / %2 threads").arg(cores).arg(threads));
+                addPart(SystemDialogText::tr("%1 cores / %2 threads").arg(cores).arg(threads));
             else if (cores > 0)
-                addPart(trDmi("%1 cores").arg(cores));
+                addPart(SystemDialogText::tr("%1 cores").arg(cores));
         }
         const quint16 maxMhz = u16At(body, 0x14);
         const quint16 curMhz = u16At(body, 0x16);
-        if (maxMhz > 0) addPart(trDmi("Max %1 MHz").arg(locale.toString(maxMhz)));
-        if (curMhz > 0) details = trDmi("Current speed: %1 MHz").arg(locale.toString(curMhz));
+        if (maxMhz > 0) addPart(SystemDialogText::tr("Max %1 MHz").arg(locale.toString(maxMhz)));
+        if (curMhz > 0) details = SystemDialogText::tr("Current speed: %1 MHz").arg(locale.toString(curMhz));
         break;
     }
     case 7: { // Cache
@@ -509,7 +506,7 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
             const quint8 dt = u8At(body, 4 + idx * 2);
             const QString desc = cleanStr(5 + idx * 2);
             const QString typeLabel = smbiosOnboardTypeName(dt);
-            const QString state = (dt & 0x80u) ? trDmi("Enabled") : trDmi("Disabled");
+            const QString state = (dt & 0x80u) ? SystemDialogText::tr("Enabled") : SystemDialogText::tr("Disabled");
             addPart(desc.isEmpty()
                         ? QStringLiteral("%1 (%2)").arg(typeLabel, state)
                         : QStringLiteral("%1 · %2 (%3)").arg(desc, typeLabel, state));
@@ -521,8 +518,8 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
     case 13: { // BIOS Language
         const quint8 count = u8At(body, 0x04);
         const QString current = body.size() >= 0x16 ? cleanStr(0x15) : QString();
-        if (!current.isEmpty()) addPart(trDmi("Active: %1").arg(current));
-        if (count > 0) addPart(trDmi("%1 installed").arg(count));
+        if (!current.isEmpty()) addPart(SystemDialogText::tr("Active: %1").arg(current));
+        if (count > 0) addPart(SystemDialogText::tr("%1 installed").arg(count));
         const QStringList all = nonEmptyStrings();
         if (!all.isEmpty()) details = all.join(QStringLiteral(", "));
         break;
@@ -531,7 +528,7 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         const QString groupName = cleanStr(0x04);
         const int items = (body.size() >= 5) ? (body.size() - 5) / 3 : 0;
         if (!groupName.isEmpty()) addPart(groupName);
-        if (items > 0) addPart(items == 1 ? trDmi("1 item") : trDmi("%1 items").arg(items));
+        if (items > 0) addPart(items == 1 ? SystemDialogText::tr("1 item") : SystemDialogText::tr("%1 items").arg(items));
         break;
     }
     case 16: { // Physical Memory Array
@@ -541,11 +538,11 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
             maxBytes = u64At(body, 0x0f);
         else if (maxKb > 0)
             maxBytes = static_cast<quint64>(maxKb) * 1024ULL;
-        if (maxBytes > 0) addPart(trDmi("Max %1").arg(formatIecBytes(maxBytes)));
+        if (maxBytes > 0) addPart(SystemDialogText::tr("Max %1").arg(formatIecBytes(maxBytes)));
         const quint16 ndev = u16At(body, 0x0d);
-        if (ndev > 0) addPart(ndev == 1 ? trDmi("1 slot") : trDmi("%1 slots").arg(ndev));
+        if (ndev > 0) addPart(ndev == 1 ? SystemDialogText::tr("1 slot") : SystemDialogText::tr("%1 slots").arg(ndev));
         const QString ecc = smbiosEccName(u8At(body, 0x06));
-        if (!ecc.isEmpty()) addPart(trDmi("ECC: %1").arg(ecc));
+        if (!ecc.isEmpty()) addPart(SystemDialogText::tr("ECC: %1").arg(ecc));
         break;
     }
     case 17: { // Memory Device
@@ -571,7 +568,7 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
                         ? formatIecBytes(bytes)
                         : QStringLiteral("%1 %2").arg(formatIecBytes(bytes), memType));
         } else if (sizeWord == 0) {
-            addPart(trDmi("Empty slot"));
+            addPart(SystemDialogText::tr("Empty slot"));
         }
         const QString mfg = cleanStr(0x17);
         if (!mfg.isEmpty()) rec.summarySegments.append({{}, mfg, true});
@@ -639,7 +636,7 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
         const QString ref = cleanStr(0x04);
         const quint8 dt = u8At(body, 0x05);
         const QString typeLabel = smbiosOnboardTypeName(dt);
-        const QString state = (dt & 0x80u) ? trDmi("Enabled") : trDmi("Disabled");
+        const QString state = (dt & 0x80u) ? SystemDialogText::tr("Enabled") : SystemDialogText::tr("Disabled");
         if (!ref.isEmpty()) addPart(ref);
         addPart(typeLabel);
         addPart(state);
@@ -662,7 +659,7 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
             if (!desc.isEmpty()) addPart(desc);
             const quint8 maj = u8At(body, 0x08);
             const quint8 min = u8At(body, 0x09);
-            if (maj > 0) addPart(trDmi("Spec %1.%2").arg(maj).arg(min));
+            if (maj > 0) addPart(SystemDialogText::tr("Spec %1.%2").arg(maj).arg(min));
         }
         break;
     }
@@ -714,7 +711,7 @@ void decodeRecord(SmbiosRecord &rec, const QByteArray &body, const QStringList &
     }
 
     if (rec.summarySegments.isEmpty())
-        addPart(trDmi("%1 bytes").arg(body.size()));
+        addPart(SystemDialogText::tr("%1 bytes").arg(body.size()));
     rec.summary = formatSmbiosSummary(rec, false);
 }
 } // namespace

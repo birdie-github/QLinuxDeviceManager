@@ -40,14 +40,14 @@ QJsonObject Serializer::device(int index, const DeviceProperties &snapshot) cons
             pages.append(page(tab.title, tab.document));
         }
     };
-    pages.append(page(tr("General"), common.general));
-    pages.append(page(tr("Driver"), common.driver));
+    pages.append(page(DeviceText::tr("General"), common.general));
+    pages.append(page(DeviceText::tr("Driver"), common.driver));
     append(Placement::Function);
     append(Placement::Preferred);
     if (snapshot.device.subsystem == "pci" && snapshot.pcie.applicable)
-        pages.append(page(tr("PCIe"), pcieReport(snapshot.device, snapshot.pcie, {})));
+        pages.append(page(DeviceText::tr("PCIe"), pcieReport(snapshot.device, snapshot.pcie, {})));
     append(Placement::Transport);
-    pages.append(page(tr("Details"), common.details));
+    pages.append(page(DeviceText::tr("Details"), common.details));
     append(Placement::Supplemental);
     append(Placement::Related);
     out.insert("pages", pages);

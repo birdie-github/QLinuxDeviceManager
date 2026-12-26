@@ -10,10 +10,7 @@
 namespace DeviceReport { struct Document; }
 
 namespace ReportInternal {
-inline QString trExport(const char *source)
-{
-    return QCoreApplication::translate("ExportDialog", source);
-}
+struct ExportText { Q_DECLARE_TR_FUNCTIONS(ExportDialog) };
 
 ReportRedactor compactRedactor(const ReportExportData &data, bool redact);
 

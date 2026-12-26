@@ -29,10 +29,7 @@ constexpr unsigned controlLimit = 128;
 constexpr int queryLimit = 4096;
 constexpr int budgetMs = 2000;
 
-QString trCamera(const char *text)
-{
-    return QCoreApplication::translate("PropertiesDialog", text);
-}
+struct PropertiesDialogText { Q_DECLARE_TR_FUNCTIONS(PropertiesDialog) };
 
 using PropertyRead::Descriptor;
 
@@ -539,7 +536,7 @@ QStringList formatV4l2Capabilities(quint32 caps)
     QStringList names;
     for (const Flag &flag : kFlags) {
         if (caps & flag.bit)
-            names.append(trCamera(flag.label));
+            names.append(PropertiesDialogText::tr(flag.label));
     }
     return names;
 }
@@ -675,7 +672,7 @@ QString formatCameraControl(const QJsonObject &ctrl)
                 details.append(items.join(QStringLiteral(", ")));
             } else {
                 QStringList head = items.mid(0, 4);
-                details.append(trCamera("%1, … (%2 options)")
+                details.append(PropertiesDialogText::tr("%1, … (%2 options)")
                                    .arg(head.join(QStringLiteral(", ")))
                                    .arg(items.size()));
             }
@@ -691,11 +688,11 @@ QString formatCameraControl(const QJsonObject &ctrl)
                 details.append(locale.toString(minVal));
         }
     } else if (type == V4L2_CTRL_TYPE_BITMASK) {
-        details.append(trCamera("bitmask"));
+        details.append(PropertiesDialogText::tr("bitmask"));
     }
 
     if (readOnly)
-        details.append(trCamera("read-only"));
+        details.append(PropertiesDialogText::tr("read-only"));
 
     return details.isEmpty() ? name : QStringLiteral("%1 (%2)").arg(name, details.join(QStringLiteral(", ")));
 }

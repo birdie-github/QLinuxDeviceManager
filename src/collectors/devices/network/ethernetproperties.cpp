@@ -26,6 +26,8 @@
 #include <unistd.h>
 
 namespace {
+struct PropertiesDialogText { Q_DECLARE_TR_FUNCTIONS(PropertiesDialog) };
+
 constexpr unsigned int bitLimit = 4096;
 
 using PropertyRead::available;
@@ -636,12 +638,11 @@ QString formatEthernetPtpSummary(const EthernetProperties &eth)
 {
     if (!eth.ptpPresent || eth.ptpDevice.isEmpty())
         return {};
-    const auto tr = [](const char *text) { return QCoreApplication::translate("PropertiesDialog", text); };
     QStringList parts;
     parts.append(eth.ptpClockName.isEmpty()
                      ? eth.ptpDevice
                      : QStringLiteral("%1 (%2)").arg(eth.ptpDevice, eth.ptpClockName));
-    parts.append(tr("Hardware timestamping"));
+    parts.append(PropertiesDialogText::tr("Hardware timestamping"));
     if (eth.ptpPpsAvailable)
         parts.append(QStringLiteral("PPS"));
     return parts.join(QStringLiteral(" · "));

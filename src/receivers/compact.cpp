@@ -9,7 +9,7 @@ ReportRedactor compactRedactor(const ReportExportData &data, bool redact)
     if (!redact) return {};
     QStringList hosts;
     for (const auto &row : data.tree.rows)
-        if (row.computer && row.label != trExport("This computer") && row.label != "This computer")
+        if (row.computer && row.label != ExportText::tr("This computer") && row.label != "This computer")
             hosts.append(row.label);
     return ReportRedactor(data.system, hosts);
 }

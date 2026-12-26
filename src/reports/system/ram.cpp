@@ -9,38 +9,38 @@ Document ram(const SystemProperties &snapshot, MemoryLayout layout)
     const bool collected = !snapshot.values.isEmpty();
 
     // Memory summary
-    auto *summary = doc.reportGroup(tr("Memory summary"));
+    auto *summary = doc.reportGroup(SystemText::tr("Memory summary"));
     if (!collected) {
-        summary->field(tr("Installed"), tr("Not collected"));
-        summary->field(tr("Usable"), tr("Not collected"));
+        summary->field(SystemText::tr("Installed"), SystemText::tr("Not collected"));
+        summary->field(SystemText::tr("Usable"), SystemText::tr("Not collected"));
     } else {
-        summary->reportField(tr("Installed"),
+        summary->reportField(SystemText::tr("Installed"),
                  systemRamInstalledSummary(snapshot),
                  combineSources({snapshot.sources.value(QStringLiteral("physical_memory")),
                                  systemMemoryScope()}));
-        summary->reportField(tr("Usable"),
+        summary->reportField(SystemText::tr("Usable"),
                  systemRamSummaryValue(snapshot, QStringLiteral("memory")),
                  combineSources({snapshot.sources.value(QStringLiteral("memory")),
-                                 tr("System reserved is reported physical RAM minus Linux MemTotal. "
+                                 SystemText::tr("System reserved is reported physical RAM minus Linux MemTotal. "
                                     "It includes all memory unavailable to Linux, not just firmware reservations. "
                                     "It is omitted if physical capacity is unavailable or smaller than usable RAM.")}));
 
         const QString type = systemRamTypeSummary(snapshot);
         if (!type.isEmpty()) {
-            summary->reportField(tr("Type"), type,
+            summary->reportField(SystemText::tr("Type"), type,
                      combineSources({snapshot.sources.value(QStringLiteral("memory_devices")),
                                      systemMemoryScope()}));
         }
         const QString configured = systemRamConfiguredSummary(snapshot);
         if (!configured.isEmpty()) {
-            summary->reportField(tr("Configured"), configured,
-                     combineSources({tr("Negotiated memory transfer rate and configured voltage reported across populated firmware records."),
+            summary->reportField(SystemText::tr("Configured"), configured,
+                     combineSources({SystemText::tr("Negotiated memory transfer rate and configured voltage reported across populated firmware records."),
                                      snapshot.sources.value(QStringLiteral("memory_devices")),
                                      systemMemoryScope()}));
         }
         const QString array = systemRamArraySummary(snapshot);
         if (!array.isEmpty()) {
-            summary->reportField(tr("Array"), array,
+            summary->reportField(SystemText::tr("Array"), array,
                      combineSources({QStringLiteral("libudev: dmi/id MEMORY_ARRAY_{MAX_CAPACITY,LOCATION}"),
                                      systemMemoryScope()}));
         }
@@ -50,7 +50,7 @@ Document ram(const SystemProperties &snapshot, MemoryLayout layout)
             eccSources.append(QStringLiteral("libudev: dmi/id MEMORY_ARRAY_ERROR_CORRECTION"));
             if (!snapshot.memoryDevices.edac.source.isEmpty())
                 eccSources.append(snapshot.memoryDevices.edac.source);
-            summary->reportField(tr("ECC"), ecc, combineSources(eccSources));
+            summary->reportField(SystemText::tr("ECC"), ecc, combineSources(eccSources));
         }
     }
 
@@ -59,7 +59,7 @@ Document ram(const SystemProperties &snapshot, MemoryLayout layout)
     devices->hint = combineSources({snapshot.sources.value(QStringLiteral("memory_devices")),
                                           systemMemoryScope()});
     if (!collected) {
-        devices->field({}, tr("Not collected"));
+        devices->field({}, SystemText::tr("Not collected"));
     } else if (layout == MemoryLayout::Records) {
         const auto &memory = snapshot.memoryDevices;
         if (memory.status.state != ReadState::Available || memory.devices.isEmpty()) {
@@ -88,7 +88,7 @@ Document ram(const SystemProperties &snapshot, MemoryLayout layout)
         auto &table = result.table;
         if (table.rows.isEmpty()) devices->field({}, result.status, devices->hint);
         else {
-            table.reportTitle = tr("Memory devices");
+            table.reportTitle = SystemText::tr("Memory devices");
             devices->table(std::move(table));
         }
     }

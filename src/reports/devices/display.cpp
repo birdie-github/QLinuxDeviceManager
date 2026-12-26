@@ -56,7 +56,7 @@ namespace DeviceReport {
 Document display(const DeviceProperties &snapshot)
 {
     Document doc;
-    doc.hint = tr("Monitor information is reported by this connector’s cached EDID and kernel mode list; "
+    doc.hint = DeviceText::tr("Monitor information is reported by this connector’s cached EDID and kernel mode list; "
         "it does not guarantee capabilities. Active settings are shown separately below. Resolution and refresh rate describe the configured physical mode. "
         "Desktop color depth is not the panel or link depth. Scale excludes Qt application scaling. "
         "Wayland scale derived from logical size may include rounding; integer scale is a fallback. "
@@ -71,23 +71,23 @@ Document display(const DeviceProperties &snapshot)
         const auto hardwareField = [&](Section *form, const QString &caption, const QString &key) {
             form->field(caption, hardwareValue(key), monitor.sources.value(key));
         };
-        auto *identity = doc.reportGroup(tr("Panel"));
+        auto *identity = doc.reportGroup(DeviceText::tr("Panel"));
         QString descriptorStatus;
         if (monitor.descriptor.state == ReadState::Available) {
-            descriptorStatus = monitor.values.contains("warnings") ? tr("Decoded with conformance warnings") : tr("Decoded by libdisplay-info");
+            descriptorStatus = monitor.values.contains("warnings") ? DeviceText::tr("Decoded with conformance warnings") : DeviceText::tr("Decoded by libdisplay-info");
         } else if (monitor.descriptor.state == ReadState::Unsupported && monitor.descriptor.value.isEmpty()) {
-            descriptorStatus = tr("EDID decoding unavailable: build with libdisplay-info support");
+            descriptorStatus = DeviceText::tr("EDID decoding unavailable: build with libdisplay-info support");
         } else if (monitor.descriptor.state == ReadState::Unsupported) {
-            descriptorStatus = tr("Unsupported EDID version: %1").arg(monitor.descriptor.value);
+            descriptorStatus = DeviceText::tr("Unsupported EDID version: %1").arg(monitor.descriptor.value);
         } else if (monitor.descriptor.state == ReadState::Error && monitor.descriptor.error == EPROTO) {
-            descriptorStatus = tr("Malformed EDID (invalid header, length, checksum or parser rejection)");
+            descriptorStatus = DeviceText::tr("Malformed EDID (invalid header, length, checksum or parser rejection)");
         } else if (monitor.descriptor.state == ReadState::Error && monitor.descriptor.error == EAGAIN) {
-            descriptorStatus = tr("Monitor report changed during collection; reload properties");
+            descriptorStatus = DeviceText::tr("Monitor report changed during collection; reload properties");
         } else descriptorStatus = propertyReadValue(monitor.descriptor);
         const Attribute edidVersion = monitor.values.value("version");
         if (edidVersion.state == ReadState::Available && monitor.descriptor.state != ReadState::Unsupported)
-            descriptorStatus += tr(" (EDID %1)").arg(edidVersion.value);
-        identity->privateField(tr("Descriptor"), descriptorStatus,
+            descriptorStatus += DeviceText::tr(" (EDID %1)").arg(edidVersion.value);
+        identity->privateField(DeviceText::tr("Descriptor"), descriptorStatus,
               combineSources({monitor.sources.value("descriptor"), monitor.sources.value("version")}));
 
         const auto addConnectorState = [&](Section *target) {
@@ -95,13 +95,13 @@ Document display(const DeviceProperties &snapshot)
             QStringList connectorSources;
             const Attribute dpmsState = monitor.values.value("dpms");
             if (dpmsState.state == ReadState::Available) {
-                connectorParts.append(tr("DPMS %1").arg(dpmsState.value));
+                connectorParts.append(DeviceText::tr("DPMS %1").arg(dpmsState.value));
                 connectorSources.append(monitor.sources.value("dpms"));
             }
             if (monitor.backlight.present && monitor.backlight.maxBrightness > 0) {
                 const double pct = 100.0 * static_cast<double>(monitor.backlight.brightness)
                     / static_cast<double>(monitor.backlight.maxBrightness);
-                QString blText = tr("Backlight %1% (%2 / %3")
+                QString blText = DeviceText::tr("Backlight %1% (%2 / %3")
                     .arg(locale.toString(std::llround(pct)),
                          locale.toString(monitor.backlight.brightness),
                          locale.toString(monitor.backlight.maxBrightness));
@@ -112,7 +112,7 @@ Document display(const DeviceProperties &snapshot)
                 connectorSources.append(monitor.backlight.source);
             }
             if (!connectorParts.isEmpty()) {
-                target->reportField(tr("Connector state"), connectorParts.join(QStringLiteral(" · ")),
+                target->reportField(DeviceText::tr("Connector state"), connectorParts.join(QStringLiteral(" · ")),
                       combineSources(connectorSources));
             }
         };
@@ -123,10 +123,10 @@ Document display(const DeviceProperties &snapshot)
             QString makeText = propertyReadValue(make);
             if (make.state == ReadState::Available && makeCode.state == ReadState::Available
                 && make.value.compare(makeCode.value, Qt::CaseInsensitive) != 0)
-                makeText = tr("%1 (%2)").arg(make.value, makeCode.value);
+                makeText = DeviceText::tr("%1 (%2)").arg(make.value, makeCode.value);
             else if (make.state != ReadState::Available && makeCode.state == ReadState::Available)
                 makeText = makeCode.value;
-            identity->privateField(tr("Manufacturer"), makeText,
+            identity->privateField(DeviceText::tr("Manufacturer"), makeText,
                   combineSources({monitor.sources.value("manufacturer"), monitor.sources.value("manufacturer_code")}));
 
             const Attribute model = monitor.values.value("model");
@@ -134,66 +134,66 @@ Document display(const DeviceProperties &snapshot)
             QString modelText = propertyReadValue(model);
             if (model.state == ReadState::Available && product.state == ReadState::Available
                 && !model.value.contains(product.value, Qt::CaseInsensitive))
-                modelText = tr("%1 (%2)").arg(model.value, product.value);
+                modelText = DeviceText::tr("%1 (%2)").arg(model.value, product.value);
             else if (model.state != ReadState::Available && product.state == ReadState::Available)
                 modelText = product.value;
-            identity->privateField(tr("Model"), modelText,
+            identity->privateField(DeviceText::tr("Model"), modelText,
                   combineSources({monitor.sources.value("model"), monitor.sources.value("product")}));
 
-            hardwareField(identity, tr("Serial number"), "serial");
+            hardwareField(identity, DeviceText::tr("Serial number"), "serial");
 
             const Attribute manufactured = monitor.values.value("manufacture_date");
             if (manufactured.state == ReadState::Available) {
                 const QStringList parts = manufactured.value.split(' ', Qt::SkipEmptyParts);
                 QString dateText;
                 if (parts.size() == 2 && parts[0] == QLatin1String("model"))
-                    dateText = tr("Model year %1").arg(parts[1]);
+                    dateText = DeviceText::tr("Model year %1").arg(parts[1]);
                 else if (parts.size() == 2)
-                    dateText = tr("%1 (Week %2)").arg(parts[0], parts[1]);
+                    dateText = DeviceText::tr("%1 (Week %2)").arg(parts[0], parts[1]);
                 else if (parts.size() == 1)
                     dateText = parts[0];
                 if (!dateText.isEmpty())
-                    identity->reportField(tr("Manufactured"), dateText, monitor.sources.value("manufacture_date"));
+                    identity->reportField(DeviceText::tr("Manufactured"), dateText, monitor.sources.value("manufacture_date"));
             }
 
             const Attribute size = monitor.values.value("size");
             QString sizeText = propertyReadValue(size);
             QString sizeSource = monitor.sources.value("size");
             if (const auto geometry = monitorGeometry(monitor)) {
-                QStringList extras {tr("%1″").arg(locale.toString(geometry->diagonalInches, 'f', 1))};
+                QStringList extras {DeviceText::tr("%1″").arg(locale.toString(geometry->diagonalInches, 'f', 1))};
                 if (geometry->pixelsPerInch) {
-                    extras.append(tr("%1 PPI").arg(locale.toString(*geometry->pixelsPerInch)));
+                    extras.append(DeviceText::tr("%1 PPI").arg(locale.toString(*geometry->pixelsPerInch)));
                     sizeSource = combineSources({sizeSource,
-                        tr("Diagonal and PPI derived from EDID image dimensions and highest kernel-reported resolution")});
+                        DeviceText::tr("Diagonal and PPI derived from EDID image dimensions and highest kernel-reported resolution")});
                 }
-                sizeText = tr("%1 × %2 cm (%3)").arg(QString::number(geometry->widthCm), QString::number(geometry->heightCm),
+                sizeText = DeviceText::tr("%1 × %2 cm (%3)").arg(QString::number(geometry->widthCm), QString::number(geometry->heightCm),
                                                      extras.join(QStringLiteral(", ")));
             }
-            identity->reportField(tr("Display size"), sizeText, sizeSource);
-            if (monitor.values.contains("warnings")) hardwareField(identity, tr("Conformance warnings"), "warnings");
+            identity->reportField(DeviceText::tr("Display size"), sizeText, sizeSource);
+            if (monitor.values.contains("warnings")) hardwareField(identity, DeviceText::tr("Conformance warnings"), "warnings");
 
-            auto *capabilities = doc.reportGroup(tr("Input and capabilities"));
+            auto *capabilities = doc.reportGroup(DeviceText::tr("Input and capabilities"));
             const Attribute digital = monitor.values.value("digital");
             const Attribute iface = monitor.values.value("interface");
             const Attribute depth = monitor.values.value("depth");
             QString signalText = propertyReadValue(digital);
             if (digital.state == ReadState::Available) {
-                QStringList signalParts {digital.value == QLatin1String("1") ? tr("Digital") : tr("Analog")};
+                QStringList signalParts {digital.value == QLatin1String("1") ? DeviceText::tr("Digital") : DeviceText::tr("Analog")};
                 if (digital.value == QLatin1String("1")) {
                     if (iface.state == ReadState::Available && !iface.value.isEmpty())
                         signalParts.append(iface.value);
                     if (depth.state == ReadState::Available && !depth.value.isEmpty())
-                        signalParts.append(tr("%1 bpc").arg(depth.value));
+                        signalParts.append(DeviceText::tr("%1 bpc").arg(depth.value));
                 }
                 signalText = signalParts.join(QStringLiteral(" · "));
             }
-            capabilities->reportField(tr("Signal"), signalText,
+            capabilities->reportField(DeviceText::tr("Signal"), signalText,
                   combineSources({monitor.sources.value("digital"), monitor.sources.value("interface"),
                                   monitor.sources.value("depth")}));
 
             const Attribute encodings = monitor.values.value("color_encodings");
             if (encodings.state == ReadState::Available) {
-                capabilities->reportField(tr("Color encodings"),
+                capabilities->reportField(DeviceText::tr("Color encodings"),
                       encodings.value.split('\n', Qt::SkipEmptyParts).join(QStringLiteral(", ")),
                       monitor.sources.value("color_encodings"));
             }
@@ -202,12 +202,12 @@ Document display(const DeviceProperties &snapshot)
             const Attribute vert = monitor.values.value("range_vert");
             if (vert.state == ReadState::Available) {
                 const QStringList v = vert.value.split(' ', Qt::SkipEmptyParts);
-                if (v.size() == 2) syncParts.append(tr("%1–%2 Hz vertical").arg(v[0], v[1]));
+                if (v.size() == 2) syncParts.append(DeviceText::tr("%1–%2 Hz vertical").arg(v[0], v[1]));
             }
             const Attribute horiz = monitor.values.value("range_horiz");
             if (horiz.state == ReadState::Available) {
                 const QStringList h = horiz.value.split(' ', Qt::SkipEmptyParts);
-                if (h.size() == 2) syncParts.append(tr("%1–%2 kHz horizontal").arg(h[0], h[1]));
+                if (h.size() == 2) syncParts.append(DeviceText::tr("%1–%2 kHz horizontal").arg(h[0], h[1]));
             }
             const Attribute maxClock = monitor.values.value("max_pixel_clock");
             if (maxClock.state == ReadState::Available) {
@@ -217,11 +217,11 @@ Document display(const DeviceProperties &snapshot)
                     const QString formattedClock = std::floor(mhz) == mhz
                         ? locale.toString(std::llround(mhz))
                         : locale.toString(mhz, 'f', 2);
-                    syncParts.append(tr("%1 MHz max pixel clock").arg(formattedClock));
+                    syncParts.append(DeviceText::tr("%1 MHz max pixel clock").arg(formattedClock));
                 }
             }
             if (!syncParts.isEmpty()) {
-                capabilities->reportField(tr("Sync and clock"), syncParts.join(QStringLiteral(" · ")),
+                capabilities->reportField(DeviceText::tr("Sync and clock"), syncParts.join(QStringLiteral(" · ")),
                       combineSources({monitor.sources.value("range_vert"), monitor.sources.value("range_horiz"),
                                       monitor.sources.value("max_pixel_clock")}));
             }
@@ -231,19 +231,19 @@ Document display(const DeviceProperties &snapshot)
             if (dpmsCaps.state == ReadState::Available) {
                 const QStringList modes = dpmsCaps.value.split('\n', Qt::SkipEmptyParts);
                 if (!modes.isEmpty())
-                    featureParts.append(tr("DPMS %1").arg(modes.join(QStringLiteral("/"))));
+                    featureParts.append(DeviceText::tr("DPMS %1").arg(modes.join(QStringLiteral("/"))));
             }
             const Attribute misc = monitor.values.value("misc_features");
             if (misc.state == ReadState::Available) {
                 for (const QString &flag : misc.value.split('\n', Qt::SkipEmptyParts)) {
-                    if (flag == QLatin1String("srgb_primary")) featureParts.append(tr("sRGB default"));
-                    else if (flag == QLatin1String("native_preferred")) featureParts.append(tr("Native preferred timing"));
-                    else if (flag == QLatin1String("continuous_freq")) featureParts.append(tr("Continuous frequency"));
-                    else if (flag == QLatin1String("default_gtf")) featureParts.append(tr("Default GTF"));
+                    if (flag == QLatin1String("srgb_primary")) featureParts.append(DeviceText::tr("sRGB default"));
+                    else if (flag == QLatin1String("native_preferred")) featureParts.append(DeviceText::tr("Native preferred timing"));
+                    else if (flag == QLatin1String("continuous_freq")) featureParts.append(DeviceText::tr("Continuous frequency"));
+                    else if (flag == QLatin1String("default_gtf")) featureParts.append(DeviceText::tr("Default GTF"));
                 }
             }
             if (!featureParts.isEmpty()) {
-                capabilities->reportField(tr("Features"), featureParts.join(QStringLiteral(" · ")),
+                capabilities->reportField(DeviceText::tr("Features"), featureParts.join(QStringLiteral(" · ")),
                       combineSources({monitor.sources.value("dpms_caps"), monitor.sources.value("misc_features")}));
             }
 
@@ -251,25 +251,25 @@ Document display(const DeviceProperties &snapshot)
                 QStringList hdmiParts;
                 if (monitor.hdmi.vrrMinHz > 0) {
                     hdmiParts.append(monitor.hdmi.vrrMaxHz >= monitor.hdmi.vrrMinHz
-                        ? tr("VRR (%1–%2 Hz)").arg(monitor.hdmi.vrrMinHz).arg(monitor.hdmi.vrrMaxHz)
-                        : tr("VRR (from %1 Hz)").arg(monitor.hdmi.vrrMinHz));
+                        ? DeviceText::tr("VRR (%1–%2 Hz)").arg(monitor.hdmi.vrrMinHz).arg(monitor.hdmi.vrrMaxHz)
+                        : DeviceText::tr("VRR (from %1 Hz)").arg(monitor.hdmi.vrrMinHz));
                 }
                 if (monitor.hdmi.allm) hdmiParts.append(QStringLiteral("ALLM"));
                 if (monitor.hdmi.qms) hdmiParts.append(QStringLiteral("QMS"));
                 if (monitor.hdmi.fva) hdmiParts.append(QStringLiteral("FVA"));
                 if (monitor.hdmi.maxFrlGbps > 0)
-                    hdmiParts.append(tr("FRL %1 Gbps").arg(monitor.hdmi.maxFrlGbps));
+                    hdmiParts.append(DeviceText::tr("FRL %1 Gbps").arg(monitor.hdmi.maxFrlGbps));
                 else if (monitor.hdmi.maxTmdsMhz > 0)
-                    hdmiParts.append(tr("Max TMDS %1 MHz").arg(monitor.hdmi.maxTmdsMhz));
+                    hdmiParts.append(DeviceText::tr("Max TMDS %1 MHz").arg(monitor.hdmi.maxTmdsMhz));
                 if (monitor.hdmi.dsc) {
                     QStringList depths;
                     if (monitor.hdmi.dsc10bpc) depths.append(QStringLiteral("10"));
                     if (monitor.hdmi.dsc12bpc) depths.append(QStringLiteral("12"));
                     hdmiParts.append(depths.isEmpty() ? QStringLiteral("DSC 1.2a")
-                        : tr("DSC 1.2a (%1 bpc)").arg(depths.join(QStringLiteral("/"))));
+                        : DeviceText::tr("DSC 1.2a (%1 bpc)").arg(depths.join(QStringLiteral("/"))));
                 }
                 if (!hdmiParts.isEmpty())
-                    capabilities->reportField(tr("HDMI capabilities"), hdmiParts.join(QStringLiteral(" · ")),
+                    capabilities->reportField(DeviceText::tr("HDMI capabilities"), hdmiParts.join(QStringLiteral(" · ")),
                           monitor.sources.value("hdmi"));
             }
 
@@ -282,11 +282,11 @@ Document display(const DeviceProperties &snapshot)
                 || colorimetry.state == ReadState::Available
                 || monitor.hdr.hasStaticMetadata || monitor.hdr.hdr10Plus || monitor.hdr.dolbyVision;
             if (hasColorOrHdr) {
-                auto *colorGroup = doc.reportGroup(tr("Color and HDR"));
+                auto *colorGroup = doc.reportGroup(DeviceText::tr("Color and HDR"));
                 if (gamma.state == ReadState::Available) {
                     bool ok = false;
                     const double value = gamma.value.toDouble(&ok);
-                    colorGroup->reportField(tr("Gamma"), ok ? locale.toString(value, 'f', 2) : gamma.value,
+                    colorGroup->reportField(DeviceText::tr("Gamma"), ok ? locale.toString(value, 'f', 2) : gamma.value,
                           monitor.sources.value("gamma"));
                 }
                 if (monitor.chromaticity.hasPrimaries || monitor.chromaticity.hasWhitePoint) {
@@ -302,88 +302,88 @@ Document display(const DeviceProperties &snapshot)
                     }
                     if (monitor.chromaticity.hasWhitePoint)
                         coords.append(fmt(QStringLiteral("W"), monitor.chromaticity.whiteX, monitor.chromaticity.whiteY));
-                    colorGroup->reportField(tr("Chromaticity (CIE 1931)"), coords.join(QStringLiteral(" · ")),
+                    colorGroup->reportField(DeviceText::tr("Chromaticity (CIE 1931)"), coords.join(QStringLiteral(" · ")),
                           monitor.sources.value("chromaticity"));
 
                     MonitorGamutCoverage gamut;
                     if (monitorGamutCoverage(monitor.chromaticity, gamut)) {
-                        const QString gamutText = tr("sRGB %1% · DCI-P3 %2% · Adobe RGB %3% · BT.2020 %4%")
+                        const QString gamutText = DeviceText::tr("sRGB %1% · DCI-P3 %2% · Adobe RGB %3% · BT.2020 %4%")
                             .arg(locale.toString(gamut.srgb, 'f', 1),
                                  locale.toString(gamut.dciP3, 'f', 1),
                                  locale.toString(gamut.adobeRgb, 'f', 1),
                                  locale.toString(gamut.bt2020, 'f', 1));
-                        colorGroup->reportField(tr("Estimated gamut"), gamutText,
+                        colorGroup->reportField(DeviceText::tr("Estimated gamut"), gamutText,
                               combineSources({monitor.sources.value("chromaticity"),
-                                  tr("CIE 1931 xy primary triangle intersection computed from EDID-reported primaries; not a colorimeter measurement.")}));
+                                  DeviceText::tr("CIE 1931 xy primary triangle intersection computed from EDID-reported primaries; not a colorimeter measurement.")}));
                     }
                 }
                 if (colorimetry.state == ReadState::Available) {
-                    colorGroup->reportField(tr("Colorimetry"), formatColorimetry(colorimetry.value),
+                    colorGroup->reportField(DeviceText::tr("Colorimetry"), formatColorimetry(colorimetry.value),
                           monitor.sources.value("colorimetry"));
                 }
                 QStringList hdrFormats;
                 if (monitor.hdr.pq) hdrFormats.append(QStringLiteral("HDR10 (PQ)"));
                 if (monitor.hdr.hlg) hdrFormats.append(QStringLiteral("HLG"));
-                if (monitor.hdr.traditionalHdr) hdrFormats.append(tr("Traditional HDR"));
+                if (monitor.hdr.traditionalHdr) hdrFormats.append(DeviceText::tr("Traditional HDR"));
                 if (monitor.hdr.hdr10Plus) {
                     hdrFormats.append(monitor.hdr.hdr10PlusPeakNits > 0
-                        ? tr("HDR10+ (%1 cd/m²)").arg(locale.toString(monitor.hdr.hdr10PlusPeakNits))
+                        ? DeviceText::tr("HDR10+ (%1 cd/m²)").arg(locale.toString(monitor.hdr.hdr10PlusPeakNits))
                         : QStringLiteral("HDR10+"));
                 }
                 if (monitor.hdr.dolbyVision) {
                     QStringList dvMeta;
                     if (monitor.hdr.dolbyVisionVersion >= 0)
                         dvMeta.append(QStringLiteral("v%1").arg(monitor.hdr.dolbyVisionVersion));
-                    if (monitor.hdr.dolbyVisionLowLatency) dvMeta.append(tr("Low Latency"));
+                    if (monitor.hdr.dolbyVisionLowLatency) dvMeta.append(DeviceText::tr("Low Latency"));
                     hdrFormats.append(dvMeta.isEmpty() ? QStringLiteral("Dolby Vision")
-                        : tr("Dolby Vision (%1)").arg(dvMeta.join(QStringLiteral(", "))));
+                        : DeviceText::tr("Dolby Vision (%1)").arg(dvMeta.join(QStringLiteral(", "))));
                 }
                 QStringList hdrSections;
-                hdrSections.append(hdrFormats.isEmpty() ? tr("SDR only (no HDR metadata advertised)")
+                hdrSections.append(hdrFormats.isEmpty() ? DeviceText::tr("SDR only (no HDR metadata advertised)")
                                                         : hdrFormats.join(QStringLiteral(", ")));
                 if (monitor.hdr.maxLuminance > 0 || monitor.hdr.minLuminance > 0 || monitor.hdr.maxFrameAvgLuminance > 0) {
                     QStringList lumParts;
                     if (monitor.hdr.minLuminance > 0 && monitor.hdr.maxLuminance > 0) {
-                        lumParts.append(tr("%1–%2 cd/m²").arg(formatLuminance(monitor.hdr.minLuminance),
+                        lumParts.append(DeviceText::tr("%1–%2 cd/m²").arg(formatLuminance(monitor.hdr.minLuminance),
                                                                formatLuminance(monitor.hdr.maxLuminance)));
                     } else if (monitor.hdr.maxLuminance > 0) {
-                        lumParts.append(tr("peak %1 cd/m²").arg(formatLuminance(monitor.hdr.maxLuminance)));
+                        lumParts.append(DeviceText::tr("peak %1 cd/m²").arg(formatLuminance(monitor.hdr.maxLuminance)));
                     } else if (monitor.hdr.minLuminance > 0) {
-                        lumParts.append(tr("min %1 cd/m²").arg(formatLuminance(monitor.hdr.minLuminance)));
+                        lumParts.append(DeviceText::tr("min %1 cd/m²").arg(formatLuminance(monitor.hdr.minLuminance)));
                     }
                     if (monitor.hdr.maxFrameAvgLuminance > 0)
-                        lumParts.append(tr("%1 cd/m² max frame-avg").arg(formatLuminance(monitor.hdr.maxFrameAvgLuminance)));
-                    hdrSections.append(tr("Luminance: %1").arg(lumParts.join(QStringLiteral(", "))));
+                        lumParts.append(DeviceText::tr("%1 cd/m² max frame-avg").arg(formatLuminance(monitor.hdr.maxFrameAvgLuminance)));
+                    hdrSections.append(DeviceText::tr("Luminance: %1").arg(lumParts.join(QStringLiteral(", "))));
                 }
-                colorGroup->reportField(tr("HDR"), hdrSections.join(QStringLiteral(" · ")),
+                colorGroup->reportField(DeviceText::tr("HDR"), hdrSections.join(QStringLiteral(" · ")),
                       monitor.sources.value("hdr", monitor.sources.value("descriptor")));
             }
 
             if (monitor.audio.basicAudio || !monitor.audio.speakers.isEmpty() || !monitor.audio.formats.isEmpty()) {
-                auto *audioGroup = doc.reportGroup(tr("Audio"));
+                auto *audioGroup = doc.reportGroup(DeviceText::tr("Audio"));
                 const QString audioSource = monitor.sources.value("audio");
                 if (!monitor.audio.speakers.isEmpty())
-                    audioGroup->reportField(tr("Speakers"), formatSpeakerLayout(monitor.audio.speakers), audioSource);
+                    audioGroup->reportField(DeviceText::tr("Speakers"), formatSpeakerLayout(monitor.audio.speakers), audioSource);
                 if (!monitor.audio.formats.isEmpty()) {
                     QStringList lines;
                     for (const MonitorAudioFormat &fmt : monitor.audio.formats) {
-                        QString heading = fmt.atmos ? tr("%1 (Atmos)").arg(fmt.codec) : fmt.codec;
+                        QString heading = fmt.atmos ? DeviceText::tr("%1 (Atmos)").arg(fmt.codec) : fmt.codec;
                         QStringList details;
-                        if (fmt.maxChannels > 0) details.append(tr("up to %1 ch").arg(fmt.maxChannels));
+                        if (fmt.maxChannels > 0) details.append(DeviceText::tr("up to %1 ch").arg(fmt.maxChannels));
                         if (!fmt.bitDepths.isEmpty())
-                            details.append(tr("%1-bit").arg(fmt.bitDepths.join(QStringLiteral("/"))));
+                            details.append(DeviceText::tr("%1-bit").arg(fmt.bitDepths.join(QStringLiteral("/"))));
                         if (!fmt.sampleRates.isEmpty())
-                            details.append(tr("%1 kHz").arg(fmt.sampleRates.join(QStringLiteral(", "))));
+                            details.append(DeviceText::tr("%1 kHz").arg(fmt.sampleRates.join(QStringLiteral(", "))));
                         if (fmt.maxBitrateKbs > 0)
-                            details.append(tr("max %1 kb/s").arg(locale.toString(fmt.maxBitrateKbs)));
+                            details.append(DeviceText::tr("max %1 kb/s").arg(locale.toString(fmt.maxBitrateKbs)));
                         lines.append(details.isEmpty() ? heading
                             : QStringLiteral("%1: %2").arg(heading, details.join(QStringLiteral(" · "))));
                     }
                     if (monitor.audio.truncated)
-                        lines.append(tr("Only the first 64 audio descriptors are shown."));
-                    audioGroup->reportField(tr("Formats"), lines.join('\n'), audioSource);
+                        lines.append(DeviceText::tr("Only the first 64 audio descriptors are shown."));
+                    audioGroup->reportField(DeviceText::tr("Formats"), lines.join('\n'), audioSource);
                 } else if (monitor.audio.basicAudio) {
-                    audioGroup->reportField(tr("Formats"), tr("Basic Audio (2-channel L-PCM)"), audioSource);
+                    audioGroup->reportField(DeviceText::tr("Formats"), DeviceText::tr("Basic Audio (2-channel L-PCM)"), audioSource);
                 }
             }
         } else {
@@ -391,43 +391,43 @@ Document display(const DeviceProperties &snapshot)
         }
 
         if (!monitor.timings.isEmpty()) {
-            auto *advertised = doc.reportGroup(tr("EDID advertised timings"));
-            const QStringList headers {tr("Resolution"), tr("Refresh"), tr("Origin"), tr("Designation")};
+            auto *advertised = doc.reportGroup(DeviceText::tr("EDID advertised timings"));
+            const QStringList headers {DeviceText::tr("Resolution"), DeviceText::tr("Refresh"), DeviceText::tr("Origin"), DeviceText::tr("Designation")};
             Table timings(headers);
             for (int row = 0; row < monitor.timings.size(); ++row) {
                 const auto &timing = monitor.timings.at(row);
                 QString origin;
                 switch (timing.origin) {
-                case MonitorTiming::Origin::BaseDetailed: origin = tr("EDID base block"); break;
-                case MonitorTiming::Origin::CtaDetailed: origin = tr("CTA detailed timing"); break;
-                case MonitorTiming::Origin::CtaVideo: origin = tr("CTA VIC %1").arg(timing.vic); break;
-                case MonitorTiming::Origin::CtaVideo420Only: origin = tr("CTA VIC %1 (4:2:0 only)").arg(timing.vic); break;
+                case MonitorTiming::Origin::BaseDetailed: origin = DeviceText::tr("EDID base block"); break;
+                case MonitorTiming::Origin::CtaDetailed: origin = DeviceText::tr("CTA detailed timing"); break;
+                case MonitorTiming::Origin::CtaVideo: origin = DeviceText::tr("CTA VIC %1").arg(timing.vic); break;
+                case MonitorTiming::Origin::CtaVideo420Only: origin = DeviceText::tr("CTA VIC %1 (4:2:0 only)").arg(timing.vic); break;
                 }
                 const QString resolution = timing.width > 0
-                    ? tr("%1 × %2").arg(timing.width).arg(timing.height) + (timing.interlaced ? "i" : "")
-                    : tr("Unavailable");
+                    ? DeviceText::tr("%1 × %2").arg(timing.width).arg(timing.height) + (timing.interlaced ? "i" : "")
+                    : DeviceText::tr("Unavailable");
                 const QString rate = timing.refreshHz > 0
-                    ? tr("%1 Hz").arg(locale.toString(timing.refreshHz, 'f', 2)) : tr("Unavailable");
+                    ? DeviceText::tr("%1 Hz").arg(locale.toString(timing.refreshHz, 'f', 2)) : DeviceText::tr("Unavailable");
                 const QStringList cells {resolution, rate, origin,
-                    timing.preferred ? tr("Preferred") : timing.native ? tr("Native") : QString()};
+                    timing.preferred ? DeviceText::tr("Preferred") : timing.native ? DeviceText::tr("Native") : QString()};
                 timings.rows.append(Row{cells, {}, {}});
             }
             timings.reportTitle = advertised->title;
             advertised->table(std::move(timings));
-            advertised->field(tr("Scope"), tr("Detailed timings and CTA video codes from cached EDID. "
+            advertised->field(DeviceText::tr("Scope"), DeviceText::tr("Detailed timings and CTA video codes from cached EDID. "
                 "CTA video code rates are reference rates. Interlaced entries show field rate. "
                 "Decoding CTA video codes requires libdisplay-info."));
             if (monitor.timingsTruncated)
-                advertised->reportField(tr("Status"), tr("Only the first 256 advertised timings are shown."));
+                advertised->reportField(DeviceText::tr("Status"), DeviceText::tr("Only the first 256 advertised timings are shown."));
         }
-        auto *reportedModes = doc.reportGroup(tr("Kernel-reported modes"));
-        hardwareField(reportedModes, tr("Mode names"), "modes");
-        reportedModes->field(tr("Scope"), tr("Cached mode names; refresh rates are not exposed here. "
+        auto *reportedModes = doc.reportGroup(DeviceText::tr("Kernel-reported modes"));
+        hardwareField(reportedModes, DeviceText::tr("Mode names"), "modes");
+        reportedModes->field(DeviceText::tr("Scope"), DeviceText::tr("Cached mode names; refresh rates are not exposed here. "
             "The list may include driver additions or restrictions and does not guarantee monitor capabilities."), monitor.sources.value("modes"));
     }
     if (data.status.state == ReadState::Available && data.status.value == "disconnected") {
-        auto *session = doc.reportGroup(tr("Desktop session"));
-        session->reportField(tr("Configuration"), tr("Disconnected"), data.sources.value("configuration"));
+        auto *session = doc.reportGroup(DeviceText::tr("Desktop session"));
+        session->reportField(DeviceText::tr("Configuration"), DeviceText::tr("Disconnected"), data.sources.value("configuration"));
         return doc;
     }
     const auto raw = [&](const QString &key) {
@@ -437,41 +437,41 @@ Document display(const DeviceProperties &snapshot)
         const Attribute value = raw(key);
         if (value.state != ReadState::Available) return propertyReadValue(value);
         if (key == "resolution") return QString(value.value).replace('x', QChar(0x00d7));
-        if (key == "depth") return tr("%1 bits per pixel").arg(value.value);
-        if (key == "refresh") return tr("%1 Hz").arg(locale.toString(value.value.toDouble(), 'f', 2));
-        if (key == "rotation") return value.value == "0" ? tr("0°")
-            : tr("%1° counterclockwise").arg(value.value);
-        if (key == "reflection") return value.value == "xy" ? tr("X and Y axes") : value.value == "x" ? tr("X axis")
-            : value.value == "y" ? tr("Y axis") : value.value == "vertical" ? tr("Vertical axis") : tr("None");
+        if (key == "depth") return DeviceText::tr("%1 bits per pixel").arg(value.value);
+        if (key == "refresh") return DeviceText::tr("%1 Hz").arg(locale.toString(value.value.toDouble(), 'f', 2));
+        if (key == "rotation") return value.value == "0" ? DeviceText::tr("0°")
+            : DeviceText::tr("%1° counterclockwise").arg(value.value);
+        if (key == "reflection") return value.value == "xy" ? DeviceText::tr("X and Y axes") : value.value == "x" ? DeviceText::tr("X axis")
+            : value.value == "y" ? DeviceText::tr("Y axis") : value.value == "vertical" ? DeviceText::tr("Vertical axis") : DeviceText::tr("None");
         if (key == "scale") {
-            if (value.value == "custom") return tr("Custom transform");
+            if (value.value == "custom") return DeviceText::tr("Custom transform");
             const QStringList axes = value.value.split(' ');
             const double x = axes.value(0).toDouble(), y = axes.value(1).toDouble();
-            QString text = axes.value(0) == axes.value(1) ? tr("%1×").arg(locale.toString(x, 'g', 6))
-                : tr("X: %1×, Y: %2×").arg(locale.toString(x, 'g', 6), locale.toString(y, 'g', 6));
+            QString text = axes.value(0) == axes.value(1) ? DeviceText::tr("%1×").arg(locale.toString(x, 'g', 6))
+                : DeviceText::tr("X: %1×, Y: %2×").arg(locale.toString(x, 'g', 6), locale.toString(y, 'g', 6));
             const QString kind = data.values.value("scale_kind").value;
-            if (kind == "derived") text += tr(" (derived)");
-            if (kind == "integer") text += tr(" (integer buffer scale)");
+            if (kind == "derived") text += DeviceText::tr(" (derived)");
+            if (kind == "integer") text += DeviceText::tr(" (integer buffer scale)");
             return text;
         }
         return value.value;
     };
-    auto *session = doc.reportGroup(tr("Desktop session"));
-    session->reportField(tr("Backend"), data.backend.isEmpty() ? tr("Unavailable") : data.backend);
-    session->privateField(tr("Output"), data.output.isEmpty() ? tr("Unavailable") : data.output,
+    auto *session = doc.reportGroup(DeviceText::tr("Desktop session"));
+    session->reportField(DeviceText::tr("Backend"), data.backend.isEmpty() ? DeviceText::tr("Unavailable") : data.backend);
+    session->privateField(DeviceText::tr("Output"), data.output.isEmpty() ? DeviceText::tr("Unavailable") : data.output,
         data.sources.value("output", devicePath));
-    session->reportField(tr("Configuration"), data.status.state == ReadState::Available
-        ? (data.status.value == "inactive" ? tr("No active mode") : tr("Reported by desktop server"))
-        : propertyReadValue(data.status), data.sources.value("configuration", tr("Read-only session query. Unavailable can mean missing runtime libraries, "
+    session->reportField(DeviceText::tr("Configuration"), data.status.state == ReadState::Available
+        ? (data.status.value == "inactive" ? DeviceText::tr("No active mode") : DeviceText::tr("Reported by desktop server"))
+        : propertyReadValue(data.status), data.sources.value("configuration", DeviceText::tr("Read-only session query. Unavailable can mean missing runtime libraries, "
             "an output not exposed by this session, or a protocol without usable output names.")));
-    auto *mode = doc.reportGroup(tr("Active display mode"));
-    mode->reportField(tr("Resolution"), formatted("resolution"), data.sources.value("resolution"));
-    mode->reportField(tr("Desktop color depth"), formatted("depth"), data.sources.value("depth"));
-    mode->reportField(tr("Refresh rate"), formatted("refresh"), data.sources.value("refresh"));
-    auto *transform = doc.reportGroup(tr("Orientation and scale"));
-    transform->reportField(tr("Rotation"), formatted("rotation"), data.sources.value("rotation"));
-    transform->reportField(tr("Reflection"), formatted("reflection"), data.sources.value("reflection"));
-    transform->reportField(tr("Output scale"), formatted("scale"), data.sources.value("scale"));
+    auto *mode = doc.reportGroup(DeviceText::tr("Active display mode"));
+    mode->reportField(DeviceText::tr("Resolution"), formatted("resolution"), data.sources.value("resolution"));
+    mode->reportField(DeviceText::tr("Desktop color depth"), formatted("depth"), data.sources.value("depth"));
+    mode->reportField(DeviceText::tr("Refresh rate"), formatted("refresh"), data.sources.value("refresh"));
+    auto *transform = doc.reportGroup(DeviceText::tr("Orientation and scale"));
+    transform->reportField(DeviceText::tr("Rotation"), formatted("rotation"), data.sources.value("rotation"));
+    transform->reportField(DeviceText::tr("Reflection"), formatted("reflection"), data.sources.value("reflection"));
+    transform->reportField(DeviceText::tr("Output scale"), formatted("scale"), data.sources.value("scale"));
     return doc;
 }
 }
