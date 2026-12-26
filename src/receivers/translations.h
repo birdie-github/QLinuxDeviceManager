@@ -1,18 +1,15 @@
 #pragma once
 
+#include "core/datapaths.h"
 #include <QCoreApplication>
-#include <QDir>
 #include <QLocale>
-#include <QStandardPaths>
 #include <QTranslator>
 
 inline void installReportTranslations(QCoreApplication &app, QTranslator &translator)
 {
-    QStringList locations = QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation);
-    locations.prepend(QDir(QCoreApplication::applicationDirPath()).absoluteFilePath("../share"));
-    for (const auto &location : locations) {
-        if (translator.load(QLocale(), "qlinuxdevicemanager", "_",
-                            location + "/QLinuxDeviceManager/translations")) {
+    // qt_add_translation writes build-tree catalogs beside the executable.
+    for (const auto &location : appDataPaths(QStringLiteral("translations"), {}, QStringLiteral("."))) {
+        if (translator.load(QLocale(), "qlinuxdevicemanager", "_", location)) {
             app.installTranslator(&translator);
             break;
         }

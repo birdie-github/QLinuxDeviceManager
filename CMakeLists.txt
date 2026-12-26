@@ -57,6 +57,7 @@ add_library(qldm-core STATIC
     src/collectors/inventory/typeprojection.h src/collectors/inventory/typeprojection.cpp
     src/collectors/inventory/inventorytree.h src/collectors/inventory/inventorytree.cpp
     src/core/attribute.h
+    src/core/datapaths.h src/core/datapaths.cpp
     src/collectors/devices/commonproperties.h
     src/reports/devices/propertyentries.h src/reports/devices/propertyentries.cpp
     src/reports/valueformat.h src/reports/valueformat.cpp
@@ -111,6 +112,16 @@ add_library(qldm-core STATIC
     src/reports/devices/resourceformat.h src/reports/devices/resourceformat.cpp
 )
 target_include_directories(qldm-core PUBLIC src)
+set(QLDM_DATA_DIR "${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}")
+file(RELATIVE_PATH QLDM_RELATIVE_DATA_DIR "${CMAKE_INSTALL_FULL_BINDIR}" "${QLDM_DATA_DIR}")
+target_compile_definitions(qldm-core PRIVATE
+    QLDM_DATA_NAME="${APP_NAME}"
+    QLDM_RELATIVE_DATA_DIR="${QLDM_RELATIVE_DATA_DIR}"
+    QLDM_INSTALLED_DATA_DIR="${QLDM_DATA_DIR}")
+if(GUI OR TUI OR WEB)
+    configure_file("${ACPI_NAME_FILE}" "${CMAKE_CURRENT_BINARY_DIR}/acpi-pnp.ids" COPYONLY)
+    install(FILES "${ACPI_NAME_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME})
+endif()
 target_link_libraries(qldm-core PUBLIC Qt6::Core PRIVATE Qt6::Network PkgConfig::UDEV Threads::Threads)
 if(KMOD AND TARGET PkgConfig::KMOD)
     target_link_libraries(qldm-core PRIVATE PkgConfig::KMOD)

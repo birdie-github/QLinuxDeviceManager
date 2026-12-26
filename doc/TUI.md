@@ -84,7 +84,8 @@ built-in driver status. Raw property/attribute source keys are retained.
 
 A QCoreApplication instance provides Qt utility/translation context, but its
 event loop is never run. FINAL CUT owns terminal setup and event dispatch.
-Both executables use the same discovery and classification implementation.
+The TUI loads the same optional [ACPI name database](../resources/external/device-names/README.md)
+as the desktop and web frontends before collecting the inventory.
 Connection edges use the GUI's existing directory-ancestry bridging, hidden
 ancestor retention and separate UEFI firmware-record presentation group.
 By default the TUI omits hidden records except ancestors needed for connection

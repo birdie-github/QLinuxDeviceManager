@@ -1,4 +1,5 @@
 #include "functionnames.h"
+#include "core/datapaths.h"
 #include <QCoreApplication>
 #include <QStringList>
 #include <QFile>
@@ -16,6 +17,18 @@
 namespace {
 QHash<QString, QString> acpiNames;
 QString acpiNamesPath;
+}
+
+void loadDefaultAcpiFunctionNames()
+{
+    const auto paths = appDataPaths(QStringLiteral("acpi-pnp.ids"), {"hwdata", "misc"});
+    QString error;
+    for (const auto &path : paths) {
+        if (!QFileInfo::exists(path)) continue;
+        if (loadAcpiFunctionNames(path, error)) return;
+        qWarning("%s", qPrintable(error));
+    }
+    qWarning("No usable ACPI/PNP name database found. Using kernel/udev names.");
 }
 
 bool loadAcpiFunctionNames(const QString &path, QString &error)

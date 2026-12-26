@@ -82,9 +82,9 @@ a set directly to the installed icon directory. No `index.theme` is required.
 The GUI and web server search the following locations in order. Relative
 paths start at the executable directory.
 
-1. The configured install layout relative to the executable, including relocated
-   installations, then `../share/QLinuxDeviceManager/icons`.
-2. `icons` and `../resources/external/icon-themes` for local and build-tree use.
+1. `icons` and `../resources/external/icon-themes` for local and build-tree use.
+2. The configured install layout relative to the executable, including relocated
+   installations, then `../share/QLinuxDeviceManager/icons` if different.
 3. `QLinuxDeviceManager/icons` under each Qt generic data location, including
    `$XDG_DATA_HOME` (normally `~/.local/share`).
 4. The configured absolute install directory.

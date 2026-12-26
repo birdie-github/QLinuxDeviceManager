@@ -9,19 +9,16 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
-#include <QFileInfo>
 #include <QHostAddress>
 #include <QLockFile>
 #include <QProcess>
 #include <QSettings>
 #include <QSocketNotifier>
-#include <QStandardPaths>
 #include <QTcpSocket>
 #include <cerrno>
 #include <csignal>
 #include <memory>
 #include <cstdio>
-#include <cstdlib>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -38,36 +35,6 @@ void handleTerminationSignal(int)
         (void)ignored;
     }
     errno = saved;
-}
-
-void loadAcpiDatabase(const QString &explicitPath)
-{
-    QString error;
-    if (!explicitPath.isEmpty()) {
-        if (!loadAcpiFunctionNames(explicitPath, error)) {
-            std::fprintf(stderr, "%s\n", qPrintable(error));
-            std::exit(1);
-        }
-        return;
-    }
-    QStringList databases{QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("acpi-pnp.ids"))};
-    for (const QString &location : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation)) {
-        databases.append(location + QStringLiteral("/hwdata/acpi-pnp.ids"));
-        databases.append(location + QStringLiteral("/misc/acpi-pnp.ids"));
-        databases.append(location + QStringLiteral("/QLinuxDeviceManager/acpi-pnp.ids"));
-    }
-    databases.append(QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(
-        QStringLiteral("../share/QLinuxDeviceManager/acpi-pnp.ids")));
-#ifdef QLDM_INSTALLED_ACPI_IDS
-    databases.append(QStringLiteral(QLDM_INSTALLED_ACPI_IDS));
-#endif
-    databases.removeDuplicates();
-    for (const QString &path : databases) {
-        if (!QFileInfo::exists(path))
-            continue;
-        if (loadAcpiFunctionNames(path, error))
-            return;
-    }
 }
 
 QString runtimePortFilePath()
@@ -168,10 +135,9 @@ int runWebCli(int argc, char **argv)
     const bool locked = lock && lock->tryLock(1000);
     quint16 existingPort = 0;
     const bool hasLiveInstance = locked && readLiveInstance(portFile, existingPort);
-    // Reuse any already-running instance unless the user explicitly requested a
-    // specific port or different privacy/auth/visibility settings.
+    // An existing process cannot apply new launch options or a different name database.
     const bool wantsSeparateInstance = parser.isSet(portOpt)
-        || parser.isSet(requireAuthOpt) || parser.isSet(iconThemeOpt);
+        || parser.isSet(requireAuthOpt) || parser.isSet(iconThemeOpt) || parser.isSet(acpiOpt);
     if (hasLiveInstance && !wantsSeparateInstance) {
         const QString existingUrl = QStringLiteral("http://127.0.0.1:%1/").arg(existingPort);
         std::printf("QLinuxDeviceManager local hardware browser is already running: %s\n",
@@ -182,7 +148,15 @@ int runWebCli(int argc, char **argv)
         return 0;
     }
 
-    loadAcpiDatabase(parser.isSet(acpiOpt) ? parser.value(acpiOpt) : QString());
+    if (parser.isSet(acpiOpt)) {
+        QString error;
+        if (!loadAcpiFunctionNames(parser.value(acpiOpt), error)) {
+            qCritical("%s", qPrintable(error));
+            return 1;
+        }
+    } else {
+        loadDefaultAcpiFunctionNames();
+    }
 
     WebServerConfig config;
     config.port = static_cast<quint16>(requestedPort);

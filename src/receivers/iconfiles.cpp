@@ -1,37 +1,16 @@
 #include "iconfiles.h"
+#include "core/datapaths.h"
 #include "core/fileread.h"
 #include <QByteArrayView>
-#include <QCoreApplication>
-#include <QStandardPaths>
 #include <QtEndian>
 
 namespace ReceiverIcons {
-namespace {
-QStringList themeRoots()
-{
-    const QDir app(QCoreApplication::applicationDirPath());
-    QStringList roots;
-#ifdef QLDM_RELATIVE_ICON_THEMES
-    roots.append(app.absoluteFilePath(QStringLiteral(QLDM_RELATIVE_ICON_THEMES)));
-#endif
-    roots.append(app.absoluteFilePath(QStringLiteral("../share/QLinuxDeviceManager/icons")));
-    roots.append(app.filePath(QStringLiteral("icons")));
-    roots.append(app.absoluteFilePath(QStringLiteral("../resources/external/icon-themes")));
-    for (const auto &location : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation))
-        roots.append(QDir(location).filePath(QStringLiteral("QLinuxDeviceManager/icons")));
-#ifdef QLDM_INSTALLED_ICON_THEMES
-    roots.append(QStringLiteral(QLDM_INSTALLED_ICON_THEMES));
-#endif
-    for (auto &root : roots) root = QDir::cleanPath(root);
-    roots.removeDuplicates();
-    return roots;
-}
-}
-
 QList<QDir> themeDirectories(const QString &name, const QString &explicitRoot)
 {
     QList<QDir> result;
-    const auto roots = explicitRoot.isEmpty() ? themeRoots() : QStringList{explicitRoot};
+    const auto roots = explicitRoot.isEmpty()
+        ? appDataPaths(QStringLiteral("icons"), {}, QStringLiteral("../resources/external/icon-themes"))
+        : QStringList{explicitRoot};
     for (const auto &path : roots) {
         const QDir root(path);
         // Only use exact directory entries, never a path from settings or the CLI.

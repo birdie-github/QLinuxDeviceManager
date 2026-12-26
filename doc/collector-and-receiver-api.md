@@ -444,6 +444,14 @@ on this shared disclosure policy:
   Pass owned data to the writers. Only receivers/gui/exportdialog.h needs the dialog
   lifecycle. The standalone producer needs no widgets or export code.
 
+For shipped external data, use `appDataPaths` in [core/datapaths.h](../src/core/datapaths.h).
+It returns normalized, ordered candidates and leaves validation to the caller.
+The executable directory and optional build-tree path come first, followed by
+optional system subdirectories (ACPI uses `hwdata` and `misc`), the relative
+install layout, standard share and XDG locations, and the absolute install
+directory. Use `loadDefaultAcpiFunctionNames()` before starting inventory
+workers. Explicit ACPI paths bypass discovery and fail on invalid input.
+
 For external theme icons, use `ReceiverIcons::themeDirectories` and
 `readThemePng` from [iconfiles.h](../src/receivers/iconfiles.h) with the
 roles and sizes in [iconroles.h](../src/receivers/iconroles.h). Keep discovery

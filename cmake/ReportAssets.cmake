@@ -4,16 +4,7 @@ if(GUI)
 else()
     set(report_target qlinuxdevicemanager-web)
 endif()
-# Preserve relocated installations even with custom bindir/datadir settings.
-file(RELATIVE_PATH QLDM_RELATIVE_ICON_THEMES "${CMAKE_INSTALL_FULL_BINDIR}"
-    "${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/icons")
 target_sources(${report_target} PRIVATE ${ICON_FILE_SOURCES})
-target_compile_definitions(${report_target} PRIVATE
-    QLDM_RELATIVE_ICON_THEMES="${QLDM_RELATIVE_ICON_THEMES}"
-    QLDM_INSTALLED_BLUETOOTH_SERVICES="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/bluetooth-services.ids"
-    QLDM_INSTALLED_PCIE_TERMS="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/pcie-terms.tsv"
-    QLDM_INSTALLED_ACPI_IDS="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/acpi-pnp.ids"
-    QLDM_INSTALLED_ICON_THEMES="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/icons")
 
 # Match the desktop entry's Icon key and Qt desktop file identity.
 set(APP_DESKTOP_ID io.github.birdie-github.QLinuxDeviceManager)
@@ -36,8 +27,6 @@ if(ICONS8_ICONS)
         DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME}/icons)
 endif()
 # Keep local builds usable without installation; the data stays outside the binary.
-configure_file("${ACPI_NAME_FILE}" "${CMAKE_CURRENT_BINARY_DIR}/acpi-pnp.ids" COPYONLY)
-install(FILES "${ACPI_NAME_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME})
 set(BLUETOOTH_SERVICE_FILE "${CMAKE_CURRENT_SOURCE_DIR}/resources/external/device-names/bluetooth-services.ids")
 configure_file("${BLUETOOTH_SERVICE_FILE}" "${CMAKE_CURRENT_BINARY_DIR}/bluetooth-services.ids" COPYONLY)
 install(FILES "${BLUETOOTH_SERVICE_FILE}" DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME})
@@ -60,7 +49,7 @@ endif()
 if(TARGET Qt6::lrelease)
     qt_add_translation(QM_FILES resources/external/translations/qlinuxdevicemanager_en.ts)
     add_custom_target(translations ALL DEPENDS ${QM_FILES})
-    install(FILES ${QM_FILES} DESTINATION ${CMAKE_INSTALL_DATADIR}/QLinuxDeviceManager/translations)
+    install(FILES ${QM_FILES} DESTINATION ${CMAKE_INSTALL_DATADIR}/${APP_NAME}/translations)
 else()
     list(APPEND QLDM_MISSING_DEPENDENCIES "Qt Linguist lrelease (translation catalogs)")
 endif()

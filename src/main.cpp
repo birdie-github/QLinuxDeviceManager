@@ -14,12 +14,9 @@
 #include "projectmetadata.h"
 #include <QApplication>
 #include <QCommandLineParser>
-#include <QFileInfo>
 #include <QIcon>
-#include <QDir>
 #include <QLibraryInfo>
 #include <QLocale>
-#include <QStandardPaths>
 #include <QTranslator>
 #include <unistd.h>
 
@@ -95,32 +92,14 @@ int main(int argc, char **argv)
     parser.addOption(webOpt);
 #endif
     parser.process(app);
-    QString error;
     if (parser.isSet(acpiIds)) {
+        QString error;
         if (!loadAcpiFunctionNames(parser.value(acpiIds), error)) {
             qCritical("%s", qPrintable(error));
             return 1;
         }
     } else {
-        QStringList databases {QDir(QCoreApplication::applicationDirPath()).filePath("acpi-pnp.ids")};
-        const auto locations = QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation);
-        for (const QString &location : locations) {
-            databases.append(location + "/hwdata/acpi-pnp.ids");
-            databases.append(location + "/misc/acpi-pnp.ids");
-        }
-        databases.append(QDir(QCoreApplication::applicationDirPath()).filePath(
-            QStringLiteral("../share/QLinuxDeviceManager/acpi-pnp.ids")));
-        for (const QString &location : locations)
-            databases.append(location + "/QLinuxDeviceManager/acpi-pnp.ids");
-        databases.append(QStringLiteral(QLDM_INSTALLED_ACPI_IDS));
-        databases.removeDuplicates();
-        bool loaded = false;
-        for (const QString &path : databases) {
-            if (!QFileInfo::exists(path)) continue;
-            if (loadAcpiFunctionNames(path, error)) { loaded = true; break; }
-            qWarning("%s", qPrintable(error));
-        }
-        if (!loaded) qWarning("No ACPI/PNP name database found; using kernel/udev names. Use --acpi-ids PATH to select one.");
+        loadDefaultAcpiFunctionNames();
     }
     MainWindow window;
     window.show();

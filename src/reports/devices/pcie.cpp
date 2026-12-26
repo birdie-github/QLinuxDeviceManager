@@ -3,12 +3,13 @@
 #include <limits>
 #include "pcie.h"
 #include "collectors/devices/devicematch.h"
+#include "core/datapaths.h"
 #include "core/fileread.h"
 #include "builders.h"
 #include "collectors/devices/graphics/gpulinksample.h"
 #include "pcielinktext.h"
 #include <QLocale>
-#include <QStandardPaths>
+#include <QCoreApplication>
 #include <cerrno>
 #include <cmath>
 
@@ -21,16 +22,7 @@ struct PcieTermEntry {
 const QHash<QString, PcieTermEntry> &pcieTerms()
 {
     static const QHash<QString, PcieTermEntry> table = [] {
-        QStringList paths {
-            QCoreApplication::applicationDirPath() + QStringLiteral("/pcie-terms.tsv"),
-            QCoreApplication::applicationDirPath() + QStringLiteral("/../share/QLinuxDeviceManager/pcie-terms.tsv")
-        };
-        for (const QString &directory : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation))
-            paths.append(directory + QStringLiteral("/QLinuxDeviceManager/pcie-terms.tsv"));
-#ifdef QLDM_INSTALLED_PCIE_TERMS
-        paths.append(QStringLiteral(QLDM_INSTALLED_PCIE_TERMS));
-#endif
-        for (const QString &path : paths) {
+        for (const auto &path : appDataPaths(QStringLiteral("pcie-terms.tsv"))) {
             QByteArray bytes;
             if (!PropertyRead::readRegistryFile(path, 65536, bytes)) continue;
             QHash<QString, PcieTermEntry> entries;

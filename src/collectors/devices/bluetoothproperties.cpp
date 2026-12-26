@@ -1,5 +1,6 @@
 #include "bluetoothproperties.h"
 #include "devicematch.h"
+#include "core/datapaths.h"
 #include "core/fileread.h"
 #include "core/directoryscan.h"
 #include "core/propertyreadhelpers.h"
@@ -9,7 +10,6 @@
 #include <QFileInfo>
 #include <QLibrary>
 #include <QRegularExpression>
-#include <QStandardPaths>
 #include <QThread>
 #include <QStringList>
 #include <QMap>
@@ -220,14 +220,7 @@ QString bluetoothCompanyName(quint16 id)
 QString bluetoothServiceName(const QString &uuid)
 {
     static const QHash<QString, QString> names = [] {
-        QStringList paths {QCoreApplication::applicationDirPath() + "/bluetooth-services.ids",
-            QCoreApplication::applicationDirPath() + "/../share/QLinuxDeviceManager/bluetooth-services.ids"};
-        for (const QString &directory : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation))
-            paths.append(directory + "/QLinuxDeviceManager/bluetooth-services.ids");
-#ifdef QLDM_INSTALLED_BLUETOOTH_SERVICES
-        paths.append(QStringLiteral(QLDM_INSTALLED_BLUETOOTH_SERVICES));
-#endif
-        for (const QString &path : paths) {
+        for (const auto &path : appDataPaths(QStringLiteral("bluetooth-services.ids"))) {
             QByteArray bytes;
             if (!PropertyRead::readRegistryFile(path, 65536, bytes)) continue;
             QHash<QString, QString> entries;

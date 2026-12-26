@@ -11,13 +11,16 @@ The loader accepts regular files up to 2 MiB, at most 32,768 entries, and
 descriptions up to 512 characters. Malformed files are rejected as a whole.
 Descriptions are plain text and do not execute commands or load modules.
 
-Lookup order (first valid file wins):
+The GUI, web server and TUI use the first valid file in this order.
+The GUI and web server also accept `--acpi-ids PATH`, which bypasses discovery
+and exits with a diagnostic on failure.
 
-1. `--acpi-ids PATH` selects exactly one file. Failure exits with a diagnostic.
-2. `acpi-pnp.ids` beside the executable.
-3. `hwdata/acpi-pnp.ids` and `misc/acpi-pnp.ids` in standard XDG data locations.
-4. `QLinuxDeviceManager/acpi-pnp.ids` in standard XDG data locations and in the
-   executable's `../share` directory, followed by the configured installation path.
+1. `acpi-pnp.ids` beside the executable.
+2. `hwdata/acpi-pnp.ids` and `misc/acpi-pnp.ids` in each standard XDG data location.
+3. The configured data directory relative to the executable, followed by
+   `../share/QLinuxDeviceManager/acpi-pnp.ids` if different.
+4. `QLinuxDeviceManager/acpi-pnp.ids` under each standard XDG data location.
+5. The configured absolute installation path.
 
 Typical distributions do not ship `acpi-pnp.ids`; the project installs its copy
 in `${PREFIX}/share/QLinuxDeviceManager/` (subject to `CMAKE_INSTALL_DATADIR`).

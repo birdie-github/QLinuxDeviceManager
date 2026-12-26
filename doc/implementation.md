@@ -762,8 +762,9 @@ for this encoding. The requirements remain Qt 6.8 and C++17.
 
 Both frontends and linked fixtures inherit the project include root `src/`
 from `qldm-core`. Give independent fixtures that root privately. Follow the
-[include convention](architecture.md#files-includes-and-examples) and keep
-generated icon paths private to the GUI. Both desktop and web entry points use generated project metadata. The root CMake file owns storage and
+[include convention](architecture.md#files-includes-and-examples). The shared
+core owns the configured relative and absolute data roots. Both desktop and
+web entry points use generated project metadata. The root CMake file owns storage and
 network source lists used by fixtures even in TUI-only builds. These include
 storageformat and wirelessformat. The storage fixture needs no Details builder.
 The power fixture links powerformat with the power reader and builder.
@@ -778,8 +779,9 @@ target with PUBLIC usage requirements so the final links retain optional
 libraries, flags and conditional declarations. The GUI compiles its own
 copy with desktop features. Keep toolkit, search, live tree capture, actions
 and dialog code in [GuiFrontend.cmake](../cmake/GuiFrontend.cmake).
-[ReportAssets.cmake](../cmake/ReportAssets.cmake) installs shared data files,
-themes, desktop icons and translation catalogs once for GUI or WEB.
+The root build copies and installs the ACPI database for all three frontends.
+[ReportAssets.cmake](../cmake/ReportAssets.cmake) installs Bluetooth and PCIe
+data, themes, desktop icons and translation catalogs once for GUI or WEB.
 The root `REPORT_EXPORT_SOURCES` and `WEB_PACKAGE_SOURCES` lists supply TXT
 and HTML overview support to the GUI, web server and export fixture.
 The full `WEB_REPORT_SOURCES` adds the collection session and device page
@@ -946,7 +948,9 @@ buffer. Queued responses have 60 seconds to drain.
   replace the record. If locking fails the server can run independently.
   Launching `qlinuxdevicemanager-web` a second time with default options
   detects that live instance and reopens the browser tab instead of starting a
-  duplicate server. Installation (`-DWEB=ON`) includes the
+  duplicate server. An explicit `--acpi-ids`, `--icon-theme`, `--port` or
+  `--require-auth` starts a separate instance with the requested settings.
+  Installation (`-DWEB=ON`) includes the
   `io.github.birdie-github.QLinuxDeviceManager.Web.desktop` application entry
   for launching `qlinuxdevicemanager-web` from desktop menus. Under `root` or
   on headless systems without a graphical display, `xdg-open` is never invoked.

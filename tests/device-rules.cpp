@@ -6,6 +6,9 @@
 #include "collectors/inventory/acpivendors.h"
 #include "collectors/inventory/devicelabel.h"
 #include "collectors/inventory/efivariables.h"
+#include "core/datapaths.h"
+#include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
 #include <cstdio>
@@ -15,8 +18,34 @@ static void check(bool result, const char *message)
 {
     if (!result) { std::fprintf(stderr, "%s\n", message); ++failures; }
 }
-int main()
+int main(int argc, char **argv)
 {
+    QCoreApplication app(argc, argv);
+    {
+        QTemporaryDir xdg;
+        if (!xdg.isValid()) return 1;
+        const QByteArray home = qgetenv("XDG_DATA_HOME");
+        const QByteArray dirs = qgetenv("XDG_DATA_DIRS");
+        qputenv("XDG_DATA_HOME", xdg.path().toUtf8());
+        qputenv("XDG_DATA_DIRS", xdg.path().toUtf8());
+        const QDir bin(QCoreApplication::applicationDirPath());
+        const auto paths = appDataPaths("acpi-pnp.ids", {"hwdata", "misc"});
+        const auto relative = QDir::cleanPath(bin.filePath("../share/QLinuxDeviceManager/acpi-pnp.ids"));
+        const auto user = xdg.filePath("QLinuxDeviceManager/acpi-pnp.ids");
+        check(paths.value(0) == bin.filePath("acpi-pnp.ids")
+              && paths.value(1) == xdg.filePath("hwdata/acpi-pnp.ids")
+              && paths.value(2) == xdg.filePath("misc/acpi-pnp.ids")
+              && paths.indexOf(relative) > 2 && paths.indexOf(user) > paths.indexOf(relative)
+              && paths.count(user) == 1, "ACPI candidates preserve priority and deduplicate XDG roots");
+        const auto catalogs = appDataPaths("translations", {}, ".");
+        check(catalogs.contains(bin.absolutePath())
+              && catalogs.contains(xdg.filePath("QLinuxDeviceManager/translations")),
+              "Translation lookup includes build and XDG directories");
+        if (home.isNull()) qunsetenv("XDG_DATA_HOME");
+        else qputenv("XDG_DATA_HOME", home);
+        if (dirs.isNull()) qunsetenv("XDG_DATA_DIRS");
+        else qputenv("XDG_DATA_DIRS", dirs);
+    }
     {
         const auto registry = AcpiVendorRegistry::parse(
             "acpi:INTC*:\n ID_VENDOR_FROM_DATABASE=Intel Corporation\n\n"
