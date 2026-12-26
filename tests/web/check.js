@@ -132,6 +132,18 @@ async function run(data, asyncProvider) {
             assert.equal(get(id).children.length, 0, 'Clear old content while changing redaction');
         await changing;
     }
+    const computer = inventory.rows.find(row => row.depth === 0 && row.kind === 'computer');
+    if (computer) {
+        const label = get('tree').firstElementChild;
+        assert.equal(label.tag, computer.id ? 'a' : 'span', 'Computer is outside collapsible branches');
+        if (computer.id) assert.equal(label.href, '#devices/pc/0');
+        const branches = get('tree').all().filter(node => node.tag === 'details');
+        for (const open of [true, false]) {
+            get(open ? 'expand' : 'collapse').onclick();
+            assert.ok(branches.every(branch => branch.open === open));
+            assert.equal(label.open, undefined);
+        }
+    }
     const deviceIds = Object.keys(devices || {});
     const id = deviceIds[0] || (inventory.system ? 'pc' : null);
     assert.ok(id, 'Snapshot must contain at least one selectable node');

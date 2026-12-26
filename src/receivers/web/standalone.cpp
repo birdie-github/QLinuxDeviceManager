@@ -131,11 +131,15 @@ QByteArray buildReportHtml(const ReportExportData &data, const ReportExportOptio
             "<button type=\"button\" id=\"collapse\">%2</button></div>\n<ul class=\"tree\">\n")
             .arg(trExport("Expand all").toHtmlEscaped(), trExport("Collapse all").toHtmlEscaped());
         int depth = 0;
+        bool fixedRoot = false;
+        const auto closeBranch = [&] {
+            --depth;
+            html += depth == 0 && fixedRoot ? QStringLiteral("</ul></li>\n")
+                                             : QStringLiteral("</ul></details></li>\n");
+        };
         for (const TreeExportRow &row : data.tree.rows) {
-            while (depth > row.depth) {
-                html += QStringLiteral("</ul></details></li>\n");
-                --depth;
-            }
+            while (depth > row.depth)
+                closeBranch();
             QString label = treeRowLabel(row, options.redactPrivate, redactor).toHtmlEscaped();
             if (row.icon >= 0 && row.icon < data.tree.icons.size() && !data.tree.icons[row.icon].isEmpty()) {
                 label.prepend(QStringLiteral(
@@ -143,15 +147,20 @@ QByteArray buildReportHtml(const ReportExportData &data, const ReportExportOptio
                     "<use href=\"#tree-icon-%1\"/></svg>").arg(row.icon));
             }
             if (row.branch) {
-                html += QStringLiteral("<li><details%1><summary>%2</summary><ul>\n")
-                    .arg(row.expanded ? QStringLiteral(" open") : QString(), label);
+                if (depth == 0)
+                    fixedRoot = row.computer;
+                if (depth == 0 && fixedRoot)
+                    html += QStringLiteral("<li><strong>%1</strong><ul>\n").arg(label);
+                else
+                    html += QStringLiteral("<li><details%1><summary>%2</summary><ul>\n")
+                        .arg(row.expanded ? QStringLiteral(" open") : QString(), label);
                 ++depth;
             } else {
                 html += QStringLiteral("<li><span class=\"leaf\">%1</span></li>\n").arg(label);
             }
         }
-        while (depth-- > 0)
-            html += QStringLiteral("</ul></details></li>\n");
+        while (depth > 0)
+            closeBranch();
         html += QStringLiteral("</ul></section>\n");
     }
 

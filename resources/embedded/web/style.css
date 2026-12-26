@@ -46,8 +46,9 @@ summary { font-weight:550; list-style:none }
 summary::before { content:'›'; width:.75rem; text-align:center; font-size:1rem }
 details[open]>summary::before { transform:rotate(90deg) }
 details { margin-left:.45rem }
-details>div { margin-left:.75rem; padding-left:.35rem; border-left:1px solid var(--line) }
+#tree>div, details>div { margin-left:.75rem; padding-left:.35rem; border-left:1px solid var(--line) }
 .node { text-decoration:none; color:inherit; padding-left:1.65rem }
+#tree>.node { padding-left:.6rem; font-weight:550 }
 #tree svg { color:var(--muted) }
 .node[aria-current] { background:var(--selected); color:var(--accent); box-shadow:inset 3px 0 var(--accent) }
 #detail, #report { padding:clamp(1rem,2.2vw,2.5rem) }

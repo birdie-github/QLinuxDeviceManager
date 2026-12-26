@@ -315,7 +315,7 @@ int main(int argc, char **argv)
         check(htmlOut.contains("8E60") && htmlOut.contains("PCIe Gen 4 x16")
                   && htmlOut.contains("x8 current at address") && htmlOut.contains("0000:03:00.0"),
               "HTML retains board identity, slot type, observed width and PCI address");
-        check(htmlOut.contains("<summary>This computer</summary>"),
+        check(htmlOut.contains("<strong>This computer</strong>"),
               "Redacted HTML replaces computer root node with This computer");
         check(!htmlOut.contains("5CD60468Z6"), "Redacted HTML strips DMI laptop serial number everywhere");
         check(htmlOut.contains("Serial [redacted]"), "Redacted HTML marks stripped DMI serial cleanly");
@@ -404,7 +404,7 @@ int main(int argc, char **argv)
         check(!txtRedacted.contains("alice-workstation") && txtRedacted.contains("\nThis computer\n"),
               "Tree-only redacted text replaces computer node with This computer and scrubs hostname");
         check(!htmlRedacted.contains("alice-workstation")
-                  && htmlRedacted.contains("<summary>This computer</summary>"),
+                  && htmlRedacted.contains("<strong>This computer</strong>"),
               "Tree-only redacted HTML replaces computer node with This computer and scrubs hostname");
 
         const QByteArray txtUnredacted = buildReportText(treeOnly, {false, true, false, false});
@@ -420,8 +420,8 @@ int main(int argc, char **argv)
         const QByteArray shortHtml = buildReportHtml(shortHost, {false, true, true, true});
         check(shortTxt.contains("\nThis computer\n") && !shortTxt.contains("\npc\n"),
               "Short (<3 char) hostname on computer node is replaced in redacted text");
-        check(shortHtml.contains("<summary>This computer</summary>")
-                  && !shortHtml.contains("<summary>pc</summary>"),
+        check(shortHtml.contains("<strong>This computer</strong>")
+                  && !shortHtml.contains("<strong>pc</strong>"),
               "Short (<3 char) hostname on computer node is replaced in redacted HTML");
     }
 
@@ -503,9 +503,9 @@ int main(int argc, char **argv)
               "Plain text preserves UTF-8 labels");
 
         const QByteArray html = buildReportHtml(treeData, htmlOpts);
-        check(html.contains("<details open><summary>Host &amp; computer</summary>")
+        check(html.contains("<li><strong>Host &amp; computer</strong><ul>")
                   && html.contains("<details><summary>Controller</summary>"),
-              "HTML preserves branch expansion states");
+              "HTML fixes the computer open and preserves child expansion states");
         check(!html.contains("<script>alert") && !html.contains("<script>search")
                   && html.contains("&lt;script&gt;")
                   && html.contains("Devices &lt;by&gt; connection"),

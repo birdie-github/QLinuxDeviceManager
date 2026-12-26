@@ -164,7 +164,7 @@ function startBrowser(provider) {
 
     function filterTree() {
         const query = $('filter').value.trim().toLocaleLowerCase();
-        if (query && !savedExpansion) savedExpansion = groups.map(item => item.group.open);
+        if (query && !savedExpansion) savedExpansion = groups.map(item => item.group?.open);
         const matches = new Set();
         for (const item of groups) {
             item.match = item.parent?.match || item.name.toLocaleLowerCase().includes(query);
@@ -178,6 +178,7 @@ function startBrowser(provider) {
         }
         for (let i = groups.length - 1; i >= 0; --i) {
             const {group,label,parent,visible} = groups[i];
+            if (!group) continue;
             group.hidden = !!query && !visible && (!label.href || label.hidden);
             if (visible && parent) parent.visible = true;
             if (visible) label.hidden = false;
@@ -215,13 +216,17 @@ function startBrowser(provider) {
                 links.push({node, label, parent});
             }
             if (branch) {
-                const group = el('details');
-                const summary = el('summary');
+                // Keep the computer in the filter ancestry without a disclosure control.
+                const fixed = !parent && (node.kind === 'computer' || node.id === 'pc');
+                const group = fixed ? null : el('details');
                 const box = el('div');
-                summary.append(label);
-                group.open = !!node.open;
-                group.append(summary, box);
-                container.append(group);
+                if (group) {
+                    const summary = el('summary');
+                    summary.append(label);
+                    group.open = !!node.open;
+                    group.append(summary, box);
+                    container.append(group);
+                } else container.append(label, box);
                 const item = {group, box, name:node.name, parent, label};
                 groups.push(item);
                 stack.push(item);
@@ -561,8 +566,11 @@ function startBrowser(provider) {
     applyLabels();
     buildTree();
     $('filter').oninput = filterTree;
-    $('expand').onclick = () => groups.forEach(({group}) => group.open = true);
-    $('collapse').onclick = () => groups.forEach(({group}) => group.open = false);
+    for (const [id, open] of [['expand', true], ['collapse', false]]) {
+        $(id).onclick = () => {
+            for (const {group} of groups) if (group) group.open = open;
+        };
+    }
 
     function article(node) {
         const result = el('article');
@@ -733,7 +741,7 @@ function startBrowser(provider) {
             } else label.removeAttribute('aria-current');
         }
         if (previous !== selected && !current.label.hidden && !current.label.getClientRects().length) {
-            for (let item = current.parent; item; item = item.parent) item.group.open = true;
+            for (let item = current.parent; item?.group; item = item.parent) item.group.open = true;
             current.label.scrollIntoView({block:'nearest'});
         }
         if (reading) {
