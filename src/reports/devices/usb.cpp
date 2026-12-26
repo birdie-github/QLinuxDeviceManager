@@ -757,7 +757,7 @@ DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPro
                 sources.append(path + '/' + protocolKey);
             }
         }
-        section->field(caption, text, combineSources(sources));
+        section->reportField(caption, text, combineSources(sources));
     };
     if (data.values.contains(QStringLiteral("bDeviceClass")))
         appendClass(configuration, PropertiesDialogText::tr("Device class"), data.values, devicePath, QStringLiteral("bDevice"));
@@ -768,8 +768,10 @@ DeviceReport::Document DeviceReport::usbReport(const UsbProperties &data, UsbPro
         interfaces->privateField(PropertiesDialogText::tr("Interfaces"), data.interfaceState.state == ReadState::Available
             ? PropertiesDialogText::tr("None observed") : propertyReadValue(data.interfaceState), devicePath);
     }
+    int ordinal = 0;
     for (const UsbInterfaceProperties &interface : data.interfaces) {
-        auto *form = doc.group(PropertiesDialogText::tr("Interface %1").arg(interface.name));
+        const QString title = PropertiesDialogText::tr("Interface %1");
+        auto *form = doc.privateGroup(title.arg(interface.name), title.arg(++ordinal));
         if (interface.values.contains("state")) {
             form->reportField(PropertiesDialogText::tr("Status"), propertyReadValue(interface.values.value("state")), interface.path);
             continue;

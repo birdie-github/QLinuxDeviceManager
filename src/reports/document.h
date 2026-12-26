@@ -108,6 +108,7 @@ struct Section : Content {
     QString selectorLabel;
     QVector<Record> records;
     QString footer, footerHint;
+    QString redactedTitle;
     Disclosure titleDisclosure = Disclosure::Local;
 };
 
@@ -119,6 +120,14 @@ struct Body {
     {
         auto *section = group(title);
         section->titleDisclosure = Disclosure::Include;
+        return section;
+    }
+
+    Section *privateGroup(const QString &title, const QString &redactedTitle)
+    {
+        auto *section = group(title);
+        section->titleDisclosure = Disclosure::Private;
+        section->redactedTitle = redactedTitle;
         return section;
     }
 

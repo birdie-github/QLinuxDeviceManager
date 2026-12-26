@@ -8,7 +8,11 @@ struct StorageDisplayField {
     QString tooltip = {};
     DeviceReport::Disclosure disclosure = DeviceReport::Disclosure::Local;
 };
-struct StorageDisplayGroup { QString title; QVector<StorageDisplayField> fields; };
+struct StorageDisplayGroup {
+    QString title;
+    QVector<StorageDisplayField> fields;
+    QString redactedTitle = {}; // For overview groups prefixed with a drive name.
+};
 struct StoragePresentation {
     QVector<StorageDisplayGroup> overviewGroups;
     QVector<DeviceReport::Entry> volumes;

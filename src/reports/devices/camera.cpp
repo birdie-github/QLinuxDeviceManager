@@ -136,7 +136,7 @@ Document camera(const DeviceProperties &snapshot)
             for (const ControlBucket &bucket : buckets) {
                 if (bucket.items.isEmpty())
                     continue;
-                ctrlGroup->field(bucket.caption, bucket.items.join(QStringLiteral(" · ")),
+                ctrlGroup->reportField(bucket.caption, bucket.items.join(QStringLiteral(" · ")),
                       ctrlSource + QLatin1Char('\n') + bucket.details.join(QLatin1Char('\n')));
             }
         }

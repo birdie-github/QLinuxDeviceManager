@@ -236,6 +236,7 @@ QVector<StorageDisplayGroup> healthGroups(const StorageEntity &entity)
                 sensorErrorShown = true;
                 shown.label = StorageText::tr("Temperature sensors");
             } else shown.label = StorageText::tr("Temperature sensor %1").arg(key);
+            shown.disclosure = DeviceReport::Disclosure::Include;
             temperatures.append(shown);
             continue;
         }
@@ -473,8 +474,10 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
                          const QString &groupPrefix = QString())
 {
     const auto &entity = overview.entity;
-    const auto prefixed = [&](const QString &title) {
-        return groupPrefix.isEmpty() ? title : QStringLiteral("%1 — %2").arg(groupPrefix, title);
+    const auto appendGroup = [&](const QString &title, const QVector<StorageDisplayField> &fields) {
+        if (fields.isEmpty()) return;
+        if (groupPrefix.isEmpty()) groups.append({title, fields});
+        else groups.append({QStringLiteral("%1 — %2").arg(groupPrefix, title), fields, title});
     };
 
     // 1. Identification
@@ -552,7 +555,7 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
         idFields.append({StorageText::tr("Identifiers"), displayId, idSources.join('\n'), idTip.join('\n')});
     }
     for (auto &field : idFields) field.disclosure = DeviceReport::Disclosure::Private;
-    if (!idFields.isEmpty()) groups.append({prefixed(StorageText::tr("Identification")), idFields});
+    appendGroup(StorageText::tr("Identification"), idFields);
 
     // 2. Interface and media
     QVector<StorageDisplayField> ifaceFields;
@@ -676,7 +679,7 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
         ifaceFields.append({StorageText::tr("NVMe queues"), nvmeQParts.join(QStringLiteral(" · ")), nvmeQSources.join('\n'), nvmeQTip.join('\n')});
 
     for (auto &field : ifaceFields) field.disclosure = DeviceReport::Disclosure::Include;
-    if (!ifaceFields.isEmpty()) groups.append({prefixed(StorageText::tr("Interface and media")), ifaceFields});
+    appendGroup(StorageText::tr("Interface and media"), ifaceFields);
 
     // 3. Capacity and block layer
     QVector<StorageDisplayField> capFields;
@@ -765,7 +768,7 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
         capFields.append({StorageText::tr("Capabilities"), capParts.join(QStringLiteral(" · ")), capSources.join('\n'), capTip.join('\n')});
 
     for (auto &capacity : capFields) capacity.disclosure = DeviceReport::Disclosure::Include;
-    if (!capFields.isEmpty()) groups.append({prefixed(StorageText::tr("Capacity and block layer")), capFields});
+    appendGroup(StorageText::tr("Capacity and block layer"), capFields);
 }
 }
 
@@ -794,8 +797,8 @@ static void appendFields(DeviceReport::Content &content, const QVector<StorageDi
 void appendStorageGroups(DeviceReport::Body &body, const QVector<StorageDisplayGroup> &groups)
 {
     for (const auto &group : groups) {
-        auto *section = body.group(group.title);
-        section->titleDisclosure = DeviceReport::Disclosure::Private;
+        auto *section = group.redactedTitle.isEmpty() ? body.reportGroup(group.title)
+                                                      : body.privateGroup(group.title, group.redactedTitle);
         appendFields(*section, group.fields);
     }
 }
@@ -807,7 +810,7 @@ static void healthEntry(DeviceReport::Entry &entry, const QVector<StorageDisplay
     const bool haveAta = drive && !drive->ataAttributes.isEmpty();
     if (groups.isEmpty() && !haveAta) {
         const QVector<StorageDisplayField> missing {{StorageText::tr("Cached health"), StorageText::tr("Unavailable"), fallbackSource, {}, DeviceReport::Disclosure::Include}};
-        appendFields(*entry.group(QCoreApplication::translate("PropertiesDialog", "Health")), missing);
+        appendFields(*entry.reportGroup(QCoreApplication::translate("PropertiesDialog", "Health")), missing);
         copy.append(storageFieldsText(missing));
     } else {
         copy.append(StorageText::tr("Cached drive health"));

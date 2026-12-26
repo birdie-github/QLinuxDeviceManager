@@ -1,3 +1,4 @@
+#include "reports/disclosure.h"
 #include "reports/devices/powerformat.h"
 #include "reports/devices/builders.h"
 #include "reports/valueformat.h"
@@ -268,6 +269,10 @@ int main(int argc, char **argv)
                   "USB-C PD negotiated voltage/current limits collected");
 
             const auto tab = DeviceReport::powerTab(props, d, QLocale::c());
+            const auto supply = ReportInternal::disclosed(tab.document);
+            check(findField(supply, "Power supply", "USB type") == formatUsbPowerType("C [PD] PD_PPS")
+                      && findField(supply, "Electrical ratings", "Current") == "5 A (max 5 A)",
+                  "Published adapter reports retain negotiated protocol and ratings");
             auto limited = props;
             limited.values.remove("voltage_now");
             limited.values["input_current_limit"] = PropertyRead::available("2500000");
@@ -337,6 +342,12 @@ int main(int argc, char **argv)
                   "Battery charge thresholds and charge behaviour collected");
 
             const auto tab = DeviceReport::powerTab(props, d, QLocale::c());
+            const auto battery = ReportInternal::disclosed(tab.document);
+            check(findField(battery, "Current state", "Temperature") == "-2.5 °C"
+                      && findField(battery, "Capacity", "Full / Design").contains("99.7% retention")
+                      && findField(battery, "Charging control", "Charge behaviour")
+                          == formatChargeBehaviour("[auto] inhibit-charge force-discharge"),
+                  "Published battery reports retain temperature, retention and charge behaviour");
             check(findField(tab.document, "Current state", "Temperature") == "-2.5 °C",
                   "Battery temperature preserves sign");
             check(tab.title == "Battery"

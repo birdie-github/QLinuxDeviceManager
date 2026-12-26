@@ -100,6 +100,17 @@ int main(int argc, char **argv)
               && !page.text().contains(source), "Publish PCI allocations without sysfs provenance");
     }
 
+    {
+        DeviceReport::Document doc;
+        doc.privateGroup("opaque-name — Link", "Interface 1 — Link")->reportField("MTU", "1500");
+        for (bool redact : {true, false}) {
+            const auto page = ReportInternal::disclosed(doc, redact);
+            check(page.sections.size() == 1
+                      && page.sections.front().title == (redact ? "Interface 1 — Link" : "opaque-name — Link"),
+                  "Redacted headings preserve context without revealing private names");
+        }
+    }
+
     // Exercise the same projection the offline and live providers consume.
     {
         using namespace DeviceReport;

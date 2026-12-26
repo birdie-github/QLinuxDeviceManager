@@ -65,7 +65,8 @@ struct Projection {
     {
         for (const auto &section : source.sections) {
             Section safe;
-            safe.title = text(section.title, section.titleDisclosure);
+            safe.title = redact && section.titleDisclosure == Disclosure::Private && !section.redactedTitle.isEmpty()
+                ? text(section.redactedTitle) : text(section.title, section.titleDisclosure);
             content(section, safe);
             for (const auto &part : section.subgroups) {
                 Subgroup group;

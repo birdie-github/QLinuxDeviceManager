@@ -410,8 +410,10 @@ on this shared disclosure policy:
   preferred IDs and local notices are never fallback content.
 - Local is the default even with redaction off. reportField approves a
   caption and value. privateField approves a static caption and masks the
-  value by default. Use reportGroup for fixed headings. Dynamic headings
-  need separate titleDisclosure review. A nonempty Table::reportTitle
+  value by default. Use reportGroup for fixed headings. For a heading containing private
+  data, privateGroup(fullTitle, redactedTitle) approves the full title only
+  for unredacted reports. Supply a safe translated alternative for redacted
+  reports, using a document-local number if needed. A nonempty Table::reportTitle
   approves the title, headers and row data. Mark sensitive privateColumns.
   Keep cell hints and auxiliary notices local. Mark record and entry titles,
   standalone rows, values, summary headers, notices and empty text explicitly.

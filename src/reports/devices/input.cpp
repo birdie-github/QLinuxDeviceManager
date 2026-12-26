@@ -94,7 +94,7 @@ Document input(const DeviceProperties &snapshot)
         if (!parseCap(properties ? data.properties : data.capabilities.value(key))) return;
         const auto names = decode(words, inputWordBits);
         if (!names.isEmpty())
-            caps->field(caption, names.join(separator), data.sources.value(properties ? key : "cap/" + key));
+            caps->reportField(caption, names.join(separator), data.sources.value(properties ? key : "cap/" + key));
     };
     addNames("properties", DeviceText::tr("Device properties"), inputPropertyNames);
     addNames("ev", DeviceText::tr("Event types"), inputEventTypeNames);
@@ -142,7 +142,7 @@ Document input(const DeviceProperties &snapshot)
 
         if (!buttonParts.isEmpty()) {
             const bool hasGestures = !keys.touchGestures.isEmpty() || keys.maxFingers > 0;
-            caps->field(hasGestures ? DeviceText::tr("Buttons & gestures") : DeviceText::tr("Buttons"),
+            caps->reportField(hasGestures ? DeviceText::tr("Buttons & gestures") : DeviceText::tr("Buttons"),
                         buttonParts.join(QStringLiteral(" · ")), keySource);
             emittedKeyInfo = true;
         }

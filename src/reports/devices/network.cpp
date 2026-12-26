@@ -106,7 +106,12 @@ Document network(const DeviceProperties &snapshot)
             ? DeviceText::tr("No network interfaces observed") : propertyReadValue(state), devicePath);
     }
     const QLocale locale;
+    int ordinal = 0;
     for (const NetworkProperties &interface : interfaces) {
+        const QString alias = DeviceText::tr("Interface %1").arg(++ordinal);
+        const auto interfaceGroup = [&](const QString &pattern) {
+            return doc.privateGroup(pattern.arg(interface.name), pattern.arg(alias));
+        };
         const EthernetProperties &ethernet = interface.ethernet;
         const WirelessProperties &wireless = interface.wireless;
 
@@ -114,7 +119,7 @@ Document network(const DeviceProperties &snapshot)
         if (wireless.applicable) {
             const WirelessHardwareInfo &hw = wireless.hardware;
             if (hw.present || !hw.regAlpha2.isEmpty() || hw.rfkillPresent) {
-                auto *hwForm = doc.group(DeviceText::tr("%1 — Wireless hardware").arg(interface.name));
+                auto *hwForm = interfaceGroup(DeviceText::tr("%1 — Wireless hardware"));
                 const QString standards = wirelessHardwareStandardsText(hw);
                 if (!standards.isEmpty())
                     hwForm->reportField(DeviceText::tr("Standards"), standards, hw.source);
@@ -152,7 +157,7 @@ Document network(const DeviceProperties &snapshot)
                 }
             }
 
-            auto *form = doc.group(DeviceText::tr("%1 — Wireless connection").arg(interface.name));
+            auto *form = interfaceGroup(DeviceText::tr("%1 — Wireless connection"));
             const auto attr = [&](const char *key) { return wireless.values.value(QLatin1String(key)); };
             const auto src = [&](const char *key) {
                 QString s = wireless.sources.value(QLatin1String(key));
@@ -260,7 +265,7 @@ Document network(const DeviceProperties &snapshot)
 
         // 2. Ethernet link and hardware capabilities
         if (ethernet.applicable) {
-            auto *form = doc.group(DeviceText::tr("%1 — Ethernet link").arg(interface.name));
+            auto *form = interfaceGroup(DeviceText::tr("%1 — Ethernet link"));
             const QString source = interface.path + '\n' + ethernet.source;
             const bool disconnected = ethernet.carrier.state == ReadState::Available && ethernet.carrier.value == "0";
 
@@ -335,7 +340,7 @@ Document network(const DeviceProperties &snapshot)
                 || ethernet.channelsPresent || ethernet.ringsPresent || !offloads.isEmpty()
                 || ethernet.ptpPresent || ethernet.modulePresent;
             if (hasHwCaps) {
-                auto *capForm = doc.group(DeviceText::tr("%1 — Hardware capabilities").arg(interface.name));
+                auto *capForm = interfaceGroup(DeviceText::tr("%1 — Hardware capabilities"));
                 if (ethernet.wolPresent) {
                     const QStringList enabled = formatWolModes(ethernet.wolEnabled);
                     const QStringList supported = formatWolModes(ethernet.wolSupported);
@@ -451,7 +456,7 @@ Document network(const DeviceProperties &snapshot)
         }
 
         // 3. Link and addresses (MAC, MTU, CIDR IPv4/IPv6)
-        auto *link = doc.group(DeviceText::tr("%1 — Link and addresses").arg(interface.name));
+        auto *link = interfaceGroup(DeviceText::tr("%1 — Link and addresses"));
         const bool noMac = interface.linkType.state == ReadState::Available && interface.linkType.value != "1";
         if (!noMac) {
             const Attribute &current = interface.currentAddress;

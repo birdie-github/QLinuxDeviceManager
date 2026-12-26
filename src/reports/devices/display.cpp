@@ -421,8 +421,8 @@ Document display(const DeviceProperties &snapshot)
                 advertised->reportField(DeviceText::tr("Status"), DeviceText::tr("Only the first 256 advertised timings are shown."));
         }
         auto *reportedModes = doc.reportGroup(DeviceText::tr("Kernel-reported modes"));
-        hardwareField(reportedModes, DeviceText::tr("Mode names"), "modes");
-        reportedModes->field(DeviceText::tr("Scope"), DeviceText::tr("Cached mode names; refresh rates are not exposed here. "
+        reportedModes->reportField(DeviceText::tr("Mode names"), hardwareValue("modes"), monitor.sources.value("modes"));
+        reportedModes->reportField(DeviceText::tr("Scope"), DeviceText::tr("Cached mode names; refresh rates are not exposed here. "
             "The list may include driver additions or restrictions and does not guarantee monitor capabilities."), monitor.sources.value("modes"));
     }
     if (data.status.state == ReadState::Available && data.status.value == "disconnected") {

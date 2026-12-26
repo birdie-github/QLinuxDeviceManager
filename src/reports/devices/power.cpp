@@ -145,9 +145,15 @@ private:
         }
     }
 
+    void reportMeasurement(Content &group, const Reading &r) const
+    {
+        if (r.visible())
+            group.reportField(Text::tr(r.definition.caption), text(r), r.source);
+    }
+
     void addCollectionError()
     {
-        auto &current = *result_.group(battery_ ? Text::tr("Current state") : Text::tr("Power supply"));
+        auto &current = *result_.reportGroup(battery_ ? Text::tr("Current state") : Text::tr("Power supply"));
         QString state = readValue(data_.state);
         if (data_.state.error == EAGAIN) {
             state = battery_
@@ -224,7 +230,7 @@ private:
         addVoltage(current);
         addBatteryPowerCurrentField(current);
 
-        addMeasurement(current, reading(P::temperature), locale_);
+        reportMeasurement(current, reading(P::temperature));
     }
 
     void addBatteryChargeField(Section &current)
@@ -285,7 +291,7 @@ private:
         } else if (!detail.isEmpty()) {
             detail[0] = detail[0].toUpper();
         } else {
-            if (!battery_) addMeasurement(group, high.visible() ? high : low, locale_);
+            if (!battery_) reportMeasurement(group, high.visible() ? high : low);
             return;
         }
         group.reportField(Text::tr(P::voltage.caption), detail, combineSources(sources));
@@ -323,7 +329,7 @@ private:
         const auto &[now, full, design] = family;
         if (now.visible()) {
             const auto caption = prefix.isEmpty() ? Text::tr(now.definition.caption) : Text::tr("%1 remaining").arg(prefix);
-            group.field(caption, text(now), now.source);
+            group.reportField(caption, text(now), now.source);
         }
         if (!full.visible() && !design.visible()) return;
         const auto learned = full.value(), rated = design.value();
@@ -339,7 +345,7 @@ private:
             value = parts.join(QStringLiteral(" · "));
         }
         const auto caption = prefix.isEmpty() ? Text::tr(full.definition.caption) : Text::tr("%1 full / design").arg(prefix);
-        group.field(caption, value, combineSources({full.source, design.source,
+        group.reportField(caption, value, combineSources({full.source, design.source,
                     Text::tr("Firmware-reported learned full capacity vs. design capacity. "
                        "Retention is 100 × full / design using matching units; not a complete battery health verdict. "
                        "Values above 100% are not clamped.")}));
@@ -369,7 +375,7 @@ private:
         const auto attr = raw(key);
         if (isOmissibleOptional(attr)) return;
         const auto value = attr.state == ReadState::Available ? format(attr.value) : readValue(attr);
-        group.field(caption, value.isEmpty() ? Text::tr("Not reported") : value, combineSources({source(key), hint}));
+        group.reportField(caption, value.isEmpty() ? Text::tr("Not reported") : value, combineSources({source(key), hint}));
     }
 
     void addChargingControls()
@@ -391,6 +397,7 @@ private:
         }
         addSelection(group, P::behaviour, Text::tr("Charge behaviour"), formatChargeBehaviour);
         if (group.items.isEmpty()) return;
+        group.titleDisclosure = Disclosure::Include;
         group.title = Text::tr("Charging control");
         result_.sections.push_back(std::move(group));
     }
@@ -453,10 +460,10 @@ private:
             value = limits.join(QStringLiteral(" · "));
             value[0] = value[0].toUpper();
         } else {
-            addMeasurement(group, maximum && maximum->visible() ? *maximum : input, locale_);
+            reportMeasurement(group, maximum && maximum->visible() ? *maximum : input);
             return;
         }
-        group.field(Text::tr(now.definition.caption), value, combineSources(sources));
+        group.reportField(Text::tr(now.definition.caption), value, combineSources(sources));
     }
 
     void addElectricalRatings()
@@ -466,8 +473,9 @@ private:
         const auto maximum = reading(P::maxCurrent);
         addRating(group, reading(P::current), reading(P::inputCurrent), &maximum);
         addRating(group, reading(P::power), reading(P::inputPower));
-        addMeasurement(group, reading(P::temperature), locale_);
+        reportMeasurement(group, reading(P::temperature));
         if (group.items.isEmpty()) return;
+        group.titleDisclosure = Disclosure::Include;
         group.title = Text::tr("Electrical ratings");
         result_.sections.push_back(std::move(group));
     }
@@ -506,7 +514,7 @@ private:
             }
             if (scope.state == ReadState::Available && !scope.value.trimmed().isEmpty()
                 && scope.value.trimmed() != QLatin1String("Unknown")) {
-                identity.field(Text::tr("Scope"), tokenLabel(kScopeLabels, scope.value.trimmed()),
+                identity.reportField(Text::tr("Scope"), tokenLabel(kScopeLabels, scope.value.trimmed()),
                              source(P::scope));
             }
         }
@@ -518,6 +526,7 @@ private:
         }
 
         if (identity.items.isEmpty()) return;
+        identity.titleDisclosure = Disclosure::Include;
         identity.title = battery_ ? Text::tr("Battery information") : Text::tr("Supply information");
         result_.sections.push_back(std::move(identity));
     }
