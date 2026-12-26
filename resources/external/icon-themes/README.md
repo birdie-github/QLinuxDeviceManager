@@ -7,7 +7,9 @@ launcher and application/window icon are independent of this selection.
 
 Place PNGs under `16x16`, `20x20`, `24x24`, `32x32`, `40x40`, `48x48`, `64x64`,
 `96x96` or `128x128` subdirectories. Names are
-case-sensitive. Every PNG must be square with the exact directory dimensions.
+case-sensitive. Every PNG must be at most 256 KiB and square with the exact
+directory dimensions. Both frontends check the file signature, dimensions and
+chunk boundaries. The desktop frontend also decodes the image before use.
 For example: `Icons8 Windows 11 Color/32x32/processor.png`.
 Recommended starting sizes: 16, 20, 24, 32, 40, 48 and 64 pixels. Larger sizes
 support higher scaling factors. Export each size from the original artwork;
@@ -77,15 +79,18 @@ A removed set is detected at startup or when the Icons menu next opens.
 
 Add sets to this source directory and run the normal CMake install step, or add
 a set directly to the installed icon directory. No `index.theme` is required.
-Relative installed layouts (including AppImages) are resolved beside the executable;
-otherwise the configured absolute installation directory is used. Build-tree
-executables use that installed location; source artwork is not embedded.
+The GUI and web server search the following locations in order. Relative
+paths start at the executable directory.
 
-The `Icons8 Windows 11 Color` directory contains notices only until the project
-maintainer adds authorized downloads. Select the corresponding Windows 11 Color
-artwork from https://icons8.com/icons/set/computer-hardware--style-fluency and the
-same style's other categories. Rename files to the roles above. Do not add artwork
-without keeping its applicable copyright/permission notices.
+1. The configured install layout relative to the executable, including relocated
+   installations, then `../share/QLinuxDeviceManager/icons`.
+2. `icons` and `../resources/external/icon-themes` for local and build-tree use.
+3. `QLinuxDeviceManager/icons` under each Qt generic data location, including
+   `$XDG_DATA_HOME` (normally `~/.local/share`).
+4. The configured absolute install directory.
+
+The first usable copy of a named theme wins. Files from different roots are
+never combined. Theme artwork stays external to the executable.
 
 Icons8 assets are separately licensed: see that directory's `LICENSE.txt` and
 `PERMISSION.txt`. Their copyright and restrictions do not apply to the application

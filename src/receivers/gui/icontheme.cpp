@@ -1,20 +1,13 @@
 #include "icontheme.h"
 #include "collectors/inventory/device.h"
 #include "receivers/iconroles.h"
+#include "receivers/iconfiles.h"
 #include <QApplication>
 #include <QCoreApplication>
-#include <QDir>
-#include <QFileInfo>
-#include <QImageReader>
+#include <QImage>
 #include <QPixmap>
 #include <QPointer>
-
-#ifdef QLDM_HAVE_ICON_PATHS
-#include "iconpaths.h"
-#endif
-#ifndef QLDM_ICON_THEME_DIR
-#define QLDM_ICON_THEME_DIR ""
-#endif
+#include <algorithm>
 
 namespace {
 const QStringList &roles()
@@ -22,19 +15,6 @@ const QStringList &roles()
     static const QStringList names = ReceiverIcons::treeRoles()
         + QStringList{"system-information", "refresh", "properties"};
     return names;
-}
-QString rootPath()
-{
-#ifdef QLDM_RELATIVE_ICON_THEME_DIR
-    const QString relative = QDir(QCoreApplication::applicationDirPath())
-        .filePath(QString::fromUtf8(QLDM_RELATIVE_ICON_THEME_DIR));
-    if (QFileInfo(relative).isDir()) return relative;
-#endif
-    return QString::fromUtf8(QLDM_ICON_THEME_DIR);
-}
-QString imagePath(const QDir &directory, int size, const QString &role)
-{
-    return directory.filePath(QStringLiteral("%1x%1/%2.png").arg(size).arg(role));
 }
 }
 
@@ -48,41 +28,38 @@ IconTheme &IconTheme::instance()
 QStringList IconTheme::availableThemes() const
 {
     QStringList names;
-    if (rootPath().isEmpty()) return names;
-    const QDir root(rootPath());
-    for (const QString &name : root.entryList(QDir::Dirs | QDir::Readable | QDir::NoDotAndDotDot, QDir::Name)) {
-        const QDir directory(root.filePath(name));
-        bool found = false;
-        for (int size : ReceiverIcons::preferredSizes) {
-            for (const QString &role : roles()) {
-                if (QFileInfo(imagePath(directory, size, role)).isFile()) { found = true; break; }
-            }
-            if (found) break;
-        }
-        if (found) names.append(name);
+    for (const auto &directory : ReceiverIcons::themeDirectories()) {
+        const QString name = directory.dirName();
+        if (names.contains(name)) continue;
+        const auto available = [&](const QString &role) {
+            for (int size : ReceiverIcons::preferredSizes)
+                if (!ReceiverIcons::readThemePng(directory, size, role).isEmpty()) return true;
+            return false;
+        };
+        if (std::any_of(roles().cbegin(), roles().cend(), available)) names.append(name);
     }
     return names;
 }
 void IconTheme::setTheme(const QString &name)
 {
     icons_.clear();
-    // Match discovered directory names exactly; never interpret settings as a path.
-    theme_ = availableThemes().contains(name) ? name : QString();
-    if (theme_.isEmpty()) return;
-    const QDir directory(QDir(rootPath()).filePath(theme_));
-    for (const QString &role : roles()) {
-        QIcon result;
-        for (int size : ReceiverIcons::preferredSizes) {
-            const QString path = imagePath(directory, size, role);
-            const QFileInfo file(path);
-            if (!file.isFile() || file.size() > 1024 * 1024) continue;
-            QImageReader reader(path, "png");
-            // Bound decoded dimensions; reject mislabeled, corrupt and oversized assets.
-            if (reader.size() != QSize(size, size)) continue;
-            const QImage image = reader.read();
-            if (!image.isNull()) result.addPixmap(QPixmap::fromImage(image));
+    theme_.clear();
+    if (name.isEmpty()) return;
+    for (const auto &directory : ReceiverIcons::themeDirectories(name)) {
+        for (const auto &role : roles()) {
+            QIcon result;
+            for (int size : ReceiverIcons::preferredSizes) {
+                const auto png = ReceiverIcons::readThemePng(directory, size, role);
+                if (png.isEmpty()) continue;
+                const auto image = QImage::fromData(png, "PNG");
+                if (!image.isNull()) result.addPixmap(QPixmap::fromImage(image));
+            }
+            if (!result.isNull()) icons_.insert(role, result);
         }
-        if (!result.isNull()) icons_.insert(role, result);
+        if (!icons_.isEmpty()) {
+            theme_ = name;
+            return;
+        }
     }
 }
 QIcon IconTheme::icon(const QString &role, const QString &systemName,

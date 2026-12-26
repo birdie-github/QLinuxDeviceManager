@@ -170,6 +170,7 @@ if(GUI OR WEB OR (BUILD_TESTING AND NOT TUI))
     set(WEB_REPORT_SOURCES
         ${WEB_PACKAGE_SOURCES}
         src/receivers/web/device.cpp src/receivers/web/collect.cpp)
+    set(ICON_FILE_SOURCES src/receivers/iconfiles.h src/receivers/iconfiles.cpp)
     set(WEB_SERVER_SOURCES
         src/receivers/web/runtimeport.h src/receivers/web/runtimeport.cpp
         src/receivers/web/http.h src/receivers/web/http.cpp
@@ -266,7 +267,7 @@ if(BUILD_TESTING)
         add_executable(web-report-test tests/web/serialize.cpp ${WEB_REPORT_SOURCES})
         target_link_libraries(web-report-test PRIVATE qldm-fixture-properties)
         add_test(NAME web-report COMMAND web-report-test)
-        add_executable(web-server-test tests/web/server.cpp
+        add_executable(web-server-test tests/web/server.cpp ${ICON_FILE_SOURCES}
             ${REPORT_EXPORT_SOURCES} ${WEB_REPORT_SOURCES} ${WEB_SERVER_SOURCES})
         target_link_libraries(web-server-test PRIVATE qldm-fixture-properties Qt6::Network)
         add_test(NAME web-server COMMAND web-server-test)
@@ -368,7 +369,7 @@ if(BUILD_TESTING)
         target_link_libraries(report-widgets-test PRIVATE qldm-core Qt6::Widgets)
         add_test(NAME report-widgets COMMAND report-widgets-test -platform offscreen)
 
-        add_executable(device-search-test tests/device-search.cpp
+        add_executable(device-search-test tests/device-search.cpp ${ICON_FILE_SOURCES}
             ${DEVICE_SEARCH_SOURCES}
             ${DEVICE_MODEL_SOURCES})
         target_link_libraries(device-search-test PRIVATE qldm-fixture-properties Qt6::Widgets)

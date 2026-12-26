@@ -4,7 +4,12 @@ if(GUI)
 else()
     set(report_target qlinuxdevicemanager-web)
 endif()
+# Preserve relocated installations even with custom bindir/datadir settings.
+file(RELATIVE_PATH QLDM_RELATIVE_ICON_THEMES "${CMAKE_INSTALL_FULL_BINDIR}"
+    "${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/icons")
+target_sources(${report_target} PRIVATE ${ICON_FILE_SOURCES})
 target_compile_definitions(${report_target} PRIVATE
+    QLDM_RELATIVE_ICON_THEMES="${QLDM_RELATIVE_ICON_THEMES}"
     QLDM_INSTALLED_BLUETOOTH_SERVICES="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/bluetooth-services.ids"
     QLDM_INSTALLED_PCIE_TERMS="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/pcie-terms.tsv"
     QLDM_INSTALLED_ACPI_IDS="${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/acpi-pnp.ids"

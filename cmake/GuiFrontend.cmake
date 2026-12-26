@@ -81,8 +81,3 @@ target_compile_options(qlinuxdevicemanager PRIVATE -Wall -Wextra -Wpedantic)
 install(TARGETS qlinuxdevicemanager RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES packaging/io.github.birdie-github.QLinuxDeviceManager.desktop
     DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-# External application icon sets; no assets are embedded into the GPL executable.
-target_compile_definitions(qlinuxdevicemanager PRIVATE QLDM_HAVE_ICON_PATHS)
-set(QLDM_ICON_THEME_DIR "${CMAKE_INSTALL_FULL_DATADIR}/${APP_NAME}/icons")
-file(RELATIVE_PATH QLDM_RELATIVE_ICON_THEME_DIR "${CMAKE_INSTALL_FULL_BINDIR}" "${QLDM_ICON_THEME_DIR}")
-configure_file(resources/embedded/iconpaths.h.in generated/iconpaths.h @ONLY)

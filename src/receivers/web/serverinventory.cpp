@@ -1,13 +1,11 @@
 #include "server.h"
 #include "receivers/exportlabels.h"
 #include "receivers/reportexport.h"
-#include "core/fileread.h"
+#include "receivers/iconfiles.h"
 #include "collectors/inventory/inventorytree.h"
 #include "receivers/iconroles.h"
 #include <QCoreApplication>
 #include <QDateTime>
-#include <QDir>
-#include <QStandardPaths>
 #include <QSysInfo>
 #include <utility>
 
@@ -61,74 +59,23 @@ struct WebIconPack {
     bool icons8 = false;
 };
 
-QByteArray readValidatedPng(const QString &path)
-{
-    static constexpr char kPngMagic[8] = {'\x89', 'P', 'N', 'G', '\r', '\n', '\x1a', '\n'};
-    QByteArray bytes;
-    if (!PropertyRead::readRegistryFile(path, 256 * 1024, bytes)
-        || bytes.size() < 8 || bytes.left(8) != QByteArrayView(kPngMagic, 8))
-        return {};
-    return bytes;
-}
-
 WebIconPack loadWebIconPack(const QString &requestedTheme, const QString &explicitDir)
 {
     WebIconPack pack;
     if (requestedTheme.compare(QLatin1String("none"), Qt::CaseInsensitive) == 0)
         return pack;
-    if (requestedTheme.contains(QLatin1Char('/')) || requestedTheme.contains(QLatin1Char('\\'))
-        || requestedTheme.contains(QLatin1String("..")))
-        return pack;
-
-    QStringList roots;
-    if (!explicitDir.isEmpty()) {
-        roots.append(explicitDir);
-    } else {
-        const QDir appDir(QCoreApplication::applicationDirPath());
-        roots.append(appDir.absoluteFilePath(QStringLiteral("../share/QLinuxDeviceManager/icons")));
-        roots.append(appDir.filePath(QStringLiteral("icons")));
-        roots.append(appDir.absoluteFilePath(QStringLiteral("../resources/external/icon-themes")));
-        for (const QString &loc : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation))
-            roots.append(loc + QStringLiteral("/QLinuxDeviceManager/icons"));
-#ifdef QLDM_INSTALLED_ICON_THEMES
-        roots.append(QStringLiteral(QLDM_INSTALLED_ICON_THEMES));
-#endif
-        roots.removeDuplicates();
-    }
-
-    const auto loadFromThemeDir = [&](const QDir &themeDir, const QString &themeName) -> bool {
-        QHash<QString, QByteArray> loaded;
-        for (const QString &role : ReceiverIcons::treeRoles()) {
-            for (const int size : ReceiverIcons::preferredSizes) {
-                const QString file = themeDir.filePath(QStringLiteral("%1x%1/%2.png").arg(size).arg(role));
-                const QByteArray png = readValidatedPng(file);
-                if (!png.isEmpty()) {
-                    loaded.insert(role, png);
-                    break;
-                }
+    for (const auto &directory : ReceiverIcons::themeDirectories(requestedTheme, explicitDir)) {
+        for (const auto &role : ReceiverIcons::treeRoles()) {
+            for (int size : ReceiverIcons::preferredSizes) {
+                const auto png = ReceiverIcons::readThemePng(directory, size, role);
+                if (png.isEmpty()) continue;
+                pack.rolePngs.insert(role, png);
+                break;
             }
         }
-        if (loaded.isEmpty())
-            return false;
-        pack.rolePngs = std::move(loaded);
-        pack.icons8 = ReceiverIcons::isIcons8(themeName);
-        return true;
-    };
-
-    for (const QString &rootPath : roots) {
-        const QDir root(rootPath);
-        if (!root.exists())
-            continue;
-        const QStringList candidates = root.entryList(QDir::Dirs | QDir::Readable | QDir::NoDotAndDotDot, QDir::Name);
-        if (!requestedTheme.isEmpty()) {
-            if (candidates.contains(requestedTheme)
-                && loadFromThemeDir(QDir(root.filePath(requestedTheme)), requestedTheme))
-                return pack;
-            continue;
-        }
-        for (const QString &name : candidates) {
-            if (loadFromThemeDir(QDir(root.filePath(name)), name))
-                return pack;
+        if (!pack.rolePngs.isEmpty()) {
+            pack.icons8 = ReceiverIcons::isIcons8(directory.dirName());
+            break;
         }
     }
     return pack;

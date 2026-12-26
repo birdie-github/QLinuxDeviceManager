@@ -444,6 +444,13 @@ on this shared disclosure policy:
   Pass owned data to the writers. Only receivers/gui/exportdialog.h needs the dialog
   lifecycle. The standalone producer needs no widgets or export code.
 
+For external theme icons, use `ReceiverIcons::themeDirectories` and
+`readThemePng` from [iconfiles.h](../src/receivers/iconfiles.h) with the
+roles and sizes in [iconroles.h](../src/receivers/iconroles.h). Keep discovery
+and bounded PNG checks independent of Qt GUI. Decode those same bytes on the
+desktop. The [theme guide](../resources/external/icon-themes/README.md)
+lists the search order and file limits.
+
 ## 8. Declarative fields and translation
 
 reports/tokenlabels.h · DeviceReport::tokenLabel compares case

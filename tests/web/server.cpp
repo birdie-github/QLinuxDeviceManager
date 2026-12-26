@@ -1,4 +1,5 @@
 #include "core/fileread.h"
+#include "receivers/iconfiles.h"
 #include "receivers/web/http.h"
 #include "receivers/web/package.h"
 #include "receivers/web/serialize.h"
@@ -755,15 +756,29 @@ int main(int argc, char **argv)
     {
         QTemporaryDir iconRoot;
         if (!iconRoot.isValid()) return 1;
-        const QByteArray tinyPng = QByteArray::fromBase64(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9WQAAAAASUVORK5CYII=");
-        const QString themeSubdir = iconRoot.filePath(QStringLiteral("Icons8 Test/32x32"));
-        check(QDir().mkpath(themeSubdir), "Create synthetic icon theme directory");
-        for (const char *name : {"computer.png", "uefi.png"}) {
-            QFile pngFile(themeSubdir + QLatin1Char('/') + QLatin1String(name));
-            check(pngFile.open(QIODevice::WriteOnly) && pngFile.write(tinyPng) == tinyPng.size(),
-                  "Write synthetic theme PNG");
-        }
+        // A 32x32 grayscale image matching the theme directory.
+        const QByteArray png = QByteArray::fromBase64(
+            "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAAAAABWESUoAAAAEklEQVR4nGNgGAWjYBSMAuwAAAQgAAGGsz1EAAAAAElFTkSuQmCC");
+        const QDir theme(iconRoot.filePath(QStringLiteral("Icons8 Test")));
+        check(QDir().mkpath(theme.filePath("32x32")), "Create synthetic icon theme directory");
+        const auto writeIcon = [&](const QString &name, const QByteArray &data) {
+            QFile file(theme.filePath("32x32/" + name + ".png"));
+            check(file.open(QIODevice::WriteOnly) && file.write(data) == data.size(), "Write synthetic theme PNG");
+        };
+        check(ReceiverIcons::themeDirectories("Icons8 Test", iconRoot.path()).size() == 1
+                  && ReceiverIcons::themeDirectories("../Icons8 Test", iconRoot.path()).isEmpty(),
+              "Theme lookup accepts only exact entries in the requested root");
+        const auto rejected = [&](const QByteArray &data) {
+            writeIcon("computer", data);
+            return ReceiverIcons::readThemePng(theme, 32, "computer").isEmpty();
+        };
+        auto wrongSize = png;
+        wrongSize[19] = 16;
+        check(rejected(wrongSize) && rejected(png.left(8)) && rejected(png.chopped(1))
+                  && rejected(png.leftJustified(256 * 1024 + 1, 'x')),
+              "Ignore wrong dimensions, signature-only, truncated and oversized PNG files");
+        writeIcon("computer", png);
+        writeIcon("uefi", png);
         WebServerConfig iconCfg = cfg;
         iconCfg.iconTheme = QStringLiteral("Icons8 Test");
         iconCfg.iconThemeDir = iconRoot.path();
