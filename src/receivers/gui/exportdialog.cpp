@@ -27,6 +27,12 @@
 #include <utility>
 
 namespace {
+void setOptionHelp(QWidget *widget, const QString &text)
+{
+    widget->setToolTip(QStringLiteral("<p>%1</p>").arg(text.toHtmlEscaped()));
+    widget->setAccessibleDescription(text);
+}
+
 bool treeContainsDevice(const QTreeView &tree, bool applyFilter)
 {
     const auto *viewModel = tree.model();
@@ -100,16 +106,6 @@ ExportDialog::ExportDialog(ExportHost host, QWidget *parent)
 
     auto *root = new QVBoxLayout(this);
 
-    const auto makeHint = [&](const QString &text, QWidget *owner) {
-        auto *lbl = new QLabel(text, owner);
-        lbl->setWordWrap(true);
-        QPalette pal = lbl->palette();
-        pal.setColor(QPalette::WindowText, pal.color(QPalette::PlaceholderText));
-        lbl->setPalette(pal);
-        lbl->setContentsMargins(22, 0, 0, 4);
-        return lbl;
-    };
-
     // 1. Include
     auto *includeBox = new QGroupBox(tr("Include"), this);
     auto *includeLayout = new QVBoxLayout(includeBox);
@@ -119,13 +115,13 @@ ExportDialog::ExportDialog(ExportHost host, QWidget *parent)
     const QString sysHint = geteuid() == 0
         ? tr("OS, motherboard, processor, power & clocks, RAM, and DMI")
         : tr("OS, motherboard, processor, power & clocks, and RAM");
-    includeLayout->addWidget(makeHint(sysHint, includeBox));
+    setOptionHelp(systemCheck_, sysHint);
 
-    treeCheck_ = new QCheckBox(tr("Device Tree"), includeBox);
+    QString view = host_.viewLabel;
+    view.replace(QLatin1Char('&'), QLatin1String("&&"));
+    treeCheck_ = new QCheckBox(view.isEmpty() ? tr("Device Tree") : tr("Device Tree (%1)").arg(view), includeBox);
     treeCheck_->setChecked(true);
     includeLayout->addWidget(treeCheck_);
-    treeHintLabel_ = makeHint({}, includeBox);
-    includeLayout->addWidget(treeHintLabel_);
     if (!host_.searchQuery.isEmpty()) {
         const QString cleanQuery = treeExportLine(host_.searchQuery);
         QString displayQuery = cleanQuery;
@@ -136,7 +132,7 @@ ExportDialog::ExportDialog(ExportHost host, QWidget *parent)
             tr("Export filtered device tree (\"%1\")").arg(displayQuery), includeBox);
         filterCheck_->setChecked(false);
         if (cleanQuery.size() > 48)
-            filterCheck_->setToolTip(cleanQuery);
+            setOptionHelp(filterCheck_, cleanQuery);
         auto *filterRow = new QHBoxLayout;
         filterRow->setContentsMargins(22, 0, 0, 4);
         filterRow->addWidget(filterCheck_);
@@ -150,8 +146,6 @@ ExportDialog::ExportDialog(ExportHost host, QWidget *parent)
     redactCheck_ = new QCheckBox(tr("Redact private information"), privacyBox);
     redactCheck_->setChecked(true);
     privacyLayout->addWidget(redactCheck_);
-    privacyHintLabel_ = makeHint({}, privacyBox);
-    privacyLayout->addWidget(privacyHintLabel_);
     root->addWidget(privacyBox);
 
     // 3. Format
@@ -162,19 +156,18 @@ ExportDialog::ExportDialog(ExportHost host, QWidget *parent)
     textRadio_->setChecked(true);
     formatLayout->addWidget(textRadio_);
     formatLayout->addWidget(htmlRadio_);
-    formatLayout->addWidget(makeHint(tr("Self-contained offline report. Requires JavaScript."), formatBox));
-    detailsCheck_ = new QCheckBox(tr("Include detailed device properties"), formatBox);
-    formatLayout->addWidget(detailsCheck_);
-    formatLayout->addWidget(makeHint(
-        tr("Reads each selected device and adds its property tabs. This takes longer and produces a larger file."),
-        formatBox));
+    setOptionHelp(htmlRadio_, tr("Self-contained offline report. Requires JavaScript."));
 
+    auto *htmlOptions = new QVBoxLayout;
+    htmlOptions->setContentsMargins(22, 0, 0, 0);
+    detailsCheck_ = new QCheckBox(tr("Include detailed device properties"), formatBox);
+    setOptionHelp(detailsCheck_,
+        tr("Reads each selected device and adds its property tabs. This takes longer and produces a larger file."));
+    htmlOptions->addWidget(detailsCheck_);
     iconsCheck_ = new QCheckBox(tr("Embed device tree icons"), formatBox);
     iconsCheck_->setChecked(true);
-    auto *iconsRow = new QHBoxLayout;
-    iconsRow->setContentsMargins(22, 4, 0, 0);
-    iconsRow->addWidget(iconsCheck_);
-    formatLayout->addLayout(iconsRow);
+    htmlOptions->addWidget(iconsCheck_);
+    formatLayout->addLayout(htmlOptions);
     root->addWidget(formatBox);
 
     statusLabel_ = new QLabel(this);
@@ -195,9 +188,6 @@ ExportDialog::ExportDialog(ExportHost host, QWidget *parent)
 
     connect(systemCheck_, &QCheckBox::toggled, this, &ExportDialog::updateButtons);
     connect(treeCheck_, &QCheckBox::toggled, this, &ExportDialog::updateButtons);
-    if (filterCheck_)
-        connect(filterCheck_, &QCheckBox::toggled, this, &ExportDialog::updateButtons);
-    connect(textRadio_, &QRadioButton::toggled, this, &ExportDialog::updateButtons);
     connect(htmlRadio_, &QRadioButton::toggled, this, &ExportDialog::updateButtons);
     connect(detailsCheck_, &QCheckBox::toggled, this, &ExportDialog::updateButtons);
     connect(cancelButton_, &QPushButton::clicked, this, &ExportDialog::reject);
@@ -309,29 +299,16 @@ void ExportDialog::updateButtons()
 {
     const bool busy = isBusy();
     const bool anySelected = systemCheck_->isChecked() || treeCheck_->isChecked();
-    const bool htmlFormat = htmlRadio_->isChecked();
-    const bool canReadDevices = htmlFormat && treeCheck_->isChecked();
-    detailsCheck_->setEnabled(!busy && canReadDevices);
-    const bool detailed = canReadDevices && detailsCheck_->isChecked();
+    const bool htmlTree = htmlRadio_->isChecked() && treeCheck_->isChecked();
+    detailsCheck_->setEnabled(!busy && htmlTree);
+    iconsCheck_->setEnabled(!busy && htmlTree);
     saveButton_->setEnabled(!busy && anySelected);
     if (filterCheck_)
         filterCheck_->setEnabled(!busy && treeCheck_->isChecked());
-    if (iconsCheck_)
-        iconsCheck_->setEnabled(!busy && htmlFormat && treeCheck_->isChecked());
-    if (treeHintLabel_) {
-        const bool filtered = filterCheck_ && filterCheck_->isChecked();
-        QString hint = filtered
-            ? tr("Current view: %1 · Filtered").arg(host_.viewLabel)
-            : tr("Current view: %1").arg(host_.viewLabel);
-        if (detailed && treeCheck_->isChecked())
-            hint += tr(" · Includes passive device properties");
-        treeHintLabel_->setText(hint);
-    }
-    if (privacyHintLabel_) {
-        privacyHintLabel_->setText(detailed
-            ? tr("Masks computer and device names, serials, UUIDs, network/Bluetooth identities, mounts, paths, and private MOK certificates. Raw UEFI values, Events, and active tests are never exported.")
-            : tr("Masks hostname, serial numbers, UUIDs, MAC addresses, and private MOK certificates"));
-    }
+
+    setOptionHelp(redactCheck_, htmlTree && detailsCheck_->isChecked()
+        ? tr("Masks computer and device names, serials, UUIDs, network/Bluetooth identities, mounts, paths, and private MOK certificates. Raw UEFI values, Events, and active tests are never exported.")
+        : tr("Masks hostname, serial numbers, UUIDs, MAC addresses, and private MOK certificates"));
 }
 
 void ExportDialog::setControlsEnabled(bool enabled)
@@ -341,14 +318,13 @@ void ExportDialog::setControlsEnabled(bool enabled)
     redactCheck_->setEnabled(enabled);
     textRadio_->setEnabled(enabled);
     htmlRadio_->setEnabled(enabled);
-    detailsCheck_->setEnabled(enabled);
     if (enabled) {
         updateButtons();
     } else {
         if (filterCheck_)
             filterCheck_->setEnabled(false);
-        if (iconsCheck_)
-            iconsCheck_->setEnabled(false);
+        detailsCheck_->setEnabled(false);
+        iconsCheck_->setEnabled(false);
         saveButton_->setEnabled(false);
     }
 }
