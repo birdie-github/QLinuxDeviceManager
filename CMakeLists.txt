@@ -168,7 +168,8 @@ if(GUI OR WEB OR (BUILD_TESTING AND NOT TUI))
     set(WEB_REPORT_SOURCES
         ${WEB_REPORT_RESOURCES}
         src/receivers/web/serialize.h src/receivers/web/serialize.cpp
-        src/receivers/web/package.h src/receivers/web/package.cpp)
+        src/receivers/web/package.h src/receivers/web/package.cpp
+        src/receivers/web/device.cpp src/receivers/web/collect.cpp)
     set(WEB_SERVER_SOURCES
         src/receivers/web/runtimeport.h src/receivers/web/runtimeport.cpp
         src/receivers/web/http.h src/receivers/web/http.cpp

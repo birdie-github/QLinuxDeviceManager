@@ -17,6 +17,7 @@ public:
     QJsonObject page(const QString &title, const DeviceReport::Document &document) const;
     static QByteArray encode(const QJsonObject &response);
 private:
+    static QString deviceId(int index) { return QStringLiteral("d%1").arg(index + 1); }
     QJsonObject envelope(const QString &id) const;
     Collection::Selection selection_;
     bool redact_;

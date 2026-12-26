@@ -13,6 +13,8 @@ inline constexpr qsizetype maxStandalonePayloadBytes = 128 * 1024 * 1024;
 // enclosing HTML <script type="application/json"> element or open comments.
 QByteArray escapeEmbeddedJson(const QByteArray &json);
 
+bool standaloneAssetsAvailable();
+
 // Packages a complete UTF-8 JSON snapshot bundle into one self-contained
 // offline HTML document using the shared assets in resources/embedded/web/.
 // Returns an empty byte array if input is empty or embedded assets are invalid.
