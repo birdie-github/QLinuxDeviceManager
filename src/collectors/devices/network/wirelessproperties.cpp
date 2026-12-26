@@ -8,6 +8,7 @@
 #include <QStringList>
 #include <QMap>
 #include <QVariant>
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <linux/nl80211.h>
@@ -281,7 +282,7 @@ public:
     {
         const auto remaining = 2000 - timer_.elapsed();
         return SystemBusQuery::call(service, path, interface, method, arguments,
-                                    static_cast<int>(qBound<qint64>(0, remaining, 500)), error,
+                                    static_cast<int>(std::clamp<qint64>(remaining, 0, 500)), error,
                                     ReadState::Unsupported);
     }
     QVariantMap properties(const QString &service, const QString &path, const QString &interface)
