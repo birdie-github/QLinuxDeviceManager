@@ -464,7 +464,7 @@ void appendThunderboltSections(DeviceReport::Document &doc, const ThunderboltInf
         }
         const QString count = tb.usb4Ports.size() == 1
             ? PropertiesDialogText::tr("1 port") : PropertiesDialogText::tr("%1 ports").arg(tb.usb4Ports.size());
-        main->privateField(PropertiesDialogText::tr("USB4 ports"), PropertiesDialogText::tr("%1 (%2)").arg(count, portItems.join(QStringLiteral(" · "))),
+        main->reportField(PropertiesDialogText::tr("USB4 ports"), PropertiesDialogText::tr("%1 (%2)").arg(count, portItems.join(QStringLiteral(" · "))),
               combineSources(sources));
     }
     if (!tb.nvmVersion.isEmpty()) {
@@ -500,7 +500,7 @@ void appendThunderboltSections(DeviceReport::Document &doc, const ThunderboltInf
                tb.boot, kBootLabels, QT_TRANSLATE_NOOP("PropertiesDialog", "Boot status: %1"));
     if (!domain.isEmpty() || !status.isEmpty()) {
         auto *sec = doc.reportGroup(PropertiesDialogText::tr("Security and authorization"));
-        if (!domain.isEmpty()) sec->privateField(PropertiesDialogText::tr("Domain"), domain.join(QStringLiteral(" · ")), combineSources(domainSources));
+        if (!domain.isEmpty()) sec->reportField(PropertiesDialogText::tr("Domain"), domain.join(QStringLiteral(" · ")), combineSources(domainSources));
         if (!status.isEmpty()) sec->reportField(PropertiesDialogText::tr("Status"), status.join(QStringLiteral(" · ")), combineSources(statusSources));
     }
 }

@@ -2,6 +2,7 @@
 #include "document.h"
 #include "collectors/system/systemproperties.h"
 #include <QRegularExpression>
+#include <QStringView>
 
 bool isPublicMokCertificate(const MokCertificate &cert);
 QString redactPrivateText(const QString &text, const QStringList &extraSecrets = {});
@@ -13,7 +14,7 @@ public:
     explicit ReportRedactor(const QStringList &secrets);
     ReportRedactor(const SystemProperties &sys, const QStringList &hosts);
 
-    QString redact(const QString &text) const;
+    QString redact(const QString &text, QStringView versionToken = {}) const;
 
 private:
     QVector<QRegularExpression> secretPatterns_;
@@ -28,5 +29,5 @@ QString disclosedLabel(const QString &label, bool computer, DeviceReport::Disclo
 DeviceReport::Document disclosed(const DeviceReport::Document &source,
                                  bool redact = true, const ReportRedactor &redactor = {});
 QString disclosedText(const QString &text, DeviceReport::Disclosure policy,
-                      bool redact, const ReportRedactor &redactor);
+                      bool redact, const ReportRedactor &redactor, QStringView versionToken = {});
 } // namespace ReportInternal

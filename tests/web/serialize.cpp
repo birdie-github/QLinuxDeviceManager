@@ -2,6 +2,7 @@
 #include "receivers/web/package.h"
 #include "receivers/web/serialize.h"
 #include "reports/devices/builders.h"
+#include "reports/devices/usb.h"
 #include <QCoreApplication>
 #include <QFile>
 #include <QJsonArray>
@@ -77,6 +78,87 @@ int main(int argc, char **argv)
 
     const SystemProperties system{};
     const WebReport::Serializer writer(selection, system);
+    // Project real builders through the same redacted JSON path as both browsers.
+    {
+        const auto publish = [&](const Document &doc) {
+            return WebReport::Serializer::encode(writer.page("Fixture", doc));
+        };
+        DeviceProperties sample;
+        const Attribute available{ReadState::Available, {}, 0};
+        sample.gpu.applicable = true;
+        sample.gpu.helperState = available;
+        sample.gpu.report["vulkan"] = QJsonObject{{"status", "ok"}, {"conformance", "1.4.1.2"},
+                                                  {"api_version", (1 << 22) | (4 << 12) | 303}};
+        if (!publish(gpu(sample)).contains("1.4.303 · Conformance 1.4.1.2")) return 45;
+        sample.gpu.report["vulkan"] = QJsonObject{{"status", "no_match"}};
+        if (!publish(gpu(sample)).contains("No Vulkan driver matched")) return 46;
+
+        SystemProperties platform;
+        platform.values["kernel"] = {ReadState::Available, "6.12.1.2-custom"};
+        platform.values["firmware"] = {ReadState::Available, "3.4.5.6"};
+        platform.values["firmware_vendor"] = {ReadState::Available, "vendor 192.0.2.3"};
+        const auto board = WebReport::Serializer::encode(writer.system(platform));
+        if (!board.contains("6.12.1.2-custom") || !board.contains("3.4.5.6")
+            || board.contains("192.0.2.3")) return 47;
+
+        sample.bluetooth.bluezState = available;
+        sample.bluetooth.managementState.state = ReadState::Unsupported;
+        sample.bluetooth.bluezPath = "secret-controller-path";
+        const auto radio = publish(bluetooth(sample));
+        if (!radio.contains("No devices currently known") || !radio.contains("\"BlueZ metadata\",\"Available\"")
+            || !radio.contains("\"Management API\",\"Unsupported\"") || radio.contains("secret-controller-path")) return 48;
+
+        AlsaCardHardware card;
+        card.id = "secret-card";
+        card.usbStreams.append(AlsaUsbStream{false, {"S24_LE"}, 2, {48000}});
+        sample.audio.alsaCards.append(card);
+        const auto sound = publish(audio(sample));
+        if (!sound.contains("S24_LE") || !sound.contains("No audio server card") || sound.contains("secret-card")) return 49;
+
+        auto &tb = sample.usb.thunderbolt;
+        tb.state = available;
+        tb.usb4Ports = {{"usb4_port1", "usb4"}};
+        tb.domainDmaProtection = "1";
+        tb.uniqueId = "secret-router";
+        const auto usb = publish(usbReport(sample.usb, UsbPropertyKind::Thunderbolt, {}, {}, {}));
+        if (!usb.contains("Port 1: USB4") || !usb.contains("Kernel DMA protection enabled")
+            || usb.contains("secret-router")) return 50;
+
+        sample.networkState = available;
+        if (!publish(network(sample)).contains("No network interfaces observed")) return 51;
+        NetworkProperties nic;
+        nic.name = "secret-interface";
+        nic.addressState = available;
+        nic.ethernet.scope.state = ReadState::Unsupported;
+        sample.network.append(nic);
+        const auto link = publish(network(sample));
+        if (!link.contains("None assigned") || !link.contains("Query unsupported by the kernel/device")
+            || link.contains(nic.name.toUtf8())) return 52;
+        sample.network.front().addresses.append(NetworkAddress{"IPv4", "1.4.1.2", {}});
+        if (publish(network(sample)).contains("1.4.1.2")) return 53;
+
+        StorageEntity volume;
+        volume.id = "/sys/block/fixture";
+        const auto add = [&](const QString &key, const QString &value) {
+            volume.fields.append(StorageField{key, "Fixture", {ReadState::Available, value}, "secret-source"});
+        };
+        add("capacity", "4096");
+        add("ID_FS_TYPE", "ext4");
+        add("ID_FS_USAGE", "filesystem");
+        add("ID_PART_TABLE_TYPE", "gpt");
+        add("partition", "7");
+        add("ID_FS_LABEL", "secret-label");
+        add("ID_FS_UUID", "secret-uuid");
+        add("mounts", "secret-mount");
+        sample.storage.applicable = true;
+        sample.storage.entities.append(volume);
+        QVector<Tab> storageTabs;
+        appendStorageTabs(storageTabs, sample);
+        const auto volumes = publish(storageTabs.at(1).document);
+        if (!volumes.contains("\"Block capacity\",\"4096\"") || !volumes.contains("\"Filesystem / content type\",\"ext4\"")
+            || !volumes.contains("\"Partition number\",\"7\"") || !volumes.contains("\"Partition table type\",\"gpt\"")
+            || !volumes.contains("\"Content usage\",\"filesystem\"") || volumes.contains("secret-")) return 54;
+    }
     const auto inventory = writer.inventory();
     const auto tree = inventory.value("rows").toArray();
     if (tree.size() != 5 || tree.at(2).toObject().value("name").toString() != "Device 1"
@@ -85,7 +167,7 @@ int main(int argc, char **argv)
         || tree.at(2).toObject().value("id") == tree.at(4).toObject().value("id")) return 7;
     auto response = writer.device(0, snapshot);
     auto pages = response.value("pages").toArray();
-    if (pages.size() < 3 || pages.first().toObject().value("title").toString() != tr("General"))
+    if (pages.size() < 3 || pages.first().toObject().value("title").toString() != DeviceText::tr("General"))
         return 2;
 
     const auto literal = QStringLiteral("Диск Ω <&> </ScRiPt>\n\"test\"");

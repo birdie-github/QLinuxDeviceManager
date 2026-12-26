@@ -214,6 +214,15 @@ int main(int argc, char **argv)
         }
         check(doc.sections.front().title == "LOCAL" && doc.sections.front().items.size() == 4,
               "Projection leaves the local report intact");
+        check(secrets.redact("1.4.303.2 256.0.0.1 255.255.255.255 001.002.003.004 1.4.1.2")
+                  == "1.4.303.2 256.0.0.1 [redacted] [redacted] [redacted]",
+              "Only possible IPv4 addresses are masked in unstructured text");
+        check(secrets.redact("10.0.0.1 version 1.4.1.2 192.0.2.3 SECRET", u"1.4.1.2")
+                  == "[redacted] version 1.4.1.2 [redacted] [redacted]",
+              "A version exemption applies only to that token and retains other redactions");
+        const ReportInternal::ReportRedactor knownVersion(QStringList{"1.4.1.2"});
+        check(knownVersion.redact("1.4.1.2", u"1.4.1.2") == "[redacted]",
+              "Known secrets take precedence over version metadata");
         const auto text = secrets.redact("10.20.30.40 fe80::1234 /home/alice/file /mnt/data");
         check(!text.contains("10.20") && !text.contains("1234") && !text.contains("alice")
                   && !text.contains("mnt"), "Address and path patterns");

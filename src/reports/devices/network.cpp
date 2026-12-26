@@ -102,7 +102,7 @@ Document network(const DeviceProperties &snapshot)
     };
     if (interfaces.isEmpty()) {
         auto *form = doc.reportGroup(DeviceText::tr("Network interfaces"));
-        form->privateField(DeviceText::tr("Interfaces"), state.state == ReadState::Available
+        form->reportField(DeviceText::tr("Interfaces"), state.state == ReadState::Available
             ? DeviceText::tr("No network interfaces observed") : propertyReadValue(state), devicePath);
     }
     const QLocale locale;
@@ -485,11 +485,11 @@ Document network(const DeviceProperties &snapshot)
 
         link->reportField(DeviceText::tr("MTU"), propertyReadValue(interface.mtu), interface.path + "/mtu");
         if (!ethernet.applicable && ethernet.scope.state != ReadState::NotApplicable)
-            link->privateField(DeviceText::tr("Ethernet details"), ethernetValue(ethernet.scope), ethernet.source);
+            link->reportField(DeviceText::tr("Ethernet details"), ethernetValue(ethernet.scope), ethernet.source);
 
         const QString ipSource = DeviceText::tr("getifaddrs: application network namespace");
         if (interface.addresses.isEmpty()) {
-            link->privateField(DeviceText::tr("IP addresses"), interface.addressState.state == ReadState::Available
+            link->reportField(DeviceText::tr("IP addresses"), interface.addressState.state == ReadState::Available
                 ? DeviceText::tr("None assigned") : propertyReadValue(interface.addressState), ipSource);
         } else {
             for (const NetworkAddress &address : interface.addresses) {

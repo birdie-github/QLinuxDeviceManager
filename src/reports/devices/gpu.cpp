@@ -61,7 +61,7 @@ Document gpu(const DeviceProperties &snapshot)
         QString apiText = formatVulkanApiVersion(apiRaw);
         const QString conf = vk.value(QStringLiteral("conformance")).toString();
         if (!conf.isEmpty()) apiText += DeviceText::tr(" · Conformance %1").arg(conf);
-        adapter->reportField(DeviceText::tr("Vulkan API"), apiText, vkSource);
+        adapter->reportField(DeviceText::tr("Vulkan API"), apiText, vkSource).versionToken = conf;
 
         const QString drvName = vk.value(QStringLiteral("driver_name")).toString();
         const QString drvInfo = vk.value(QStringLiteral("driver_info")).toString();
@@ -81,7 +81,7 @@ Document gpu(const DeviceProperties &snapshot)
         else if (vkStatus == QLatin1String("no_match")) reason = DeviceText::tr("No Vulkan driver matched this PCI device");
         else if (vkStatus == QLatin1String("init_failed")) reason = DeviceText::tr("Vulkan initialization failed");
         else if (vkStatus == QLatin1String("not_built")) reason = DeviceText::tr("Built without Vulkan headers");
-        adapter->privateField(DeviceText::tr("Vulkan"), reason, vkSource);
+        adapter->reportField(DeviceText::tr("Vulkan"), reason, vkSource);
     }
 
     if (!data.drmNodes.isEmpty()) {

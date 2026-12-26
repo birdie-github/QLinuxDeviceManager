@@ -93,13 +93,13 @@ StorageFact collectFact(const StorageEntity &entity, const QStringList &keys)
 }
 
 void fact(QVector<StorageDisplayField> &output, const StorageEntity &entity,
-          const char *caption, const QStringList &keys, QString *summary = nullptr)
+          const char *caption, const QStringList &keys, DeviceReport::Disclosure disclosure,
+          QString *summary = nullptr)
 {
     const auto result = collectFact(entity, keys);
     if (!result.found) return;
     if (summary && !result.values.isEmpty()) *summary = result.values.first();
-    output.append({StorageText::tr(caption), result.text, result.sources.join('\n')});
-    output.last().disclosure = DeviceReport::Disclosure::Private;
+    output.append({StorageText::tr(caption), result.text, result.sources.join('\n'), {}, disclosure});
 }
 QString ataAttributeName(const QString &identifier)
 {
@@ -505,10 +505,12 @@ void buildOverviewGroups(QVector<StorageDisplayGroup> &groups, const OverviewFie
         idFields.append({StorageText::tr("Firmware / Hardware rev"), revParts.join(QStringLiteral(" · ")), mmcRevSources.join('\n')});
     } else {
         fact(idFields, entity, "Firmware revision",
-             {"firmware_rev", "hardware/firmware_rev", "hardware/rev", "ID_REVISION", "org.freedesktop.UDisks2.Drive/Revision"});
+             {"firmware_rev", "hardware/firmware_rev", "hardware/rev", "ID_REVISION", "org.freedesktop.UDisks2.Drive/Revision"},
+             DeviceReport::Disclosure::Private);
     }
     fact(idFields, entity, "Serial number",
-         {"serial", "hardware/serial", "mmc/serial", "ID_SERIAL_SHORT", "org.freedesktop.UDisks2.Drive/Serial"});
+         {"serial", "hardware/serial", "mmc/serial", "ID_SERIAL_SHORT", "org.freedesktop.UDisks2.Drive/Serial"},
+         DeviceReport::Disclosure::Private);
 
     // MMC / SD / eMMC card metadata (manfid, oemid, OCR, manufacture date)
     QStringList cardParts, cardSources;
@@ -907,23 +909,25 @@ StoragePresentation storagePresentation(const StorageProperties &snapshot, const
         QVector<StorageDisplayField> details;
         QString capacity = StorageText::tr("Unavailable"), filesystem = capacity, mounts = capacity;
         QString label;
+        using DeviceReport::Disclosure;
         struct VolumeFact {
+            Disclosure disclosure;
             const char *caption;
             QStringList keys;
             QString *summary = nullptr;
         };
         const VolumeFact facts[] = {
-            {"Block capacity", {"capacity", "org.freedesktop.UDisks2.Partition/Size"}, &capacity},
-            {"Filesystem / content type", {"ID_FS_TYPE", "org.freedesktop.UDisks2.Block/IdType"}, &filesystem},
-            {"Content usage", {"ID_FS_USAGE", "org.freedesktop.UDisks2.Block/IdUsage"}},
-            {"Filesystem / content label", {"ID_FS_LABEL", "org.freedesktop.UDisks2.Block/IdLabel"}, &label},
-            {"Filesystem / content UUID", {"ID_FS_UUID", "org.freedesktop.UDisks2.Block/IdUUID"}},
-            {"Partition number", {"partition", "org.freedesktop.UDisks2.Partition/Number"}},
-            {"Partition table type", {"ID_PART_TABLE_TYPE", "org.freedesktop.UDisks2.PartitionTable/Type"}}
+            {Disclosure::Include, "Block capacity", {"capacity", "org.freedesktop.UDisks2.Partition/Size"}, &capacity},
+            {Disclosure::Include, "Filesystem / content type", {"ID_FS_TYPE", "org.freedesktop.UDisks2.Block/IdType"}, &filesystem},
+            {Disclosure::Include, "Content usage", {"ID_FS_USAGE", "org.freedesktop.UDisks2.Block/IdUsage"}},
+            {Disclosure::Private, "Filesystem / content label", {"ID_FS_LABEL", "org.freedesktop.UDisks2.Block/IdLabel"}, &label},
+            {Disclosure::Private, "Filesystem / content UUID", {"ID_FS_UUID", "org.freedesktop.UDisks2.Block/IdUUID"}},
+            {Disclosure::Include, "Partition number", {"partition", "org.freedesktop.UDisks2.Partition/Number"}},
+            {Disclosure::Include, "Partition table type", {"ID_PART_TABLE_TYPE", "org.freedesktop.UDisks2.PartitionTable/Type"}}
         };
         QSet<QString> grouped;
         for (const auto &group : facts) {
-            fact(details, entity, group.caption, group.keys, group.summary);
+            fact(details, entity, group.caption, group.keys, group.disclosure, group.summary);
             for (const QString &key : group.keys) grouped.insert(key);
         }
         if (!label.isEmpty()) row.title += " — " + label;

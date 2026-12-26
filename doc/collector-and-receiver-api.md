@@ -393,6 +393,13 @@ on this shared disclosure policy:
 | Power and USB | Batteries, supplies, ports, interfaces and transport data | Serials, bus addresses and firmware | Volatile sysfs reads; partial observations preserved |
 | Events and actions | Excluded across all exported and web views | Never published | Scope footer notes exclusion; tooltips, copy overrides and raw source paths stay local |
 
+Keep addresses and identifiers structurally private. Publish static failure
+reasons and empty states separately from identifiers. The IPv4 fallback masks
+valid dotted quads in free text. Set Field::versionToken only from a dedicated
+version source such as Vulkan conformance, BIOS version or kernel release.
+It exempts that exact token from IPv4 matching only. Known secrets, other
+addresses, private fields and source paths retain their normal protections.
+
 ### Receiver boundaries
 
 - reports/devices/storagepresentation.h · `storagePresentation(snapshot.storage, path)`

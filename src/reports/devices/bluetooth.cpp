@@ -68,7 +68,7 @@ Document bluetooth(const DeviceProperties &snapshot)
     const QString bluezStatus = bt.bluezState.state == ReadState::Available ? DeviceText::tr("Available")
         : bt.bluezState.state == ReadState::Unsupported ? DeviceText::tr("BlueZ service unavailable or D-Bus support disabled")
         : propertyReadValue(bt.bluezState);
-    radio->privateField(DeviceText::tr("BlueZ metadata"), bluezStatus, bt.bluezPath
+    radio->reportField(DeviceText::tr("BlueZ metadata"), bluezStatus, bt.bluezPath
         + (bt.bluezState.state == ReadState::PermissionDenied
             ? '\n' + DeviceText::tr("The system D-Bus policy denied access to BlueZ metadata.") : QString()));
     auto *features = doc.reportGroup(DeviceText::tr("Kernel-reported capabilities and settings"));
@@ -87,7 +87,7 @@ Document bluetooth(const DeviceProperties &snapshot)
         field(features, DeviceText::tr("Current settings mask"), "CurrentMask");
     } else {
         const QString status = administrativeReadValue(bt.managementState);
-        features->privateField(DeviceText::tr("Management API"), status,
+        features->reportField(DeviceText::tr("Management API"), status,
             DeviceText::tr("Read Controller Information only. Access commonly requires CAP_NET_ADMIN (root/sudo). "
                "Missing access does not mean the controller lacks these features."));
     }
@@ -99,9 +99,9 @@ Document bluetooth(const DeviceProperties &snapshot)
         {"RSSI", DeviceText::tr("Last reported RSSI")}, {"TxPower", DeviceText::tr("Advertised transmit power")}, {"ManufacturerData", DeviceText::tr("Advertising manufacturer data")}};
     auto *known = doc.reportGroup(DeviceText::tr("Known devices"));
     if (bt.bluezState.state != ReadState::Available) {
-        known->field({}, bluezStatus);
+        known->reportField({}, bluezStatus);
     } else if (bt.devices.isEmpty()) {
-        known->field({}, DeviceText::tr("No devices currently known to BlueZ for this controller."));
+        known->reportField({}, DeviceText::tr("No devices currently known to BlueZ for this controller."));
     } else {
         known->selectorLabel = DeviceText::tr("Device:");
         for (const auto &remote : bt.devices) {

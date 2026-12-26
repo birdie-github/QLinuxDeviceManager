@@ -27,6 +27,7 @@ struct Field {
     QString copyNote = {};
     QString copyText = {};
     Disclosure disclosure = Disclosure::Local;
+    QString versionToken = {}; // Only this exact version may resemble an IPv4 address.
 };
 
 struct CellInfo {

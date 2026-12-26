@@ -34,10 +34,11 @@ Document operatingSystem(const SystemProperties &snapshot)
         kernel->field(SystemText::tr("Kernel"), SystemText::tr("Not collected"));
         kernel->field(SystemText::tr("Boot and trust"), SystemText::tr("Not collected"));
     } else {
-        kernel->reportField(SystemText::tr("Kernel"),
+        auto &release = kernel->reportField(SystemText::tr("Kernel"),
                  systemKernelSummary(snapshot),
                  combineSources({snapshot.sources.value(QStringLiteral("kernel")),
                                  snapshot.sources.value(QStringLiteral("architecture"))}));
+        release.versionToken = snapshot.values.value(QStringLiteral("kernel")).value.section('-', 0, 0);
         kernel->field(SystemText::tr("Kernel build"),
                  systemOsValue(snapshot, QStringLiteral("build"), snapshot.values.value(QStringLiteral("build"))),
                  snapshot.sources.value(QStringLiteral("build")));

@@ -4,11 +4,12 @@
 namespace ReportInternal {
 using namespace DeviceReport;
 
-QString disclosedText(const QString &text, Disclosure policy, bool redact, const ReportRedactor &redactor)
+QString disclosedText(const QString &text, Disclosure policy, bool redact, const ReportRedactor &redactor,
+                      QStringView versionToken)
 {
     if (policy == Disclosure::Local) return {};
     if (!redact) return text;
-    return policy == Disclosure::Private ? QStringLiteral("[redacted]") : redactor.redact(text);
+    return policy == Disclosure::Private ? QStringLiteral("[redacted]") : redactor.redact(text, versionToken);
 }
 
 QString disclosedLabel(const QString &label, bool computer, Disclosure policy,
@@ -44,8 +45,9 @@ struct Projection {
     {
         for (const auto &item : source.items) {
             if (const auto *field = std::get_if<Field>(&item)) {
-                if (field->disclosure != Disclosure::Local)
-                    out.field(text(field->caption), text(field->value, field->disclosure));
+                if (field->disclosure == Disclosure::Local) continue;
+                out.field(text(field->caption), disclosedText(field->value, field->disclosure, redact,
+                                                              redactor, field->versionToken));
                 continue;
             }
             const auto &table = std::get<Table>(item);

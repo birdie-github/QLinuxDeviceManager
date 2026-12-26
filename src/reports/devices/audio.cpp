@@ -137,7 +137,7 @@ Document audio(const DeviceProperties &snapshot)
                 }
             }
             if (!lines.isEmpty())
-                alsaGroup->privateField(AudioPageText::tr("USB audio formats"), lines.join(QLatin1Char('\n')),
+                alsaGroup->reportField(AudioPageText::tr("USB audio formats"), lines.join(QLatin1Char('\n')),
                              alsa.procPath + QStringLiteral("/stream0"));
         }
 
@@ -190,7 +190,7 @@ Document audio(const DeviceProperties &snapshot)
         session->reportField(AudioPageText::tr("Session access"), AudioPageText::tr("Open the application as the desktop user with access to the audio session. "
             "Administrator privileges do not grant access to another user's audio server."));
     } else if (data.cards.isEmpty()) {
-        session->privateField(AudioPageText::tr("Hardware association"), AudioPageText::tr("No audio server card has a matching local sysfs path. "
+        session->reportField(AudioPageText::tr("Hardware association"), AudioPageText::tr("No audio server card has a matching local sysfs path. "
             "This may be a codec or other device for which the server exposes no separate card."));
     }
     for (const auto &card : data.cards) {

@@ -120,11 +120,14 @@ static Document boardSummary(const SystemProperties &snapshot, bool collected)
     if (!collected) {
         fw->field(SystemText::tr("BIOS / UEFI"), SystemText::tr("Not collected"));
     } else {
-        fw->reportField(SystemText::tr("BIOS / UEFI"), systemFirmwareSummary(snapshot),
+        auto &bios = fw->reportField(SystemText::tr("BIOS / UEFI"), systemFirmwareSummary(snapshot),
                  combineSources({snapshot.sources.value(QStringLiteral("firmware_vendor")),
                                  snapshot.sources.value(QStringLiteral("firmware")),
                                  snapshot.sources.value(QStringLiteral("firmware_release")),
                                  snapshot.sources.value(QStringLiteral("firmware_date"))}));
+        bios.versionToken = snapshot.values.value(QStringLiteral("firmware")).value.trimmed();
+        if (bios.versionToken.isEmpty())
+            bios.versionToken = snapshot.values.value(QStringLiteral("firmware_release")).value.trimmed();
         const QString platform = systemFirmwarePlatformSummary(snapshot);
         if (!platform.isEmpty()) {
             fw->reportField(SystemText::tr("Platform"), platform,

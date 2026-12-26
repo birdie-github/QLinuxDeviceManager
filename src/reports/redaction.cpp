@@ -79,7 +79,7 @@ ReportRedactor::ReportRedactor(const SystemProperties &sys, const QStringList &h
 {
 }
 
-QString ReportRedactor::redact(const QString &text) const
+QString ReportRedactor::redact(const QString &text, QStringView versionToken) const
 {
     if (text.isEmpty())
         return text;
@@ -106,11 +106,26 @@ QString ReportRedactor::redact(const QString &text) const
         QStringLiteral("\\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\\b"));
     out.replace(uuidRe, QStringLiteral("[redacted]"));
 
-    static const QRegularExpression ipv4(QStringLiteral(R"(\b(?:\d{1,3}\.){3}\d{1,3}\b)"));
+    // Also mask zero-padded octets. A valid address and a four-part version
+    // can be identical, so only a builder can identify the version token.
+    static const QRegularExpression ipv4(QStringLiteral(R"(\b(?:%1\.){3}%1\b)")
+        .arg(QStringLiteral(R"((?:25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9]))")));
     static const QRegularExpression ipv6(QStringLiteral(
         R"((?<![\w:])(?=[\da-fA-F:]*::|(?:[\da-fA-F]{1,4}:){7})[\da-fA-F:]+(?:%[\w.-]+)?)"));
     static const QRegularExpression path(QStringLiteral(R"((?<!\w)/(?:home|run|media|mnt|sys|dev|root|var|etc|boot|proc|lib|usr|tmp|opt|srv|snap)/[^\s]*)"));
-    out.replace(ipv4, QStringLiteral("[redacted]"));
+    if (versionToken.isEmpty()) {
+        out.replace(ipv4, QStringLiteral("[redacted]"));
+    } else {
+        auto matches = ipv4.globalMatch(out);
+        qsizetype shift = 0;
+        const QString mask = QStringLiteral("[redacted]");
+        while (matches.hasNext()) {
+            const auto match = matches.next();
+            if (match.capturedView() == versionToken) continue;
+            out.replace(match.capturedStart() + shift, match.capturedLength(), mask);
+            shift += mask.size() - match.capturedLength();
+        }
+    }
     out.replace(ipv6, QStringLiteral("[redacted]"));
     out.replace(path, QStringLiteral("[redacted]"));
     return out;
