@@ -96,10 +96,12 @@ QVariant DeviceModel::data(const QModelIndex &i, int role) const
             categoryIcon(n->category), d ? QStyle::SP_ComputerIcon : QStyle::SP_DirIcon, category);
     }
     if (role == Qt::ToolTipRole) {
-        if (!n->description.isEmpty())
-            return QStringLiteral("<qt>%1</qt>").arg(n->description.toHtmlEscaped().replace('\n', "<br>"));
-        if (!d) return n->label.toHtmlEscaped();
-        // Escaping prevents device-controlled strings being interpreted as markup.
+        // Explicit rich text makes Qt decode entities while keeping labels literal.
+        const auto tooltipHtml = [](const QString &text) {
+            return QStringLiteral("<qt>%1</qt>").arg(text.toHtmlEscaped().replace('\n', "<br>"));
+        };
+        if (!n->description.isEmpty()) return tooltipHtml(n->description);
+        if (!d) return tooltipHtml(n->label);
         QString tooltip = QStringLiteral("%1\n%2\n%3: %4\n%5: %6")
             .arg(n->label, d->subsystem == "efivarfs" && !showInternal_ ? d->parentPath : d->path,
                  tr("Subsystem"), d->subsystem, tr("Raw name source"), d->nameSource);
@@ -121,7 +123,7 @@ QVariant DeviceModel::data(const QModelIndex &i, int role) const
             if (record.representedByPath == d->path) grouped.append(record.path);
         if (!grouped.isEmpty())
             tooltip += QStringLiteral("\n%1:\n%2").arg(tr("Grouped records"), grouped.join('\n'));
-        return QStringLiteral("<qt>%1</qt>").arg(tooltip.toHtmlEscaped().replace('\n', "<br>"));
+        return tooltipHtml(tooltip);
     }
     return {};
 }

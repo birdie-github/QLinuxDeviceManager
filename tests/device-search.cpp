@@ -762,6 +762,7 @@ int main(int argc, char **argv)
           "Drivers by type nests bus-qualified groups within category");
     check(model.findDevice(child.path, childGeneration).isValid(), "Instance selection survives view changes");
     Device unknown = pci;
+    unknown.driver = "A&B <test>";
     unknown.driverModule.clear();
     model.setInventory({unknown, child, usb});
     model.setView(DeviceModel::View::DriversByDevice);
@@ -770,6 +771,10 @@ int main(int argc, char **argv)
         if (entry.device.path == pci.path) pciGeneration = entry.device.generation;
     const QModelIndex pciIndex = model.findDevice(pci.path, pciGeneration);
     const QModelIndex driverIndex = model.index(0, 0, pciIndex);
+    check(driverIndex.data().toString().contains("A&B <test>")
+          && driverIndex.data(Qt::ToolTipRole).toString()
+              == QStringLiteral("<qt>%1</qt>").arg(driverIndex.data().toString().toHtmlEscaped()),
+          "Driver tooltips display literal ampersands and angle brackets");
     check(model.index(0, 0, driverIndex).data().toString().contains("undetermined"),
           "Missing module link does not establish built-in or modular status");
     filter.setQuery("Visible device", false);
