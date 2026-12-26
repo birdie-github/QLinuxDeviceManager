@@ -193,7 +193,7 @@ optional.read({{"control"}}, "power");
    stack. Check optional dependencies in both GUI and headless configurations.
    Keep session access and child dispatch explicit (see the
    [build matrix](implementation.md#full-device-properties)).
-   Extend tests/headless-properties.cpp for headless behavior and tests/device-search.cpp
+   Extend tests/headless-properties.cpp for headless behavior and tests/device-reports.cpp
    for tab selection. Add `tests/<family>-properties.cpp` and a root CMakeLists.txt
    target for independent family tests.
 
@@ -787,11 +787,11 @@ Inject denied Attributes for deterministic permissions under root. Test missing,
 empty, malformed, overflow, zero, removal and cancellation separately. Set
 QLocale::c() for deterministic expectations and test another decimal separator.
 
-See tests/property-read.cpp, tests/directory-scan.cpp, device-search.cpp, storage-media.cpp,
+See tests/property-read.cpp, tests/directory-scan.cpp, device-reports.cpp, storage-media.cpp,
 system-properties.cpp, system-report.cpp and report-export.cpp under tests/.
 Check fixture source lists even when a feature is disabled in the GUI build.
 Use a GUI build with BUILD_TESTING=ON and run `ctest --test-dir build --output-on-failure`.
-The device-search test covers tab registration and storage projection. Its
+The device-reports test covers tab registration and storage projection. Its
 synthetic service maps also require UDISKS2 and Qt DBus. Repeat with UDISKS2
 disabled to check the native path. Keep QLDM_HAVE_UDISKS2, QLDM_HAVE_BLUEZ
 and QLDM_HAVE_WIRELESS_DBUS independent. Verify Qt 6 lupdate contexts as well as

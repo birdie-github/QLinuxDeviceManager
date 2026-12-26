@@ -1083,7 +1083,7 @@ the backend is enabled. No native PipeWire development package is required.
 Collection runs in the properties worker with a shared two-second reply-wait
 budget and bounded card, endpoint, profile, port and string counts. The connection
 uses `PA_CONTEXT_NOAUTOSPAWN`; callbacks copy data before returning, and incomplete
-reports are discarded. Deep search skips audio collection. The device-search fixture builds the audio stub.
+reports are discarded. Deep search skips audio collection. The device-reports fixture builds the audio stub.
 Use `-DBLUETOOTH=OFF` to omit the optional BlueZ D-Bus backend. Native controller
 association, rfkill reads and the permission-dependent read-only management query
 remain available. No libbluetooth development package is required; the optional

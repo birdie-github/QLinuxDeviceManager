@@ -197,6 +197,10 @@ endif()
 # A test-only or web-only configuration exercises the full stack without GUI/TUI toolkits.
 # TUI-only builds retain the lightweight family fixtures and dependencies.
 if(GUI OR WEB OR (BUILD_TESTING AND NOT TUI))
+    set(DEVICE_SEARCH_SOURCES
+        src/receivers/search/searchdocument.h
+        src/receivers/search/devicesearch.h src/receivers/search/devicesearch.cpp)
+
     include(cmake/DeviceProperties.cmake)
     set(WEB_REPORT_SOURCES
         ${WEB_PACKAGE_SOURCES}
@@ -309,6 +313,11 @@ if(BUILD_TESTING)
         add_executable(headless-properties-test tests/headless-properties.cpp)
         target_link_libraries(headless-properties-test PRIVATE qldm-fixture-properties)
         add_test(NAME headless-properties COMMAND headless-properties-test)
+
+        add_executable(device-reports-test tests/device-reports.cpp ${DEVICE_SEARCH_SOURCES})
+        target_link_libraries(device-reports-test PRIVATE qldm-fixture-properties)
+        add_test(NAME device-reports COMMAND device-reports-test)
+
         add_executable(camera-properties-test tests/camera-properties.cpp
             src/collectors/devices/cameraproperties.cpp src/collectors/devices/cameraproperties.h)
         target_link_libraries(camera-properties-test PRIVATE qldm-core PkgConfig::V4L2)
@@ -401,11 +410,10 @@ if(BUILD_TESTING)
         target_link_libraries(report-widgets-test PRIVATE qldm-core Qt6::Widgets)
         add_test(NAME report-widgets COMMAND report-widgets-test -platform offscreen)
 
-        add_executable(device-search-test tests/device-search.cpp ${ICON_FILE_SOURCES}
-            ${DEVICE_SEARCH_SOURCES}
+        add_executable(device-model-test tests/device-model.cpp ${ICON_FILE_SOURCES}
             ${DEVICE_MODEL_SOURCES})
-        target_link_libraries(device-search-test PRIVATE qldm-fixture-properties Qt6::Widgets)
-        add_test(NAME device-search COMMAND device-search-test)
+        target_link_libraries(device-model-test PRIVATE qldm-core Qt6::Widgets)
+        add_test(NAME device-model COMMAND device-model-test)
     endif()
     add_executable(system-properties-test tests/system-properties.cpp)
     target_link_libraries(system-properties-test PRIVATE qldm-core)

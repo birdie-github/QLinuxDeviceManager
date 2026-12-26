@@ -6,10 +6,6 @@ option(ENABLE_DONATION_BUTTON "Include the toolbar donation button and its prefe
 pkg_check_modules(DISPLAY_X11 REQUIRED xcb-randr)
 pkg_check_modules(DISPLAY_WAYLAND REQUIRED wayland-client>=1.20)
 
-set(DEVICE_SEARCH_SOURCES
-    src/receivers/search/searchdocument.h
-    src/receivers/search/devicesearch.h src/receivers/search/devicesearch.cpp)
-
 set(DEVICE_MODEL_SOURCES
     src/receivers/gui/devicefilter.h src/receivers/gui/devicefilter.cpp
     src/receivers/gui/devicemodel.h src/receivers/gui/devicemodel.cpp

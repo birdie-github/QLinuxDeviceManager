@@ -403,9 +403,9 @@ read on every keystroke. Properties reload has its independent snapshot and does
 not update search's cache; use F5 to refresh search observations. Cancellation is
 cooperative and cannot interrupt an already blocked kernel read.
 
-The device-search fixture checks cover numeric aliases, raw/EFI text, invalidated
-property reads, exact displayed labels, category retention, hidden records and
-stale-generation matches. They need compilation/execution on the target machine.
+The headless device-reports fixture checks numeric aliases, raw/EFI text and
+invalidated property reads. The GUI-only device-model fixture checks exact
+displayed labels, category retention, hidden records and stale-generation matches.
 
 ## Inventory projections
 
