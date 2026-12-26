@@ -267,7 +267,7 @@ void WebServer::startNextDeviceJob()
         PendingSocketReply next = deviceQueue_.dequeue();
         if (!next.socket)
             continue;
-        const QString id = QStringLiteral("d%1").arg(next.deviceIndex + 1);
+        const QString id = deviceId(next.deviceIndex);
         if (!snapshot_ || next.revision != currentRevision()) {
             sendResponse(next.socket, jsonResponse(200, "OK", staleJson(id)), next.headOnly);
             continue;
@@ -314,7 +314,7 @@ void WebServer::onWorkerFinished()
         }
     } else if (auto *device = std::get_if<DeviceResult>(&*result)) {
         const auto reply = std::exchange(activeDeviceReply_, {});
-        const QString id = QStringLiteral("d%1").arg(reply.deviceIndex + 1);
+        const QString id = deviceId(reply.deviceIndex);
         if (reply.socket) {
             if (!snapshot_ || reply.revision != currentRevision()) {
                 sendResponse(reply.socket, jsonResponse(200, "OK", staleJson(id)), reply.headOnly);
@@ -334,9 +334,7 @@ void WebServer::onWorkerFinished()
                 for (auto it = scope->cache.cbegin(); it != scope->cache.cend(); ++it)
                     storeCachedDevice(it.key(), it.value());
             } else if (scopeJob_.status == QLatin1String("failed")) {
-                scopeJob_.message = scope->collection.status == Collection::Status::LimitExceeded
-                    ? QStringLiteral("Scope collection exceeded device count or time limit")
-                    : QStringLiteral("Scope collection failed or exceeded response memory limit");
+                scopeJob_.message = collectionFailureMessage(scope->collection.status, CollectionPurpose::Scope);
             }
         }
     } else {
@@ -344,7 +342,7 @@ void WebServer::onWorkerFinished()
         auto &report = std::get<StandaloneExportResult>(*result);
         if (exportJob_.finish(work.progress, report.collection, std::move(report.html))
             && exportJob_.status == QLatin1String("failed"))
-            exportJob_.message = exportFailureMessage(report.collection.status);
+            exportJob_.message = collectionFailureMessage(report.collection.status, CollectionPurpose::Export);
     }
 
     pumpWorker();

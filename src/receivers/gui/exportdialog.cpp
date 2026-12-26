@@ -609,7 +609,8 @@ void ExportDialog::onDetailedFinished()
     if (result.collection.status != Collection::Status::Complete || result.html.isEmpty()) {
         statusLabel_->hide();
         setControlsEnabled(true);
-        const QString reason = WebReport::exportFailureMessage(result.collection.status);
+        const QString reason = WebReport::collectionFailureMessage(
+            result.collection.status, WebReport::CollectionPurpose::Export);
         QMessageBox::warning(this, windowTitle(), reason);
         return;
     }

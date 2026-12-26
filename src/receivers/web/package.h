@@ -3,6 +3,7 @@
 #include "collectors/collectionsession.h"
 #include "receivers/treesnapshot.h"
 #include <QByteArray>
+#include <QStringView>
 #include <functional>
 
 namespace WebReport {
@@ -14,13 +15,16 @@ inline constexpr qsizetype maxStandalonePayloadBytes = 128 * 1024 * 1024;
 QByteArray escapeEmbeddedJson(const QByteArray &json);
 
 bool standaloneAssetsAvailable();
+QByteArray liveIndexHtml(const QByteArray &csrfToken);
+QByteArray liveAsset(QStringView name);
 
 // Packages a complete UTF-8 JSON snapshot bundle into one self-contained
 // offline HTML document using the shared assets in resources/embedded/web/.
 // Returns an empty byte array if input is empty or embedded assets are invalid.
 QByteArray packageStandaloneHtml(const QByteArray &jsonBundle);
 
-QString exportFailureMessage(Collection::Status status);
+enum class CollectionPurpose { Export, Scope };
+QString collectionFailureMessage(Collection::Status status, CollectionPurpose purpose);
 
 struct StandaloneExportResult {
     Collection::Result collection;

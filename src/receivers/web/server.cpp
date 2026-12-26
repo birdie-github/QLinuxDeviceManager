@@ -1,9 +1,7 @@
 #include "server.h"
-#include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRandomGenerator>
-#include <QResource>
 #include <QTimer>
 #include <QUrl>
 #include <QUrlQuery>
@@ -11,47 +9,10 @@
 #include <unistd.h>
 #include <utility>
 
-static void initServerWebAssetsResource()
-{
-    static const bool initialized = [] {
-        Q_INIT_RESOURCE(web_assets);
-        return true;
-    }();
-    (void)initialized;
-}
-
 namespace WebReport {
 namespace {
 
 constexpr QByteArrayView kSessionCookieName = "qldm_session";
-
-QByteArray readWebResource(const QString &path)
-{
-    initServerWebAssetsResource();
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    return file.readAll();
-}
-
-bool parseDeviceId(const QString &id, int &indexOut)
-{
-    if (id.size() < 2 || id.at(0) != QLatin1Char('d') || id.size() > 10)
-        return false;
-    qint64 number = 0;
-    for (qsizetype i = 1; i < id.size(); ++i) {
-        const QChar c = id.at(i);
-        if (c < QLatin1Char('0') || c > QLatin1Char('9'))
-            return false;
-        number = number * 10 + (c.unicode() - '0');
-        if (number > Collection::Selection::maxDevices)
-            return false;
-    }
-    if (number < 1)
-        return false;
-    indexOut = static_cast<int>(number - 1);
-    return true;
-}
 
 } // namespace
 
@@ -279,36 +240,6 @@ QByteArray WebServer::renderUnlockHtml(bool failed, bool rateLimited) const
         "</form></section></main>\n</html>\n");
 }
 
-QByteArray WebServer::renderLiveIndexHtml() const
-{
-    QByteArray html = readWebResource(QStringLiteral(":/web/index.html"));
-    if (html.isEmpty())
-        return {};
-    const QByteArray styleTag = QByteArrayLiteral("<style>/* STYLE */</style>");
-    const qsizetype stylePos = html.indexOf(styleTag);
-    const QByteArray snapTag = QByteArrayLiteral("<script id=\"snapshot\" type=\"application/json\">DATA</script>");
-    const qsizetype snapPos = stylePos >= 0 ? html.indexOf(snapTag, stylePos + styleTag.size()) : -1;
-    const QByteArray endHtml = QByteArrayLiteral("</html>");
-    const qsizetype endPos = snapPos >= 0 ? html.indexOf(endHtml, snapPos + snapTag.size()) : -1;
-    if (stylePos < 0 || snapPos < 0 || endPos < 0)
-        return {};
-
-    QByteArray out;
-    out.reserve(html.size() + 256);
-    out.append(html.constData(), stylePos);
-    out.append("<meta name=\"referrer\" content=\"no-referrer\">\n");
-    out.append("<meta name=\"qldm-csrf\" content=\"");
-    out.append(csrfToken_);
-    out.append("\">\n<link rel=\"stylesheet\" href=\"/assets/style.css\">");
-    const qsizetype afterStyle = stylePos + styleTag.size();
-    out.append(html.constData() + afterStyle, snapPos - afterStyle);
-    out.append("<script src=\"/assets/provider.js\" defer></script>\n"
-               "<script src=\"/assets/browser.js\" defer></script>\n"
-               "<script src=\"/assets/live.js\" defer></script>\n");
-    out.append(html.constData() + endPos, html.size() - endPos);
-    return out;
-}
-
 void WebServer::handleRequest(QTcpSocket *socket, const HttpRequest &req)
 {
     const bool headOnly = (req.method == "HEAD");
@@ -351,7 +282,7 @@ void WebServer::handleRequest(QTcpSocket *socket, const HttpRequest &req)
                 kSessionCookieName.toByteArray() + "=" + sessionCookie_
                 + "; HttpOnly; SameSite=Strict; Path=/"});
         }
-        resp.body = renderLiveIndexHtml();
+        resp.body = liveIndexHtml(csrfToken_);
         if (resp.body.isEmpty()) {
             sendResponse(socket, plainResponse(500, "Internal Server Error", "Embedded browser assets unavailable\n"), headOnly);
             return;
@@ -361,7 +292,7 @@ void WebServer::handleRequest(QTcpSocket *socket, const HttpRequest &req)
     }
 
     if (!isPost && req.path == QLatin1String("/assets/style.css")) {
-        sendResponse(socket, {200, "OK", "text/css; charset=utf-8", readWebResource(QStringLiteral(":/web/style.css")), {}}, headOnly);
+        sendResponse(socket, {200, "OK", "text/css; charset=utf-8", liveAsset(u"style.css"), {}}, headOnly);
         return;
     }
     if (!isPost && (req.path == QLatin1String("/assets/provider.js")
@@ -373,7 +304,7 @@ void WebServer::handleRequest(QTcpSocket *socket, const HttpRequest &req)
         }
         const QString name = req.path.mid(8); // after "/assets/"
         sendResponse(socket, {200, "OK", "application/javascript; charset=utf-8",
-                              readWebResource(QStringLiteral(":/web/") + name), {}}, headOnly);
+                              liveAsset(name), {}}, headOnly);
         return;
     }
 
@@ -555,8 +486,8 @@ void WebServer::handleDevice(QTcpSocket *socket, const HttpRequest &req)
     }
     const bool headOnly = (req.method == "HEAD");
     const QString id = req.path.mid(12); // after "/api/device/"
-    int index = -1;
-    if (!parseDeviceId(id, index)) {
+    const int index = deviceIndex(id);
+    if (index < 0) {
         sendResponse(socket, plainResponse(400, "Bad Request", "Invalid device identifier\n"), headOnly);
         return;
     }
@@ -565,7 +496,7 @@ void WebServer::handleDevice(QTcpSocket *socket, const HttpRequest &req)
         sendResponse(socket, jsonResponse(200, "OK", staleJson(id)), headOnly);
         return;
     }
-    if (index < 0 || index >= snapshot_->selection.devices().size()) {
+    if (index >= snapshot_->selection.devices().size()) {
         sendResponse(socket, jsonResponse(200, "OK", errorJson(id, QStringLiteral("Unknown device identifier"))), headOnly);
         return;
     }
@@ -627,7 +558,7 @@ void WebServer::handleRefresh(QTcpSocket *socket, const HttpRequest &req)
     while (!deviceQueue_.isEmpty()) {
         const auto queued = deviceQueue_.dequeue();
         if (queued.socket)
-            sendResponse(queued.socket, jsonResponse(200, "OK", staleJson(QStringLiteral("d%1").arg(queued.deviceIndex + 1))), queued.headOnly);
+            sendResponse(queued.socket, jsonResponse(200, "OK", staleJson(deviceId(queued.deviceIndex))), queued.headOnly);
     }
 
     refreshWaiters_.append({socket, false, {}, -1});

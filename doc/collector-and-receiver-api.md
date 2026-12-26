@@ -209,9 +209,10 @@ optional.read({{"control"}}, "power");
 - EFI bypasses the common callback. Preserve instanceValidated before using
   bytes. With libefivardecode the Value tab is Preferred even on failure.
   Details retains the efi/hex selection with or without decoding.
-- PropertiesDialog places Function and Preferred after Driver, then the
-  interactive PCIe or GPU test page and Transport. Supplemental and Related
-  follow Events. Builder order breaks ties within each group. A retained
+- GUI and Web use DeviceReport::visitTabsAfterDriver for Function, Preferred,
+  PCIe, Transport, Details, Supplemental and Related. The GUI supplies the
+  interactive PCIe or GPU test page and keeps Events immediately after Details.
+  Builder order breaks ties within each group. A retained
   selection wins, then Preferred, preferred Details value, Function, Related,
   Transport, PCIe/GPU and Supplemental. Events has separate history and
   removal handling. DeviceReport::hasGpuTest uses DeviceMatch::gpu even
@@ -337,9 +338,13 @@ literal less-than sign as a JSON Unicode escape before insertion.
   only, append the final `failed` and `deviceTotal` counts alongside the devices
   map. Count unique devices, excluding system information and aliases. Both
   offline modes use `captureMetadata` and omit search terms when redacted.
+  WebReport::deviceId and deviceIndex map zero-based indices to canonical
+  one-based IDs (d1, d2, …) within the selection limit. The live API rejects padded aliases.
+  Live and offline HTML share cached assets and a template split once at
+  the STYLE and SCRIPTS comments. Only the live page references live.js.
   Then `packageStandaloneHtml` splices the shared assets from
   `resources/embedded/web_assets.qrc` (`index.html`, `style.css`, `provider.js`,
-  `browser.js`) into one standalone UTF-8 HTML document usable over `file://`
+  `browser.js`, `offline.js`) into one standalone UTF-8 HTML document usable over `file://`
   without modules or external fetches. Single-device requests, mismatched tree
   visuals, cancellation and collection failures discard staged bytes and return
   an empty HTML buffer.
@@ -708,7 +713,9 @@ normalization and filenames. Normalize before dispatch, leaving the user's
 checkbox preferences intact. `ExportLabels` supplies translated captions and
 help in the ExportDialog context. Only live inventories add `exportDialog`
 with these strings and `defaults`. Qt and JavaScript own their layouts and
-progress controls. Both use `WebReport::exportFailureMessage` for failures.
+progress controls. Both use `WebReport::collectionFailureMessage` with the export
+purpose. Scope jobs share credential and selection errors and use their own
+limit and output messages.
 
 DetailedExport uses passive Properties acquisition and skips smartctl.
 One worker retains at most one successful UDisks2 object snapshot for under

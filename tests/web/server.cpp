@@ -364,7 +364,10 @@ int main(int argc, char **argv)
 
         const auto shell = sendRawRequest(port, buildRequest("GET", "/", port, {{"Cookie", cookieHeader}}));
         check(shell.ok && shell.status == 200 && shell.body.contains("/assets/browser.js")
-                  && shell.body.contains("/assets/live.js") && shell.body.contains(csrfToken),
+                  && shell.body.contains("/assets/live.js") && shell.body.contains(csrfToken)
+                  && shell.body.contains("/assets/provider.js") && shell.body.contains("/assets/style.css")
+                  && !shell.body.contains("id=\"snapshot\"") && !shell.body.contains("<script>")
+                  && !shell.body.contains("<!-- SCRIPTS -->"),
               "Authenticated GET / serves shared browser shell with live provider");
 
         const auto noCsrf = sendRawRequest(port, buildRequest("POST", "/api/refresh", port,
@@ -434,6 +437,9 @@ int main(int argc, char **argv)
 
         // Find the live device ID in inventory (selection sorts alphabetically:
         // "Removed Firmware Entry" is d1, "Synthetic Firmware Entry" is d2).
+        const auto alias = sendRawRequest(port, buildRequest("GET", "/api/device/d02?revision=" + rev1.toLatin1(), port,
+            {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+        check(alias.ok && alias.status == 400, "Reject noncanonical device IDs before scheduling a read");
         const auto dev2Reply = sendRawRequest(port, buildRequest("GET", "/api/device/d2?revision=" + rev1.toLatin1(), port,
             {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
         check(dev2Reply.ok && dev2Reply.status == 200 && deviceReads.load(std::memory_order_relaxed) == 1

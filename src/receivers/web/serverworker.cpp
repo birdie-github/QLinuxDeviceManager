@@ -89,7 +89,9 @@ WebServer::ScopeResult WebServer::Worker::execute(const ScopeRequest &work)
         const QJsonObject obj = work.snapshot->serializer->device(idx, snapshot);
         if (obj.isEmpty())
             return false;
-        const QString id = obj.value(QStringLiteral("id")).toString();
+        const QString id = deviceId(idx);
+        if (obj.value(QStringLiteral("id")) != id)
+            return false;
         const QByteArray encoded = Serializer::encode(obj);
         if (encoded.size() + 32 > maxPayloadBytes - devicesJson.size())
             return false;

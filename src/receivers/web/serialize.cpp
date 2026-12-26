@@ -10,6 +10,21 @@
 #include <utility>
 
 namespace WebReport {
+QString deviceId(int index)
+{
+    if (index < 0 || index >= Collection::Selection::maxDevices) return {};
+    return QStringLiteral("d%1").arg(index + 1);
+}
+
+int deviceIndex(QStringView id)
+{
+    if (!id.startsWith(u'd')) return -1;
+    bool ok = false;
+    const int number = id.mid(1).toInt(&ok);
+    if (!ok || number < 1 || number > Collection::Selection::maxDevices) return -1;
+    return id == deviceId(number - 1) ? number - 1 : -1;
+}
+
 namespace {
 using namespace DeviceReport;
 struct Text { Q_DECLARE_TR_FUNCTIONS(HardwareBrowser) };

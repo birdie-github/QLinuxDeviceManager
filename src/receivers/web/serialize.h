@@ -3,8 +3,13 @@
 #include "receivers/reportexport.h"
 #include "reports/disclosure.h"
 #include <QJsonObject>
+#include <QStringView>
 
 namespace WebReport {
+// Canonical v1 IDs are one-based. Invalid IDs have no selection index.
+QString deviceId(int index);
+int deviceIndex(QStringView id);
+
 // One instance per captured scope. Responses share a document-local revision.
 class Serializer {
 public:
@@ -22,7 +27,6 @@ public:
 private:
     Serializer(Collection::Selection selection, const SystemProperties &system, bool redact,
                bool includeLocalEfi, const TreeExportSnapshot *overview);
-    static QString deviceId(int index) { return QStringLiteral("d%1").arg(index + 1); }
     QJsonObject inventory(const TreeExportSnapshot &visuals, bool overview) const;
     QJsonObject envelope(const QString &id) const;
     Collection::Selection selection_;

@@ -24,6 +24,25 @@ struct Tab {
 
 // Stable IDs identify reusable pages. Declaration order breaks ties within each placement.
 QVector<Tab> tabs(const DeviceProperties &snapshot, const QString &unavailable);
+
+// General and Driver are fixed. Receivers supply their own PCIe page and
+// Details block (including Events in the GUI). Keep ties in builder order.
+template<class Tabs, class ShowTab, class ShowPcie, class ShowDetails>
+void visitTabsAfterDriver(Tabs &tabs, ShowTab showTab, ShowPcie showPcie, ShowDetails showDetails)
+{
+    const auto group = [&](Placement placement) {
+        for (auto &tab : tabs)
+            if (tab.placement == placement) showTab(tab);
+    };
+    group(Placement::Function);
+    group(Placement::Preferred);
+    showPcie();
+    group(Placement::Transport);
+    showDetails();
+    group(Placement::Supplemental);
+    group(Placement::Related);
+}
+
 void appendStorageTabs(QVector<Tab> &result, const DeviceProperties &snapshot);
 Tab powerTab(const BatteryProperties &data, const Device &device, const QLocale &locale = QLocale());
 Document network(const DeviceProperties &);

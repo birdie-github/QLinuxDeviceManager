@@ -205,7 +205,6 @@ void PropertiesDialog::rebuild()
 
 void PropertiesDialog::rebuildReports()
 {
-    using DeviceReport::Placement;
     auto reports = DeviceReport::tabs(snapshot_, removed_ ? tr("Device removed.") : banner_->text());
     firstPage_.clear();
     auto unused = reportPages_;
@@ -219,27 +218,23 @@ void PropertiesDialog::rebuildReports()
     // Place retained and new pages alike. Navigation history must not affect
     // the order seen on screen or copied to the clipboard.
     int index = tabs_->indexOf(driverPage_) + 1;
-    auto place = [&](Placement placement) {
-        for (auto &tab : reports) {
-            if (tab.placement != placement) continue;
-            auto *&page = reportPages_[tab.id];
-            if (!page) page = new DocumentPage(tabs_);
-            if (!firstPage_.contains(placement)) firstPage_.insert(placement, page);
-            setPageVisible(page, true, tab.title, index++);
-            page->display(std::move(tab.document));
-        }
+    const auto place = [&](DeviceReport::Tab &tab) {
+        auto *&page = reportPages_[tab.id];
+        if (!page) page = new DocumentPage(tabs_);
+        if (!firstPage_.contains(tab.placement)) firstPage_.insert(tab.placement, page);
+        setPageVisible(page, true, tab.title, index++);
+        page->display(std::move(tab.document));
     };
-    place(Placement::Function);
-    place(Placement::Preferred);
-    const bool link = device().subsystem == "pci" && snapshot_.pcie.applicable;
-    const bool showPcie = link || DeviceReport::hasGpuTest(device());
-    setPageVisible(pciePage_, showPcie, link ? tr("PCIe") : tr("GPU test"), index);
-    if (showPcie) ++index;
-    pcieController_->setSnapshot(device(), snapshot_.pcie);
-    place(Placement::Transport);
-    index = tabs_->indexOf(eventsPage_) + 1;
-    place(Placement::Supplemental);
-    place(Placement::Related);
+    const auto placePcie = [&] {
+        const bool link = device().subsystem == "pci" && snapshot_.pcie.applicable;
+        const bool showPcie = link || DeviceReport::hasGpuTest(device());
+        setPageVisible(pciePage_, showPcie, link ? tr("PCIe") : tr("GPU test"), index);
+        if (showPcie) ++index;
+        pcieController_->setSnapshot(device(), snapshot_.pcie);
+    };
+    DeviceReport::visitTabsAfterDriver(reports, place, placePcie, [&] {
+        index = tabs_->indexOf(eventsPage_) + 1;
+    });
 }
 
 void PropertiesDialog::updateEvents(const DeviceEventsSnapshot &history, const QString &monitorNote)

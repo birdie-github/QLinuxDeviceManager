@@ -32,6 +32,32 @@ int main(int argc, char **argv)
     QCoreApplication app(argc, argv);
     using namespace DeviceReport;
     using Collection::Kind;
+    for (const int index : {0, 1, Collection::Selection::maxDevices - 1})
+        if (WebReport::deviceIndex(WebReport::deviceId(index)) != index) return 40;
+    for (const auto *id : {u"", u"d", u"d0", u"d01", u"d+1", u"d1 ", u"D1", u"d999999999999"})
+        if (WebReport::deviceIndex(id) != -1) return 41;
+    const auto limit = Collection::Selection::maxDevices;
+    if (!WebReport::deviceId(-1).isEmpty() || !WebReport::deviceId(limit).isEmpty()
+        || WebReport::deviceIndex(QStringLiteral("d%1").arg(limit + 1)) != -1) return 42;
+
+    using WebReport::CollectionPurpose;
+    using WebReport::collectionFailureMessage;
+    using Collection::Status;
+    for (auto status : {Status::CredentialsChanged, Status::InvalidSelection}) {
+        const auto message = collectionFailureMessage(status, CollectionPurpose::Scope);
+        if (message.isEmpty() || message != collectionFailureMessage(status, CollectionPurpose::Export)
+            || message == collectionFailureMessage(Status::OutputFailed, CollectionPurpose::Scope)) return 43;
+    }
+
+    const QVector<Tab> shuffled = {
+        {"r", {}, {}, Placement::Related}, {"s", {}, {}, Placement::Supplemental},
+        {"p", {}, {}, Placement::Preferred}, {"a", {}, {}, Placement::Function},
+        {"t", {}, {}, Placement::Transport}, {"b", {}, {}, Placement::Function}};
+    QStringList order;
+    visitTabsAfterDriver(shuffled, [&](const Tab &tab) { order.append(tab.id); },
+                         [&] { order.append("PCIe"); }, [&] { order.append("Details"); });
+    if (order.join(',') != "a,b,p,PCIe,t,Details,s,r") return 44;
+
     Collection::Selection selection;
     selection.includeSystem = true;
     DeviceProperties snapshot;
@@ -122,7 +148,7 @@ int main(int argc, char **argv)
     // Exercise HTML JSON escaping and standalone packaging with adversarial strings
     // including mixed-case closing script tags, comments, and template markers.
     const QByteArray adversarial = QByteArrayLiteral(
-        "{\"text\":\"</script></ScRiPt><!-- -->/* STYLE *//* PROVIDER *//* SCRIPT */>DATA< Диск Ω ♡\"}");
+        "{\"text\":\"</script></ScRiPt><!-- --><!-- STYLE --><!-- SCRIPTS -->/* PROVIDER *//* SCRIPT */>DATA< Диск Ω ♡\"}");
     const QByteArray escaped = WebReport::escapeEmbeddedJson(adversarial);
     if (escaped.contains('<') || escaped.toLower().contains("</script")
         || QJsonDocument::fromJson(escaped).object() != QJsonDocument::fromJson(adversarial).object())
@@ -137,7 +163,8 @@ int main(int argc, char **argv)
     const QByteArray packagedBundle = WebReport::packageStandaloneHtml(json);
     if (packagedBundle.isEmpty() || packagedBundle.contains("<link ")
         || packagedBundle.contains("<script src=") || packagedBundle.contains("type=\"module\"")
-        || !packagedBundle.contains("<noscript>"))
+        || !packagedBundle.contains("<noscript>") || !packagedBundle.contains("startBrowser(embedded(")
+        || packagedBundle.contains("qldm-csrf") || packagedBundle.contains("<!-- SCRIPTS -->"))
         return 9;
     const QByteArray embeddedJson = extractSnapshotJson(packagedBundle);
     if (embeddedJson.isEmpty() || embeddedJson.contains('<')

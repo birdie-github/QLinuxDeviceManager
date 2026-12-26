@@ -27,29 +27,25 @@ QJsonObject Serializer::device(int index, const DeviceProperties &snapshot) cons
     const auto extra = (efiDevice && !includeLocalEfi_) ? QVector<Tab>{}
         : tabs(snapshot, QCoreApplication::translate("HardwareBrowser", "Unavailable"));
     QJsonArray pages;
-    const auto append = [&](Placement placement) {
-        for (const auto &tab : extra) {
-            if (tab.placement != placement) continue;
-            if (tab.id == "efi") {
-                if (!includeLocalEfi_) continue;
-                Document efiDoc = tab.document;
-                for (auto &val : efiDoc.values) val.disclosure = Disclosure::Include;
-                pages.append(page(tab.title, efiDoc));
-                continue;
-            }
-            pages.append(page(tab.title, tab.document));
-        }
-    };
     pages.append(page(DeviceText::tr("General"), common.general));
     pages.append(page(DeviceText::tr("Driver"), common.driver));
-    append(Placement::Function);
-    append(Placement::Preferred);
-    if (snapshot.device.subsystem == "pci" && snapshot.pcie.applicable)
-        pages.append(page(DeviceText::tr("PCIe"), pcieReport(snapshot.device, snapshot.pcie, {})));
-    append(Placement::Transport);
-    pages.append(page(DeviceText::tr("Details"), common.details));
-    append(Placement::Supplemental);
-    append(Placement::Related);
+    const auto append = [&](const Tab &tab) {
+        if (tab.id == "efi") {
+            if (!includeLocalEfi_) return;
+            Document efiDoc = tab.document;
+            for (auto &val : efiDoc.values) val.disclosure = Disclosure::Include;
+            pages.append(page(tab.title, efiDoc));
+            return;
+        }
+        pages.append(page(tab.title, tab.document));
+    };
+    const auto appendPcie = [&] {
+        if (snapshot.device.subsystem == "pci" && snapshot.pcie.applicable)
+            pages.append(page(DeviceText::tr("PCIe"), pcieReport(snapshot.device, snapshot.pcie, {})));
+    };
+    visitTabsAfterDriver(extra, append, appendPcie, [&] {
+        pages.append(page(DeviceText::tr("Details"), common.details));
+    });
     out.insert("pages", pages);
     return out;
 }

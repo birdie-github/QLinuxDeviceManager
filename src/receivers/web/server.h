@@ -169,7 +169,6 @@ private:
     static void sendResponse(QTcpSocket *socket, const HttpResponse &response, bool headOnly = false);
     bool isAuthenticated(const HttpRequest &req) const;
     bool hasValidCsrf(const HttpRequest &req) const;
-    QByteArray renderLiveIndexHtml() const;
     QByteArray renderUnlockHtml(bool failed, bool rateLimited) const;
 
     void handleAuth(QTcpSocket *socket, const HttpRequest &req);

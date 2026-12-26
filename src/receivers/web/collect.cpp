@@ -14,16 +14,6 @@ bool appendBounded(QByteArray &buffer, const QByteArray &chunk)
     return true;
 }
 
-bool isValidDeviceId(const QString &id)
-{
-    if (id.size() < 2 || id.at(0) != QLatin1Char('d'))
-        return false;
-    for (qsizetype i = 1; i < id.size(); ++i)
-        if (id.at(i) < QLatin1Char('0') || id.at(i) > QLatin1Char('9'))
-            return false;
-    return true;
-}
-
 } // namespace
 
 StandaloneExportResult collectStandaloneHtml(
@@ -101,8 +91,8 @@ StandaloneExportResult collectStandaloneHtml(
         const QJsonObject response = serializer->device(index, snapshot);
         if (response.isEmpty())
             return false;
-        const QString id = response.value(QStringLiteral("id")).toString();
-        if (!isValidDeviceId(id))
+        const QString id = deviceId(index);
+        if (response.value(QStringLiteral("id")) != id)
             return false;
         QByteArray prefix;
         if (hasDevice)
