@@ -17,6 +17,35 @@ int main(int argc, char **argv)
     const auto check = [&](bool ok, const char *message) {
         if (!ok) { std::fprintf(stderr, "%s\n", message); ++failures; }
     };
+    {
+        using Document = DeviceReport::Document;
+        Document doc;
+        doc.notice = "Notice";
+        doc.copyFooter = "End";
+        doc.group("Section")->field("Label", "Value");
+        check(doc.text() == "Notice\n\nSection\nLabel: Value\nEnd", "Report retains section spacing");
+        doc.copyPreamble = {"Intro"};
+        doc.emptyText = "Unavailable";
+        for (auto mode : {Document::Mode::Selector, Document::Mode::Summary}) {
+            doc.mode = mode;
+            check(doc.text() == "Intro\n\nUnavailable\n\nEnd", "Empty picker retains clipboard context");
+            doc.entries.resize(1);
+            doc.entries.first().copyText = "Entry";
+            check(doc.text() == "Intro\n\nEntry\n\nEnd", "Picker copies entries between preamble and footer");
+            doc.entries.clear();
+        }
+        doc.mode = Document::Mode::Rows;
+        doc.rows.resize(2);
+        doc.rows.first().cells = {"A", "B"};
+        doc.rows.last().copyText = "Custom";
+        check(doc.text() == "Intro\n\nA\tB\n\nCustom\n\nEnd", "Rows fall back to tab-separated cells");
+        doc.mode = Document::Mode::Values;
+        doc.values.resize(1);
+        doc.values.first().advanced = true;
+        doc.values.first().text = "Advanced";
+        check(doc.text() == "Intro\n\nEnd" && doc.text(true) == "Intro\n\nAdvanced\n\nEnd",
+              "Values respect advanced visibility without losing clipboard context");
+    }
     const auto available = [](const QString &text) { return Attribute{ReadState::Available, text, 0}; };
     SystemProperties snapshot;
     check(systemMemoryValue("PRESENT", {}) == "Unknown (no explicit presence flag)",

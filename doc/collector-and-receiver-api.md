@@ -233,9 +233,10 @@ choices visible at the two call sites. Rendering and copying remain automatic.
    Route actionRequested to the owner. Preserve PCIe testing on integrated
    GPUs. For plain copy use `doc.text(false)` or the page's copyText() for
    current UI state. A non-null Field::copyText replaces the caption/value
-   line. An empty Row::copyText falls back to tab-separated cells inside
-   tables only. For Document::text in Rows mode populate each row's copyText.
-   Selector and Summary entries also need their own copyText. Check
+   line. Use `Row::clipboardText()` for tables and Rows mode. It falls back
+   to tab-separated cells when the override is empty. All modes include
+   copyPreamble (or notice) and copyFooter when present. Selector and Summary
+   use each entry's copyText or emptyText when there are no entries. Check
    copySource, copyNote and advanced visibility separately.
 4. For search use receivers/search/devicesearch.h · `searchDocumentMatch(deviceSearchDocument(record, snapshot), query)`.
    Add searchable facts with `appendSearchField(doc, label, value, source)`

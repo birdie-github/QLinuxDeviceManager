@@ -40,6 +40,8 @@ struct Row {
     QVector<CellInfo> info = {};
     QString id = {};
     Disclosure disclosure = Disclosure::Local; // Standalone Rows. Tables opt in via reportTitle.
+
+    QString clipboardText() const { return copyText.isEmpty() ? cells.join('\t') : copyText; }
 };
 
 struct Table {

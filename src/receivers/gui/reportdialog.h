@@ -26,7 +26,7 @@ protected:
     DocumentPage *addPage(const QString &title);
     void setPageVisible(DocumentPage *page, bool visible, const QString &title, int index = -1);
     void setCopyEnabled(bool enabled);
-    virtual QString copyHeading() const { return {}; }
+    virtual QString copyHeading() const { return windowTitle(); }
 
     QVBoxLayout *layout_;
     QTabWidget *tabs_;

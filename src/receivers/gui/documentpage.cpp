@@ -449,7 +449,7 @@ void DocumentPage::displayRows(DeviceReport::Document document)
             });
             QStringList lines = document_.copyIntroduction();
             for (const auto &index : std::as_const(indexes))
-                lines.append(document_.rows.at(index.row()).copyText);
+                lines.append(document_.rows.at(index.row()).clipboardText());
             QApplication::clipboard()->setText(lines.join("\n\n"));
         });
     }

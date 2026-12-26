@@ -85,9 +85,9 @@ void ReportDialog::copyInformation(bool all) const
         if (!page) continue;
         const QString text = page->copyText();
         if (text.isEmpty()) continue;
-        blocks.append(!heading.isEmpty() ? "[" + tabs_->tabText(i) + "]\n" + text : text);
+        blocks.append(all ? "[" + tabs_->tabText(i) + "]\n" + text : text);
     }
     if (blocks.isEmpty()) return;
     if (!heading.isEmpty()) blocks.prepend(heading);
-    QApplication::clipboard()->setText(blocks.join(heading.isEmpty() ? "\n" : "\n\n"));
+    QApplication::clipboard()->setText(blocks.join("\n\n"));
 }

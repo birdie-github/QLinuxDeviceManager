@@ -17,44 +17,16 @@ void appendContent(QStringList &lines, const Content &content)
             if (!table.title.isEmpty()) lines.append(table.title);
             lines.append(table.headers.join('\t'));
             for (const auto &row : table.rows)
-                lines.append(row.copyText.isEmpty() ? row.cells.join('\t') : row.copyText);
+                lines.append(row.clipboardText());
             if (!table.copySource.isEmpty())
                 lines.append(QCoreApplication::translate("PropertiesDialog", "Source: %1").arg(table.copySource));
         }
     }
 }
-}
 
-QStringList Document::copyIntroduction() const
+void appendSections(QStringList &lines, const Body &body)
 {
-    if (!copyPreamble.isEmpty()) return copyPreamble;
-    return notice.isEmpty() ? QStringList{} : QStringList{notice};
-}
-
-QString Document::text(bool includeAdvanced) const
-{
-    if (mode == Mode::Values) {
-        QStringList lines;
-        for (const auto &value : values) {
-            if (value.advanced && !includeAdvanced) continue;
-            QString block = value.label.isEmpty() ? value.text : value.label + ":\n" + value.text;
-            if (!value.source.isEmpty()) block += '\n' + value.source;
-            lines.append(block);
-        }
-        return lines.join("\n\n");
-    }
-    if (mode == Mode::Rows) {
-        QStringList texts = copyIntroduction();
-        for (const auto &row : rows) texts.append(row.copyText);
-        return texts.join("\n\n");
-    }
-    if (!entries.isEmpty()) {
-        QStringList texts;
-        for (const auto &entry : entries) texts.append(entry.copyText);
-        return texts.join("\n\n");
-    }
-    QStringList lines = copyIntroduction();
-    for (const auto &section : sections) {
+    for (const auto &section : body.sections) {
         if (!lines.isEmpty()) lines.append(QString());
         if (!section.title.isEmpty()) lines.append(section.title);
         appendContent(lines, section);
@@ -68,7 +40,40 @@ QString Document::text(bool includeAdvanced) const
         }
         if (!section.footer.isEmpty()) lines.append(section.footer);
     }
+}
+}
+
+QStringList Document::copyIntroduction() const
+{
+    if (!copyPreamble.isEmpty()) return copyPreamble;
+    return notice.isEmpty() ? QStringList{} : QStringList{notice};
+}
+
+QString Document::text(bool includeAdvanced) const
+{
+    QStringList lines = copyIntroduction();
+    switch (mode) {
+    case Mode::Report:
+        appendSections(lines, *this);
+        break;
+    case Mode::Selector:
+    case Mode::Summary:
+        if (entries.isEmpty() && !emptyText.isEmpty()) lines.append(emptyText);
+        for (const auto &entry : entries) lines.append(entry.copyText);
+        break;
+    case Mode::Rows:
+        for (const auto &row : rows) lines.append(row.clipboardText());
+        break;
+    case Mode::Values:
+        for (const auto &value : values) {
+            if (value.advanced && !includeAdvanced) continue;
+            QString block = value.label.isEmpty() ? value.text : value.label + ":\n" + value.text;
+            if (!value.source.isEmpty()) block += '\n' + value.source;
+            lines.append(block);
+        }
+        break;
+    }
     if (!copyFooter.isEmpty()) lines.append(copyFooter);
-    return lines.join('\n');
+    return lines.join(mode == Mode::Report ? "\n" : "\n\n");
 }
 }
