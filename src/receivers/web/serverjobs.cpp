@@ -8,6 +8,18 @@
 
 namespace WebReport {
 
+void WebServer::clearSessionJobs()
+{
+    // A queued bulk job may be waiting behind an unrelated device read.
+    if (bulkBusy() && !pendingBulk_) worker_.requestInterruption();
+    pendingBulk_.reset();
+    exportExpiry_.stop();
+    scopeJob_.stop(QStringLiteral("cancelled"));
+    exportJob_.stop(QStringLiteral("cancelled"));
+    scopeJob_ = {};
+    exportJob_ = {};
+}
+
 WebServer::JobState WebServer::newJob(int devices, bool system, bool redact) const
 {
     JobState job;
@@ -93,6 +105,7 @@ void WebServer::handleJob(QTcpSocket *socket, const HttpRequest &req, bool scope
                 worker_.requestInterruption();
             job.stop(QStringLiteral("cancelled"));
         } else if (!scope && !job.payload.isEmpty()) {
+            exportExpiry_.stop();
             job.stop(QStringLiteral("cancelled"));
         }
         sendResponse(socket, jsonResponse(200, "OK",
@@ -213,7 +226,9 @@ void WebServer::handleJobStart(QTcpSocket *socket, const HttpRequest &req)
         pendingBulk_ = ExportRequest{std::move(exportSel), std::move(exportVis), opts.redactPrivate,
                                      job.progress, snapshot_};
     }
+    exportExpiry_.stop();
     exportJob_ = std::move(job);
+    if (!exportJob_.payload.isEmpty()) exportExpiry_.start();
     if (opts.detailed)
         pumpWorker();
     sendResponse(socket, jsonResponse(opts.detailed ? 202 : 200, opts.detailed ? "Accepted" : "OK",
@@ -239,8 +254,10 @@ void WebServer::handleExportFile(QTcpSocket *socket, const HttpRequest &req)
     }
     HttpResponse resp{200, "OK", exportJob_.contentType, exportJob_.payload, {}};
     const auto filename = exportJob_.filename;
-    if (!headOnly)
+    if (!headOnly) {
+        exportExpiry_.stop();
         exportJob_ = {};
+    }
     resp.extraHeaders.append({QByteArrayLiteral("Content-Disposition"),
                               QByteArrayLiteral("attachment; filename=\"") + filename.toLatin1() + "\""});
     sendResponse(socket, resp, headOnly);
@@ -341,9 +358,12 @@ void WebServer::onWorkerFinished()
     } else {
         const auto &work = std::get<ExportRequest>(*request);
         auto &report = std::get<StandaloneExportResult>(*result);
-        if (exportJob_.finish(work.progress, report.collection, std::move(report.html))
-            && exportJob_.status == QLatin1String("failed"))
-            exportJob_.message = collectionFailureMessage(report.collection.status, CollectionPurpose::Export);
+        if (exportJob_.finish(work.progress, report.collection, std::move(report.html))) {
+            if (!exportJob_.payload.isEmpty())
+                exportExpiry_.start();
+            else if (exportJob_.status == QLatin1String("failed"))
+                exportJob_.message = collectionFailureMessage(report.collection.status, CollectionPurpose::Export);
+        }
     }
 
     pumpWorker();

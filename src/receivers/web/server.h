@@ -17,6 +17,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QThread>
+#include <QTimer>
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -43,6 +44,7 @@ struct WebServerConfig {
     int cacheTtlMs = 60000;
     int maxCachedDevices = 256;
     qsizetype maxCacheBytes = 16 * 1024 * 1024;
+    int exportTtlMs = 300000;
     int scopeTimeoutMs = 300000;
     int authFailureLimit = 5;
     int authCooldownMs = 5000;
@@ -171,6 +173,7 @@ private:
     QByteArray renderUnlockHtml(bool failed, bool rateLimited) const;
 
     void handleAuth(QTcpSocket *socket, const HttpRequest &req);
+    void clearSessionJobs();
     void handleLogout(QTcpSocket *socket, const HttpRequest &req);
     void handleInventory(QTcpSocket *socket, const HttpRequest &req);
     void handleSystem(QTcpSocket *socket, const HttpRequest &req);
@@ -219,6 +222,7 @@ private:
     std::optional<WorkRequest> pendingBulk_;
     JobState scopeJob_;
     ExportJobState exportJob_;
+    QTimer exportExpiry_;
 };
 
 } // namespace WebReport

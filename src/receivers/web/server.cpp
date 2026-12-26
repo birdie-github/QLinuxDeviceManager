@@ -45,6 +45,9 @@ WebServer::WebServer(WebServerConfig config, QObject *parent)
     : QObject(parent), config_(std::move(config)), server_(this), worker_(config_)
 {
     clock_.start();
+    exportExpiry_.setSingleShot(true);
+    exportExpiry_.setInterval(config_.exportTtlMs);
+    connect(&exportExpiry_, &QTimer::timeout, this, [this] { exportJob_ = {}; });
     // Authentication is mandatory under root and cannot be disabled.
     requireAuth_ = config_.requireAuth || (geteuid() == 0);
     if (requireAuth_)
@@ -79,9 +82,7 @@ void WebServer::shutdown()
         server_.close();
 
     worker_.requestInterruption();
-    scopeJob_.stop(QStringLiteral("cancelled"));
-    exportJob_.stop(QStringLiteral("cancelled"));
-    pendingBulk_.reset();
+    clearSessionJobs();
     refreshWaiters_.clear();
     deviceQueue_.clear();
     activeDeviceReply_ = {};
@@ -406,6 +407,7 @@ void WebServer::handleAuth(QTcpSocket *socket, const HttpRequest &req)
 
     authFailures_ = 0;
     authBlockedUntilMs_ = 0;
+    clearSessionJobs();
     sessionCookie_ = randomHex(32);
     csrfToken_ = randomHex(32);
     const QByteArray cookie = kSessionCookieName.toByteArray() + "=" + sessionCookie_
@@ -433,6 +435,7 @@ void WebServer::handleLogout(QTcpSocket *socket, const HttpRequest &req)
         sendResponse(socket, plainResponse(403, "Forbidden", "Invalid CSRF token\n"));
         return;
     }
+    clearSessionJobs();
     sessionCookie_.clear();
     csrfToken_.clear();
     HttpResponse resp = jsonResponse(200, "OK", QByteArrayLiteral("{\"authenticated\":false}"));
@@ -553,6 +556,7 @@ void WebServer::handleRefresh(QTcpSocket *socket, const HttpRequest &req)
     deviceCache_.clear();
     cacheBytes_ = 0;
     pendingBulk_.reset();
+    exportExpiry_.stop();
     scopeJob_.stop(QStringLiteral("stale"));
     exportJob_.stop(QStringLiteral("stale"));
     while (!deviceQueue_.isEmpty()) {

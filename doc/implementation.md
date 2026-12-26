@@ -1012,7 +1012,10 @@ buffer. Queued responses have 60 seconds to drain.
   export dialog. Send `format` as `text` or `html`. Only HTML with a tree and
   `detailed: true` starts `collectStandaloneHtml` with progress and cancellation.
   Other exports reuse the current snapshot synchronously. Download once via
-  `GET /api/export/<job>/file`. Redaction defaults on. All downloads exclude
+  `GET /api/export/<job>/file`. Unclaimed downloads expire five minutes after
+  completion. Logout or replacement of the authenticated session cancels queued
+  and running bulk jobs and discards saved scope and export results.
+  Redaction defaults on. All downloads exclude
   UEFI values, live Events and web server controls.
   **Refresh** (`POST /api/refresh`) advances the
   revision so stale device/system requests receive explicit `stale` errors.

@@ -295,6 +295,7 @@ int main(int argc, char **argv)
     cfg.accessCode = QByteArrayLiteral("test-launch-secret-code-1234");
     cfg.authFailureLimit = 2;
     cfg.authCooldownMs = 300;
+    cfg.exportTtlMs = 500;
     cfg.inventoryLoader = [&](const std::function<bool()> &) { return syntheticInventory; };
     cfg.systemLoader = [&]() { return syntheticSystem; };
     cfg.deviceReader = [&](const Device &d, CollectionPurpose purpose, StorageObservations *obs) {
@@ -404,6 +405,7 @@ int main(int argc, char **argv)
 
     // 2c. Initial inventory walks 0 devices; on-demand device read, cache hit, redaction, and offline parity.
     QString rev1;
+    QByteArray unclaimed, activeScope;
     QJsonObject liveInvObj, liveSysObj, liveDevObj;
     {
         const auto invReply = sendRawRequest(port, buildRequest("GET", "/api/inventory", port,
@@ -643,10 +645,13 @@ int main(int argc, char **argv)
               "Export with stale revision returns stale");
 
         // Synchronous Plain text export (default redacted).
-        const auto txtStart = sendRawRequest(port, buildRequest("POST", "/api/export", port,
-            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
-             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
-            "{\"revision\":\"" + revExp.toLatin1() + "\",\"detailed\":true}"));
+        const auto startText = [&] {
+            return sendRawRequest(port, buildRequest("POST", "/api/export", port,
+                {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+                 {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+                "{\"revision\":\"" + revExp.toLatin1() + "\",\"detailed\":true}"));
+        };
+        const auto txtStart = startText();
         const QJsonObject txtObj = QJsonDocument::fromJson(txtStart.body).object();
         const QString txtJob = txtObj.value(QStringLiteral("job")).toString();
         check(txtStart.ok && txtStart.status == 200
@@ -768,6 +773,24 @@ int main(int argc, char **argv)
         check(detCancelled.ok && detCancelled.status == 200
                   && QJsonDocument::fromJson(detCancelled.body).object().value(QStringLiteral("status")).toString() == QLatin1String("cancelled"),
               "Detailed HTML export cancellation marks job cancelled");
+        const auto textJob = [&] {
+            return QJsonDocument::fromJson(startText().body).object().value("job").toString().toLatin1();
+        };
+        const auto expired = textJob();
+        QEventLoop waitForExpiry;
+        QTimer::singleShot(cfg.exportTtlMs + 150, &waitForExpiry, &QEventLoop::quit);
+        waitForExpiry.exec();
+        const auto expiredFile = sendRawRequest(port, buildRequest("GET", "/api/export/" + expired + "/file", port,
+            {{"Cookie", cookieHeader}, {"X-QLDM-Request", "1"}}));
+        check(!expired.isEmpty() && expiredFile.status == 404, "Unclaimed export expires without another export");
+
+        unclaimed = textJob();
+        const auto scopeStart = sendRawRequest(port, buildRequest("POST", "/api/scope", port,
+            {{"Origin", origin}, {"Cookie", cookieHeader}, {"X-QLDM-Request", "1"},
+             {"X-QLDM-CSRF", csrfToken}, {"Content-Type", "application/json"}},
+            QJsonDocument(QJsonObject{{"revision", revExp}}).toJson(QJsonDocument::Compact)));
+        activeScope = QJsonDocument::fromJson(scopeStart.body).object().value("job").toString().toLatin1();
+        check(!unclaimed.isEmpty() && !activeScope.isEmpty(), "Prepare both job types for logout");
         slowDelayMs.store(0, std::memory_order_relaxed);
     }
 
@@ -780,6 +803,16 @@ int main(int argc, char **argv)
         const auto afterLogout = sendRawRequest(port, buildRequest("GET", "/api/inventory", port,
             {{"Cookie", cookieHeader}}));
         check(afterLogout.ok && afterLogout.status == 401, "Old session cookie rejected after logout");
+        const auto login = sendRawRequest(port, buildRequest("POST", "/api/auth", port,
+            {{"Origin", origin}, {"Content-Type", "application/json"}},
+            QJsonDocument(QJsonObject{{"code", QString::fromLatin1(cfg.accessCode)}}).toJson(QJsonDocument::Compact)));
+        const auto nextCookie = login.setCookies.value(0).split(';').first();
+        const auto oldJob = [&](const QByteArray &path) {
+            return sendRawRequest(port, buildRequest("GET", path, port,
+                {{"Cookie", nextCookie}, {"X-QLDM-Request", "1"}})).status;
+        };
+        check(login.status == 200 && oldJob("/api/export/" + unclaimed + "/file") == 404
+              && oldJob("/api/scope/" + activeScope) == 404, "New session cannot inherit either bulk job");
     }
 
     server.shutdown();

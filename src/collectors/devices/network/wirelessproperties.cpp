@@ -26,7 +26,8 @@ Attribute failure(int error)
 {
     return {error == EPERM || error == EACCES ? ReadState::PermissionDenied
         : error == ENODEV || error == ENXIO ? ReadState::Removed
-        : error == EOPNOTSUPP || error == ENOENT ? ReadState::Unsupported
+        : error == EOPNOTSUPP || error == ENOENT || error == EAFNOSUPPORT
+            || error == EPROTONOSUPPORT || error == ENOSYS ? ReadState::Unsupported
         : error == ENODATA ? ReadState::Unavailable : ReadState::Error, {}, error};
 }
 QString mac(const QByteArray &bytes)
