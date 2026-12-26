@@ -807,10 +807,11 @@ ctest --test-dir build-headless --output-on-failure
 The test-only build needs the normal Linux compiler, CMake, pkg-config,
 Qt Core and Network, libudev and libv4l2. It needs no Widgets, FINAL CUT,
 PulseAudio, XCB or Wayland development packages. Optional features include
-libkmod (KMOD), libdisplay-info (DISPLAY_INFO), libefivardecode when detected,
+libkmod (KMOD), libdisplay-info (DISPLAY_INFO), libefivardecode (EVD),
 and Qt DBus for BlueZ (BLUETOOTH), UDisks2 (UDISKS2) and wireless metadata
-(WIRELESS_DBUS). All monitor
-consumers use the same version gates. TUI-only tests keep native fallback.
+(WIRELESS_DBUS). All monitor consumers use the same version gates, including
+the monitor fixture in TUI-only test builds. Use `-DDISPLAY_INFO=OFF` to
+exercise the native fallback. The TUI executable does not link libdisplay-info.
 Network readers use Linux interfaces directly. Native storage survives
 missing D-Bus. Existing explicit Properties reads can still consult cached
 health and installed smartctl in fixed system directories. DeepSearch keeps
@@ -1017,7 +1018,8 @@ collectors and receivers directories.
   Debian/Ubuntu `libjansson-dev`). For a custom prefix, add the directory
   containing `libefivardecode.pc` to `PKG_CONFIG_PATH`. Check with
   `pkg-config --modversion libefivardecode`, then rerun CMake and look for
-  `UEFI variable decoding: enabled`.
+  `UEFI variable decoding: enabled`. Use `-DEVD=OFF` to skip detection and
+  build without the decoder even when it is installed.
 - Optional Qt Linguist tools **6.8 or newer** to build translation catalogs.
 - Optional Vulkan development headers and `glslangValidator`, with Vulkan-enabled
   Qt, for the GPU link test. Runtime needs a Vulkan 1.1 driver exposing PCI identity

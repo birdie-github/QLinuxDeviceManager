@@ -43,10 +43,6 @@ if(GUI OR WEB)
         message(STATUS "Audio session information: disabled")
     endif()
 endif()
-option(DISPLAY_INFO "Use optional libdisplay-info for monitor EDID decoding" ON)
-if(DISPLAY_INFO)
-    pkg_check_modules(DISPLAY_INFO QUIET IMPORTED_TARGET libdisplay-info>=0.1.1)
-endif()
 # Full snapshots and documents. Keep receiver sources and desktop services out.
 set(DEVICE_PROPERTY_SOURCES
     src/collectors/collectionsession.h src/collectors/collectionsession.cpp
@@ -85,9 +81,21 @@ set(DEVICE_PROPERTY_SOURCES
     src/reports/devices/storage.cpp
     src/reports/devices/pcie.h src/reports/devices/pcie.cpp
 )
-pkg_check_modules(EVD QUIET IMPORTED_TARGET libefivardecode)
+
+option(EVD "Use optional libefivardecode for UEFI variable decoding" ON)
+if(EVD)
+    pkg_check_modules(EVD QUIET IMPORTED_TARGET libefivardecode)
+    if(TARGET PkgConfig::EVD)
+        message(STATUS "UEFI variable decoding: enabled")
+    else()
+        list(APPEND QLDM_MISSING_DEPENDENCIES "libefivardecode (UEFI variable decoding)")
+    endif()
+else()
+    message(STATUS "UEFI variable decoding: disabled")
+endif()
+
 function(enable_efi_report target scope)
-    if(NOT TARGET PkgConfig::EVD)
+    if(NOT EVD OR NOT TARGET PkgConfig::EVD)
         return()
     endif()
     target_sources(${target} PRIVATE src/reports/devices/efidecode.cpp)
@@ -99,19 +107,6 @@ function(enable_efi_report target scope)
         target_link_options(${target} ${scope} ${EVD_STATIC_LDFLAGS_OTHER})
     endif()
 endfunction()
-
-if(TARGET PkgConfig::EVD)
-    message(STATUS "UEFI variable decoding: enabled")
-else()
-    list(APPEND QLDM_MISSING_DEPENDENCIES "libefivardecode (UEFI variable decoding)")
-endif()
-if(DISPLAY_INFO AND TARGET PkgConfig::DISPLAY_INFO)
-    message(STATUS "Monitor EDID decoding: enabled (libdisplay-info ${DISPLAY_INFO_VERSION})")
-elseif(DISPLAY_INFO)
-    list(APPEND QLDM_MISSING_DEPENDENCIES "libdisplay-info >= 0.1.1 (monitor EDID decoding)")
-else()
-    message(STATUS "Monitor EDID decoding: disabled; kernel mode names remain available")
-endif()
 
 # Keep sources private. Propagate dependency flags and link options from fixture objects.
 function(target_device_properties target scope)

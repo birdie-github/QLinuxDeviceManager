@@ -146,6 +146,21 @@ set(NETWORK_PROTOCOL_SOURCES
     src/reports/devices/wirelessformat.cpp src/reports/devices/wirelessformat.h
     src/collectors/devices/network/genericnetlink.h)
 
+# The independent monitor fixture also builds without the full device stack.
+if(GUI OR WEB OR BUILD_TESTING)
+    option(DISPLAY_INFO "Use optional libdisplay-info for monitor EDID decoding" ON)
+    if(DISPLAY_INFO)
+        pkg_check_modules(DISPLAY_INFO QUIET IMPORTED_TARGET libdisplay-info>=0.1.1)
+        if(TARGET PkgConfig::DISPLAY_INFO)
+            message(STATUS "Monitor EDID decoding: enabled (libdisplay-info ${DISPLAY_INFO_VERSION})")
+        else()
+            list(APPEND QLDM_MISSING_DEPENDENCIES "libdisplay-info >= 0.1.1 (monitor EDID decoding)")
+        endif()
+    else()
+        message(STATUS "Monitor EDID decoding: disabled; kernel mode names remain available")
+    endif()
+endif()
+
 # Keep the monitor decoder version gates identical across consumers.
 function(enable_monitor_decoder target scope)
     if(DISPLAY_INFO AND TARGET PkgConfig::DISPLAY_INFO)
