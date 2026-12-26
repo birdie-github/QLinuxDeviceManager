@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <cstdio>
+#include <unistd.h>
 #include <linux/videodev2.h>
 
 int main(int argc, char **argv)
@@ -18,6 +19,10 @@ int main(int argc, char **argv)
             ++failures;
         }
     };
+
+    // Our own PID can never be our parent, even under a subreaper.
+    check(runCameraQueryHelper(-1, {}, {}, getpid()) == 1,
+          "Reject a mismatched launcher before querying hardware");
 
     // 1. V4L2 capability flag decoding.
     {

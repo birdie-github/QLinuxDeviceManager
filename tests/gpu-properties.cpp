@@ -3,6 +3,7 @@
 
 #include <QCoreApplication>
 #include <cstdio>
+#include <unistd.h>
 
 int main(int argc, char **argv)
 {
@@ -14,6 +15,10 @@ int main(int argc, char **argv)
             ++failures;
         }
     };
+
+    // Our own PID can never be our parent, even under a subreaper.
+    check(runGpuQueryHelper({}, {}, {}, getpid()) == 1,
+          "Reject a mismatched launcher before querying hardware");
 
     // 1. Vulkan API version, device type, MSAA, and byte formatting.
     const quint32 vk14305 = (1u << 22) | (4u << 12) | 305u;

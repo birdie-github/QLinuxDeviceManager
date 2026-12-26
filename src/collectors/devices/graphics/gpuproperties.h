@@ -29,7 +29,7 @@ struct GpuProperties {
 GpuProperties collectGpuProperties(int fd, const Device &device);
 
 // Child-side entry point invoked from main() for --gpu-query.
-int runGpuQueryHelper(const QString &pciBdf, const QString &renderNode, const QString &renderDevNum);
+int runGpuQueryHelper(const QString &pciBdf, const QString &renderNode, const QString &renderDevNum, qint64 parentPid);
 
 // Pure formatting and summarization helpers (unit-tested directly).
 QString formatVulkanApiVersion(quint32 raw);

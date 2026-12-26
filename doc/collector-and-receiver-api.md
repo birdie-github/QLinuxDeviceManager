@@ -667,6 +667,9 @@ Properties work to avoid competing for the same devices.
 Use one static `HelperProcess` from `core/helperprocess.h` per helper family.
 Its `run` call borrows a terminated argument vector with an absolute executable
 path and optionally a duplicated camera directory descriptor above stderr.
+Private GPU and camera queries pass the launcher's PID as the final argument.
+After arming the parent-death signal, the child checks that its parent still
+matches before using any driver, even when a subreaper adopts it.
 Each helper leads its own process group. Its output must be complete when
 the direct child exits. Descendants holding stdout open can be killed at
 that point. On cancellation, timeout or read failure the runner kills the

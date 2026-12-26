@@ -486,10 +486,10 @@ HelperReply runCameraHelper(int directory, const QString &devicePath, const QStr
     if (inherited.fd < 0) return {{}, errno};
     const QByteArray executable = QFile::encodeName(QCoreApplication::applicationFilePath());
     const QByteArray path = QFile::encodeName(devicePath), dev = QFile::encodeName(node),
-                     fd = QByteArray::number(inherited.fd);
+                     fd = QByteArray::number(inherited.fd), parent = QByteArray::number(getpid());
     char *arguments[] = {const_cast<char *>(executable.constData()), const_cast<char *>("--camera-query"),
                          const_cast<char *>(path.constData()),       const_cast<char *>(dev.constData()),
-                         const_cast<char *>(fd.constData()),         nullptr};
+                         const_cast<char *>(fd.constData()),         const_cast<char *>(parent.constData()), nullptr};
     return helper.run(arguments, budgetMs, reportLimit, inherited.fd);
 }
 } // namespace
@@ -697,10 +697,10 @@ QString formatCameraControl(const QJsonObject &ctrl)
     return details.isEmpty() ? name : QStringLiteral("%1 (%2)").arg(name, details.join(QStringLiteral(", ")));
 }
 
-int runCameraQueryHelper(int directory, const QString &path, const QString &node)
+int runCameraQueryHelper(int directory, const QString &path, const QString &node, qint64 parentPid)
 {
-    // If the GUI dies, do not leave an ordinary helper running independently.
-    if (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() == 1)
+    // A subreaper may already have adopted us before the death signal was armed.
+    if (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() != parentPid)
         return 1;
     QByteArray bytes = QJsonDocument(queryDevice(directory, path, node)).toJson(QJsonDocument::Compact);
     if (bytes.size() > reportLimit)

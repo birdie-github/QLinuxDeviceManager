@@ -12,7 +12,7 @@ struct CameraProperties {
 };
 CameraProperties collectCameraProperties(int directory, const Device &device, const QString &node);
 // Private headless entry point, before QApplication; never captures or sets a format.
-int runCameraQueryHelper(int directory, const QString &path, const QString &node);
+int runCameraQueryHelper(int directory, const QString &path, const QString &node, qint64 parentPid);
 
 // Pure decoding and formatting helpers for VIDIOC_QUERYCAP and VIDIOC_QUERY_EXT_CTRL metadata.
 QStringList formatV4l2Capabilities(quint32 caps);

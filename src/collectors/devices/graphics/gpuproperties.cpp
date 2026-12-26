@@ -597,12 +597,14 @@ HelperReply runGpuHelper(const QString &pciBdf, const QString &renderNode, const
     const QByteArray bdfArg = pciBdf.toLatin1();
     const QByteArray nodeArg = QFile::encodeName(renderNode);
     const QByteArray devArg = renderDevNum.toLatin1();
+    const QByteArray parent = QByteArray::number(getpid());
     char *arguments[] = {
         const_cast<char *>(executable.constData()),
         const_cast<char *>("--gpu-query"),
         const_cast<char *>(bdfArg.constData()),
         const_cast<char *>(nodeArg.constData()),
         const_cast<char *>(devArg.constData()),
+        const_cast<char *>(parent.constData()),
         nullptr
     };
 
@@ -610,9 +612,10 @@ HelperReply runGpuHelper(const QString &pciBdf, const QString &renderNode, const
 }
 } // namespace
 
-int runGpuQueryHelper(const QString &pciBdf, const QString &renderNode, const QString &renderDevNum)
+int runGpuQueryHelper(const QString &pciBdf, const QString &renderNode, const QString &renderDevNum, qint64 parentPid)
 {
-    if (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() == 1) return 1;
+    // A subreaper may already have adopted us before the death signal was armed.
+    if (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() != parentPid) return 1;
 
     QJsonObject root;
     root[QStringLiteral("vulkan")] = queryVulkan(pciBdf);
