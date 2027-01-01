@@ -298,7 +298,7 @@ int main(int argc, char **argv)
     cfg.exportTtlMs = 500;
     cfg.inventoryLoader = [&](const std::function<bool()> &) { return syntheticInventory; };
     cfg.systemLoader = [&]() { return syntheticSystem; };
-    cfg.deviceReader = [&](const Device &d, CollectionPurpose purpose, StorageObservations *obs) {
+    cfg.deviceReader = [&](const Device &d, ::CollectionPurpose purpose, StorageObservations *obs) {
         deviceReads.fetch_add(1, std::memory_order_relaxed);
         const int delay = slowDelayMs.load(std::memory_order_relaxed);
         if (delay > 0)
@@ -490,7 +490,7 @@ int main(int argc, char **argv)
         const Serializer offlineSerializer(offlineSel, syntheticSystem, true);
         const QJsonObject offlineInvObj = offlineSerializer.inventory();
         const QJsonObject offlineSysObj = offlineSerializer.system(syntheticSystem);
-        const auto offlineProps = collectDeviceProperties(offlineSel.devices().at(1), CollectionPurpose::DetailedExport);
+        const auto offlineProps = collectDeviceProperties(offlineSel.devices().at(1), ::CollectionPurpose::DetailedExport);
         const QJsonObject offlineDevObj = offlineSerializer.device(1, offlineProps);
         check(normalizeRevision(liveInvObj) == normalizeRevision(offlineInvObj)
                   && normalizeRevision(liveSysObj) == normalizeRevision(offlineSysObj)
